@@ -36,6 +36,7 @@ await writeNotices(root, backend.metafile)
 await mkdir(new URL('../client/', import.meta.url), { recursive: true })
 await writeFile(new URL('../client/agnes.client.json', import.meta.url), JSON.stringify({ client: {
   id: 'posttrain-workbench', entry: './index.js', lifetime: 'profile',
+  supportsAdditiveUi: true,
   homeEntries: [{ id: 'posttrain-workbench', placement: 'primary' }],
   services: ['posttrain.workbench.read','posttrain.ui.catalog','posttrain.ui.bind','posttrain.ui.ingest','posttrain.ui.local','posttrain.ui.execute','posttrain.console.list','posttrain.console.open','posttrain.console.create','posttrain.console.link','posttrain.console.connect','posttrain.console.read','posttrain.console.catalog','posttrain.console.bind','posttrain.console.ingest'],
 } }, null, 2) + '\n')
