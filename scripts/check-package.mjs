@@ -23,12 +23,43 @@ for (const file of ['skills/posttrain-connect/SKILL.md', 'client/agnes.client.js
   assert.ok(entries.split('\n').includes(`package/${file}`), 'Required plugin resource missing from archive')
 assert.ok(!entries.split('\n').some(name => /package\/dist\/mcp\//.test(name)), 'Retired local MCP servers must not be shipped')
 assert.ok(!entries.split('\n').includes('package/client/workbench.js'), 'Retired sandbox renderer must not be shipped')
-const nativeClient = JSON.parse(execFileSync('tar', ['-xOzf', archive, 'package/client/agnes.client.json'], { encoding: 'utf8' })).client
-assert.equal(nativeClient.lifetime, 'profile')
-assert.equal(nativeClient.intelligentComponents, undefined)
-assert.deepEqual(nativeClient.services, ['posttrain.workbench.read','posttrain.ui.catalog','posttrain.ui.bind','posttrain.ui.ingest','posttrain.ui.local','posttrain.ui.execute','posttrain.console.list','posttrain.console.open','posttrain.console.create','posttrain.console.link','posttrain.console.connect','posttrain.console.read','posttrain.console.catalog','posttrain.console.bind','posttrain.console.ingest'])
-assert.deepEqual(nativeClient.homeEntries, [{ id: 'posttrain-workbench', placement: 'primary' }], 'Reviewed identity admits the native client')
-assert.equal(manifest.agnes.application.presentation.navigation.entries[0], '@agh/posttrain-plugin#posttrain-workbench')
+const readPackedJson = path => JSON.parse(execFileSync('tar', ['-xOzf', archive, `package/${path}`], { encoding: 'utf8' }))
+assert.deepEqual(readPackedJson('client/agnes.client.json'), { client: {
+  id: 'posttrain-workbench',
+  entry: './index.js',
+  lifetime: 'profile',
+  supportsAdditiveUi: true,
+  homeEntries: [{ id: 'posttrain-workbench', placement: 'primary' }],
+  services: ['posttrain.workbench.read','posttrain.ui.catalog','posttrain.ui.bind','posttrain.ui.ingest','posttrain.ui.local','posttrain.ui.execute','posttrain.console.list','posttrain.console.open','posttrain.console.create','posttrain.console.link','posttrain.console.connect','posttrain.console.read','posttrain.console.catalog','posttrain.console.bind','posttrain.console.ingest'],
+} }, 'The packed client must preserve its native declarations without a static panel')
+const packedManifest = readPackedJson('package.json')
+assert.equal(packedManifest.supportsAdditiveUi, undefined)
+assert.equal(packedManifest.agnes.supportsAdditiveUi, undefined)
+assert.deepEqual(packedManifest.agnes.clientDescriptors, [{ rowId: 'ext:agh-posttrain/main', path: './client/agnes.client.json' }])
+assert.deepEqual(packedManifest.agnes.application, {
+  id: 'posttrain',
+  presentation: { navigation: { entries: ['@agh/posttrain-plugin#posttrain-workbench'] } },
+})
+assert.deepEqual(packedManifest.agnes.plugins.map(row => row.id), ['ext:agh-posttrain/main'])
+assert.deepEqual(packedManifest.agnes.plugins[0].capabilities, {
+  ui: true,
+  store: true,
+  wake: true,
+  network: ['aicloud.agnes-ai.cn', '*.myqcloud.com'],
+  filesystem: { read: ['workspace/*'], write: ['workspace/tmp/posttrain-eval/*'] },
+  managedServices: [{
+    id: 'posttrainworker',
+    scope: 'profile',
+    artifact: { kind: 'in-process' },
+    healthPath: '/health',
+    listeners: [],
+    startupTimeoutMs: 30000,
+    shutdownTimeoutMs: 5000,
+    apiVersion: '1.0.0',
+    requires: [],
+  }],
+  'tools.invoke': true,
+}, 'Adding the interface must not change the packed plugin grants')
 
 let privateConfig
 try { privateConfig = parseEnv(await readFile(new URL('../.env.local', import.meta.url), 'utf8')) }
