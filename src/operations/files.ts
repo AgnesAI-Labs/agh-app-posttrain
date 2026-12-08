@@ -1,0 +1,47 @@
+import { createHash } from 'node:crypto'
+import type { OwnedStore } from '@agnes/extension-api'
+import type { OperationContext } from './context.js'
+import { keyFor } from '../planning/state.js'
+const sha = (s: string) => createHash('sha256').update(s).digest('hex')
+const key = (scope: string, path: string) => `ui-file:${sha(scope)}:${sha(path)}`
+const CHUNK = 24000
+export function putFile(store: OwnedStore, scope: string, path: string, bytes: Uint8Array, exclusive = true) {
+  if (bytes.length > 2 * 1024 * 1024) throw Error('UI_FILE_TOO_LARGE')
+  const id = key(scope, path)
+  store.transaction(() => {
+    if (exclusive && store.get(id)) throw Error('UI_FILE_ALREADY_EXISTS')
+    let used=0,cursor:string|undefined
+    do {const page=store.scan({prefix:'ui-file:',limit:128,...(cursor?{cursor}:{})});for(const row of page.rows)if(row.key!==id&&typeof row.value==='object'&&row.value&&'size' in row.value)used+=Number(row.value.size);cursor=page.nextCursor}while(cursor)
+    if(used+bytes.length>6*1024*1024)throw Error('UI_LOCAL_STORAGE_FULL')
+    const count = Math.ceil(bytes.length / CHUNK)
+    for (let n = 0; n < count; n++) store.set(`${id}:${n}`, Buffer.from(bytes.subarray(n * CHUNK, (n + 1) * CHUNK)).toString('base64'))
+    store.set(id, { size: bytes.length, count, sha256: createHash('sha256').update(bytes).digest('hex') })
+  })
+}
+export function fileBytes(store: OwnedStore, scope: string, path: string) {
+  const id = key(scope, path), meta = store.get(id) as { size: number; count: number; sha256: string } | undefined
+  if (!meta) return undefined
+  const bytes = Buffer.concat(Array.from({ length: meta.count }, (_, n) => {
+    const value = store.get(`${id}:${n}`); if (typeof value !== 'string') throw Error('UI_FILE_INCOMPLETE'); return Buffer.from(value, 'base64')
+  }))
+  if (bytes.length !== meta.size || createHash('sha256').update(bytes).digest('hex') !== meta.sha256) throw Error('UI_FILE_CHANGED')
+  return bytes
+}
+export function overlayFiles(context: Pick<OperationContext, 'store' | 'session' | 'operationScope' | 'fs' | 'origin' | 'signal'>): OperationContext['fs'] {
+  const scope = keyFor(context), base = context.fs
+  const read = (path: string) => context.store ? fileBytes(context.store, scope, path) : undefined
+  return { ...base,
+    async stat(path) { context.signal.throwIfAborted(); const bytes = read(path); return bytes ? { kind: 'file' as const, size: bytes.length, mtimeMs: 0 } : base.stat(path) },
+    async read(path, options) { context.signal.throwIfAborted(); const bytes = read(path); return bytes ? bytes.subarray(options?.offset ?? 0, (options?.offset ?? 0) + (options?.limit ?? bytes.length)) : base.read(path, options) },
+    async create(path, bytes) {
+      context.signal.throwIfAborted()
+      if (context.origin !== 'visual') { if (!base.create) throw Error('EXCLUSIVE_FILE_CREATE_REQUIRED'); return base.create(path, bytes) }
+      const root = (context.session?.workspaceRoot ?? `/posttrain-console/${sha(scope)}`) .replace(/\\/g, '/') + '/tmp/posttrain-eval/'
+      if (!path.replace(/\\/g, '/').startsWith(root) || !context.store) throw Error('UI_FILE_PATH_REFUSED')
+      putFile(context.store, scope, path, bytes)
+      return { size: bytes.length, sha256: createHash('sha256').update(bytes).digest('hex') }
+    },
+  }
+}
+
+export function deleteFile(store:OwnedStore,scope:string,path:string){const id=key(scope,path),meta=store.get(id) as any;if(!meta)return;store.transaction(()=>{for(let n=0;n<meta.count;n++)store.delete(`${id}:${n}`);store.delete(id)})}

@@ -1,0 +1,99 @@
+import { createHash, randomUUID } from 'node:crypto'
+import type { OwnedStore } from '@agnes/extension-api'
+import type { OperationContext } from './context.js'
+import { keyFor, read as readPlan, type StateContext } from '../planning/state.js'
+export type WorkspaceTask = {
+  id: string; revision: number; tool: string; args: Record<string, any>; title: string; updatedAt: string
+  source: 'conversation' | 'visual'; savedDraft?: boolean
+  run?: { runId: string; specDigest: string; phase: string; kind?: string; operation?: string; platformDefaults?: boolean }
+  preparedArgsDigest?: string
+}
+const clone = <T>(v: T): T => JSON.parse(JSON.stringify(v))
+export const hashValue = (v: unknown) => createHash('sha256').update(JSON.stringify(v)).digest('hex')
+export const taskPrefix = (scope: string) => `ui-task:${hashValue(scope)}:`
+const activeKey = (scope: string) => `ui-active:${hashValue(scope)}`
+const runKey = (scope: string, runId: string) => `ui-run:${hashValue(scope)}:${runId}`
+export const taskTitles: Record<string, string> = {
+  posttrain_plan: '训练草案', posttrain_training_prepare: '模型训练', posttrain_upload_prepare: '上传训练集',
+  posttrain_eval_prepare: '导入本地题集', deployment: '部署模型', evaluation: '模型评测',
+  'freeze-benchmark': '登记云端题集', 'model-import': '导入模型', 'model-download': '下载模型', 'model-release': '退役模型',
+  'lease-acquire': '预留评测资源', 'lease-release': '释放评测资源', 'stop-deployment': '停止部署', chat: '模型试聊', 'benchmark-default': '评测生成设置',
+}
+export function workspaceTasks(context: StateContext) {
+  if (!context.store) return []
+  const tasks: WorkspaceTask[] = []; let cursor: string | undefined
+  do { const page = context.store.scan({ prefix: taskPrefix(keyFor(context)), limit: 128, ...(cursor ? { cursor } : {}) }); tasks.push(...page.rows.map(r => r.value as unknown as WorkspaceTask)); cursor = page.nextCursor } while (cursor)
+  return tasks.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).slice(0, 64)
+}
+export function getTask(store: OwnedStore, scope: string, id: string) { return store.get(taskPrefix(scope) + id) as WorkspaceTask | undefined }
+export function workspaceState(context: StateContext) {
+  const tasks = workspaceTasks(context), activeTaskId = context.store?.get(activeKey(keyFor(context))) ?? null
+  const plan = context.store ? readPlan(context) : undefined
+  if(!tasks.length&&plan)tasks.push({id:plan.id,revision:0,tool:'posttrain_plan',args:{action:'update',expectedRevision:plan.revision,...plan.request,projectId:plan.projectId,modelId:plan.modelId,datasetId:plan.datasetId,...(plan.recipeId?{recipeId:plan.recipeId}:{}),...(plan.trainingOptions?{trainingOptions:plan.trainingOptions}:{})},title:'训练草案',updatedAt:plan.updatedAt,source:'conversation'})
+  const selected = tasks.find(t => t.id === (context as any).workbenchTaskId) ?? tasks.find(t => t.id === activeTaskId) ?? tasks[0]
+  return { revision: hashValue([tasks, plan?.revision]), activeTaskId, tasks: tasks.map(({args, ...task})=>({...task,operation:args.request?.operation??task.run?.operation??null})), selectedTask: selected ? {...selected,canExecute:!!selected.run && selected.preparedArgsDigest===hashValue(selected.args)} : null, planRevision: plan?.revision ?? null }
+}
+export function saveDraft(context: OperationContext, input: { taskId: string; expectedRevision: number; tool: string; args: Record<string, any> }) {
+  const store = context.store!, scope = keyFor(context)
+  if (Buffer.byteLength(JSON.stringify(input.args)) > 40000) throw Error('UI_DRAFT_TOO_LARGE')
+  return store.transaction(() => {
+    const previous = getTask(store, scope, input.taskId)
+    if ((previous?.revision ?? 0) !== input.expectedRevision) throw Error('UI_REVISION_CONFLICT')
+    if (previous && previous.tool !== input.tool) throw Error('UI_TASK_TYPE_CHANGED')
+    const row: WorkspaceTask = { ...previous, id: input.taskId, revision: input.expectedRevision + 1, tool: input.tool,
+      args: clone(input.args), title: taskTitles[input.args.request?.operation ?? input.tool] ?? '操作草稿',
+      updatedAt: new Date().toISOString(), source: context.origin ?? 'conversation', savedDraft: true }
+    // Training fields are the same canonical draft read by conversation tools. Editing revokes confirmation.
+    if (input.tool === 'posttrain_plan') {
+      const plan = readPlan(context)
+      if (plan) {
+        for (const field of ['goal', 'successCriteria', 'method', 'resourcePreference', 'budget', 'constraints'] as const)
+          plan.request[field] = String(input.args[field] ?? '')
+        for (const field of ['projectId', 'modelId', 'datasetId', 'recipeId', 'trainingOptions', 'modelPage', 'datasetPage'] as const)
+          (plan as any)[field] = Object.hasOwn(input.args, field) ? clone(input.args[field]) : field === 'trainingOptions' ? {} : ['modelPage','datasetPage'].includes(field) ? 1 : null
+        plan.operation = randomUUID(); plan.revision++; plan.updatedAt = row.updatedAt; plan.confirmation = null
+        plan.phase = 'draft-ready'; plan.executionReady = false; plan.blockers = ['草稿已修改，请刷新校验后重新确认训练规划']
+        plan.checks = plan.checks.map(check => ({ ...check, state: 'pending' as const }))
+        store.set(scope, clone(plan) as any)
+      }
+    }
+    store.set(taskPrefix(scope) + row.id, clone(row) as any); store.set(activeKey(scope), row.id)
+    return row
+  })
+}
+export function observeOperation(context: OperationContext, tool: string, input: any, output: any, startedTask?:Pick<WorkspaceTask,'id'|'revision'>) {
+  const store = context.store!; const scope = keyFor(context)
+  if (tool === 'posttrain_project_read') {
+    const key = `ui-catalog:${hashValue(scope)}:${hashValue([input.query, input.args ?? {}])}`
+    const value = { query: input.query, args: input.args ?? {}, value: output, observedAt: new Date().toISOString() }
+    if (Buffer.byteLength(JSON.stringify(value)) <= 60000) store.set(key, clone(value) as any)
+    return
+  }
+  if (!output || tool.endsWith('_read') || tool.endsWith('_list') || tool === 'posttrain_eval_status' || !['posttrain_plan', 'posttrain_upload_prepare', 'posttrain_eval_prepare', 'posttrain_training_prepare', 'posttrain_cloud_prepare'].includes(tool) && !output.runId && !output.digest) return
+  const specDigest=output.specDigest??output.digest
+  const runId = typeof output.runId === 'string' ? output.runId : specDigest&&typeof output.id==='string'?output.id:undefined
+  const previousRun = runId ? store.get(runKey(scope, runId)) : undefined
+  const active = store.get(activeKey(scope)), activeTask = typeof active === 'string' ? getTask(store, scope, active) : undefined
+  const baseTool = tool === 'posttrain_plan' ? tool : tool.startsWith('posttrain_upload_') ? 'posttrain_upload_prepare' : tool.startsWith('posttrain_training_') || tool === 'posttrain_execution_status' ? (output.kind === 'upload' ? 'posttrain_upload_prepare' : 'posttrain_training_prepare') : tool.startsWith('posttrain_eval_') ? 'posttrain_eval_prepare' : 'posttrain_cloud_prepare'
+  const compatible = activeTask && (!activeTask.run || activeTask.run.phase === 'prepared') && activeTask.tool === baseTool && (baseTool !== 'posttrain_cloud_prepare' || activeTask.args.request?.operation === (input.request?.operation ?? output.operation))
+  let id = context.workbenchTaskId ?? (typeof previousRun === 'string' ? previousRun : compatible ? activeTask!.id : output.id ?? runId ?? randomUUID())
+  store.transaction(() => {
+    if(tool.endsWith('_prepare')&&startedTask&&startedTask.id===id&&(getTask(store,scope,id)?.revision??0)!==startedTask.revision)id=randomUUID()
+    const previous = getTask(store, scope, id)
+    let args = previous?.args ?? input
+    if (tool === 'posttrain_plan') {
+      const plan = readPlan(context)
+      if (plan) args = { action: 'update', expectedRevision: plan.revision, ...plan.request, projectId: plan.projectId, modelId: plan.modelId, datasetId: plan.datasetId,
+        ...(plan.recipeId ? { recipeId: plan.recipeId } : {}), ...(plan.trainingOptions ? { trainingOptions: plan.trainingOptions } : {}) }
+    } else if (tool.endsWith('_prepare')) args = input
+    const row: WorkspaceTask = { ...previous, id, revision: (previous?.revision ?? 0) + (!previous || hashValue(previous.args) !== hashValue(args) ? 1 : 0), tool: previous?.tool ?? baseTool, args: clone(args),
+      title: taskTitles[input.request?.operation ?? output.operation ?? baseTool] ?? '后训练操作', updatedAt: new Date().toISOString(), source: context.origin ?? 'conversation',
+      ...(runId && specDigest ? { run: { runId, specDigest, phase: output.phase, kind: output.kind, operation: output.operation,
+        platformDefaults: !Object.keys(output.spec?.trainingOptions ?? {}).length } } : {}) }
+    if (tool.endsWith('_prepare')) row.preparedArgsDigest = hashValue(row.args)
+    if (Buffer.byteLength(JSON.stringify(row)) > 60000) { row.args = { request: { operation: input.request?.operation, projectId: input.request?.projectId }, source: '见执行记录' } }
+    if(previous && hashValue([previous.args,previous.run,previous.tool,previous.preparedArgsDigest]) === hashValue([row.args,row.run,row.tool,row.preparedArgsDigest])) return
+    store.set(taskPrefix(scope) + id, clone(row) as any); store.set(activeKey(scope), id)
+    if (runId) store.set(runKey(scope, runId), id)
+  })
+}

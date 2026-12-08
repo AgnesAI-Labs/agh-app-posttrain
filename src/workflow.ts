@@ -1,0 +1,87 @@
+import { defineTool } from '@agnes/plugin-runtime'
+import { Type } from '@sinclair/typebox'
+
+/** Guidance only: no task state, authority, remote calls or implied continuation. */
+const routes = {
+  'training-plan': {
+    label: '仅规划训练', requiresTrainingPlan: true,
+    requiredInputs: ['项目', '训练目标与验收条件', '候选模型和训练数据'],
+    preparation: '查询与补全训练草案，不准备或提交训练请求。',
+    tools: ['posttrain_plan', 'posttrain_plan_read'],
+    stopAfter: '草案已确认；确认不授权准备或提交训练',
+  },
+  training: {
+    label: '训练模型', requiresTrainingPlan: true,
+    requiredInputs: ['项目', '训练目标与验收条件', '可训练模型版本', '就绪训练数据'],
+    preparation: '模型选择、数据上传可独立准备，无固定先后；提交前需确认训练草案且输入就绪。',
+    tools: ['posttrain_plan', 'posttrain_training_prepare', 'posttrain_training_submit', 'posttrain_execution_status'],
+    stopAfter: '训练结果已查询；不自动部署或评测',
+  },
+  evaluation: {
+    label: '评测已有模型', requiresTrainingPlan: false,
+    requiredInputs: ['项目', '已有模型或本会话管理的就绪部署', '评测题集', '评测范围与评分器'],
+    preparation: '模型/推理服务和题集可独立准备；就绪后才准备评测请求。已有模型直接用于部署，无需训练。',
+    tools: ['posttrain_project_read', 'posttrain_eval_prepare', 'posttrain_eval_import', 'posttrain_cloud_prepare', 'posttrain_cloud_execute', 'posttrain_cloud_status'],
+    stopAfter: '所请求的评测结果已查询；不自动训练或扩大评测范围',
+    limitation: '评测当前引用本会话/通道管理的 deploymentRunId 和 benchmarkRunId；任意外部地址或其他会话记录不能直接冒用。',
+  },
+  'training-data-upload': {
+    label: '上传训练数据', requiresTrainingPlan: false,
+    requiredInputs: ['项目', '本地文件或附件', '数据格式'],
+    preparation: '只准备文件身份、上传并核对平台校验，无需选择模型或填写训练目标。',
+    tools: ['posttrain_upload_prepare', 'posttrain_upload_execute', 'posttrain_execution_status'],
+    stopAfter: '平台数据版本就绪；不自动规划或训练',
+  },
+  'benchmark-import': {
+    label: '导入本地题集', requiresTrainingPlan: false,
+    requiredInputs: ['本地文件或附件', '题集名称与格式', '预期条数（如用户指定）'],
+    preparation: '本地文件转换、校验并导入插件内置题库；不需要项目、模型、部署或训练数据，也不要求平台连接检查。',
+    tools: ['posttrain_eval_prepare', 'posttrain_eval_import', 'posttrain_eval_status'],
+    stopAfter: 'independentReady=true，题集已登记；不自动冻结云端题集或提交评测',
+  },
+  'benchmark-register': {
+    label: '登记云端评测题集', requiresTrainingPlan: false,
+    requiredInputs: ['项目', '题集来源', '平台可用评分器'],
+    preparation: '使用独立本地题集快照、平台目录或显式用例准备云端题集；不要求模型或部署。',
+    tools: ['posttrain_project_read', 'posttrain_cloud_prepare', 'posttrain_cloud_execute', 'posttrain_cloud_status'],
+    stopAfter: '云端题集版本和快照已核对；不提交评测',
+  },
+  deployment: {
+    label: '部署已有模型', requiresTrainingPlan: false,
+    requiredInputs: ['项目', '可部署模型版本', '平台可用推理规格'],
+    preparation: '直接指定 modelVersionId，核对 serving profiles 后部署；不要求训练或题集。',
+    tools: ['posttrain_project_read', 'posttrain_cloud_prepare', 'posttrain_cloud_execute', 'posttrain_cloud_status'],
+    stopAfter: '推理服务已就绪；只有用户要求时才继续试聊或评测',
+  },
+  chat: {
+    label: '模型试聊', requiresTrainingPlan: false,
+    requiredInputs: ['本会话管理的就绪部署', '用户问题'],
+    preparation: '复用已有部署记录；需要新部署时先单独确认部署，不自动训练或导入题集。',
+    tools: ['posttrain_cloud_status', 'posttrain_cloud_prepare', 'posttrain_cloud_execute'],
+    stopAfter: '返回所请求的回答；不自动评测',
+  },
+  status: {
+    label: '查询进度或结果', requiresTrainingPlan: false,
+    requiredInputs: ['待查询的已有任务或记录'],
+    preparation: '读取原记录和平台观测，不新建草案或业务任务。',
+    tools: ['posttrain_execution_list', 'posttrain_execution_status', 'posttrain_cloud_list', 'posttrain_cloud_status', 'posttrain_eval_status', 'posttrain_project_read'],
+    stopAfter: '返回实际状态或结果',
+  },
+} as const
+const tasks = [...Object.keys(routes), 'unspecified']
+export const taskRouteTool = defineTool({
+  name: 'posttrain_task_route',
+  description: 'Read task-specific prerequisites and stop boundaries for training, evaluation of existing models, independent dataset upload, local benchmark import, cloud benchmark registration, deployment, chat or status. This is guidance only, not authorization, preparation or execution. Choose unspecified when the user has not specified a task; never default every post-training request to a training plan.',
+  parameters: Type.Object({ task: Type.Union(tasks.map(task => Type.Literal(task))) }, { additionalProperties: false }),
+  meta: { isReadOnly: true, isDestructive: false, isConcurrencySafe: true, isOpenWorld: false, replay: 'safe', requiresApproval: 'never' },
+  async execute({ task }, context) {
+    context.signal.throwIfAborted()
+    const route = task === 'unspecified'
+      ? { label: '确认任务用途', requiresTrainingPlan: false, requiredInputs: ['只确认要训练、评测、上传数据、导入题集还是部署'], tools: [], stopAfter: '明确用途后选择相应入口', choices: Object.keys(routes) }
+      : routes[task as keyof typeof routes]
+    const result = { task, ...route, guidanceOnly: true, executionAuthorized: false,
+      toolListMeaning: 'tools 是按需选用的入口集合，不是必须依次执行的清单；已满足的前置条件直接复用。',
+      instruction: '仅补问本任务缺少的信息；只执行用户要求的范围。读目录和准备不等于执行，写操作仍由各工具原生审批。工作台只记录实际操作，不预建整条训练流水线。' }
+    return { structured: result, content: [{ type: 'text' as const, text: JSON.stringify(result) }] }
+  },
+})

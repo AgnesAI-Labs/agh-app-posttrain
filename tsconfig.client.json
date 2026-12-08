@@ -1,0 +1,25 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "types": [
+      "node",
+      "react"
+    ],
+    "typeRoots": [
+      "./node_modules/@types",
+      "../agnes-harness/packages/web-client/node_modules/@types"
+    ],
+    "paths": {
+      "react": [
+        "../agnes-harness/packages/web-client/node_modules/@types/react/index.d.ts"
+      ]
+    }
+  },
+  "include": [
+    "src/ui/client.ts",
+    "src/ui/assets.d.ts",
+    "src/ui/visual.ts"
+  ],
+  "exclude": []
+}

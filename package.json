@@ -1,0 +1,171 @@
+{
+  "name": "@agh/posttrain-plugin",
+  "version": "0.8.3",
+  "private": true,
+  "type": "module",
+  "license": "Apache-2.0",
+  "engines": {
+    "node": ">=24.10"
+  },
+  "packageManager": "pnpm@10.34.5",
+  "exports": {
+    "./package.json": "./package.json",
+    ".": "./dist/index.js"
+  },
+  "files": [
+    "dist/index.js",
+    "client",
+    "skills",
+    "README.md",
+    "docs",
+    "LICENSE",
+    "NOTICE",
+    "THIRD-PARTY-NOTICES.md"
+  ],
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "typecheck": "tsc --noEmit && tsc -p tsconfig.client.json --noEmit",
+    "test": "node --import tsx --test test/adapters.test.mjs test/tools.test.mjs test/plugin.test.mjs test/planning.test.mjs test/training.test.mjs test/cloud.test.mjs test/workbench-renderer.test.mjs",
+    "test:e2e": "node --import tsx --test test/*.e2e.test.mjs",
+    "test:browser": "node scripts/check-workbench-browser.mjs"
+  },
+  "dependencies": {
+    "@agnes/plugin-runtime": "0.0.0",
+    "@agnes/protocol": "0.0.0",
+    "@sinclair/typebox": "0.34.33"
+  },
+  "devDependencies": {
+    "@agnes/resource-control-runtime": "0.0.0",
+    "@agnes/host": "0.0.0",
+    "@types/node": "26.4.1",
+    "typescript": "7.0.2",
+    "tsx": "4.23.13",
+    "esbuild": "0.28.2",
+    "@agnes/web-client": "0.0.0",
+    "@types/react": "18.3.12",
+    "react": "18.3.1",
+    "@modelcontextprotocol/sdk": "1.25.2",
+    "@agnes/extension-api": "5.25.0",
+    "@agnes/web-ui": "0.0.0"
+  },
+  "agnes": {
+    "plugins": [
+      {
+        "id": "ext:agh-posttrain/main",
+        "export": "main",
+        "apiRange": "^5.25.0",
+        "runtime": "in-process",
+        "inject": [
+          "tools",
+          "services",
+          "skills",
+          "profileRuntime"
+        ],
+        "capabilities": {
+          "ui": true,
+          "store": true,
+          "wake": true,
+          "network": [
+            "aicloud.agnes-ai.cn",
+            "*.myqcloud.com"
+          ],
+          "filesystem": {
+            "read": [
+              "workspace/*"
+            ],
+            "write": [
+              "workspace/tmp/posttrain-eval/*"
+            ]
+          },
+          "managedServices": [
+            {
+              "id": "posttrainworker",
+              "scope": "profile",
+              "artifact": {
+                "kind": "in-process"
+              },
+              "healthPath": "/health",
+              "listeners": [],
+              "startupTimeoutMs": 30000,
+              "shutdownTimeoutMs": 5000,
+              "apiVersion": "1.0.0",
+              "requires": []
+            }
+          ],
+          "tools.invoke": true
+        },
+        "metadata": {
+          "displayName": "AGH Post-training",
+          "summary": "Approved training, quality checks, evaluation and hosted deployment using project APIs.",
+          "description": "Public MCP 1.4.19 client with native-approved, session-isolated post-training workflows.",
+          "locales": {
+            "zh-CN": {
+              "displayName": "AGH 后训练",
+              "summary": "原生审批的训练、数据质检、评测、部署与真实进度跟踪。",
+              "description": "直接接入平台公网 MCP，保留原生审批、任务恢复和统一工作台。训练选卡与计费待平台合同。"
+            }
+          }
+        },
+        "configSchema": {
+          "type": "object",
+          "properties": {
+            "credentialDirectory": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 4096,
+              "description": "Absolute directory containing private .env.local; no API address or token in this field."
+            }
+          },
+          "additionalProperties": false
+        }
+      }
+    ],
+    "hostProvidedExternals": {
+      "@agnes/plugin-runtime": "0.0.0",
+      "@sinclair/typebox": "~0.34.0",
+      "@agnes/protocol": "0.0.0"
+    },
+    "metadata": {
+      "displayName": "AGH Post-training",
+      "summary": "Approved training, quality checks, evaluation and hosted deployment using project APIs.",
+      "description": "Public MCP 1.4.19 client with native-approved, session-isolated post-training workflows.",
+      "locales": {
+        "zh-CN": {
+          "displayName": "AGH 后训练",
+          "summary": "原生审批的训练、数据质检、评测、部署与真实进度跟踪。",
+          "description": "直接接入平台公网 MCP，保留原生审批、任务恢复和统一工作台。训练选卡与计费待平台合同。"
+        }
+      },
+      "samplePrompt": {
+        "en": "Evaluate an existing model. Check only the model, benchmark and serving prerequisites; do not train.",
+        "zh-CN": "我想评测一个已有模型，只准备模型、题集和推理服务，不训练。"
+      }
+    },
+    "provides": [
+      "skills",
+      "tool",
+      "ui",
+      "service"
+    ],
+    "clientDescriptors": [
+      {
+        "rowId": "ext:agh-posttrain/main",
+        "path": "./client/agnes.client.json"
+      }
+    ],
+    "application": {
+      "id": "posttrain",
+      "presentation": {
+        "navigation": {
+          "entries": [
+            "@agh/posttrain-plugin#posttrain-workbench"
+          ]
+        }
+      }
+    }
+  },
+  "agnesDocs": {
+    "en": "README.md",
+    "zh-CN": "README.md"
+  }
+}

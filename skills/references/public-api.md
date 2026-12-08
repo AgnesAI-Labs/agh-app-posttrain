@@ -1,0 +1,1 @@
+公网 MCP 1.4.19：https://aicloud.agnes-ai.cn/api/agh-eval/v1/mcp。Streamable HTTP/Bearer；initialize、notifications/initialized、tools/list、tools/call。按 HTTP、JSON-RPC、isError、structuredContent.status 分层，正文取 data；旧协议解析文本，204 无正文。幂等创建键放 arguments.idempotencyKey，评测键仍在 body；整份 runnerSpec 原样复制。

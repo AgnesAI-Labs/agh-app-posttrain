@@ -1,0 +1,57 @@
+[
+  {
+    "name": "posttrain-connect",
+    "title": "MCP 接入",
+    "description": "核对插件直接连接的公网 MCP 身份和私有凭据配置，不安装本地服务。"
+  },
+  {
+    "name": "posttrain-start",
+    "title": "任务入口",
+    "description": "按用户目的分流训练、已有模型评测、独立上传、题集导入、部署、试聊和查询；只补问该任务所需信息，不默认启动训练规划。"
+  },
+  {
+    "name": "posttrain-project",
+    "title": "项目接入",
+    "description": "核对当前身份、项目和平台角色。"
+  },
+  {
+    "name": "posttrain-model",
+    "title": "模型选择",
+    "description": "查询项目模型，按登记来源或公开 HF/ModelScope 仓库导入并核对固定清单与额度。"
+  },
+  {
+    "name": "posttrain-data",
+    "title": "数据准备",
+    "description": "独立上传训练集或导入本地题集；不要求模型选择或训练草案。"
+  },
+  {
+    "name": "posttrain-plan",
+    "title": "方案生成",
+    "description": "仅为明确的训练/微调任务生成和确认草案，不作为上传、题集导入、部署或评测的前置条件。"
+  },
+  {
+    "name": "posttrain-train",
+    "title": "训练提交",
+    "description": "冻结确认的配方和参数，经原生审批提交训练并追踪实际结果。"
+  },
+  {
+    "name": "posttrain-monitor",
+    "title": "进度查询",
+    "description": "在右侧持续观察训练、数据检查、评测和部署的真实状态。"
+  },
+  {
+    "name": "posttrain-evaluate",
+    "title": "评测",
+    "description": "评测已有模型或独立导入题集；无需训练草案或训练数据，按请求范围停止。"
+  },
+  {
+    "name": "posttrain-deploy",
+    "title": "部署和试聊",
+    "description": "独立部署已有模型、试聊与停止服务；不要求训练或题集。"
+  },
+  {
+    "name": "posttrain-recover",
+    "title": "异常与恢复",
+    "description": "核对未知结果、取消和资源收尾。"
+  }
+]

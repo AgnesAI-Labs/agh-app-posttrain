@@ -1,0 +1,165 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { defineAgnesPlugin } from '@agnes/plugin-runtime'
+import { createAuthorTestkit } from '@agnes/host/author-testkit'
+import { trainingTools } from '../src/training/tools.ts'
+import { cloudTools } from '../src/cloud/tools.ts'
+
+test('actual Host requires native approval of the frozen training request and injects proof only after allow-once', async () => {
+  for (const verdict of ['rejected', 'allowed-once']) {
+    let submitted = false, injected = false
+    const trainingOptions={num_train_epochs:1.5,per_device_train_batch_size:2,max_steps:50,lora_rank:16}
+    const tools = trainingTools(async () => ({ get() { return { kind: 'training', spec: {trainingOptions} } }, async submit(scope, runId, specDigest) {
+      submitted = true
+      assert.match(scope, /^plan:[a-f0-9]{64}$/)
+      return { id: runId, kind: 'training', digest: specDigest, phase: 'queued', remoteId: null, updatedAt: '2026-12-04T00:00:00Z', lastError: null,
+        spec: { projectId: 'synthetic', modelName: 'Synthetic', modelId: 'synthetic', datasetName: 'Synthetic', datasetId: 'synthetic',trainingOptions }, artifactsState: 'pending', resourceClosure: 'platform-managed-unconfirmed', artifacts: [] }
+    } }))
+    const original = tools.find(tool => tool.name === 'posttrain_training_submit')
+    const plugin = defineAgnesPlugin({ inject: ['tools'], apply(ctx) {
+      ctx.tools.register({ ...original, async execute(input, context) { injected = !!context.approval; return original.execute(input, context) } })
+    } })
+    const kit = await createAuthorTestkit({ plugin, version: '0.2.0', capabilities: { store: true, ui: true },
+      approval: async () => ({ verdict, answeredBy: { id: 'synthetic-reviewer', org: 'local', role: 'owner', deptPath: [], attrs: {} } }) })
+    try {
+      const session = await kit.openSession()
+      const result = await session.invoke('posttrain_training_submit', { runId: '44444444-4444-4444-8444-444444444444', specDigest: 'a'.repeat(64), platformDefaults: false })
+      await session.assertApproval(verdict)
+      assert.equal(submitted, verdict === 'allowed-once', JSON.stringify(result)); assert.equal(injected, verdict === 'allowed-once', JSON.stringify(result))
+      if (verdict === 'rejected') { assert.equal(result.isError, true); await session.assertRefused('posttrain_training_submit'); assert.deepEqual(await session.effects(), []) }
+      else { assert.equal(result.structured.phase, 'queued'); assert.ok((await session.effects()).some(event => event.type === 'effect/settled')) }
+    } finally { await kit.dispose() }
+  }
+})
+
+test('actual Host gates cloud execute/cancel behind native approval and rejects unapproved effects', async () => {
+  for (const name of ['posttrain_cloud_execute', 'posttrain_cloud_cancel']) for (const verdict of ['rejected', 'allowed-once']) {
+    let executed = false
+    const record = { id: '44444444-4444-4444-8444-444444444444', input: { operation: 'deployment', projectId: '11111111-1111-4111-8111-111111111111' },
+      digest: 'a'.repeat(64), phase: 'queued', remoteId: null, createdAt: '2026-12-04T00:00:00Z', observedAt: null, observation: null, lastError: null }
+    const apply = async () => { executed = true; return record }
+    const tools = cloudTools(async () => ({ get: () => record, execute: apply, cancel: apply }))
+    const original = tools.find(tool => tool.name === name)
+    const plugin = defineAgnesPlugin({ inject: ['tools'], apply(ctx) { ctx.tools.register(original) } })
+    const kit = await createAuthorTestkit({ plugin, version: '0.3.0', capabilities: { store: true, ui: true },
+      approval: async () => ({ verdict, answeredBy: { id: 'synthetic-reviewer', org: 'local', role: 'owner', deptPath: [], attrs: {} } }) })
+    try {
+      const session = await kit.openSession()
+      const result = await session.invoke(name, { runId: record.id, specDigest: record.digest })
+      await session.assertApproval(verdict)
+      assert.equal(executed, verdict === 'allowed-once', JSON.stringify(result))
+      if (verdict === 'rejected') assert.deepEqual(await session.effects(), [])
+      else assert.equal(result.structured.phase, 'queued', JSON.stringify(result))
+    } finally { await kit.dispose() }
+  }
+})
+
+test('actual Host and code bridge preserve preparation blockers and accept explicit platform-default SFT without submission', async () => {
+  const { createRequire } = await import('node:module')
+  const { pathToFileURL } = await import('node:url')
+  const require = createRequire(new URL('../../agnes-harness/packages/cli/package.json', import.meta.url))
+  const { createBridge } = await import(pathToFileURL(require.resolve('@agnes/code')).href)
+  const { TrainingEngine } = await import('../src/training/engine.ts')
+  const { keyFor } = await import('../src/planning/state.ts')
+  const project = '11111111-1111-4111-8111-111111111111', model = '22222222-2222-4222-8222-222222222222', data = '33333333-3333-4333-8333-333333333333'
+  let preference = 'A100', calls = 0, engine
+  const plan = { id: 'synthetic', revision: 1, operation: 'synthetic', checks: [], updatedAt: '2026-12-04T00:00:00Z', phase: 'confirmed-draft', projectId: project, modelId: model, datasetId: data, modelPage: 1, datasetPage: 1,
+    projects: [{ id: project, name: 'Synthetic project' }], models: [{ id: model, name: 'Synthetic model' }], datasets: [{ id: data, name: 'Synthetic dataset' }],
+    request: { goal: 'SFT', successCriteria: 'Review', budget: '', method: 'SFT 指令微调（配方由平台决定）' } }
+  const prepare = trainingTools(async () => engine).find(tool => tool.name === 'posttrain_training_prepare')
+  const plugin = defineAgnesPlugin({ inject: ['tools'], apply(ctx) { ctx.tools.register({ ...prepare, async execute(input, context) {
+    context.store.set(keyFor(context), { ...plan, request: { ...plan.request, resourcePreference: preference } })
+    engine = new TrainingEngine(context.store, async (path, init = {}) => {
+      calls++; assert.equal(init.method ?? 'GET', 'GET')
+      if (path === '/v1/projects') return { items: [{ projectId: project, role: 'editor' }] }
+      if (path.includes('/datasets?')) return { items: [{ id: data, state: 'ready', can_train: true }] }
+      if (path.endsWith('/inputs')) return { models: [model], datasets: [data] }
+      if (path.includes('/models?')) return { items: [{ id: model, ready_at: '2026-12-01T00:00:00Z' }] }
+      if (path.startsWith('/v1/base-models?')) return { items: [{ id: model, ready_at: '2026-12-01T00:00:00Z' }] }
+      throw Error('UNEXPECTED_ROUTE')
+    }, context.signal)
+    return prepare.execute(input, context)
+  } }) } })
+  const kit = await createAuthorTestkit({ plugin, version: '0.3.2', capabilities: { store: true, ui: true, wake: true } })
+  try {
+    const session = await kit.openSession()
+    const bridge = createBridge({ signal: new AbortController().signal, tools: { list: () => [prepare], invoke: (name, args) => session.invoke(name, args) } })
+    const invoke = id => bridge({ jsonrpc: '2.0', id, method: 'bridge.tools.invoke', params: { name: prepare.name, args: {} } })
+    const blocked = await invoke('blocked')
+    assert.equal(blocked.error, undefined); assert.equal(blocked.result.code, 'CARD_SELECTION_NOT_SUPPORTED_REMOVE_CONSTRAINT_OR_WAIT')
+    assert.equal(blocked.result.trainingSubmitted, false); assert.equal(calls, 0)
+    preference = '平台默认训练卡'
+    const frozen = await invoke('default-sft')
+    assert.equal(frozen.error, undefined); assert.equal(frozen.result.phase, 'prepared', JSON.stringify(frozen))
+    assert.equal(frozen.result.remoteId, null); assert.ok(calls > 0)
+  } finally { await kit.dispose() }
+})
+
+test('actual Host code bridge reports cloud preparation blockers without creating unknown outcomes', async () => {
+  const { createRequire } = await import('node:module')
+  const { pathToFileURL } = await import('node:url')
+  const require = createRequire(new URL('../../agnes-harness/packages/cli/package.json', import.meta.url))
+  const { createBridge } = await import(pathToFileURL(require.resolve('@agnes/code')).href)
+  const { BenchmarkDatasetFormatError } = await import('../src/cloud/errors.ts')
+  let code = 'EXECUTION_NOT_FOUND'
+  const prepare = cloudTools(async () => ({ async prepare() { if (code === 'BENCHMARK_DATASET_FORMAT_REQUIRED') throw new BenchmarkDatasetFormatError({ id: '33333333-3333-4333-8333-333333333333', dataset: { format: 'alpaca-sft-v1' }, spec: { projectId: '11111111-1111-4111-8111-111111111111', path: 'heldout.jsonl', name: 'Synthetic heldout' } }); throw Object.assign(Error(code), { allowedScorers: ['exact-text-v1'], secret: 'PRIVATE' }) } })).find(tool => tool.name === 'posttrain_cloud_prepare')
+  const plugin = defineAgnesPlugin({ inject: ['tools'], apply(ctx) { ctx.tools.register(prepare) } })
+  const kit = await createAuthorTestkit({ plugin, version: '0.3.3', capabilities: { store: true, ui: true, wake: true } })
+  try {
+    const session = await kit.openSession()
+    const bridge = createBridge({ signal: new AbortController().signal, tools: { list: () => [prepare], invoke: (name, args) => session.invoke(name, args) } })
+    for (code of ['EXECUTION_NOT_FOUND', 'BENCHMARK_DATASET_FORMAT_REQUIRED', 'BENCHMARK_SCORER_NOT_AVAILABLE', 'ORIGINAL_OPERATION_MUST_BE_RESOLVED']) {
+      const result = await bridge({ jsonrpc: '2.0', id: code, method: 'bridge.tools.invoke', params: { name: prepare.name, args: {
+        request: { operation: 'freeze-benchmark', projectId: '11111111-1111-4111-8111-111111111111', name: 'Synthetic', datasetRunId: '33333333-3333-4333-8333-333333333333' } } } })
+      assert.equal(result.error, undefined); assert.equal(result.result.code, code, JSON.stringify(result))
+      if (code === 'BENCHMARK_DATASET_FORMAT_REQUIRED') assert.deepEqual(result.result.recovery.arguments, { path: 'heldout.jsonl', inputFormat: 'alpaca-sft-v1', benchmarkId: 'heldout-33333333', name: 'Synthetic heldout' })
+      assert.equal(result.result.remoteWriteDispatched, false); assert.doesNotMatch(JSON.stringify(result), /PRIVATE|internal bridge error|TOOL_OUTCOME_UNKNOWN/)
+    }
+    const effects = await session.effects()
+    assert.ok(effects.filter(event => event.type === 'effect/settled').every(event => event.data.outcome === 'ok'))
+  } finally { await kit.dispose() }
+})
+
+test('actual Host consolidates native legacy surfaces into one read-only workbench and keeps its identity on updates', async () => {
+  const { fileURLToPath } = await import('node:url')
+  const { defineTool } = await import('@agnes/plugin-runtime')
+  const { Type } = await import('@sinclair/typebox')
+  const { publishWorkbench, readWorkbench, workbenchHandle } = await import('../src/workbench.ts')
+  const { TrainingEngine } = await import('../src/training/engine.ts')
+  const { executionSurface } = await import('../src/training/workbench.ts')
+  const { keyFor } = await import('../src/planning/state.ts')
+  const plugin = defineAgnesPlugin({ inject: ['tools'], apply(ctx) { ctx.tools.register(defineTool({
+    name: 'synthetic_workbench', description: 'Publish a synthetic workbench without business API access.', parameters: Type.Object({ step: Type.Integer({ minimum: 1, maximum: 2 }) }),
+    meta: { isReadOnly: false, isDestructive: false, isConcurrencySafe: false, isOpenWorld: false, replay: 'idempotent', requiresApproval: 'never' },
+    async execute(input, context) {
+      const engine = new TrainingEngine(context.store, async () => assert.fail('No business API may be called'), context.signal)
+      const scope = keyFor(context)
+      const training = engine.prepare(scope, { projectId: '11111111-1111-4111-8111-111111111111', modelId: '22222222-2222-4222-8222-222222222222', datasetId: '33333333-3333-4333-8333-333333333333', modelName: 'Synthetic model', datasetName: 'Synthetic data', goal: 'SFT' }, null)
+      const upload = engine.prepareUpload(scope, { projectId: training.spec.projectId, path: 'synthetic.json', name: 'Synthetic data', size: 10, sha256: 'a'.repeat(64), source: 'workspace' })
+      if (input.step === 1) for (const record of [training, upload]) {
+        const id = `legacy-${record.id}`
+        const rendered = await context.tools.invoke('ui_render', { surface: executionSurface(record, id, 1) }, { signal: context.signal })
+        assert.equal(Boolean(rendered.isError), false, JSON.stringify(rendered))
+        context.store.set(`execution-ui:${record.id}`, { id, revision: 1 })
+      }
+      training.phase = 'running'; training.observation = { trainer_summary: { global_step: input.step, last_loss: 1 / input.step, trend: [{ step: input.step, loss: 1 / input.step }] } }; engine.save(training)
+      const workbench = await publishWorkbench(context, { executions: engine.list(scope) })
+      return { content: [{ type: 'text', text: JSON.stringify({ workbench }) }], structured: { workbench, snapshot: readWorkbench(context), handle: workbenchHandle(context) } }
+    } })) } })
+  const kit = await createAuthorTestkit({ plugin, version: '0.3.4', packageDirs: { '@agnes/base': fileURLToPath(new URL('../../agnes-harness/packages/base/', import.meta.url)) }, capabilities: { store: true, ui: true }, approval: async () => ({ verdict: 'allowed-once', answeredBy: { id: 'synthetic-reviewer', org: 'local', role: 'owner', deptPath: [], attrs: {} } }) })
+  try {
+    const session = await kit.openSession()
+    const initial = await session.invoke('synthetic_workbench', { step: 1 })
+    assert.equal(initial.structured?.workbench, true, JSON.stringify(initial))
+    assert.equal((await session.uiRead()).surfaces.filter(row => row.status === 'open').length, 0)
+    assert.equal(initial.structured.snapshot.state, 'ready'); assert.equal(initial.structured.handle.native, true)
+    const current = await session.invoke('synthetic_workbench', { step: 2 })
+    assert.equal(current.structured.workbench, true)
+    assert.equal(current.structured.handle.id, initial.structured.handle.id)
+    assert.ok(Object.values(current.structured.snapshot.view.data).some(value => value && typeof value === 'object' && value.step === 2))
+    assert.equal((await session.uiRead()).surfaces.filter(row => row.status === 'open').length, 0)
+    const facts = await session.facts()
+    assert.ok(!facts.some(row => row.type === 'tool/result' && row.data.code === 'TOOL_OUTCOME_UNKNOWN'))
+  } finally { await kit.dispose() }
+})
+
