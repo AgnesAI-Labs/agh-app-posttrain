@@ -1,14 +1,16 @@
-import {canLaunchAssistance,handoffAssistance} from './assist.js'
+import {canLaunchAssistance,handoffAcceptedTask,recoverAcceptedTask} from './assist.js'
 import {useLogin} from './login.js'
 import {operationMessage} from './operation-feedback.js'
 import {useCopy} from './locale.js'
 import {useEffect,useRef,useState} from 'react'
 import type {ClientContext} from '@agnes/web-client'
 import css from './visual.css'
-import {observeApprovalChanges,waitEffectReceipt} from './effect-receipt.js'
+import {approvalEnded,operationNotRecorded,readOriginalReceipt,waitEffectReceipt,type EffectRequest} from './effect-receipt.js'
 export type Row=Record<string,any>
 const unwrap=(v:any):any=>v?.output??v
 const clone=(v:any)=>JSON.parse(JSON.stringify(v))
+const approvalService='posttrain.ui.execute'
+type Recovery={taskId:string;ticketId:string;operationId:string;handoff?:boolean;needsReview?:boolean}
 export function useVisualWorkspace({ctx,state,onSelect,refresh,workspaceId,onDirtyChange}: {ctx:ClientContext;state?:Row;workspaceId:string;onDirtyChange?(value:boolean):void;onSelect(id:string):void;refresh():void}) {
   const t=useCopy(ctx),connection=useLogin(ctx),assistAvailable=canLaunchAssistance(ctx)
   const [agentAssist,setAgentAssist]=useState(false),assistRef=useRef(false)
@@ -16,12 +18,15 @@ export function useVisualWorkspace({ctx,state,onSelect,refresh,workspaceId,onDir
   const pendingFile=useRef<File>(),[pickedFile,setPickedFile]=useState<File>()
   const [messageVars,setMessageVars]=useState<Record<string,string|number>>()
   const setNotice=(source:string,vars?:Record<string,string|number>)=>{setMessage(source);setMessageVars(vars)}
-  const ready=workspaceId, identity=useRef(ready);identity.current=ready
+  const ready=workspaceId,loginEpoch=connection.status?.epoch,binding=ctx.availability.getSnapshot()
+  const identity=useRef({ready,loginEpoch,failed:connection.failed});identity.current={ready,loginEpoch,failed:connection.failed}
+  const [recoverable,setRecoverable]=useState<Recovery[]>([]),resolved=useRef(new Set<string>()),replayed=useRef(new Set<string>())
   const [catalog,setCatalog]=useState<Row[]>([]),[catalogStatus,setCatalogStatus]=useState<'loading'|'ready'|'unavailable'>('loading'),[selected,setSelected]=useState(''),[tool,setTool]=useState('posttrain_plan'),[args,setArgs]=useState<Row>({action:'start'}),[revision,setRevision]=useState(0),[dirty,setDirty]=useState(false),[conflict,setConflict]=useState<Row|null>(null),[busy,setBusy]=useState(false),[message,setMessage]=useState(''),[lastResult,setLastResult]=useState<any>(null),[nativeApproval,setNativeApproval]=useState(false)
   const form=useRef<HTMLDivElement>(null),planRevision=useRef(state?.planRevision??0)
   const live=useRef(true), edit=useRef({selected,tool,args,revision,dirty});edit.current={selected,tool,args,revision,dirty}
-  const busyRef=useRef(false), saveTimer=useRef<ReturnType<typeof setTimeout>>(), pending=useRef<{service:string;operationId:string}>()
-  const valid=()=>live.current&&identity.current===ready&&ctx.availability.getSnapshot()?.availability==='active'&&!connection.failed
+  const busyRef=useRef(false), saveTimer=useRef<ReturnType<typeof setTimeout>>()
+  const mountedHere=()=>live.current&&identity.current.ready===ready&&identity.current.loginEpoch===loginEpoch
+  const valid=()=>mountedHere()&&!identity.current.failed&&binding?.availability==='active'&&ctx.availability.getSnapshot()===binding
   useEffect(()=>{live.current=true;const sheet=new CSSStyleSheet();sheet.replaceSync(css);document.adoptedStyleSheets=[...document.adoptedStyleSheets,sheet];ctx.profile.services.query('posttrain.console.catalog',{}).then((v:any)=>{if(!valid())return;const result=unwrap(v);setCatalog(result.tools??[]);setCatalogStatus('ready')}).catch(()=>{if(valid()){setCatalogStatus('unavailable');setNotice('控制台操作服务暂不可用；已有记录仍可查看。')}});return()=>{live.current=false;clearTimeout(saveTimer.current);document.adoptedStyleSheets=document.adoptedStyleSheets.filter(s=>s!==sheet)}},[ctx,ready,connection.failed])
   useEffect(()=>{
     const incoming=state?.selectedTask
@@ -37,63 +42,123 @@ export function useVisualWorkspace({ctx,state,onSelect,refresh,workspaceId,onDir
     if(receipt?.state&&receipt.state!=='completed')throw Error(receipt.code??receipt.state)
     return receipt
   }
+  function retain(record:Recovery,keep:boolean){
+    setRecoverable(rows=>keep?[...rows.filter(row=>row.operationId!==record.operationId),record]:rows.filter(row=>row.operationId!==record.operationId))
+    if(!keep)resolved.current.add(record.operationId)
+  }
+  async function finish(request:EffectRequest,initial:unknown,recovery?:Recovery,mode:'submit'|'background'|'manual'='submit'){
+    const background=mode==='background'
+    const receipt=await waitEffectReceipt(ctx,request,initial,{valid,replayed:replayed.current,resumeUnrecorded:mode==='manual',...(background?{maxReads:1}:{}),onWait:state=>{
+      if(state==='approval-required'){form.current?.closest('dialog')?.close();setNativeApproval(true)}
+      else setNativeApproval(false)
+      setNotice(state==='approval-required'?'等待原生审批；批准前不会执行。':'操作处理中…')
+    }})
+    if(!valid())throw Error('CONSOLE_WORKSPACE_CHANGED')
+    // A failed read leaves the last observed approval visible above the business drawer.
+    // Restore the drawer only after a scoped receipt confirms that approval has ended.
+    if(receipt)setNativeApproval(receipt.state==='approval-required'&&!approvalEnded(receipt))
+    const resolve=()=>{if(recovery)retain(recovery,false)}
+    if(receipt&&approvalEnded(receipt)){
+      resolve()
+      throw Error(receipt.approvalStatus==='rejected'||receipt.code==='APPROVAL_REFUSED'?'操作被拒绝；当前输入仍保留。':'原生审批已结束；未执行操作。')
+    }
+    if(receipt&&operationNotRecorded(receipt)){
+      if(recovery&&!recovery.needsReview)retain({...recovery,needsReview:true},true)
+      throw Error('原操作尚待核对，请继续核对原记录，勿重复提交。')
+    }
+    let output=receipt?.state==='completed'?unwrap(receipt):undefined
+    const nativePending=recovery?.handoff&&(receipt?.state==='running'||receipt?.state==='completed')
+    if(ctx.profile.handoffs&&(nativePending||output?.assistancePending===true||output?.assistance?.launchProtocol==='host-v1'||receipt?.state==='unknown')){
+      setNotice('正在核对原云任务是否已受理；请勿重复提交。')
+      const accepted=await recoverAcceptedTask(ctx,workspaceId,request,valid,background?1:11)
+      if(accepted.state==='accepted')output={...output,assistance:accepted.assistance,assistancePending:false}
+      else if(accepted.state==='pending')return {...output,assistancePending:true}
+      else if(accepted.state==='unknown'){
+        if(recovery&&!recovery.needsReview)retain({...recovery,needsReview:true},true)
+        throw Error('结果未知，请读取原执行记录核对，勿重复提交。')
+      }else if(output)output={...output,assistance:undefined,assistancePending:false}
+    }
+    if(receipt?.state!=='completed'&&!output?.assistance){
+      if(receipt?.state==='unknown'&&recovery&&!recovery.needsReview)retain({...recovery,needsReview:true},true)
+      if(background&&(receipt?.state==='running'||receipt?.state==='approval-required'))return {assistancePending:true}
+      throw Error(receipt?.state==='unknown'?'结果未知，请读取原执行记录核对，勿重复提交。':receipt?.state==='refused'?'操作被拒绝；当前输入仍保留。':receipt?.state==='running'||receipt?.state==='approval-required'?'原操作仍在等待，请继续核对原记录，勿重复提交。':receipt?.code??'UI_RECEIPT_UNAVAILABLE')
+    }
+    if(output?.isError&&output?.error){resolve();throw Error(output.error)}
+    if(typeof output?.assistance?.id==='string'){
+      setNotice('任务已提交，正在为本任务创建 Agent 会话；请勿重复提交。')
+      try{
+        const handoff=await handoffAcceptedTask(ctx,workspaceId,output.assistance,valid,background?{maxReads:1}:{})
+        if(!valid())throw Error('CONSOLE_WORKSPACE_CHANGED')
+        if(handoff.state==='completed'){
+          resolve()
+          setNotice('任务已提交，Agent 会话已创建，可从 AGH 侧边栏进入。')
+        }else if(handoff.state==='refused'){
+          resolve()
+          setNotice('任务已提交，但未能启动 Agent 会话。请勿重复提交任务。')
+        }else{
+          if(handoff.state==='unknown'&&recovery&&!recovery.needsReview)retain({...recovery,needsReview:true},true)
+          setNotice('任务已提交，Agent 会话尚未确认。请核对原操作，勿重复提交任务。')
+        }
+      }catch{
+        if(!valid())throw Error('CONSOLE_WORKSPACE_CHANGED')
+        setNotice('任务已提交，Agent 会话尚未确认。请核对原操作，勿重复提交任务。')
+      }
+    }else{
+      resolve()
+      if(output?.assistance)setNotice('任务已提交，但未能启动 Agent 会话。请勿重复提交任务。')
+    }
+    return output
+  }
   async function command(action:'save'|'invoke',name:string,input:Row,expected=edit.current.revision,target?:{taskId:string;revision:number}) {
     if(!valid())throw Error('CONSOLE_WORKSPACE_CHANGED')
     const current=edit.current, taskId=target?.taskId??(current.selected||crypto.randomUUID())
     if(!target&&!current.selected){setSelected(taskId);edit.current={...edit.current,selected:taskId}}
+    const requiresApproval=action==='invoke'&&catalog.some(item=>item.name===name&&item.approval)
+    const explicitlyReconciling=Boolean(target&&(name==='posttrain_training_reconcile'||name==='posttrain_cloud_execute'&&input.reconcile===true))
+    if(requiresApproval)for(const row of pending){
+      if(row.taskId!==taskId||resolved.current.has(row.operationId)||explicitlyReconciling&&row.needsReview)continue
+      const previous=await readOriginalReceipt(ctx,approvalService,row.operationId)
+      if(!valid())throw Error('CONSOLE_WORKSPACE_CHANGED')
+      const output=previous.state==='completed'?unwrap(previous):undefined
+      if(approvalEnded(previous)||output&&!row.handoff&&!output.assistance&&!output.assistancePending)retain(row,false)
+      else throw Error('原操作尚待核对，请继续核对原记录，勿重复提交。')
+    }
     const operationId=crypto.randomUUID()
-    const bound=unwrap(await localEffect('posttrain.console.bind',{workspaceId,operationId,taskId,expectedRevision:target?.revision??expected,tool:name,args:input,action,workspaceFile:workspaceFile.current,agentAssist:assistRef.current},{operationId:crypto.randomUUID()}))
+    const agentAssist=!explicitlyReconciling&&assistRef.current
+    const bound=unwrap(await localEffect('posttrain.console.bind',{workspaceId,operationId,taskId,expectedRevision:target?.revision??expected,tool:name,args:input,action,workspaceFile:workspaceFile.current,agentAssist,...(agentAssist&&ctx.profile.handoffs?{nativeHandoff:true}:{})},{operationId:crypto.randomUUID()}))
     if(!valid())throw Error('CONSOLE_WORKSPACE_CHANGED')
     if(bound.error)throw Error(bound.error)
-    pending.current={service:bound.service,operationId:bound.operationId}
-    const requiresApproval=catalog.some(item=>item.name===name&&item.approval)
-    if(requiresApproval){form.current?.closest('dialog')?.close();setNativeApproval(true)}
-    const approvalChanges=observeApprovalChanges()
-    let receipt:any,awaitingApproval=false
-    try{receipt=await ctx.profile.services.effect(bound.service,{ticketId:bound.ticketId},{operationId:bound.operationId})
-    receipt=await waitEffectReceipt(ctx,{service:bound.service,input:{ticketId:bound.ticketId},operationId:bound.operationId},receipt,{valid,approvalChanges,onWait:state=>{
-      awaitingApproval=state==='approval-required'
-      if(awaitingApproval){form.current?.closest('dialog')?.close();setNativeApproval(true)}
-      setNotice(awaitingApproval?'等待原生审批；批准前不会执行。':'操作处理中…')
-    }})
-    awaitingApproval=false
-    }finally{approvalChanges.dispose();if(valid()&&!awaitingApproval)setNativeApproval(false)}
-    if(!valid())throw Error('CONSOLE_WORKSPACE_CHANGED')
-    pending.current=undefined
-    if(receipt?.state&&receipt.state!=='completed')throw Error(receipt.state==='unknown'?'结果未知，请读取原执行记录核对，勿重复提交。':receipt.state==='refused'?'操作被拒绝；当前输入仍保留。':receipt.code??receipt.state)
-    const output=unwrap(receipt)
-    if(output?.isError&&output?.error)throw Error(output.error)
-    if(output.assistance?.id){
-      setNotice('任务已提交，正在为本任务创建 Agent 会话；请勿重复提交。')
-      try{await handoffAssistance(ctx,workspaceId,output.assistance,valid);if(valid())setNotice('任务已提交，Agent 会话已创建，可从 AGH 侧边栏进入。')}
-      catch{if(valid())setNotice('任务已提交。Agent 启动由后台继续尝试，请勿重复提交任务。')}
+    const request={service:bound.service,input:{ticketId:bound.ticketId},operationId:bound.operationId}
+    const recovery=request.service===approvalService?{taskId,ticketId:bound.ticketId,operationId:bound.operationId}:undefined
+    if(recovery){
+      retain(recovery,true)
+      form.current?.closest('dialog')?.close()
+      setNativeApproval(true)
     }
-    refresh();return output
+    const initial=await ctx.profile.services.effect(request.service,request.input,{operationId:request.operationId})
+    return await finish(request,initial,recovery)
   }
-  async function resume(request:Row){
-    if(busyRef.current)return;busyRef.current=true;setBusy(true)
-    const approvalChanges=observeApprovalChanges()
-    let awaitingApproval=nativeApproval
+  async function resume(recovery:Recovery,background=false){
+    if(busyRef.current||!valid()||resolved.current.has(recovery.operationId))return
+    busyRef.current=true;setBusy(true)
     try{
-      const original={service:'posttrain.ui.execute',input:{ticketId:request.ticketId},operationId:request.operationId}
-      pending.current={service:original.service,operationId:original.operationId}
-      let receipt:any=await ctx.profile.services.readOperation(original.service,original.operationId)
-      if(!valid())throw Error('CONSOLE_WORKSPACE_CHANGED')
-      // Only an explicit click may reopen an existing, dismissed native approval.
-      if(receipt.state==='approval-required'){
-        awaitingApproval=true;form.current?.closest('dialog')?.close();setNativeApproval(true)
-        receipt=await ctx.profile.services.effect(original.service,original.input,{operationId:original.operationId})
-      }
-      receipt=await waitEffectReceipt(ctx,original,receipt,{valid,approvalChanges,onWait:state=>{
-        awaitingApproval=state==='approval-required'
-        if(awaitingApproval){form.current?.closest('dialog')?.close();setNativeApproval(true)}
-        setNotice(awaitingApproval?'等待原生审批；批准前不会执行。':'操作处理中…')
-      }})
-      awaitingApproval=false
-      pending.current=undefined
-      if(valid())setNotice(receipt.state==='completed'?'原操作已完成。':'原操作状态：{state}；请核对进度。',receipt.state==='completed'?undefined:{state:receipt.state})
-    }catch(error){report(error)}finally{approvalChanges.dispose();busyRef.current=false;if(valid()){setBusy(false);if(!awaitingApproval)setNativeApproval(false)}refresh()}
+      const output=await finish({service:approvalService,input:{ticketId:recovery.ticketId},operationId:recovery.operationId},undefined,recovery,background?'background':'manual')
+      if(valid()&&!output?.assistancePending){setLastResult(output?.result??output);if(!output?.assistance)setNotice('原操作已完成。')}
+    }catch(error){
+      if(valid()&&error instanceof Error&&error.message==='UI_APPROVAL_STATE_UNAVAILABLE'&&!recovery.needsReview)retain({...recovery,needsReview:true},true)
+      report(error)
+    }finally{busyRef.current=false;if(mountedHere())setBusy(false);if(valid()&&!background)refresh()}
   }
+  const recheck=useRef<()=>Promise<void>>()
+  recheck.current=async()=>{
+    for(const record of pending){
+      if(!valid()||busyRef.current)break
+      if(!record.needsReview)await resume(record,true)
+    }
+  }
+  useEffect(()=>{
+    if(loginEpoch&&valid()&&!busyRef.current)void recheck.current?.()
+  },[ctx,ready,binding,connection.failed,loginEpoch,catalogStatus,state])
   function report(error:any){if(valid())setNotice(error?.message==='UI_APPROVAL_STATE_UNAVAILABLE'?'审批状态暂时无法核对，已停止自动重试。请点击“继续核对原审批”查看原请求。':String(error?.message??error).includes('REVISION')?'请求状态已变化，请重新检查本次配置。':String(error?.message??'操作未完成，请核对原记录。'))}
   async function save() {
     if(busyRef.current||conflict||catalogStatus!=='ready')return false
@@ -118,14 +183,20 @@ export function useVisualWorkspace({ctx,state,onSelect,refresh,workspaceId,onDir
     setSelected(id);setTool(name);setArgs(next);setRevision(0);setConflict(null);setDirty(true);setLastResult(null);setNotice('');pendingFile.current=undefined;setPickedFile(undefined);return true
   }
   async function start(name:string,operation?:string,initial?:Row){return choose(name,operation,initial)}
-  async function loadTask(task:Row){if(busyRef.current)return false;edit.current={selected:task.id,tool:task.tool,args:clone(task.args),revision:task.revision,dirty:false};setSelected(task.id);setTool(task.tool);setArgs(clone(task.args));setRevision(task.revision);setDirty(false);setConflict(null);setLastResult(null);onSelect(task.id);refresh();return true}
+  async function loadTask(task:Row){
+    if(busyRef.current)return false
+    if(task.id!==edit.current.selected){assistRef.current=false;setAgentAssist(false)}
+    const next=clone(task.args)
+    edit.current={selected:task.id,tool:task.tool,args:next,revision:task.revision,dirty:false}
+    setSelected(task.id);setTool(task.tool);setArgs(next);setRevision(task.revision);setDirty(false);setConflict(null);setLastResult(null);onSelect(task.id);refresh();return true
+  }
   async function invoke(name=tool,input=args){
     if(form.current?.querySelector(':invalid')){setNotice('字段格式不正确，请先修正。');return}
     if(busyRef.current||conflict)return
     if(pendingFile.current){const file=pendingFile.current;await materializeFile(file);if(pendingFile.current)return;input=edit.current.args}
     if(edit.current.dirty&&!await save())return
     busyRef.current=true;setBusy(true);setNotice('正在准备操作…')
-    try{if(name==='posttrain_plan'&&input.action!=='start'&&planRevision.current)input={...input,expectedRevision:planRevision.current};const output=await command('invoke',name,input);if(valid()){if(output.result?.structured?.revision&&name==='posttrain_plan')planRevision.current=output.result.structured.revision;setLastResult(output.result??output);if(!output.assistance)setNotice(operationMessage(name,output.result??output));return output.result??output}}catch(error){report(error)}finally{busyRef.current=false;if(valid())setBusy(false);refresh()}
+    try{if(name==='posttrain_plan'&&input.action!=='start'&&planRevision.current)input={...input,expectedRevision:planRevision.current};const output=await command('invoke',name,input);if(valid()){if(output.result?.structured?.revision&&name==='posttrain_plan')planRevision.current=output.result.structured.revision;setLastResult(output.result??output);if(!output.assistance&&!output.assistancePending)setNotice(operationMessage(name,output.result??output));return output.result??output}}catch(error){report(error)}finally{busyRef.current=false;if(mountedHere())setBusy(false);if(valid())refresh()}
   }
   async function refreshOptions(queries:string[],projectId?:string){
     if(busyRef.current||catalogStatus!=='ready')return;busyRef.current=true;setBusy(true)
@@ -162,9 +233,16 @@ export function useVisualWorkspace({ctx,state,onSelect,refresh,workspaceId,onDir
   }
   async function configureAssist(enabled:boolean){
     if(busyRef.current)return
-    if(enabled&&!assistAvailable){setNotice('当前插件界面模式不支持自动创建会话；请在应用中采用完整工作台后使用 Agent 协助。');return}
+    if(enabled&&!assistAvailable){setNotice('当前宿主或界面模式不支持 Agent 协助；请使用支持任务交接的版本。');return}
     assistRef.current=enabled;setAgentAssist(enabled);setNotice('')
   }
-  return {connectionFailed:connection.failed,reconnect:connection.refresh,assistAvailable,agentAssist,configureAssist,nativeApproval,pickedFile,readQuery,catalog,catalogStatus,selected,tool,args,revision,planRevision:planRevision.current,dirty,conflict,busy:busy||connection.failed,message:t(message,messageVars),lastResult,form,pending:pending.current,
-    change,save,invoke,start,loadTask,launch,refreshOptions,recordAction,fileSelected,clearFile,useWorkspaceFile:(value:boolean)=>{workspaceFile.current=value},resume,resolveConflict}
+  const pendingById=new Map<string,Recovery>()
+  for(const record of state?.pending??[])if(!resolved.current.has(record.operationId)&&catalog.some(q=>q.name===record.tool&&q.approval))pendingById.set(record.operationId,record)
+  for(const record of recoverable)if(!resolved.current.has(record.operationId)){
+    const durable=pendingById.get(record.operationId)
+    pendingById.set(record.operationId,{...record,handoff:durable?.handoff??record.handoff})
+  }
+  const pending=[...pendingById.values()]
+  return {connectionFailed:connection.failed,reconnect:connection.refresh,assistAvailable,agentAssist,configureAssist,nativeApproval,pickedFile,readQuery,catalog,catalogStatus,selected,tool,args,revision,planRevision:planRevision.current,dirty,conflict,busy:busy||connection.failed,message:t(message,messageVars),lastResult,form,pending,
+    change,save,invoke,start,loadTask,launch,refreshOptions,recordAction,fileSelected,clearFile,useWorkspaceFile:(value:boolean)=>{workspaceFile.current=value},resume,recover:()=>void recheck.current?.(),resolveConflict}
 }

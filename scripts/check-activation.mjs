@@ -21,8 +21,8 @@ assert.ok(archive, 'Archive path required')
 const root = await mkdtemp(join(tmpdir(), 'posttrain-delivery-'))
 const profile = join(root, 'profiles', 'local-dev')
 await mkdir(profile, {recursive:true})
-writeLock(profile,{...emptyLock('local-dev','5.25.0'),resolvedProfileHash:`sha256-${'0'.repeat(64)}`,seams:Object.fromEntries(['approval','checkpoint','billing','verifier','repair','artifacts','principals'].map(name=>[name,{provider:'local'}])),policySnapshot:{capabilityCeiling:['ui','store','wake','network','filesystem.read','filesystem.write','tools.invoke','managedServices'],workspacePackages:'require-project-trust'}})
-const manager = createPackageManager({dataDir:root,cwd:root,agnesVersion:'5.25.0',references:async()=>[],ceiling:['ui','store','wake','network','filesystem.read','filesystem.write','tools.invoke','managedServices']})
+writeLock(profile,{...emptyLock('local-dev','5.25.0'),resolvedProfileHash:`sha256-${'0'.repeat(64)}`,seams:Object.fromEntries(['approval','checkpoint','billing','verifier','repair','artifacts','principals'].map(name=>[name,{provider:'local'}])),policySnapshot:{capabilityCeiling:['services','ui','store','wake','network','filesystem.read','filesystem.write','tools.invoke','managedServices'],workspacePackages:'require-project-trust'}})
+const manager = createPackageManager({dataDir:root,cwd:root,agnesVersion:'5.25.0',references:async()=>[],ceiling:['services','ui','store','wake','network','filesystem.read','filesystem.write','tools.invoke','managedServices']})
 let host
 const previousFetch=globalThis.fetch
 const remoteCalls=[]
@@ -117,14 +117,13 @@ try {
     const independentApproval=await independentRun(standaloneImport);assert.equal(independentApproval.state,'approval-required',JSON.stringify(independentApproval))
     const decision=(await host.profileServices.listDecisions({kind:'local'})).find(s=>s.handle.id===independentApproval.decision.id)
     assert.ok(decision);assert.match(JSON.stringify(decision),/950/)
-    const {waitEffectReceipt,observeApprovalChanges}=await import('../src/ui/effect-receipt.ts')
-    const approvalBus=new EventTarget(),approvalChanges=observeApprovalChanges(approvalBus)
+    const {waitEffectReceipt}=await import('../src/ui/effect-receipt.ts')
     let approvalWaits=0,resubmissions=0
     const independentImported=await waitEffectReceipt({
-      profile:{services:{async effect(service,input,options){resubmissions++;assert.equal(approvalWaits,4,'Pending native approvals must not be resubmitted');assert.equal(service,standaloneImport.service);assert.deepEqual(input,{ticketId:standaloneImport.ticketId});assert.equal(options.operationId,standaloneImport.operationId);return independentRun(standaloneImport)},async readOperation(service,operationId){return host.profileServices.readOperation({extension:owner,service,operationId},{kind:'local'})}}},
-    },{service:standaloneImport.service,input:{ticketId:standaloneImport.ticketId},operationId:standaloneImport.operationId},independentApproval,{approvalChanges,valid:()=>true,onWait:()=>{},delay:async()=>{
+      profile:{services:{async effect(service,input,options){resubmissions++;assert.equal(approvalWaits,4,'Pending native approvals must not be resubmitted');assert.equal(service,standaloneImport.service);assert.deepEqual(input,{ticketId:standaloneImport.ticketId});assert.equal(options.operationId,standaloneImport.operationId);return independentRun(standaloneImport)},async readOperation(service,operationId,options){return host.profileServices.readOperation({extension:owner,service,operationId,...options},{kind:'local'})}}},
+    },{service:standaloneImport.service,input:{ticketId:standaloneImport.ticketId},operationId:standaloneImport.operationId},independentApproval,{valid:()=>true,onWait:()=>{},delay:async()=>{
       approvalWaits++
-      if(approvalWaits===4){await host.profileServices.answerDecision({handle:decision.handle,revision:decision.revision,commandId:randomUUID(),response:{option:'allowed-once',value:null}},{kind:'local'});approvalBus.dispatchEvent(new CustomEvent('agnes:decisions-changed',{detail:{decisionId:decision.handle.id}}))}
+      if(approvalWaits===4)await host.profileServices.answerDecision({handle:decision.handle,revision:decision.revision,commandId:randomUUID(),response:{option:'allowed-once',value:null}},{kind:'local'})
       else assert.equal((await host.profileServices.readOperation({extension:owner,service:standaloneImport.service,operationId:standaloneImport.operationId},{kind:'local'})).state,'approval-required')
     }})
     assert.equal(resubmissions,1,'Only the answered original approval resumes')

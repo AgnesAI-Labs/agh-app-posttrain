@@ -5,9 +5,14 @@ import type {BoundWakes,OwnedStore,SessionWakePort} from '@agnes/extension-api'
 type Row=Record<string,any>
 type Conversation={session:{key:string;lane:string};store?:OwnedStore}
 export type Assistance=Row&{id:string;owner:string;scope:string;workspaceId:string;taskId:string;runId:string;attempt:number;kind:string;sessionId:string|null;state:string;wakeBinding:string|null;lastSignature:string|null;event:Row|null;unread:boolean;createdAt:string;updatedAt:string}
-type Request={owner:string;scope:string;workspaceId:string;taskId:string;runId:string;kind:string}
+export type AssistanceReceipt={id:string;workspaceId:string;taskId:string;runId:string;attempt:number;kind:string;sessionId:string|null;launchPending:boolean;state:string;error:string|null;unread:boolean;taskPhase:string|null;notification:string|null;handoffOnly:true;launchProtocol:string;createdAt:string;updatedAt:string}
+type Acceptance={state:'accepted';assistance:AssistanceReceipt}|{state:'pending'|'refused'|'unknown'}
+type Request={owner:string;scope:string;workspaceId:string;taskId:string;runId:string;kind:string;handoff?:{loginEpoch:string;operationId:string}}
+type NativeOperation=Pick<Request,'scope'|'workspaceId'|'runId'|'kind'|'owner'>&{loginEpoch:string;operationId:string}
+const intentKey=(input:Pick<Request,'scope'|'runId'>)=>'assist-intent:'+hash([input.scope,input.runId])
 type Runtime={training:{get(scope:string,id:string):any;observe(scope:string,id:string,signal:AbortSignal):Promise<any>};cloud:{get(scope:string,id:string):any;observe(scope:string,id:string,signal:AbortSignal):Promise<any>}}
 const hash=(v:unknown)=>createHash('sha256').update(JSON.stringify(v)).digest('hex')
+const nativeKey=(scope:string,owner:string,workspaceId:string,loginEpoch:string,operationId:string)=>'assist-native-op:'+hash([scope,owner,workspaceId,loginEpoch,operationId])
 const terminal=(r:Row)=>['succeeded','completed','ready','failed','rejected','cancelled','canceled','deleted','expired'].includes(r.phase)
 const errorCode=(error:unknown)=>{const e=error as any;const v=e?.data?.reason??e?.data?.code??e?.code??e?.message;return typeof v==='string'&&/^[A-Z][A-Z0-9_]{1,95}$/.test(v)?v:'ASSIST_UNAVAILABLE'}
 export class AssistCoordinator {
@@ -18,11 +23,11 @@ export class AssistCoordinator {
  private own(id:string,owner:string){const row=this.store.get('assist:'+id) as Assistance|undefined;if(!row||row.owner!==owner)throw Error('ASSIST_ACCESS_DENIED');return row}
  all(owner:string){return this.rows().filter(r=>r.owner===owner).map(r=>this.view(r))}
  private record(row:Assistance){return (row.kind==='training'?this.runtime.training:this.runtime.cloud).get(row.scope,row.runId)}
- private view(row:Assistance){return {id:row.id,workspaceId:row.workspaceId,taskId:row.taskId,runId:row.runId,attempt:row.attempt,kind:row.kind,sessionId:row.mode==='task-chat'&&!row.chatCreated?null:row.sessionId,launchPending:!row.inputQueued&&(!row.sessionId||row.mode==='task-chat')&&!['stopped','archived'].includes(row.state),state:row.state,error:row.error??null,unread:row.unread,taskPhase:row.taskPhase??null,notification:row.event?.state??null,handoffOnly:true,launchProtocol:row.launchProtocol??'legacy',createdAt:row.createdAt,updatedAt:row.updatedAt}}
+ private view(row:Assistance):AssistanceReceipt{return {id:row.id,workspaceId:row.workspaceId,taskId:row.taskId,runId:row.runId,attempt:row.attempt,kind:row.kind,sessionId:row.mode==='task-chat'&&!row.chatCreated?null:row.sessionId,launchPending:!row.inputQueued&&(!row.sessionId||row.mode==='task-chat')&&!['stopped','archived'].includes(row.state),state:row.state,error:row.error??null,unread:row.unread,taskPhase:row.taskPhase??null,notification:row.event?.state??null,handoffOnly:true,launchProtocol:row.launchProtocol??'legacy',createdAt:row.createdAt,updatedAt:row.updatedAt}}
  list(scope:string,owner:string){return this.rows().filter(r=>r.scope===scope&&r.owner===owner).map(r=>this.view(r))}
  prepareRequest(input:Request){
   if(!input.workspaceId||!['training','deployment','evaluation'].includes(input.kind))throw Error('ASSIST_TASK_UNSUPPORTED')
-  const key='assist-intent:'+hash([input.scope,input.runId]),prior=this.store.get(key) as Row|undefined
+  const key=intentKey(input),prior=this.store.get(key) as Row|undefined
   if(prior&&hash(prior)!==hash(input))throw Error('ASSIST_BINDING_CONFLICT')
   if(!prior)this.store.set(key,JSON.parse(JSON.stringify(input)))
  }
@@ -31,15 +36,70 @@ export class AssistCoordinator {
   if(input.kind!=='training'&&!['deployment','evaluation'].includes(record.input?.operation))throw Error('ASSIST_TASK_UNSUPPORTED')
   if(!record.remoteId)throw Error('ASSIST_TASK_NOT_SUBMITTED')
   const attempt=Number(record.attempt??1),index='assist-run:'+hash([input.scope,input.runId,attempt])
-  const row=this.store.transaction(()=>{const saved=this.store.get(index) as string|undefined;if(saved)return this.own(saved,input.owner)
-   const id=randomUUID(),now=new Date().toISOString(),row:Assistance={...input,mode:'task-chat',handoffOnly:true,launchProtocol:'system-v1',id,attempt,sessionId:null,state:'awaiting-session',wakeBinding:null,lastSignature:null,event:null,unread:false,createdAt:now,updatedAt:now}
-   this.save(row);this.store.set(index,id);return row})
+  const row=this.store.transaction(()=>{const saved=this.store.get(index) as string|undefined;if(saved){
+    const prior=this.own(saved,input.owner)
+    if(input.handoff&&hash(prior.handoff??null)!==hash(input.handoff))throw Error('ASSIST_BINDING_CONFLICT')
+    return prior
+   }
+   if(input.handoff&&hash(this.store.get(intentKey(input))??null)!==hash(input))throw Error('ASSIST_ACCESS_DENIED')
+   const id=randomUUID(),now=new Date().toISOString(),row:Assistance={...input,mode:'task-chat',handoffOnly:true,launchProtocol:input.handoff?'host-v1':'system-v1',acceptedRemoteId:record.remoteId,id,attempt,sessionId:null,state:'awaiting-session',wakeBinding:null,lastSignature:null,event:null,unread:false,createdAt:now,updatedAt:now}
+   this.save(row);this.store.set(index,id)
+   if(input.handoff)this.store.set(nativeKey(input.scope,input.owner,input.workspaceId,input.handoff.loginEpoch,input.handoff.operationId),id)
+   return row})
   return this.view(row)
+ }
+ private nativeOperationRow(input:NativeOperation){
+  const ref=this.store.get(nativeKey(input.scope,input.owner,input.workspaceId,input.loginEpoch,input.operationId))
+  return typeof ref==='string'?this.own(ref,input.owner):undefined
+ }
+ private hasNativeIntent(input:NativeOperation){
+  const intent=this.store.get(intentKey(input)) as Request|undefined
+  return intent?.owner===input.owner&&intent.workspaceId===input.workspaceId&&intent.handoff?.loginEpoch===input.loginEpoch&&intent.handoff.operationId===input.operationId
+ }
+ readAccepted(input:NativeOperation):Acceptance{
+  const row=this.nativeOperationRow(input)
+  if(row){
+   if(['stopped','archived'].includes(row.state))return {state:'refused'}
+   return {state:'accepted',assistance:this.view(this.nativeRecord(row.id,input.owner,input.loginEpoch))}
+  }
+  if(!this.hasNativeIntent(input))return {state:'refused'}
+  const record=(input.kind==='training'?this.runtime.training:this.runtime.cloud).get(input.scope,input.runId)
+  if(record.remoteId||record.phase==='submitting')return {state:'pending'}
+  return {state:record.phase==='unknown'?'unknown':'refused'}
+ }
+ needsRecovery(input:NativeOperation){
+  const row=this.nativeOperationRow(input)
+  return row?row.startWakeState!=='delivered'&&!['stopped','archived'].includes(row.state):this.hasNativeIntent(input)
+ }
+ private nativeRecord(id:string,owner:string,loginEpoch:string){
+  const row=this.own(id,owner)
+  if(row.launchProtocol!=='host-v1'||row.handoff?.loginEpoch!==loginEpoch)throw Error('ASSIST_ACCESS_DENIED')
+  if(['stopped','archived'].includes(row.state))throw Error('ASSIST_STOPPED')
+  const record=this.record(row)
+  if(!row.acceptedRemoteId||record.remoteId!==row.acceptedRemoteId||Number(record.attempt??1)!==row.attempt)throw Error('ASSIST_TASK_NOT_SUBMITTED')
+  return row
+ }
+ prepareHandoff(id:string,owner:string,loginEpoch:string,locale:string){
+  const row=this.nativeRecord(id,owner,loginEpoch)
+  return {title:taskSummary(row.kind,row.acceptedRemoteId,assistLocale(locale)),input:{assistanceId:id,loginEpoch,locale:assistLocale(locale)}}
+ }
+ async startHandoff(input:{id:string;owner:string;loginEpoch:string;sessionId:string;locale?:string;wake:SessionWakePort|undefined;bindWake:SessionWakePort['bind'];signal:AbortSignal}){
+  const {id,owner,loginEpoch,sessionId,locale,wake,bindWake,signal}=input
+  this.store.transaction(()=>{
+   signal.throwIfAborted()
+   const row=this.nativeRecord(id,owner,loginEpoch)
+   if(row.sessionId&&row.sessionId!==sessionId)throw Error('ASSIST_CONVERSATION_CONFLICT')
+   row.sessionId=sessionId;row.chatCreated=true;row.locale??=assistLocale(locale)
+   if(row.startWakeState==='refused'){row.startAttempt=(row.startAttempt??0)+1;row.startWakeState=null;row.startWakeId=null}
+   this.save(row)
+  })
+  return this.kickoff(id,owner,sessionId,wake,signal,{loginEpoch,bindWake})
  }
  /** Creation uses an existing client SDK; only this admitted service allocates a task's stable session identity. */
  launch(id:string,owner:string,stage:'prepare'|'created'|'submitted'|'failed',cwd?:string,sessionId?:string,locale?:string){
   const row=this.own(id,owner)
   if(['stopped','archived'].includes(row.state))throw Error('ASSIST_STOPPED')
+  if(row.launchProtocol==='host-v1')throw Error('ASSIST_ACCESS_DENIED')
   if(row.mode!=='task-chat'&&row.sessionId)return {sessionId:row.sessionId,startCommandId:null,cwd:null,agent:'@agh/posttrain-plugin#task-assistant',title:null,alreadyQueued:true}
   if(stage==='failed'){
    if(!row.inputQueued){if(row.state!=='completed')row.state='connection-failed';row.error='ASSIST_CHAT_CREATION_FAILED';row.unread=true;this.save(row)}
@@ -61,14 +121,14 @@ export class AssistCoordinator {
   row.error=null;if(row.state!=='completed')row.unread=false;this.save(row)
   return {sessionId:row.sessionId,startCommandId:row.startCommandId??null,cwd:row.launchCwd,agent:'@agh/posttrain-plugin#task-assistant',title:taskSummary(row.kind,this.target(row).taskId,assistLocale(row.locale)),alreadyQueued:!!row.inputQueued}
  }
- async kickoff(id:string,owner:string,sessionId:string,wake:SessionWakePort|undefined,signal:AbortSignal){
+ async kickoff(id:string,owner:string,sessionId:string,wake:SessionWakePort|undefined,signal:AbortSignal,handoff?:{loginEpoch:string;bindWake:SessionWakePort['bind']}){
   let row=this.own(id,owner)
-  const check=()=>{this.assertCurrent();signal.throwIfAborted();row=this.own(id,owner);if(['stopped','archived'].includes(row.state))throw Error('ASSIST_STOPPED');if(row.mode!=='task-chat'||!row.chatCreated||row.sessionId!==sessionId)throw Error('ASSIST_ACCESS_DENIED')}
+  const check=()=>{this.assertCurrent();signal.throwIfAborted();row=handoff?this.nativeRecord(id,owner,handoff.loginEpoch):this.own(id,owner);if(['stopped','archived'].includes(row.state))throw Error('ASSIST_STOPPED');if((row.launchProtocol==='host-v1')!==Boolean(handoff)||row.mode!=='task-chat'||!row.chatCreated||row.sessionId!==sessionId)throw Error('ASSIST_ACCESS_DENIED')}
   check()
   if(row.startWakeState==='refused')throw Error('ASSIST_START_RETRY_REQUIRED')
-  if(row.inputQueued)return {sessionId,queued:true}
+  if(row.inputQueued)return {sessionId,queued:true,wakeId:row.startWakeId}
   if(!wake)throw Error('ASSIST_WAKE_UNAVAILABLE')
-  const binding=await wake.bind();check()
+  const binding=await (handoff?handoff.bindWake():wake.bind());check()
   row.wakeBinding=binding.bindingId;this.save(row)
   const task=this.target(row),locale=assistLocale(row.locale),conversation={session:{key:sessionId,lane:'main'}}
   // The user's admitted opt-in owns this bounded read/subscription. It authorizes no cloud mutation.
@@ -85,7 +145,7 @@ export class AssistCoordinator {
   if(receipt.state==='refused'){row.startWakeState='refused';row.error='ASSIST_WAKE_REFUSED';this.save(row);throw Error('ASSIST_WAKE_REFUSED')}
   row.inputQueued=true;row.startWakeId=receipt.wakeId;row.startWakeState=receipt.state;row.error=null
   row.state='handed-off'
-  this.save(row);return {sessionId,queued:true}
+  this.save(row);return {sessionId,queued:true,wakeId:receipt.wakeId}
  }
  private target(row:Assistance){const record=this.record(row);return taskTarget({kind:row.kind,projectId:(record.spec??record.input)?.projectId,taskId:record.remoteId})}
  private resolve(c:Conversation,id?:string){

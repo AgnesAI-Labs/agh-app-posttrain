@@ -223,3 +223,21 @@ Skill Creator 的 Python quick_validate 未执行成功：当前解释器缺少 
 - `--dir ../agh-posttrain-plugin exec node --import tsx scripts/check-activation.mjs <archive> --ui-acceptance`：隔离安装/正式代际加载、受控审批等待、原生拒绝/允许、同一操作恢复和修订边界通过；不读取或更改日常实例，不提交真实云任务。
 
 真实生产浏览器中先前观察到的问题与本次隔离验证不是同一环境。当前运行的用户插件没有在本次源码修复中自动升级或切换应用，运行时生效需要更新到 0.19.1。
+
+
+## 0.19.1：合并新增界面原生任务交接
+
+合并底座与插件的原生 handoff 实现，保留本地原生审批弹窗故障保护。审批恢复改用正式 `includeApprovalStatus`；原窗口通知测试由原操作审批状态的合同测试替代，六个浏览器审批回归场景保留。
+
+底座新增 `ServiceContext.handoff` 按规范标记为 Extension API 5.29.0；插件要求 `^5.29.0`。新增客户端声明需要重新审阅界面。需使用匹配源码、SDK 和构建，刷新浏览器不会升级运行实例。
+
+所有检查通过匹配底座的 `node tools/toolchain/run.mjs` 入口运行，实际 Node v24.20.0、pnpm 10.34.5；此环境无 mise，未修改全局工具链。
+
+- 插件 `--dir ../agh-posttrain-plugin build`、`--dir ../agh-posttrain-plugin test`：构建与 95 项测试通过。
+- 插件 `exec node ../agh-posttrain-plugin/scripts/check-workbench-browser.mjs --approval-only --additive-only`：9 个合成浏览器场景通过，含 390 px 暗色和桌面亮色。
+- 插件 `check-package.mjs`：临时归档检查无 blockers；新增服务声明需要重新信任。
+- 插件 `check-activation.mjs <archive> --ui-acceptance`：隔离 Host 激活与原生审批验收通过，使用 `exec node --import tsx` 加载。
+- 底座相关测试 13 个文件、8813 项用例通过；API 版本、范围和公开面检查另有 67 项通过。
+- 底座 `typecheck`、`gen:check`、公共文档检查和 619 项守卫通过（另有 1 项既有跳过）；受影响文件 Biome 检查无错误，仍有警告。超限代码按职责提取，没有扩大预算。
+
+验证缺口：底座 `packages/web/test/client-modules.reconcile.test.ts` 在第三方 Markdown 包加载 CSS 时出现 `SyntaxError: Unexpected token '.'`，未执行到用例；该文件本次未修改。真实插件归档的 7 个 Playwright 场景仅完成收集，未执行完整旅程。本次未启动真实云任务、真实模型回复或远端 CI，不声称生产链路完整验收。未安装或重启日常实例。

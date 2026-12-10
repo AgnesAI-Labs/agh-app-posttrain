@@ -46,7 +46,7 @@ export function cloudTools(getEngine: () => Promise<CloudEngine>, present?: Pres
       async execute(input, context) {
         if (!context.approval) throw new Error('NATIVE_APPROVAL_REQUIRED')
         const engine = await getEngine(); const scope = keyFor(context);
-        const record = await engine.execute(scope, input.runId, input.specDigest, context.signal, input.reconcile)
+        const record = await engine.execute(scope, input.runId, input.specDigest, context.signal, input.reconcile, context.beforeCloudDispatch)
         if(record.remoteId&&['deployment','evaluation'].includes(record.input.operation))context.onAccepted?.()
         return cloudResult(record, await show(context, record))
       } }),

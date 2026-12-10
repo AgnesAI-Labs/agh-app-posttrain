@@ -7,7 +7,7 @@ import { readFile } from 'node:fs/promises'
 import { AjvJsonSchemaValidator } from '@modelcontextprotocol/sdk/validation/ajv'
 import { apply, mountNativeWorkbench } from '../client/index.js'
 import {createLoginMonitor} from '../src/ui/login-state.ts'
-import {canLaunchAssistance,handoffAssistance,followAssistanceLaunches} from '../src/ui/assist.ts'
+import {canLaunchAssistance,handoffAssistance,followAssistanceLaunches,handoffAcceptedTask} from '../src/ui/assist.ts'
 import { followWorkbench } from '../src/ui/follow.ts'
 import { workbenchReadService } from '../src/ui/read.ts'
 import { keyFor } from '../src/planning/state.ts'
@@ -333,69 +333,73 @@ test('independent console owns tasks without sessions, ignores legacy links and 
 })
 
 
-test('approval waiting uses scoped receipts and settlement hints without raw SDK authority',async()=>{
-  const {waitEffectReceipt,observeApprovalChanges}=await import('../src/ui/effect-receipt.ts')
+test('approval recovery reads only the original receipt and replays only an explicitly allowed request',async()=>{
+  const {approvalEnded,readOriginalReceipt,waitEffectReceipt}=await import('../src/ui/effect-receipt.ts')
   const request={service:'posttrain.ui.execute',input:{ticketId:'synthetic-ticket'},operationId:'original-operation'}
-  const waiting={state:'approval-required',operationId:request.operationId,decision:{id:'original-decision'}}
-  for(const outcome of ['completed','refused','cancelled','unknown']){
-    const bus=new EventTarget(),changes=observeApprovalChanges?.(bus)
-    let round=0,answered=false,submitted=false,executions=0,probes=0
-    const hint=id=>bus.dispatchEvent(new CustomEvent('agnes:decisions-changed',{detail:{decisionId:id,approved:true}}))
-    const ctx={profile:{services:{
-      async readOperation(service,id){assert.equal(service,request.service);assert.equal(id,request.operationId);return submitted?{state:outcome,operationId:id}:waiting},
-      async effect(service,input,options){
-        assert.equal(service,request.service);assert.deepEqual(input,request.input);assert.equal(options.operationId,request.operationId)
-        probes++
-        if(!answered)return waiting // A forged notification never replaces the Host's native decision.
-        submitted=true;if(outcome==='completed')executions++
-        return outcome==='completed'?{state:'running',operationId:request.operationId}:{state:outcome,operationId:request.operationId}
-      },
-    }}}
-    const result=await waitEffectReceipt(ctx,request,waiting,{approvalChanges:changes,valid:()=>true,onWait:()=>{},delay:async()=>{
-      round++
-      if(round===1)hint('another-operation')
-      if(round===2)hint(waiting.decision.id)
-      if(round===3){assert.equal(executions,0);assert.equal(probes,1,'No repeated effect while an unchanged approval is still pending')}
-      if(round===4){answered=true;hint(waiting.decision.id)}
-      assert.ok(round<8,'The answered operation must settle without manual recovery')
-    }})
-    assert.equal(result.state,outcome);assert.equal(executions,outcome==='completed'?1:0)
-    assert.equal(probes,2,'Only matching change hints reconcile the original effect')
-    hint(waiting.decision.id);assert.equal(changes.take(waiting.decision.id),false,'A settled waiter releases its listener')
-  }
-  { // An answer can arrive between subscribing and receiving the initiating effect receipt.
-    const bus=new EventTarget(),changes=observeApprovalChanges(bus)
-    bus.dispatchEvent(new CustomEvent('agnes:decisions-changed',{detail:{decisionId:waiting.decision.id}}))
-    let executions=0
-    const ctx={profile:{services:{async readOperation(){return waiting},async effect(service,input,options){
-      assert.equal(service,request.service);assert.deepEqual(input,request.input);assert.equal(options.operationId,request.operationId)
-      executions++;return {state:'completed'}
+  const approval=approvalStatus=>({state:'approval-required',approvalStatus})
+  const complete={state:'completed',output:{assistance:{id:'accepted-task-ref'}}}
+  for(const {receipts,result,replay} of [
+    {receipts:[approval('pending'),approval('allowed'),complete],result:complete,replay:true},
+    {receipts:[complete],result:complete,replay:false},
+    {receipts:[{state:'unknown'}],result:{state:'unknown'},replay:false},
+    ...['rejected','expired','withdrawn'].map(status=>({receipts:[approval(status)],result:approval(status),replay:false})),
+  ]){
+    const calls=[]
+    const ctx={profile:{services:{async effect(service,input,options){
+      calls.push({service,input,operationId:options.operationId});return {state:'running'}
+    },async readOperation(service,id,options){
+      assert.equal(service,request.service);assert.equal(id,request.operationId)
+      assert.deepEqual(options,{includeApprovalStatus:true});return receipts.shift()
     }}}}
-    const receipt=await waitEffectReceipt(ctx,request,waiting,{approvalChanges:changes,valid:()=>true,onWait:()=>{},delay:async()=>{}})
-    assert.equal(receipt.state,'completed');assert.equal(executions,1)
+    assert.deepEqual(await waitEffectReceipt(ctx,request,approval(),{valid:()=>true,onWait:()=>{},delay:async()=>{}}),result)
+    assert.deepEqual(calls,replay?[request]:[])
   }
-  for(const failure of ['unavailable','revoked','missing-handle','changed-decision']){
-    const bus=new EventTarget(),changes=observeApprovalChanges(bus)
-    let live=true,effects=0
-    const receipt=failure==='missing-handle'?{state:'approval-required'}:waiting
-    const ctx={profile:{services:{
-      async readOperation(){if(failure==='unavailable')throw Error('offline');return failure==='changed-decision'?{...waiting,decision:{id:'replacement-decision'}}:waiting},
-      async effect(){effects++;throw Error('Must not resume an unverifiable approval')},
-    }}}
-    await assert.rejects(waitEffectReceipt(ctx,request,receipt,{approvalChanges:changes,valid:()=>live,onWait:()=>{},delay:async()=>{
-      if(failure==='revoked')live=false
-      bus.dispatchEvent(new CustomEvent('agnes:decisions-changed',{detail:{decisionId:waiting.decision.id}}))
-    }}))
-    assert.equal(effects,0)
-    bus.dispatchEvent(new CustomEvent('agnes:decisions-changed',{detail:{decisionId:waiting.decision.id}}))
-    assert.equal(changes.take(waiting.decision.id),false)
-  }
-  for(const state of ['completed','refused','cancelled','unknown']){
-    let effects=0
-    const ctx={profile:{services:{async readOperation(){return {state}},async effect(){effects++;assert.fail('Do not replay an ended or unknown operation')}}}}
-    assert.equal((await waitEffectReceipt(ctx,request,waiting,{valid:()=>true,onWait:()=>{},delay:async()=>{}})).state,state)
-    assert.equal(effects,0)
-  }
+  const ctx={profile:{services:{effect:async()=>assert.fail('Unverified approval must not dispatch'),readOperation:async()=>approval()}}}
+  await assert.rejects(waitEffectReceipt(ctx,request,approval(),{valid:()=>true,onWait:()=>{},delay:async()=>{}}),/UI_APPROVAL_STATE_UNAVAILABLE/)
+  ctx.profile.services.readOperation=async()=>approval('pending')
+  assert.deepEqual(await waitEffectReceipt(ctx,request,approval(),{valid:()=>true,onWait:()=>{},delay:async()=>{},maxReads:2}),approval('pending'))
+  const unavailable={state:'refused',code:'OPERATION_NOT_RECORDED'},startCalls=[]
+  ctx.profile.services.readOperation=async()=>unavailable
+  ctx.profile.services.effect=async(service,input,{operationId})=>{startCalls.push({service,input,operationId});return approval('pending')}
+  const readOnly={valid:()=>true,onWait:()=>{},delay:async()=>{},maxReads:1}
+  assert.deepEqual(await waitEffectReceipt(ctx,request,undefined,readOnly),unavailable)
+  assert.deepEqual(startCalls,[])
+  assert.deepEqual(await waitEffectReceipt(ctx,request,undefined,{...readOnly,resumeUnrecorded:true}),approval('pending'))
+  assert.deepEqual(startCalls,[request])
+  ctx.profile.services.readOperation=async()=>approval('rejected')
+  assert.equal(approvalEnded(await readOriginalReceipt(ctx,request.service,request.operationId)),true)
+  ctx.profile.services.readOperation=async()=>({state:'refused',code:'ACTIVATION_CHANGED'})
+  assert.equal(approvalEnded(await readOriginalReceipt(ctx,request.service,request.operationId)),false)
+  const replayed=new Set(),attempts=[]
+  ctx.profile.services.readOperation=async()=>approval('allowed')
+  ctx.profile.services.effect=async(service,input,{operationId})=>{attempts.push({service,input,operationId});throw Error('RESPONSE_LOST')}
+  const options={valid:()=>true,onWait:()=>{},maxReads:1,replayed}
+  await assert.rejects(waitEffectReceipt(ctx,request,undefined,options),/RESPONSE_LOST/)
+  await assert.rejects(waitEffectReceipt(ctx,request,undefined,options),/UI_APPROVAL_STATE_UNAVAILABLE/)
+  assert.deepEqual(attempts,[request])
+})
+
+test('accepted additive assistance addresses the same host handoff across refresh and never replays an uncertain start',async()=>{
+  const taskRef=crypto.randomUUID()
+  const row={id:taskRef,launchProtocol:'host-v1'},calls=[]
+  let receipt={state:'refused',code:'HANDOFF_NOT_FOUND'},nextReceipt
+  const ctx={profile:{handoffs:{async readOperation(action,operationId){
+    assert.equal(action,'assist');assert.equal(operationId,taskRef)
+    const current=receipt;if(nextReceipt){receipt=nextReceipt;nextReceipt=undefined}return current
+  },async start(action,input,options){
+    calls.push({action,input,options});return receipt={state:'completed',sessionId:'native-chat'}
+  }}}}
+  assert.equal(canLaunchAssistance(ctx),true)
+  assert.deepEqual(await handoffAcceptedTask(ctx,'workbench',row,()=>true),{state:'completed',sessionId:'native-chat'})
+  assert.deepEqual(await handoffAcceptedTask(ctx,'workbench',row,()=>true),{state:'completed',sessionId:'native-chat'})
+  receipt={state:'queued'};nextReceipt={state:'pending',code:'HANDOFF_RETRY_START'}
+  assert.deepEqual(await handoffAcceptedTask(ctx,'workbench',row,()=>true,{delay:async()=>{}}),{state:'completed',sessionId:'native-chat'})
+  receipt={state:'unknown'}
+  assert.deepEqual(await handoffAcceptedTask(ctx,'workbench',row,()=>true),{state:'unknown'})
+  receipt={state:'refused',code:'HANDOFF_ACCESS_DENIED'}
+  assert.deepEqual(await handoffAcceptedTask(ctx,'workbench',row,()=>true),receipt)
+  const original={action:'assist',input:{taskRef},options:{operationId:taskRef}}
+  assert.deepEqual(calls,[original,original])
 })
 
 test('recipe selectors use advertised settings and project inputs without static fallback',async()=>{

@@ -91,9 +91,15 @@ const fixtureRead=(name,args)=>{
  if(name==='list_project_benchmarks')return {items:[{benchmarkVersionId:'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',name:'中文测试题集',state:'ready'}],next_page:null};
  return structuredClone(catalogs.find(c=>c.query===name)?.value??{items:[]});
 };
-const initial=${safe(projection)};window.queries=[];window.held=false;const tasks=new Map(),tickets=new Map();let activeTaskId=null;window.effectCalls=[];window.assistance=[];window.chatInputs=new Map();window.chatAttempts=[];window.failAssistance=false;const formCatalog=${safe(formCatalog)};
-let plan=null;const catalogs=${safe(fixtureCatalogs)},refs=${safe(fixtureRefs)};
-const makeSnapshot=id=>{const view=structuredClone(initial);view.data.state=id==='B'?'B 会话训练中':'A 会话训练中';view.data.flow[0].details=id==='B'?'模型：示例模型 B':'模型：示例模型 A';view.data.metrics.step=nextRevision===1?24:25;const list=[...tasks.values()].filter(t=>t.session===id).sort((a,b)=>String(b.updatedAt??'').localeCompare(String(a.updatedAt??'')));return {state:'ready',revision:id+'-'+nextRevision+'-'+(window.selectedReadTask??'active'),view,controls:{revision:id+'-'+nextRevision+'-'+(window.selectedReadTask??'active'),activeTaskId,assistance:window.assistance,pending:[...tickets.entries()].filter(([,t])=>t.session===id&&t.decision&&!t.receipt).map(([ticketId,t])=>({ticketId,operationId:t.operationId,taskId:t.taskId,tool:t.tool,state:'bound'})),plan,planRevision:plan?.revision??null,tasks:list.map(({args,...task})=>({...task,operation:args.request?.operation??null})),selectedTask:list.find(t=>t.id===window.selectedReadTask)||list.find(t=>t.id===activeTaskId)||null,catalogs,refs:window.excludeCloudRefs?{...refs,cloud:[]}:refs}}};
+const fixture=window.syntheticRecovery,initial=${safe(projection)};window.queries=[];window.held=false;const tasks=new Map(fixture?.tasks),tickets=new Map(fixture?.tickets);let activeTaskId=fixture?.activeTaskId??null;window.effectCalls=fixture?.effects??[];window.approvalReads=[];window.assistance=fixture?.assistance??[];window.chatInputs=new Map();window.chatAttempts=[];window.failAssistance=false;const formCatalog=${safe(formCatalog)};
+let plan=fixture?.plan??null;const catalogs=fixture?.catalogs??${safe(fixtureCatalogs)},refs=fixture?.refs??${safe(fixtureRefs)};
+window.syntheticHostSnapshot=()=>({tasks:[...tasks],tickets:[...tickets],activeTaskId,effects:window.effectCalls,assistance:window.assistance,catalogs,refs,plan});
+const pendingFor=workspaceId=>[...tickets].flatMap(([ticketId,t])=>{
+ if(t.session!==workspaceId||!t.decision)return [];
+ const handoff=Boolean(t.delayedAssistance?.launchPending);
+ return t.receipt&&!handoff?[]:[{ticketId,operationId:t.operationId,taskId:t.taskId,tool:t.tool,handoff}];
+});
+const makeSnapshot=id=>{const view=structuredClone(initial);view.data.state=id==='B'?'B 会话训练中':'A 会话训练中';view.data.flow[0].details=id==='B'?'模型：示例模型 B':'模型：示例模型 A';view.data.metrics.step=nextRevision===1?24:25;const list=[...tasks.values()].filter(t=>t.session===id).sort((a,b)=>String(b.updatedAt??'').localeCompare(String(a.updatedAt??'')));return {state:'ready',revision:id+'-'+nextRevision+'-'+(window.selectedReadTask??'active'),view,controls:{revision:id+'-'+nextRevision+'-'+(window.selectedReadTask??'active'),activeTaskId,assistance:window.assistance,pending:pendingFor(id),plan,planRevision:plan?.revision??null,tasks:list.map(({args,...task})=>({...task,operation:args.request?.operation??null})),selectedTask:list.find(t=>t.id===window.selectedReadTask)||list.find(t=>t.id===activeTaskId)||null,catalogs,refs:window.excludeCloudRefs?{...refs,cloud:[]}:refs}}};
 window.completedTraining=()=>{
  if(window.trainingFixtureReady)return;window.trainingFixtureReady=true;
  const id='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',runId='bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
@@ -121,17 +127,14 @@ if(name==='posttrain.console.open')return {state:'completed',output:{workspace:s
 if(name==='posttrain.console.connect'){if(window.refuseLink)return {state:'failed',code:'CONSOLE_SESSION_HAS_RECORDS'};const id=tickets.get(input.ticketId)?.connect;if(!spaces.some(s=>s.id===id))spaces.push({id,title:'会话任务 · '+tickets.get(input.ticketId)?.sessionId,sourceSessionId:tickets.get(input.ticketId)?.sessionId});return {state:'completed',output:{workspace:spaces.find(s=>s.id===id)}}};
 if(name==='posttrain.console.create'){const workspace={id:crypto.randomUUID(),title:input.title};spaces.push(workspace);return {state:'completed',output:{workspace}}}
 if(name==='posttrain.console.ingest')return {state:'completed',output:{received:input.offset+atob(input.data).length,total:input.size,path:input.offset+atob(input.data).length===input.size?'posttrain-file://'+input.fileId+'/'+input.name:null}};
-if(name==='posttrain.console.bind'){const ticketId=crypto.randomUUID();tickets.set(ticketId,{...input,session:input.workspaceId});return {state:'completed',output:{ticketId,operationId:input.operationId,service:'posttrain.ui.local'}}}
+if(name==='posttrain.console.bind'){const ticketId=crypto.randomUUID();tickets.set(ticketId,{...input,session:input.workspaceId});return {state:'completed',output:{ticketId,operationId:input.operationId,service:input.action==='invoke'&&formCatalog.some(tool=>tool.name===input.tool&&tool.approval)?'posttrain.ui.execute':'posttrain.ui.local'}}}
 const t=tickets.get(input.ticketId);if(!t||!spaces.some(s=>s.id===t.session))throw Error('SCOPE_MISMATCH');
 if(t.action==='invoke'&&t.tool==='posttrain_training_submit'){
- if(t.receipt)return t.receipt;
  if(document.querySelector('dialog.pt-task-drawer')?.open)throw Error('PLUGIN_MODAL_BLOCKS_NATIVE_APPROVAL');
- if(!t.decision){nextRevision++;t.decision={id:crypto.randomUUID()};window.nativeDecision=t.decision;const modal=document.createElement('div');modal.setAttribute('role','dialog');modal.setAttribute('aria-label','合成原生审批');modal.style.cssText='position:fixed;inset:20%;z-index:999999;background:Canvas;color:CanvasText;padding:24px';for(const label of ['允许一次','拒绝']){const b=document.createElement('button');b.textContent=label;b.onclick=()=>{t.answer=label==='允许一次';window.nativeDecision=null;modal.remove();window.dispatchEvent(new CustomEvent('agnes:decisions-changed',{detail:{decisionId:t.decision.id}}))};modal.append(b)}document.body.append(modal);return {state:'approval-required',decision:t.decision};}
- if(window.nativeDecision)return {state:'approval-required',decision:t.decision};
- if(!t.answer){nextRevision++;return t.receipt={state:'refused',operationId:t.operationId};}
- nextRevision++;window.trainingSubmissions=(window.trainingSubmissions??0)+1;
- let assistance;if(t.agentAssist){assistance={id:crypto.randomUUID(),taskId:t.taskId,runId:t.args.runId,kind:'training',workspaceId:t.session,state:'awaiting-session',sessionId:null,launchProtocol:'system-v1',launchPending:true,unread:false};window.assistance.push(assistance);nextRevision++;}
- return t.receipt={state:'completed',operationId:t.operationId,output:{result:{structured:{phase:'accepted'}},...(assistance?{assistance}:{})}};
+ if(!t.decision){t.decision={id:crypto.randomUUID()};window.nativeDecision=t.decision;const modal=document.createElement('div');modal.setAttribute('role','dialog');modal.setAttribute('aria-label','合成原生审批');modal.style.cssText='position:fixed;inset:20%;z-index:999999;background:Canvas;color:CanvasText;padding:24px';for(const label of ['允许一次','拒绝']){const b=document.createElement('button');b.textContent=label;b.onclick=()=>{t.answer=label==='允许一次';window.nativeDecision=null;modal.remove()};modal.append(b)}document.body.append(modal);return {state:'approval-required',decision:t.decision};}
+ if(t.answer===undefined)return {state:'approval-required',decision:t.decision};
+ if(!t.answer)return {state:'refused'};
+ return acceptTraining(t);
 }
 const before=tasks.get(t.taskId);if((before?.revision??0)!==t.expectedRevision)return {state:'refused',code:'UI_REVISION_CONFLICT'};
 if(t.action==='invoke'&&t.tool==='posttrain_project_read'){if(t.args.query==='read_training_result'&&window.holdTrainingResults){window.trainingResultsHeld=true;await new Promise(resolve=>(window.trainingResultReleases??=[]).push(resolve))}if(t.args.query==='list_project_members'&&window.holdMembers){window.membersHeld=true;await new Promise(resolve=>window.releaseMembers=resolve);window.membersHeld=false}if(t.args.query==='read_training_observations'&&window.holdTrainer)await new Promise(resolve=>window.releaseTrainer=resolve);if(t.args.query==='read_workload_observation'&&window.holdAggregate)await new Promise(resolve=>window.releaseAggregate=resolve);if(t.args.query==='read_training_logs'&&window.holdLogs)await new Promise(resolve=>window.releaseLogs=resolve);if(t.args.query==='read_training_gpu_metrics'&&window.holdGpu)await new Promise(resolve=>window.releaseGpu=resolve);return {state:'completed',output:{result:{structured:fixtureRead(t.args.query,t.args.args)}}};}
@@ -153,8 +156,22 @@ if(t.action==='invoke'&&t.tool==='posttrain_training_prepare'&&plan){
  return {state:'completed',output:{result:{structured:{id:runId,digest,phase:'prepared',kind:'training'}}}};
 }
 return {state:'completed',output:{result:{structured:{phase:'prepared'}}}}
-},readOperation:async(name,operationId)=>{window.receiptReads=(window.receiptReads??0)+1;if(window.failReceiptPoll){window.failReceiptPoll=false;throw Error('synthetic receipt outage')}const t=[...tickets.values()].find(t=>t.operationId===operationId);if(!t?.decision)throw Error('UNEXPECTED_RECEIPT_POLL');return t.receipt??{state:'approval-required',operationId,decision:t.decision}},query:async(name,input,scope)=>{
+},readOperation:async(name,operationId,options)=>{
+ if(window.failReceiptPoll){window.failReceiptPoll=false;throw Error('synthetic receipt outage')}
+ if(name!=='posttrain.ui.execute'||options?.includeApprovalStatus!==true)throw Error('UNEXPECTED_RECEIPT_POLL')
+ const ticket=[...tickets.values()].find(t=>t.operationId===operationId)
+ window.approvalReads.push(operationId)
+ if(!ticket?.decision)return {state:'unknown'}
+ return ticket.receipt??{state:'approval-required',approvalStatus:ticket.answer===undefined?'pending':ticket.answer?'allowed':'rejected'}
+},query:async(name,input,scope)=>{
 window.queries.push({name,input,scope});if(name==='posttrain.assist.inbox')return {items:window.assistance.filter(r=>r.unread||r.launchPending)};if(name==='posttrain.assist.read')return {items:window.assistance};if(name==='posttrain.console.list')return {workspaces:spaces};if(name==='posttrain.console.catalog')return {tools:formCatalog,queries:[]};
+if(name==='posttrain.assist.recoverhandoff'){
+ const ticket=tickets.get(input.ticketId)
+ if(!ticket?.delayedAssistance||ticket.operationId!==input.operationId||ticket.session!==input.workspaceId)throw Error('UNEXPECTED_ASSISTANCE_RECOVERY')
+ if(!window.acceptanceAvailable)return {state:'pending'}
+ if(!window.assistance.includes(ticket.delayedAssistance))window.assistance.push(ticket.delayedAssistance)
+ return {state:'accepted',assistance:ticket.delayedAssistance}
+}
 if(name==='posttrain.experiments.read'){if(input.baselineJobId)return {comparable:true,reasons:[],caseCount:2,benchmarkVersionId:'bmv_existing',snapshotDigest:'a'.repeat(64),baseline:{cloudJobId:input.baselineJobId,summaryMetrics:{accuracy:0}},candidate:{cloudJobId:input.candidateJobId,summaryMetrics:{accuracy:.5}},rows:[{caseId:'case-01',baseline:{score:0,observedModel:'baseline',finish_reason:'stop'},candidate:{score:1,observedModel:'candidate',finish_reason:'stop'},delta:1}],nextOffset:null};return {items:[]}};
  if(name==='posttrain.auth.status'&&window.loginFailure)throw Error('SYNTHETIC_CONNECTION_LOST');
  if(name==='posttrain.auth.status')return {state:loggedIn?'authenticated':'logged-out',authenticated:loggedIn,persistence:'memory',epoch:'fixture'};
@@ -163,7 +180,43 @@ if(name==='posttrain.console.read'){window.selectedReadTask=input.taskId;const s
 if(name!=='posttrain.workbench.read'||scope.sessionReads[0]!==input.sessionId)throw Error('UNEXPECTED_QUERY');window.selectedReadTask=input.taskId;const snapshot=makeSnapshot(input.sessionId);if(hold&&input.sessionId==='A'){hold=false;window.held=true;await new Promise(resolve=>release=resolve)}return snapshot
 }}}};
 for(const key of ['session','availability','profile']){const value=ctx[key];Object.defineProperty(ctx,key,{get:()=>value,enumerable:false})}
+function acceptTraining(ticket){
+ if(ticket.receipt)return ticket.receipt
+ window.acceptedTrainingCount=(window.acceptedTrainingCount??0)+1
+ let assistance
+ if(ticket.agentAssist){
+  assistance={id:crypto.randomUUID(),taskId:ticket.taskId,runId:ticket.args.runId,kind:'training',workspaceId:ticket.session,state:'awaiting-session',sessionId:null,launchProtocol:ticket.nativeHandoff?'host-v1':'system-v1',launchPending:true,unread:false}
+  if(ticket.delayed)ticket.delayedAssistance=assistance
+  else window.assistance.push(assistance)
+  nextRevision++
+ }
+ return ticket.receipt={state:'completed',output:{result:{structured:{phase:ticket.delayed?'submitting':'accepted'}},...(ticket.delayed?{assistancePending:true}:assistance?{assistance}:{})}}
+}
+window.completeApprovedReceipt=()=>{const ticket=[...tickets.values()].findLast(t=>t.answer===true);if(!ticket)throw Error('NO_APPROVED_OPERATION');ticket.delayed=true;acceptTraining(ticket);return {workspaceId:ticket.session,ticketId:[...tickets].find(([,t])=>t===ticket)[0],operationId:ticket.operationId,taskId:ticket.taskId}}
 window.useAdditiveUi=()=>{delete ctx.agnes.workspace;delete ctx.agnes.createSession;delete ctx.agnes.session;delete ctx.locale.bind};
+const additive=new URLSearchParams(location.search).get('additive')
+if(additive)window.useAdditiveUi()
+if(additive==='matched'){
+ const operations=new Map();window.handoffStarts=[]
+ ctx.profile.handoffs={
+  async readOperation(action,operationId){
+   if(action!=='assist')throw Error('UNDECLARED_HANDOFF');
+   return operations.get(operationId)??{state:'refused',code:'HANDOFF_NOT_FOUND'}
+  },
+  async start(action,input,{operationId}){
+   const row=window.assistance.find(r=>r.id===input.taskRef&&r.launchProtocol==='host-v1');
+   if(action!=='assist'||operationId!==input.taskRef||!row)throw Error('UNAUTHORIZED_TASK_REF')
+   window.handoffStarts.push(input.taskRef)
+   if(!operations.has(operationId)){
+    operations.set(operationId,{state:'pending',code:'HANDOFF_RETRY_START'})
+    return {state:'queued'}
+   }
+   row.launchPending=false
+   operations.set(operationId,{state:'completed',sessionId:'ordinary-'+input.taskRef})
+   return operations.get(operationId)
+  }
+ }
+}
 apply(ctx);if(!entry||entry.edge!=='right'||entry.id!=='posttrain-workbench')throw Error('RIGHT_PANEL_MISSING');if(!entry.when({data:{session:{id:'A'}}}))throw Error('SESSION_PANEL_HIDDEN');if(entry.when({}))throw Error('PANEL_VISIBLE_WITHOUT_SESSION');window.panelRegistered=()=>Boolean(entry);const root=createRoot(document.getElementById('root'));root.render(h(entry.component));window.openPage=(id,selection)=>{if(id!==consoleEntry.id)throw Error('UNKNOWN_PAGE');root.render(h(consoleEntry.component,{context:{selection}}))};window.openConsole=id=>window.openPage('posttrain-workbench',{workspaceId:id});window.openProgress=()=>root.render(h(entry.component));
 window.addUrlBenchmark=()=>{refs.cloud.push({runId:'abababab-abab-4bab-8bab-abababababab',operation:'freeze-benchmark',phase:'downloading',projectId:'${projectId}',benchmarkImportId:'cdcdcdcd-cdcd-4dcd-8dcd-cdcdcdcdcdcd',name:'网址导入测试',specDigest:'a'.repeat(64)});nextRevision++};window.update=()=>{nextRevision++};window.holdNext=()=>{hold=true;window.held=false};window.switchSession=id=>{readiness=id?{status:'ready',sessionId:id,epoch:(readiness.epoch??0)+1}:{status:'no-session',epoch:(readiness.epoch??0)+1};for(const fn of subscribers)fn()};window.releaseOld=()=>release?.();window.dispose=()=>{root.unmount();for(const off of disposed)off?.()};
 </script></body></html>`
@@ -386,19 +439,90 @@ try {
   }
   if(additiveOnly)for(const [theme,width]of [['light',1280],['dark',390]]){
     const page=await browser.newPage({viewport:{width,height:900}}),errors=[];page.on('pageerror',e=>errors.push(e.message))
-    await page.goto(`http://127.0.0.1:${server.address().port}/?theme=${theme}&login=1`)
-    await page.waitForFunction(()=>!!window.openConsole);await page.evaluate(()=>{window.useAdditiveUi();window.openConsole('C')})
+    await page.goto(`http://127.0.0.1:${server.address().port}/?theme=${theme}&login=1&additive=legacy`)
+    await page.waitForFunction(()=>!!window.openConsole);await page.evaluate(()=>window.openConsole('C'))
     await page.getByRole('heading',{name:'登录后训练工作台',exact:true}).waitFor()
     await page.getByLabel('访问 Token',{exact:true}).fill('synthetic-browser-token')
     await page.getByRole('button',{name:'登录工作台',exact:true}).click()
     await page.getByLabel('所属项目',{exact:true}).selectOption(projectId)
     await page.getByRole('button',{name:'新建训练',exact:true}).click()
     assert.equal(await page.getByLabel('Agent 协助',{exact:true}).isEnabled(),false)
-    await page.getByText('当前插件界面模式不支持自动创建会话；请在应用中采用完整工作台后使用 Agent 协助。',{exact:true}).waitFor()
+    await page.getByText('当前宿主或界面模式不支持 Agent 协助；请使用支持任务交接的版本。',{exact:true}).waitFor()
     assert.equal(await page.getByLabel('训练配方',{exact:true}).isEnabled(),true,'Manual training remains available')
     await page.evaluate(()=>window.setLocale('en'))
-    await page.getByText('This plugin UI mode cannot create chats automatically. Adopt the full workbench in Applications to use Agent assistance.',{exact:true}).waitFor()
+    await page.getByText('Agent assistance is unavailable in this host or interface mode. Use a version that supports task handoffs.',{exact:true}).waitFor()
     assert.deepEqual(errors,[]);results.push({theme,width,manualWorkbench:true,noRawSdkRequired:true,assistanceUnavailableExplicit:true,localized:true,errors:0});await page.close()
+  }
+  if(additiveOnly){
+    const url=`http://127.0.0.1:${server.address().port}/?additive=matched`,errors=[]
+    let page
+    async function openFresh(fixture){
+      page=await browser.newPage({viewport:{width:1280,height:900}})
+      page.on('pageerror',e=>errors.push(e.message))
+      if(fixture)await page.addInitScript(state=>{window.syntheticRecovery=state},fixture)
+      await page.goto(url)
+      await page.waitForFunction(()=>!!window.openConsole)
+      if(fixture)assert.equal(await page.evaluate(()=>sessionStorage.length),0)
+      await page.evaluate(()=>{if(!window.syntheticRecovery)window.completedTraining();window.openConsole('C')})
+    }
+    async function closeAndReopen(){
+      const fixture=await page.evaluate(()=>window.syntheticHostSnapshot())
+      await page.close()
+      await openFresh(fixture)
+    }
+    try{
+      await openFresh()
+      await page.getByLabel('所属项目',{exact:true}).selectOption(projectId)
+      await page.getByRole('button',{name:'新建训练',exact:true}).click()
+      await page.getByLabel('基础模型',{exact:true}).selectOption(modelId)
+      await page.getByLabel('训练数据集',{exact:true}).selectOption(modelId)
+      await page.getByLabel('训练配方',{exact:true}).selectOption('sft-lora-v1')
+      await page.getByLabel('业务目标',{exact:true}).fill('恢复原操作并交接')
+      await page.getByLabel('Agent 协助',{exact:true}).check()
+      await page.getByRole('button',{name:'校验训练配置',exact:true}).click()
+      await page.getByRole('button',{name:'确认配置并准备训练请求',exact:true}).click()
+      await page.getByRole('button',{name:'确认本次操作',exact:true}).click()
+      await page.getByRole('dialog',{name:'合成原生审批',exact:true}).waitFor()
+      const rejected=await page.evaluate(()=>window.effectCalls.findLast(c=>c.input.tool==='posttrain_training_submit').input)
+      await page.evaluate(()=>window.openProgress())
+      await page.getByRole('button',{name:'拒绝',exact:true}).click()
+      await closeAndReopen()
+      await page.waitForFunction(id=>window.approvalReads.includes(id),rejected.operationId)
+      await page.getByLabel('所属项目',{exact:true}).selectOption(projectId)
+      await page.getByRole('button',{name:'新的训练请求',exact:true}).click()
+      await page.getByRole('button',{name:'继续确认',exact:true}).click()
+      assert.equal(await page.getByLabel('Agent 协助',{exact:true}).isChecked(),false,'The rejected request does not opt in a new operation')
+      await page.getByLabel('Agent 协助',{exact:true}).check()
+      await page.getByRole('button',{name:'确认本次操作',exact:true}).click()
+      await page.getByRole('dialog',{name:'合成原生审批',exact:true}).waitFor()
+      const submissions=()=>page.evaluate(()=>window.effectCalls.filter(c=>c.name==='posttrain.ui.execute').length)
+      const before=await submissions()
+      await page.evaluate(()=>window.openProgress())
+      await page.getByRole('button',{name:'允许一次',exact:true}).click()
+      const {taskId,...original}=await page.evaluate(()=>window.completeApprovedReceipt())
+      assert.equal(taskId,rejected.taskId,'A fresh approved attempt can target the same frozen request after rejection')
+      assert.notEqual(original.operationId,rejected.operationId)
+      await closeAndReopen()
+      const recoveries=()=>page.evaluate(()=>window.queries.filter(q=>q.name==='posttrain.assist.recoverhandoff').map(q=>q.input))
+      await page.waitForFunction(()=>window.queries.filter(q=>q.name==='posttrain.assist.recoverhandoff').length>=2)
+      assert.equal(await page.evaluate(()=>window.handoffStarts.length),0,'Pending cloud acceptance cannot start a native handoff')
+      await page.evaluate(()=>{window.acceptanceAvailable=true})
+      await page.getByText('任务已提交，Agent 会话已创建，可从 AGH 侧边栏进入。',{exact:true}).waitFor()
+      assert.equal(await submissions(),before,'Recovering a completed original receipt never replays the cloud effect')
+      const observed=await page.evaluate(()=>({starts:window.handoffStarts,reference:window.assistance[0].id,rawCreates:window.chatCreates??[],inbox:window.queries.filter(q=>q.name==='posttrain.assist.inbox'),reads:window.approvalReads}))
+      assert.deepEqual(observed.starts,[observed.reference,observed.reference],'Retry uses the exact same native handoff identity')
+      assert.deepEqual(observed.rawCreates,[])
+      assert.deepEqual(observed.inbox,[])
+      assert.ok(observed.reads.includes(original.operationId))
+      const checked=await recoveries()
+      assert.ok(checked.length>=3)
+      assert.deepEqual(checked,checked.map(()=>original),'Only the original workspace and approved operation are queried')
+      const consoleReads=await page.evaluate(()=>window.queries.filter(q=>q.name==='posttrain.console.read').length)
+      await page.waitForFunction(count=>window.queries.filter(q=>q.name==='posttrain.console.read').length>count,consoleReads)
+      assert.deepEqual(await recoveries(),checked,'Terminal work has no additional recovery polling')
+      assert.deepEqual(errors,[])
+      results.push({sameRunRetryAfterRejectedReload:true,additiveRecoveryFromFreshTab:true,delayedAcceptance:true,exactHandoffRetry:true,noRawSdk:true,errors:0})
+    }finally{await page?.close()}
   }
   if(approvalOnly)for(const [theme,width]of [['light',1280],['dark',390]])for(const outcome of ['allowed','refused','receipt-outage']){
     const page=await browser.newPage({viewport:{width,height:1000}}),errors=[]
@@ -421,9 +545,9 @@ try {
       await page.getByRole('button',{name:'确认本次操作',exact:true}).click()
       const native=page.getByRole('dialog',{name:'合成原生审批',exact:true})
       await native.waitFor()
-      await page.waitForFunction(()=>window.receiptReads>0)
+      await page.waitForFunction(()=>window.approvalReads.length>0)
       assert.equal(await page.locator('dialog.pt-task-drawer').evaluate(el=>el.open),false)
-      assert.equal(await page.evaluate(()=>window.trainingSubmissions??0),0)
+      assert.equal(await page.evaluate(()=>window.acceptedTrainingCount??0),0)
       if(outcome==='receipt-outage'){
         await page.evaluate(()=>window.failReceiptPoll=true)
         await page.getByRole('status').filter({hasText:'synthetic receipt outage'}).waitFor()
@@ -434,7 +558,7 @@ try {
       if(outcome==='receipt-outage')await page.getByRole('button',{name:'继续核对原审批',exact:true}).click()
       const expected=outcome==='refused'?'操作被拒绝；当前输入仍保留。':outcome==='receipt-outage'?'原操作已完成。':'平台已受理，请查看任务进度；受理不代表完成。'
       await page.getByText(expected,{exact:true}).waitFor()
-      assert.equal(await page.evaluate(()=>window.trainingSubmissions??0),outcome==='refused'?0:1)
+      assert.equal(await page.evaluate(()=>window.acceptedTrainingCount??0),outcome==='refused'?0:1)
       if(outcome!=='receipt-outage')assert.equal(await page.locator('dialog.pt-task-drawer').evaluate(el=>el.open),true)
       assert.deepEqual(errors,[])
       await page.screenshot({animations:'disabled',path:join(output,`${theme}-${width}-${outcome}-settled.png`)})
