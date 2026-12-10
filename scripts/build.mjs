@@ -44,7 +44,8 @@ await writeFile(new URL('../client/agnes.client.json', import.meta.url), JSON.st
   id: 'posttrain-workbench', entry: './index.js', lifetime: 'profile',
   supportsAdditiveUi: true,
   homeEntries: [{ id: 'posttrain-workbench', placement: 'primary' }],
-  services: ['posttrain.assist.start','posttrain.assist.launch','posttrain.assist.inbox','posttrain.auth.status','posttrain.auth.challenge','posttrain.auth.login','posttrain.auth.logout','posttrain.auth.receipt','posttrain.experiments.read','posttrain.experiments.save','posttrain.workbench.read','posttrain.ui.catalog','posttrain.ui.bind','posttrain.ui.ingest','posttrain.ui.local','posttrain.ui.execute','posttrain.console.open','posttrain.console.read','posttrain.console.catalog','posttrain.console.bind','posttrain.console.ingest'],
+  handoffs: [{ id: 'assist', workspace: 'Post-training', agent: '@agh/posttrain-plugin#task-assistant', prepare: 'posttrain.assist.preparehandoff', start: 'posttrain.assist.start' }],
+  services: ['posttrain.assist.preparehandoff','posttrain.assist.recoverhandoff','posttrain.assist.start','posttrain.assist.launch','posttrain.assist.inbox','posttrain.auth.status','posttrain.auth.challenge','posttrain.auth.login','posttrain.auth.logout','posttrain.auth.receipt','posttrain.experiments.read','posttrain.experiments.save','posttrain.workbench.read','posttrain.ui.catalog','posttrain.ui.bind','posttrain.ui.ingest','posttrain.ui.local','posttrain.ui.execute','posttrain.console.open','posttrain.console.read','posttrain.console.catalog','posttrain.console.bind','posttrain.console.ingest'],
 } }, null, 2) + '\n')
 const frontend = await build({ absWorkingDir: root, entryPoints: ['src/ui/client.ts'], outfile: 'client/index.js',
   bundle: true, platform: 'browser', format: 'esm', target: 'es2022', loader: { '.css': 'text' }, metafile: true, legalComments: 'eof',

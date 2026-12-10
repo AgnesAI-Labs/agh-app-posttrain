@@ -5,13 +5,12 @@ import { keyFor,read as readPlan } from '../planning/state.js'
 import { evalRecords } from '../eval-benchmark.js'
 import type { RunRecord } from '../training/contracts.js'
 import { requireConsole } from '../operations/console.js'
-import { pendingUi } from './actions.js'
-import type { OwnedStore } from '@agnes/extension-api'
+import { pendingUi, type UiRuntime } from './actions.js'
 import { workspaceState, hashValue } from '../operations/workspace.js'
 import { isRetiredCloudOperation, type CloudRecord } from '../cloud/contracts.js'
 
 /** Profile-owned store, restricted to an authenticated session read requested by the native client. */
-export function workbenchReadService(getRuntime: () => Promise<{ uiStore?:OwnedStore; training: { list(scope: string): RunRecord[] }; cloud: { list(scope: string): CloudRecord[] } }>, standalone=false): ServiceDef {
+export function workbenchReadService(getRuntime: () => Promise<Partial<Pick<UiRuntime,'uiStore'|'auth'|'assist'>> & { training: { list(scope: string): RunRecord[] }; cloud: { list(scope: string): CloudRecord[] } }>, standalone=false): ServiceDef {
   return {
     name: standalone?'posttrain.console.read':'posttrain.workbench.read', scope: 'profile', kind: 'query',
     inputSchema: { type: 'object', required: [standalone?'workspaceId':'sessionId'], properties: { runId:{type:'string',pattern:'^[a-fA-F0-9-]{36}$'},workspaceId:{type:'string',maxLength:128},sessionId: { type: 'string', minLength: 1, maxLength: 128 }, taskId: {type:'string',maxLength:128} }, additionalProperties: false },
@@ -29,7 +28,8 @@ export function workbenchReadService(getRuntime: () => Promise<{ uiStore?:OwnedS
       const facts: WorkbenchFacts = { benchmarks: evalRecords(stateContext) }
       try {
         const runtime = await getRuntime(), scope = keyFor(stateContext)
-        if(runtime.uiStore)pending=pendingUi(runtime.uiStore,scope,context)
+        const loginEpoch=workspace?runtime.auth?.require().epoch:undefined
+        if(runtime.uiStore&&(!workspace||loginEpoch))pending=pendingUi({uiStore:runtime.uiStore,assist:runtime.assist},scope,context,workspace&&loginEpoch?{id:workspace.id,loginEpoch}:undefined)
         facts.executions = runtime.training.list(scope); facts.cloud = runtime.cloud.list(scope)
       } catch { context.signal.throwIfAborted() }
       context.signal.throwIfAborted()

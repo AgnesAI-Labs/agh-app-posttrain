@@ -69,6 +69,50 @@
             "aicloud.agnes-ai.cn",
             "*.myqcloud.com"
           ],
+          "services": [
+            {
+              "name": "posttrain.assist.preparehandoff",
+              "kind": "query",
+              "scope": "profile",
+              "inputSchema": {
+                "type": "object",
+                "required": ["taskRef", "locale"],
+                "properties": {
+                  "taskRef": { "type": "string", "pattern": "^[a-fA-F0-9-]{36}$" },
+                  "locale": { "type": "string", "maxLength": 32 }
+                },
+                "additionalProperties": false
+              },
+              "outputSchema": { "type": "object" },
+              "timeoutMs": 5000,
+              "maxResultBytes": 4096
+            },
+            {
+              "name": "posttrain.assist.start",
+              "kind": "effect",
+              "scope": "session",
+              "effectPolicy": {
+                "isDestructive": false,
+                "isOpenWorld": false,
+                "replay": "idempotent",
+                "requiresApproval": "never",
+                "approvalScopes": []
+              },
+              "inputSchema": {
+                "type": "object",
+                "required": ["assistanceId", "loginEpoch"],
+                "properties": {
+                  "assistanceId": { "type": "string", "pattern": "^[a-fA-F0-9-]{36}$" },
+                  "locale": { "enum": ["en", "zh-CN"] },
+                  "loginEpoch": { "type": "string", "pattern": "^[a-f0-9-]{36}$" }
+                },
+                "additionalProperties": false
+              },
+              "outputSchema": { "type": "object" },
+              "timeoutMs": 30000,
+              "maxResultBytes": 4096
+            }
+          ],
           "filesystem": {
             "read": [
               "workspace/*"

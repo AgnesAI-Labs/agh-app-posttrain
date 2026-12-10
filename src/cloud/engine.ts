@@ -283,7 +283,7 @@ export class CloudEngine {
       this.save(record); return record
     })
   }
-  async execute(scope: string, id: string, expectedDigest: string, signal: AbortSignal, reconcile = false) {
+  async execute(scope: string, id: string, expectedDigest: string, signal: AbortSignal, reconcile = false, beforeCloudDispatch?: () => void) {
     return this.exclusive(id, async () => {
       const record = this.get(scope, id)
       if (isRetiredCloudOperation(record.input.operation)) throw new Error('CLOUD_OPERATION_RETIRED')
@@ -321,7 +321,9 @@ export class CloudEngine {
       record.phase = 'submitting'; record.lastError = null; this.save(record)
       let dispatched = false
       try {
-        this.assertCurrent(); signal.throwIfAborted(); dispatched = true
+        this.assertCurrent(); signal.throwIfAborted()
+        beforeCloudDispatch?.()
+        dispatched = true
         const raw = object(await this.api(record.request.path, { ...record.request, key: record.id, signal }))
         if(['evaluation-cancel','training-cancel'].includes(record.input.operation)){record.remoteId=uuid(record.input.operation==='evaluation-cancel'?record.input.cloudJobId:record.input.jobId);record.observationPath=record.request.path.replace(/\/cancel$/,'');record.observation={acknowledged:true,cancellation:'requested'};record.cancellation='requested';record.phase='cancelling';record.observedAt=now();this.save(record);return record}
         if(immediate.has(record.input.operation)){record.observation=this.captureReceipt(scope,record.input.operation,raw);record.phase='succeeded';record.observedAt=now();this.save(record);return record}

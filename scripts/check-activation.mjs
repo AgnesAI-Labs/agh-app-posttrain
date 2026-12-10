@@ -120,8 +120,7 @@ try {
     const {waitEffectReceipt}=await import('../src/ui/effect-receipt.ts')
     let approvalWaits=0,resubmissions=0
     const independentImported=await waitEffectReceipt({
-      agnes:{async call(method){assert.equal(method,'_agnes/v1/profile.decisions.list');return {decisions:await host.profileServices.listDecisions({kind:'local'})}}},
-      profile:{services:{async effect(service,input,options){resubmissions++;assert.equal(approvalWaits,4,'Pending native approvals must not be resubmitted');assert.equal(service,standaloneImport.service);assert.deepEqual(input,{ticketId:standaloneImport.ticketId});assert.equal(options.operationId,standaloneImport.operationId);return independentRun(standaloneImport)},async readOperation(service,operationId){return host.profileServices.readOperation({extension:owner,service,operationId},{kind:'local'})}}},
+      profile:{services:{async effect(service,input,options){resubmissions++;assert.equal(approvalWaits,4,'Pending native approvals must not be resubmitted');assert.equal(service,standaloneImport.service);assert.deepEqual(input,{ticketId:standaloneImport.ticketId});assert.equal(options.operationId,standaloneImport.operationId);return independentRun(standaloneImport)},async readOperation(service,operationId,options){return host.profileServices.readOperation({extension:owner,service,operationId,...options},{kind:'local'})}}},
     },{service:standaloneImport.service,input:{ticketId:standaloneImport.ticketId},operationId:standaloneImport.operationId},independentApproval,{valid:()=>true,onWait:()=>{},delay:async()=>{
       approvalWaits++
       if(approvalWaits===4)await host.profileServices.answerDecision({handle:decision.handle,revision:decision.revision,commandId:randomUUID(),response:{option:'allowed-once',value:null}},{kind:'local'})

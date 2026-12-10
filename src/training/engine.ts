@@ -114,7 +114,7 @@ export class TrainingEngine {
     const task = work(); this.tasks.add(task)
     try { return await task } finally { this.active.delete(id); this.tasks.delete(task) }
   }
-  async submit(scope: string, id: string, specDigest: string, signal: AbortSignal, reconcile = false) {
+  async submit(scope: string, id: string, specDigest: string, signal: AbortSignal, reconcile = false, beforeCloudDispatch?: () => void) {
     return this.exclusive(id, async () => {
       const record = this.get(scope, id)
       if (record.kind !== 'training' || record.digest !== specDigest) throw new Error('TRAINING_SPEC_CHANGED')
@@ -128,7 +128,9 @@ export class TrainingEngine {
       // Intent is durable BEFORE dispatch. The remote idempotency key is the stable local run id.
       let dispatched = false
       try {
-        signal.throwIfAborted(); this.assertCurrent(); dispatched = true
+        signal.throwIfAborted(); this.assertCurrent()
+        beforeCloudDispatch?.()
+        dispatched = true
         const receipt = jobObservation(await this.api(`/v1/projects/${record.spec.projectId}/training-jobs`, {
           method: 'POST', key: record.id, body: { dataset_version_id: record.spec.datasetId, model_version_id: record.spec.modelId,
             ...(record.spec.recipeId ? { recipe_id: record.spec.recipeId } : {}),

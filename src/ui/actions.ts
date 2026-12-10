@@ -9,8 +9,10 @@ import { saveDraft, getTask, hashValue } from '../operations/workspace.js'
 import { requireConsole } from '../operations/console.js'
 import { keyFor } from '../planning/state.js'
 import { putFile, fileBytes, deleteFile } from '../operations/files.js'
-export type UiRuntime = { assist?:import('../assist/coordinator.js').AssistCoordinator; uiStore: OwnedStore; training?: {get(scope:string,id:string):any}; cloud?:{get(scope:string,id:string):any} }
-type Ticket = { agentAssist?:boolean; id: string; operationId: string; actor: string; scope: string; session?: ServiceContext['session']; workspaceId?: string; tool: string; args: Record<string, any>; taskId: string; expectedRevision: number; action: 'save' | 'invoke'; expiresAt: number; state: 'bound' | 'running' | 'done' | 'unknown'; result?: any }
+import type { AssistCoordinator, AssistanceReceipt } from '../assist/coordinator.js'
+import type { LoginSession } from '../auth/session.js'
+export type UiRuntime = { assist?:AssistCoordinator; auth?:Pick<LoginSession,'require'>; uiStore: OwnedStore; training?: {get(scope:string,id:string):any}; cloud?:{get(scope:string,id:string):any} }
+type Ticket = { agentAssist?:boolean; nativeHandoff?:boolean; loginEpoch?:string; handoffDispatch?:{kind:string}; id: string; operationId: string; actor: string; scope: string; session?: ServiceContext['session']; workspaceId?: string; tool: string; args: Record<string, any>; taskId: string; expectedRevision: number; action: 'save' | 'invoke'; expiresAt: number; state: 'bound' | 'running' | 'done' | 'unknown'; result?: any }
 export const actorKey = (c: ServiceContext) => hashValue([c.actor.id, c.actor.org])
 const id = { type: 'string', pattern: '^[a-f0-9-]{36}$' }
 const jsonObject = { type: 'object', maxProperties: 32, additionalProperties: true }
@@ -26,15 +28,21 @@ function domain(c:ServiceContext,input:any){
   if(input.workspaceId){const row=requireConsole(c,input.workspaceId);return {scope:row.scope,session:undefined,workspaceId:row.id}}
   const bound=session(c);return {scope:keyFor({store:c.store,session:bound}),session:bound}
 }
-function ticket(store: OwnedStore, value: string, c: ServiceContext) {
-  const t = store.get(ticketKey(value)) as Ticket | undefined
-  if (!t || t.actor !== actorKey(c) || t.expiresAt < Date.now()) throw Error('UI_TICKET_EXPIRED_OR_DENIED')
+function ticket(runtime: UiRuntime, value: string, c: ServiceContext, recovery = false) {
+  const t = runtime.uiStore.get(ticketKey(value)) as Ticket | undefined
+  if (!t || t.actor !== actorKey(c) || (t.expiresAt < Date.now() && !(recovery && t.handoffDispatch))) throw Error('UI_TICKET_EXPIRED_OR_DENIED')
   if(t.workspaceId&&requireConsole(c,t.workspaceId).scope!==t.scope)throw Error('CONSOLE_ACCESS_DENIED')
+  if(t.loginEpoch&&runtime.auth?.require().epoch!==t.loginEpoch)throw Error('POSTTRAIN_LOGIN_CHANGED')
   return t
 }
-function prune(store:OwnedStore){
+function nativeOperation(t:Ticket,c:ServiceContext){
+  if(!t.handoffDispatch||!t.workspaceId||!t.loginEpoch)return
+  return {scope:t.scope,workspaceId:t.workspaceId,runId:t.args.runId,kind:t.handoffDispatch.kind,owner:consoleActor(c),loginEpoch:t.loginEpoch,operationId:t.operationId}
+}
+function prune(runtime:UiRuntime){
+  const store=runtime.uiStore,epoch=runtime.auth?.require().epoch,now=Date.now()
   let cursor:string|undefined;const expired:{key:string,value:any}[]=[]
-  do{const page=store.scan({prefix:'ui-',limit:128,...(cursor?{cursor}:{})});for(const row of page.rows){const v=row.value as any;if(v&&typeof v==='object'&&v.expiresAt<Date.now()&&!['running','unknown'].includes(v.state))expired.push({key:row.key,value:v})}cursor=page.nextCursor}while(cursor)
+  do{const page=store.scan({prefix:'ui-',limit:128,...(cursor?{cursor}:{})});for(const row of page.rows){const v=row.value as any;if(v&&typeof v==='object'&&v.expiresAt<now&&(!v.handoffDispatch||v.loginEpoch!==epoch)&&!['running','unknown'].includes(v.state))expired.push({key:row.key,value:v})}cursor=page.nextCursor}while(cursor)
   store.transaction(()=>{for(const {key,value:v} of expired){if(key.startsWith('ui-ingest:'))for(let n=0;n<v.parts;n++)store.delete(`${key}:${n}`);if(key.startsWith('ui-file-owner:'))deleteFile(store,v.scope,v.path);store.delete(key)}})
 }
 const clean=(value:any)=>JSON.parse(JSON.stringify(value))
@@ -49,7 +57,7 @@ export function uiServices(getRuntime: () => Promise<UiRuntime>, tools: ToolDef[
   const execute: ServiceDef = {
     name: 'posttrain.ui.execute', scope: 'profile', kind: 'effect', effectPolicy: policy(true), inputSchema: local.inputSchema, outputSchema, timeoutMs: 30000, maxResultBytes: 1048576,
     async prepare(input, c) {
-      const runtime = await getRuntime(), t = ticket(runtime.uiStore, (input as any).ticketId, c), tool = lookup(t.tool)
+      const runtime = await getRuntime(), t = ticket(runtime, (input as any).ticketId, c), tool = lookup(t.tool)
       if (t.action !== 'invoke' || tool.meta.requiresApproval !== 'always') throw Error('UI_EFFECT_REFUSED')
       const state = validateDraft(t, c)
       let frozen: any
@@ -61,7 +69,7 @@ export function uiServices(getRuntime: () => Promise<UiRuntime>, tools: ToolDef[
       return clean({ input, resourceRevision: state, presentation: { title: '后训练操作确认', task: t.tool, arguments: t.args,agentAssist:t.agentAssist===true, frozenRequest:frozen??null, taskId: t.taskId, note: '仅执行本次固定请求；不自动继续训练、部署或评测。' } })
     },
     async handler(input, c) {
-      if (!c.admission?.approval || c.admission.prepared.resourceRevision !== validateDraft(ticket((await getRuntime()).uiStore, (input as any).ticketId, c), c)) throw Error('NATIVE_APPROVAL_OR_REVISION_REQUIRED')
+      if (!c.admission?.approval || c.admission.prepared.resourceRevision !== validateDraft(ticket(await getRuntime(), (input as any).ticketId, c), c)) throw Error('NATIVE_APPROVAL_OR_REVISION_REQUIRED')
       return dispatch((input as any).ticketId, c, true)
     },
   }
@@ -69,10 +77,10 @@ export function uiServices(getRuntime: () => Promise<UiRuntime>, tools: ToolDef[
     if (!c.store) throw Error('UI_STORE_REQUIRED')
     const current = getTask(c.store, t.scope, t.taskId)
     if ((current?.revision ?? 0) !== t.expectedRevision) throw Error('UI_REVISION_CONFLICT')
-    return hashValue([t.taskId, t.expectedRevision, current?.args ?? null, t.tool, t.args,t.agentAssist??false, c.store.get(t.scope)])
+    return hashValue([t.taskId, t.expectedRevision, current?.args ?? null, t.tool, t.args,t.agentAssist??false, c.store.get(t.scope),...(t.nativeHandoff?[true]:[])])
   }
   async function dispatch(ticketId: string, c: ServiceContext, approved: boolean): Promise<any> {
-    const runtime = await getRuntime(), t = ticket(runtime.uiStore, ticketId, c), tool = lookup(t.tool)
+    const runtime = await getRuntime(), t = ticket(runtime, ticketId, c), tool = lookup(t.tool)
     if (!c.admission || c.admission.operationId !== t.operationId) throw Error('UI_NATIVE_ADMISSION_REQUIRED')
     if (t.state === 'done') return t.result
     if (t.state !== 'bound') throw Error('UI_OUTCOME_UNKNOWN_RECONCILE_ORIGINAL_RECORD')
@@ -91,45 +99,71 @@ export function uiServices(getRuntime: () => Promise<UiRuntime>, tools: ToolDef[
         putFile(operation.store!, t.scope, localPath, bytes, false);operation.store!.set(sharedOwnerKey,t.actor)
       }
     }
-    if(t.agentAssist&&['posttrain_training_submit','posttrain_cloud_execute'].includes(t.tool)){
-      const record=t.tool==='posttrain_training_submit'?runtime.training?.get(t.scope,t.args.runId):runtime.cloud?.get(t.scope,t.args.runId)
-      const kind=t.tool==='posttrain_training_submit'?'training':record?.input?.operation
-      if(['training','deployment','evaluation'].includes(kind))runtime.assist?.prepareRequest({owner:consoleActor(c),scope:t.scope,workspaceId:t.workspaceId!,taskId:t.taskId,runId:t.args.runId,kind})
-    }
-    if(t.agentAssist&&runtime.assist)operation.onAccepted=()=>{
-      const record=t.tool==='posttrain_training_submit'?runtime.training?.get(t.scope,t.args.runId):t.tool==='posttrain_cloud_execute'?runtime.cloud?.get(t.scope,t.args.runId):undefined
-      if(record?.remoteId){try{runtime.assist!.request({owner:consoleActor(c),scope:t.scope,workspaceId:t.workspaceId!,taskId:t.taskId,runId:t.args.runId,kind:t.tool==='posttrain_training_submit'?'training':record.input.operation})}catch{/* The durable intent recovers assistance; never turn accepted cloud work into a failed submission. */}}
+    const assist=runtime.assist
+    const kind=approved&&t.agentAssist&&t.workspaceId&&assist
+      ? t.tool==='posttrain_training_submit'?'training':t.tool==='posttrain_cloud_execute'&&!t.args.reconcile?runtime.cloud?.get(t.scope,t.args.runId)?.input?.operation:undefined
+      : undefined
+    let accepted:AssistanceReceipt|undefined
+    let assistanceFailed=false
+    if(assist&&t.workspaceId&&['training','deployment','evaluation'].includes(kind)){
+      if(t.nativeHandoff&&!t.loginEpoch)throw Error('ASSIST_UNAVAILABLE')
+      const handoff=t.nativeHandoff&&t.loginEpoch?{loginEpoch:t.loginEpoch,operationId:t.operationId}:undefined
+      const request={owner:consoleActor(c),scope:t.scope,workspaceId:t.workspaceId,taskId:t.taskId,runId:t.args.runId,kind,...(handoff?{handoff}:{})}
+      let prepared=false
+      operation.beforeCloudDispatch=()=>{
+        c.signal.throwIfAborted()
+        runtime.uiStore.transaction(()=>{
+          assist.prepareRequest(request)
+          if(handoff)runtime.uiStore.set(ticketKey(t.id),clean({...t,handoffDispatch:{kind}}))
+        })
+        if(handoff)t.handoffDispatch={kind}
+        prepared=true
+      }
+      operation.onAccepted=()=>{if(prepared){try{c.signal.throwIfAborted();accepted=assist.request(request)}catch{assistanceFailed=true}}}
     }
     t.state = 'running'; runtime.uiStore.set(ticketKey(t.id), clean(t))
     try {
       const result = t.action === 'save' ? { task: saveDraft(operation, { taskId: t.taskId, expectedRevision: t.expectedRevision, tool: t.tool, args: t.args }), planRevision:(operation.store!.get(t.scope) as any)?.revision??null }
         : await invokeOperation(tool, t.args, operation)
       c.signal.throwIfAborted()
-      let assistance:any
-      if(t.agentAssist&&t.action==='invoke'&&!('isError' in result&&result.isError)){
-        try{const record=t.tool==='posttrain_training_submit'?runtime.training?.get(t.scope,t.args.runId):t.tool==='posttrain_cloud_execute'?runtime.cloud?.get(t.scope,t.args.runId):undefined
-          if(record&&record.remoteId&&(t.tool==='posttrain_training_submit'||['deployment','evaluation'].includes(record.input?.operation))){
-            if(!runtime.assist)throw Error('ASSIST_UNAVAILABLE')
-            assistance=runtime.assist.request({owner:consoleActor(c),scope:t.scope,workspaceId:t.workspaceId!,taskId:t.taskId,runId:t.args.runId,kind:t.tool==='posttrain_training_submit'?'training':record.input.operation})
-          }
-        }catch{assistance={state:'connection-failed',error:'ASSIST_UNAVAILABLE'}}
-      }
+      const assistanceFields=accepted?{assistance:accepted}:t.handoffDispatch?{assistancePending:true}:assistanceFailed?{assistance:{state:'connection-failed',error:'ASSIST_UNAVAILABLE'}}:{}
+      const output=t.action==='save'?result:{result,...assistanceFields}
       // Receipts store only compact identities, not report contents or dataset bytes.
-      t.result = { completed: true, ...(t.action === 'save' ? result : { result,...(assistance?{assistance}:{}) }) }
+      t.result = { completed:true,...output }
       t.state = 'done'
-      if (Buffer.byteLength(JSON.stringify(t)) <= 60000) runtime.uiStore.set(ticketKey(t.id), clean(t))
-      else { t.result = { completed: true, readLatestState: true }; runtime.uiStore.set(ticketKey(t.id), clean(t)) }
-      return t.action === 'save' ? result : { result,...(assistance?{assistance}:{}) }
-    } catch (error) { t.state = 'unknown'; runtime.uiStore.set(ticketKey(t.id), clean(t)); throw error }
+      if (Buffer.byteLength(JSON.stringify(t)) > 60000)t.result={completed:true,readLatestState:true,...assistanceFields}
+      runtime.uiStore.set(ticketKey(t.id), clean(t))
+      return output
+    } catch (error) {
+      if(operation.beforeCloudDispatch&&!t.handoffDispatch&&t.nativeHandoff){
+        const message=error instanceof Error?error.message:''
+        if(!c.signal.aborted&&/^[A-Z][A-Z0-9_]{1,100}$/.test(message)){
+          t.state='done';t.result={isError:true,error:message}
+          runtime.uiStore.set(ticketKey(t.id),clean(t))
+          return t.result
+        }
+      }
+      t.state = 'unknown'; runtime.uiStore.set(ticketKey(t.id), clean(t)); throw error
+    }
   }
   const definitions = [
+    { name:'posttrain.assist.recoverhandoff',scope:'profile',kind:'query',inputSchema:{type:'object',required:['workspaceId','ticketId','operationId'],properties:{workspaceId:id,ticketId:id,operationId:id},additionalProperties:false},outputSchema,timeoutMs:5000,maxResultBytes:4096,
+      async handler(input,c){
+        if(c.source!=='client-web'||['agent','extension'].includes(c.actor.role)||!input||typeof input!=='object'||Array.isArray(input)||typeof input.ticketId!=='string')throw Error('ASSIST_ACCESS_DENIED')
+        const runtime=await getRuntime(), t=ticket(runtime,input.ticketId,c,true)
+        c.signal.throwIfAborted()
+        if(!t.workspaceId||input.workspaceId!==t.workspaceId||input.operationId!==t.operationId)throw Error('ASSIST_ACCESS_DENIED')
+        const original=nativeOperation(t,c)
+        return original&&runtime.assist?runtime.assist.readAccepted(original):{state:'refused'}
+      },
+    },
     { name: 'posttrain.ui.catalog', scope: 'session', kind: 'query', inputSchema: { type: 'object', properties: {}, additionalProperties: false }, outputSchema, timeoutMs: 3000, maxResultBytes: 262144,
       async handler(_input, c) { session(c); return JSON.parse(JSON.stringify({ queries: [...toolsFor('research'),...toolsFor('ops')], tools: tools.filter(supported).map(t => ({ name: t.name, schema: t.parameters, approval: t.meta.requiresApproval === 'always' })) })) },
     },
     { name: 'posttrain.ui.bind', scope: 'session', kind: 'effect', effectPolicy: policy(false),
-      inputSchema: { type: 'object', required: ['operationId','taskId','expectedRevision','tool','args','action'], properties: { operationId: id, taskId: id, expectedRevision: { type: 'integer', minimum: 0 }, tool: { type: 'string', maxLength: 128 }, args: jsonObject, workspaceFile:{type:'boolean'},agentAssist:{type:'boolean'},action: { enum: ['save','invoke'] } }, additionalProperties: false }, outputSchema, timeoutMs: 10000, maxResultBytes: 4096,
+      inputSchema: { type: 'object', required: ['operationId','taskId','expectedRevision','tool','args','action'], properties: { operationId: id, taskId: id, expectedRevision: { type: 'integer', minimum: 0 }, tool: { type: 'string', maxLength: 128 }, args: jsonObject, workspaceFile:{type:'boolean'},agentAssist:{type:'boolean'},nativeHandoff:{type:'boolean'},action: { enum: ['save','invoke'] } }, additionalProperties: false }, outputSchema, timeoutMs: 10000, maxResultBytes: 4096,
       async handler(raw, c) {
-        const input = clean(raw) as any, bound = domain(c,input), tool = lookup(input.tool), runtime = await getRuntime();prune(runtime.uiStore)
+        const input = clean(raw) as any, bound = domain(c,input), tool = lookup(input.tool), runtime = await getRuntime();prune(runtime)
         if (Buffer.byteLength(JSON.stringify(input.args)) > 40000 || input.action === 'invoke' && !Value.Check(tool.parameters, input.args)) throw Error('UI_INPUT_INVALID')
         if (input.action === 'save') {
           const loosen=(s:any):any=>{if(!s||typeof s!=='object')return s;if(Array.isArray(s))return s.map(loosen);const copy={...s};delete copy.required;for(const key of Object.keys(copy))if(copy[key]&&typeof copy[key]==='object')copy[key]=loosen(copy[key]);return copy};if(!Value.Check(loosen(tool.parameters),input.args))throw Error('UI_DRAFT_INVALID')
@@ -146,16 +180,18 @@ export function uiServices(getRuntime: () => Promise<UiRuntime>, tools: ToolDef[
           const scope=bound.scope;putFile(runtime.uiStore,scope,path,bytes,false);runtime.uiStore.set(`ui-file-owner:${hashValue([scope,path])}`,{actor:actorKey(c),scope,path,expiresAt:Date.now()+1800000});fileArgs.path=path
           }
         }
+        const requiresApproval=input.action==='invoke'&&tool.meta.requiresApproval==='always'
+        const loginEpoch=bound.workspaceId&&requiresApproval?runtime.auth?.require().epoch:undefined
         const t: Ticket = { id: randomUUID(), operationId: input.operationId, taskId: input.taskId, expectedRevision: input.expectedRevision, tool: tool.name, args: input.args, action: input.action,
-          session: bound.session, workspaceId:bound.workspaceId, scope:bound.scope, actor: actorKey(c),agentAssist:input.agentAssist===true, expiresAt: Date.now() + 15 * 60_000, state: 'bound' }
+          session: bound.session, workspaceId:bound.workspaceId, scope:bound.scope, actor: actorKey(c),agentAssist:input.agentAssist===true,nativeHandoff:input.nativeHandoff===true,loginEpoch,expiresAt: Date.now() + 15 * 60_000, state: 'bound' }
         runtime.uiStore.set(ticketKey(t.id), clean(t))
-        return { ticketId: t.id, operationId: t.operationId, service: input.action === 'invoke' && tool.meta.requiresApproval === 'always' ? execute.name : local.name }
+        return { ticketId: t.id, operationId: t.operationId, service: requiresApproval ? execute.name : local.name }
       },
     },
     { name: 'posttrain.ui.ingest', scope: 'session', kind: 'effect', effectPolicy: policy(false),
       inputSchema: { type: 'object', required: ['fileId','name','size','sha256','offset','data'], properties: { fileId: id, name: { type: 'string', minLength: 1, maxLength: 180 }, size: { type: 'integer', minimum: 1, maximum: 2097152 }, sha256: { type: 'string', pattern: '^[a-f0-9]{64}$' }, offset: { type: 'integer', minimum: 0 }, data: { type: 'string', maxLength: 350000 } }, additionalProperties: false }, outputSchema, timeoutMs: 10000, maxResultBytes: 4096,
       async handler(raw, c) {
-        const input = raw as any, bound = domain(c,input), scope = bound.scope, runtime = await getRuntime(), store = runtime.uiStore;prune(store)
+        const input = raw as any, bound = domain(c,input), scope = bound.scope, runtime = await getRuntime(), store = runtime.uiStore;prune(runtime)
         if(input.name.includes('/')||input.name.includes(String.fromCharCode(92))||[...input.name].some((c:any)=>c.charCodeAt(0)<32))throw Error('UI_FILE_NAME_INVALID')
         const bytes = Buffer.from(input.data, 'base64')
         if (bytes.toString('base64') !== input.data || bytes.length < 1 || bytes.length > 256 * 1024 || input.offset + bytes.length > input.size) throw Error('UI_CHUNK_INVALID')
@@ -195,5 +231,22 @@ export function uiServices(getRuntime: () => Promise<UiRuntime>, tools: ToolDef[
     return {...service,async handler(input:any,c:ServiceContext){try{return await handler(input,c)}catch(error){const message=error instanceof Error?error.message:'';if(/^[A-Z][A-Z0-9_]{1,100}$/.test(message))return {error:message};throw error}}}
   })
 }
-export function pendingUi(store:OwnedStore,scope:string,c:ServiceContext){const result:any[]=[];let cursor:string|undefined;do{const page=store.scan({prefix:'ui-ticket:',limit:128,...(cursor?{cursor}:{})});for(const row of page.rows){const t=row.value as unknown as Ticket;if(t.scope===scope&&t.actor===actorKey(c)&&t.action==='invoke'&&['bound','running','unknown'].includes(t.state)&&t.expiresAt>Date.now())result.push({ticketId:t.id,operationId:t.operationId,taskId:t.taskId,tool:t.tool,state:t.state,expiresAt:t.expiresAt})}cursor=page.nextCursor}while(cursor);return result.slice(-16)}
+export function pendingUi(runtime:Pick<UiRuntime,'uiStore'|'assist'>,scope:string,c:ServiceContext,workspace?:{id:string;loginEpoch:string}){
+  const result:{ticketId:string;operationId:string;taskId:string;tool:string;state:Ticket['state'];handoff:boolean;expiresAt:number}[]=[]
+  if(workspace&&c.actor.role==='extension')return result
+  const now=Date.now(),actor=actorKey(c)
+  let cursor:string|undefined
+  do{
+    const page=runtime.uiStore.scan({prefix:'ui-ticket:',limit:128,...(cursor?{cursor}:{})})
+    for(const row of page.rows){
+      const t=row.value as unknown as Ticket
+      if(t.scope!==scope||t.actor!==actor||t.action!=='invoke'||t.workspaceId!==workspace?.id||t.loginEpoch!==workspace?.loginEpoch)continue
+      const original=nativeOperation(t,c)
+      const handoff=Boolean(original&&runtime.assist?.needsRecovery(original))
+      if(handoff||(t.state!=='done'&&t.expiresAt>now))result.push({ticketId:t.id,operationId:t.operationId,taskId:t.taskId,tool:t.tool,state:t.state,handoff,expiresAt:t.expiresAt})
+    }
+    cursor=page.nextCursor
+  }while(cursor)
+  return result.sort((a,b)=>Number(b.handoff)-Number(a.handoff)||b.expiresAt-a.expiresAt).slice(0,16)
+}
 

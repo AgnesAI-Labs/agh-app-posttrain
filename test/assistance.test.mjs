@@ -3,6 +3,15 @@ import assert from 'node:assert/strict'
 import {AssistCoordinator} from '../src/assist/coordinator.ts'
 import {TaskMonitor} from '../src/assist/monitor.ts'
 import {assistanceTools,assistanceServices} from '../src/assist/entry.ts'
+import {consoleActor,consoleServices} from '../src/operations/console.ts'
+import {loginService} from '../src/auth/gate.ts'
+import {RequestError} from '../src/training/http.ts'
+import {uiServices} from '../src/ui/actions.ts'
+import {workbenchReadService} from '../src/ui/read.ts'
+import {TrainingEngine} from '../src/training/engine.ts'
+import {trainingTools} from '../src/training/tools.ts'
+import {defineOperation} from '../src/operations/context.ts'
+import {Type} from '@sinclair/typebox'
 import {bindingKey,assistBindingKey,keyFor,sessionScope} from '../src/planning/state.ts'
 import {workspaceState,saveDraft} from '../src/operations/workspace.ts'
 import {checkServiceDef,defaultToolPolicy} from '@agnes/extension-api'
@@ -10,8 +19,8 @@ const id='11111111-1111-4111-8111-111111111111',workspace='22222222-2222-4222-82
 const target={kind:'training',projectId:workspace,taskId},other={kind:'deployment',projectId:id,taskId:id}
 const signal=()=>new AbortController().signal
 function store(){const map=new Map();return {map,get:k=>structuredClone(map.get(k)),set:(k,v)=>map.set(k,structuredClone(v)),delete:k=>map.delete(k),transaction:f=>f(),scan:({prefix})=>({rows:[...map].filter(([k])=>k.startsWith(prefix)).map(([key,value])=>({key,value:structuredClone(value)}))})}}
-function fixture(){const owned=store(),domain=store(),wakes=[],state={phase:'running',kind:'training',id,remoteId:taskId,attempt:1,spec:{projectId:workspace,modelId:workspace,modelName:'Synthetic',datasetId:workspace}},input={owner:'owner',scope:'shared',workspaceId:workspace,taskId,runId:id,kind:'training'};let auth=true,reads=0,denied=false,pause
- const runtime={training:{get(scope,run){assert.equal(scope,'shared');assert.equal(run,id);return structuredClone(state)}},cloud:{get(scope,run){return structuredClone({...state,id:run,input:{operation:'deployment',projectId:workspace}})}}}
+function fixture(scope='shared'){const owned=store(),domain=store(),wakes=[],state={phase:'running',kind:'training',id,remoteId:taskId,attempt:1,spec:{projectId:workspace,modelId:workspace,modelName:'Synthetic',datasetId:workspace}},input={owner:'owner',scope,workspaceId:workspace,taskId,runId:id,kind:'training'};let auth=true,reads=0,denied=false,pause
+ const runtime={training:{get(runScope,run){assert.equal(runScope,scope);assert.equal(run,id);return structuredClone(state)}},cloud:{get(runScope,run){assert.equal(runScope,scope);return structuredClone({...state,id:run,input:{operation:'deployment',projectId:workspace}})}}}
  const wakePort={async enqueue(request){wakes.push(request);return {wakeId:'wake-'+wakes.length,state:'queued'}},async read(id){return {wakeId:id,state:'delivered'}}}
  const api=async(path,init)=>{reads++;assert.equal(init.method??'GET','GET');if(denied)throw Error('PROJECT_ACCESS_DENIED');if(pause)await pause(init.signal);const task=path.split('/').at(-1),kind=path.split('/').at(-2);return {workloadId:task,projectId:path.split('/')[3],kind,state:state.phase,phase:state.phase,terminal:['succeeded','failed'].includes(state.phase),pollAfterSeconds:5}}
  const monitor=new TaskMonitor(owned,wakePort,api,signal(),()=>auth)
@@ -83,6 +92,149 @@ test('accepted intent survives the browser and does not create a chat for unacce
  f.state.remoteId=taskId;f.state.phase='queued';const recovered=f.create();await recovered.tick();assert.equal(recovered.list('shared','owner')[0].state,'awaiting-session')
  f.setAuth(false);f.state.phase='succeeded';await recovered.tick();assert.equal(recovered.list('shared','owner')[0].unread,false)
  f.setAuth(true);await recovered.tick();assert.equal(recovered.list('shared','owner')[0].unread,true);assert.equal(f.reads(),0)
+})
+test('marked task handoff starts only the accepted opt-in with the original login and native session',async()=>{
+ const f=fixture(),loginEpoch=crypto.randomUUID(),signalForLogin=new AbortController(),session={key:'native-created-session',lane:'main'}
+ let epoch=loginEpoch,loggedIn=true
+ const auth={require:()=>{if(!loggedIn)throw new RequestError('POSTTRAIN_LOGIN_REQUIRED','rejected');return {epoch,controller:signalForLogin}},request:async run=>run(auth.require())}
+ const runtime=async()=>({auth,assist:f.assist,monitor:f.monitor})
+ const services=assistanceServices(runtime)
+ const service=name=>loginService(services.find(s=>s.name===name),runtime)
+ const prepare=services.find(s=>s.name==='posttrain.assist.preparehandoff'),start=service('posttrain.assist.start')
+ const context={source:'client-web',actor:{id:'user',org:'local',role:'user'},signal:signal()}
+ const request={...f.input,owner:consoleActor(context),handoff:{loginEpoch,operationId:crypto.randomUUID()}}
+ f.state.remoteId=null;f.state.phase='prepared'
+ f.assist.prepareRequest(request)
+ assert.throws(()=>f.assist.request(request),/NOT_SUBMITTED/)
+ f.state.remoteId=taskId;f.state.phase='queued'
+ assert.throws(()=>f.assist.request({...request,owner:'not-opted-in'}),/ACCESS_DENIED/)
+ const accepted=f.assist.request(request)
+ const plan=await prepare.handler({taskRef:accepted.id,locale:'en'},context)
+ assert.deepEqual(plan,{title:'Training · '+taskId.slice(0,8),input:{assistanceId:accepted.id,loginEpoch,locale:'en'}})
+ assert.equal(f.assist.list('shared',request.owner)[0].sessionId,null,'Preparing does not create or claim a session')
+ assert.deepEqual(await prepare.handler({taskRef:accepted.id,locale:'en'},{...context,actor:{...context.actor,id:'another'}}),{state:'refused'})
+ loggedIn=false
+ assert.deepEqual(await prepare.handler({taskRef:accepted.id,locale:'en'},context),{state:'refused'})
+ loggedIn=true
+ const target={...context,session,wake:{bind:async()=>({bindingId:'ordinary-tracking'})}}
+ const handoff={taskRef:accepted.id,sessionId:session.key,bindWake:async()=>({bindingId:'native-start'})}
+ await assert.rejects(start.handler(plan.input,target),/ACCESS_DENIED/,'Ordinary invocation cannot claim the session')
+ await assert.rejects(start.handler(plan.input,{...target,handoff:{...handoff,sessionId:'different'}}),/ACCESS_DENIED/)
+ await assert.rejects(start.handler(plan.input,{...target,handoff:{...handoff,taskRef:workspace}}),/ACCESS_DENIED/)
+ await assert.rejects(start.handler(plan.input,{...target,handoff:{...handoff,bindWake:undefined}}),/ACCESS_DENIED/,'A marked start cannot fall back to an ordinary wake')
+ const marked={...target,handoff}
+ epoch=crypto.randomUUID()
+ assert.deepEqual(await prepare.handler({taskRef:accepted.id,locale:'en'},context),{state:'refused'})
+ await assert.rejects(start.handler(plan.input,marked),/POSTTRAIN_LOGIN_CHANGED/)
+ await assert.rejects(start.handler({...plan.input,loginEpoch:epoch},marked),/ACCESS_DENIED/,'A newly supplied login epoch cannot replace the original')
+ epoch=loginEpoch
+ f.state.remoteId=workspace
+ assert.deepEqual(await prepare.handler({taskRef:accepted.id,locale:'en'},context),{state:'refused'})
+ f.state.remoteId=taskId
+ const started=await start.handler(plan.input,marked)
+ assert.deepEqual(started,{sessionId:session.key,queued:true,wakeId:'wake-1'})
+ assert.deepEqual(await start.handler(plan.input,marked),started)
+ await assert.rejects(start.handler(plan.input,{...marked,session:{...session,key:'existing-session'},handoff:{...handoff,sessionId:'existing-session'}}),/CONVERSATION_CONFLICT/)
+ assert.equal(f.assist.list('shared',request.owner)[0].sessionId,session.key)
+ assert.deepEqual(f.wakes.map(wake=>[wake.event.name,wake.event.data.task,wake.event.data.locale]),[['posttrain.assist.started',{kind:'training',projectId:workspace,taskId},'en']])
+ assert.equal(f.reads(),0)
+ assert.equal(f.wakes[0].target.bindingId,'native-start')
+ f.state.phase='running';f.due();await f.monitor.tick()
+ assert.equal(f.wakes[1].event.name,'posttrain.task.changed')
+ assert.equal(f.wakes[1].target.bindingId,'ordinary-tracking','Later monitoring events cannot consume the first-input wake authority')
+})
+test('a fresh workbench finds the unfinished original handoff after the ticket expires',async t=>{
+ t.mock.timers.enable({apis:['Date'],now:Date.now()})
+ const domain=store(),actor={id:'console-user',org:'local',role:'user'}
+ const context={source:'client-web',actor,signal:signal(),store:domain,admission:{operationId:crypto.randomUUID()}}
+ const {workspace:space}=await consoleServices().find(s=>s.name==='posttrain.console.open').handler({},context)
+ const {workspace:otherSpace}=await consoleServices().find(s=>s.name==='posttrain.console.create').handler({title:'Another workbench'},context)
+ const f=fixture(space.scope);f.state.remoteId=null;f.state.phase='submitting';f.state.digest='d'.repeat(64)
+ let submits=0,epoch=crypto.randomUUID()
+ const tool=defineOperation({name:'posttrain_training_submit',description:'Synthetic accepted task',parameters:Type.Object({runId:Type.String(),specDigest:Type.String()}),meta:{isReadOnly:false,isDestructive:true,isConcurrencySafe:false,isOpenWorld:true,replay:'idempotent',requiresApproval:'always'},async execute(_,c){c.beforeCloudDispatch();submits++;return {content:[],structured:{phase:'submitting'}}}})
+ const runtime=async()=>({uiStore:f.owned,assist:f.assist,training:{...f.runtime.training,list:()=>[]},cloud:{list:()=>[]},auth:{require:()=>({epoch})}})
+ const defs=uiServices(runtime,[tool],(ticket,c)=>({store:c.store,operationScope:ticket.scope,signal:c.signal,approval:c.admission?.approval,origin:'visual',workbenchTaskId:ticket.taskId}))
+ const service=name=>defs.find(s=>s.name===name)
+ const original=await service('posttrain.console.bind').handler({workspaceId:space.id,operationId:crypto.randomUUID(),taskId,expectedRevision:0,tool:tool.name,args:{runId:id,specDigest:f.state.digest},action:'invoke',agentAssist:true,nativeHandoff:true},context)
+ const recover=service('posttrain.assist.recoverhandoff'),execute=service(original.service)
+ const input={workspaceId:space.id,ticketId:original.ticketId,operationId:original.operationId}
+ assert.deepEqual(await recover.handler(input,context),{state:'refused'},'No accepted task is exposed before native approval')
+ const prepared=await execute.prepare({ticketId:input.ticketId},context)
+ const approval={requestId:'native',subjectRevision:'rev',answeredBy:actor}
+ const output=await execute.handler({ticketId:input.ticketId},{...context,admission:{operationId:input.operationId,approval,prepared}})
+ assert.equal(output.assistancePending,true)
+ assert.deepEqual(await recover.handler(input,context),{state:'pending'})
+ t.mock.timers.tick(16*60_000)
+ f.state.remoteId=taskId;f.state.phase='queued'
+ await f.assist.tick()
+ const snapshot=workbenchReadService(runtime,true)
+ const fresh={...context,signal:signal(),admission:undefined}
+ const pending=async (workspaceId,c=fresh)=>(await snapshot.handler({workspaceId},c)).controls.pending
+ assert.deepEqual((await pending(space.id)).map(({ticketId,operationId,handoff})=>({ticketId,operationId,handoff})),[{ticketId:input.ticketId,operationId:input.operationId,handoff:true}])
+ assert.deepEqual(await pending(otherSpace.id),[])
+ const receipt=await recover.handler(input,fresh)
+ assert.equal(receipt.state,'accepted')
+ assert.equal(f.assist.prepareHandoff(receipt.assistance.id,consoleActor(fresh),epoch,'en').title,'Training · '+taskId.slice(0,8))
+ await assert.rejects(recover.handler({...input,workspaceId:otherSpace.id},fresh),/ACCESS_DENIED/)
+ await assert.rejects(recover.handler({...input,operationId:crypto.randomUUID()},fresh),/ACCESS_DENIED/)
+ await assert.rejects(recover.handler(input,{...fresh,actor:{...actor,id:'someone-else'}}),/DENIED/)
+ const wake={bind:async()=>({bindingId:'ordinary-tracking'})}
+ await f.assist.startHandoff({id:receipt.assistance.id,owner:consoleActor(fresh),loginEpoch:epoch,sessionId:'native-session',wake,bindWake:async()=>({bindingId:'native-start'}),signal:signal()})
+ await f.assist.tick()
+ assert.deepEqual(await pending(space.id),[],'Delivery retires the recovery from the workbench')
+ epoch=crypto.randomUUID()
+ await assert.rejects(recover.handler(input,fresh),/POSTTRAIN_LOGIN_CHANGED/)
+ assert.equal(submits,1)
+})
+
+test('a failed training preflight leaves no assistant claim for the next login, but uncertain cloud writes retain theirs',async()=>{
+ const domain=store(),actor={id:'console-user',org:'local',role:'user'}
+ const context={source:'client-web',actor,signal:signal(),store:domain,admission:{operationId:crypto.randomUUID()}}
+ const {workspace:space}=await consoleServices().find(s=>s.name==='posttrain.console.open').handler({},context)
+ const f=fixture(space.scope)
+ let epoch=crypto.randomUUID(),preflightFails=true,uncertain=true,posts=0
+ const engine=new TrainingEngine(f.owned,async(path,{method})=>{
+  if(method==='POST'){
+   posts++
+   if(uncertain)throw Error('SYNTHETIC_TRANSPORT_LOST')
+   return {id:taskId,state:'queued'}
+  }
+  if(path==='/v1/projects'){
+   if(preflightFails)throw Error('PROJECT_DIRECTORY_UNAVAILABLE')
+   return {items:[{projectId:workspace,role:'owner'}]}
+  }
+  if(path.includes('/datasets?'))return {items:[{id:workspace,state:'ready',can_train:true}]}
+  if(path.endsWith('/inputs'))return {datasets:[workspace],models:[workspace]}
+  if(path.includes('/models?'))return {items:[{id:workspace,ready_at:'2026-12-01T00:00:00Z'}]}
+  assert.fail('Unexpected synthetic request: '+path)
+ },signal())
+ f.runtime.training=engine
+ const preparedRun=engine.prepare(space.scope,{projectId:workspace,modelId:workspace,datasetId:workspace,modelPage:1,datasetPage:1,modelName:'Synthetic'},null)
+ const runtime=async()=>({uiStore:f.owned,assist:f.assist,training:engine,auth:{require:()=>({epoch})}})
+ const defs=uiServices(runtime,trainingTools(async()=>engine,async()=>false),(ticket,c)=>({store:c.store,operationScope:ticket.scope,signal:c.signal,approval:c.admission?.approval,origin:'visual',workbenchTaskId:ticket.taskId}))
+ const service=name=>defs.find(s=>s.name===name)
+ const recover=service('posttrain.assist.recoverhandoff')
+ const bind=()=>service('posttrain.console.bind').handler({workspaceId:space.id,operationId:crypto.randomUUID(),taskId,expectedRevision:workspaceState({store:domain,operationScope:space.scope}).selectedTask?.revision??0,tool:'posttrain_training_submit',args:{runId:preparedRun.id,specDigest:preparedRun.digest,platformDefaults:true},action:'invoke',agentAssist:true,nativeHandoff:true},context)
+ async function submit(ticket){
+  const execute=service(ticket.service),input={ticketId:ticket.ticketId}
+  const prepared=await execute.prepare(input,context)
+  return execute.handler(input,{...context,admission:{operationId:ticket.operationId,prepared,approval:{requestId:'native',subjectRevision:'rev',answeredBy:actor}}})
+ }
+ const first=await bind()
+ assert.equal((await submit(first)).error,'PROJECT_DIRECTORY_UNAVAILABLE')
+ assert.equal(engine.get(space.scope,preparedRun.id).phase,'prepared')
+ assert.equal(posts,0)
+ preflightFails=false;epoch=crypto.randomUUID()
+ await assert.rejects(submit(first),/POSTTRAIN_LOGIN_CHANGED/)
+ const approved=await bind()
+ assert.equal((await submit(approved)).result.structured.phase,'unknown')
+ await f.assist.tick()
+ assert.deepEqual(await recover.handler({workspaceId:space.id,ticketId:approved.ticketId,operationId:approved.operationId},context),{state:'unknown'})
+ uncertain=false
+ epoch=crypto.randomUUID()
+ const reapproval=await bind()
+ assert.equal((await submit(reapproval)).error,'RECONCILE_SAME_IDEMPOTENCY_KEY_REQUIRED')
+ assert.equal(posts,1)
 })
 test('monitor shutdown aborts observation and stopped subscriptions cannot be revived by a late read',async()=>{
  const f=fixture(),a=await f.monitor.watch(f.c,{bind:async()=>({bindingId:'a'})},signal(),target)

@@ -54,8 +54,7 @@ export const main = defineAgnesPlugin({
     }}))
     ctx.tools.register(loginTool(taskRouteTool,getRuntime))
     ctx.tools.register(createMcpSetupTool())
-    // Inbox is also a login-state probe; its handler fences reads and returns empty while logged out.
-    for(const service of assistanceServices(getRuntime))ctx.services.register(service.name==='posttrain.assist.inbox'?service:loginService(service,getRuntime))
+    for(const service of assistanceServices(getRuntime))ctx.services.register(service.kind==='query'?service:loginService(service,getRuntime))
     for (const tool of assistanceTools(getRuntime))ctx.tools.register(loginTool(tool,getRuntime))
     for (const service of loginServices(getRuntime)) ctx.services.register(service)
     for (const service of experimentServices(getRuntime))ctx.services.register(loginService(service,getRuntime))

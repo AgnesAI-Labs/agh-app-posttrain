@@ -103,7 +103,7 @@ export function trainingTools(getRuntime: () => Promise<TrainingEngine>, present
         if (prepared.kind !== 'training') throw new Error('TRAINING_STATE_REFUSED')
         if (input.platformDefaults && Object.keys(prepared.spec.trainingOptions ?? {}).length) throw new Error('CUSTOM_OPTIONS_ARE_NOT_PLATFORM_DEFAULTS')
         const record = action === 'cancel' ? await engine.cancel(keyFor(context), input.runId, input.specDigest, context.signal)
-          : await engine.submit(keyFor(context), input.runId, input.specDigest, context.signal, action === 'reconcile')
+          : await engine.submit(keyFor(context), input.runId, input.specDigest, context.signal, action === 'reconcile', context.beforeCloudDispatch)
         if(action!=='cancel'&&record.remoteId)context.onAccepted?.()
         return result(record, await show(context, record))
       },

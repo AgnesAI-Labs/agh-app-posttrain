@@ -6,8 +6,9 @@ import type {ServiceDef} from '@agnes/extension-api'
 import {consoleActor,requireConsole} from '../operations/console.js'
 import {taskTarget,type TaskMonitor} from './monitor.js'
 import type {AssistCoordinator} from './coordinator.js'
-type Runtime=()=>Promise<{assist:AssistCoordinator;monitor:TaskMonitor;auth:Pick<LoginSession,'request'>}>
+type Runtime=()=>Promise<{assist:AssistCoordinator;monitor:TaskMonitor;auth:Pick<LoginSession,'request'|'require'>}>
 const id={type:'string',pattern:'^[a-fA-F0-9-]{36}$'},policy={isDestructive:false,isOpenWorld:false,replay:'idempotent' as const,requiresApproval:'never' as const,approvalScopes:[]}
+const locale={enum:['en','zh-CN']}
 const result=(v:any)=>({structured:v,content:[{type:'text' as const,text:JSON.stringify(v)}]})
 const targetSchema=Type.Object({kind:Type.Union(['training','deployment','evaluation'].map(v=>Type.Literal(v))),projectId:Type.String({pattern:'^[a-fA-F0-9-]{36}$'}),taskId:Type.String({pattern:'^[a-fA-F0-9-]{36}$'})},{additionalProperties:false})
 export function assistanceTools(runtime:Runtime){return (['watch','status','stop'] as const).map(action=>defineTool({
@@ -24,7 +25,28 @@ export function assistanceTools(runtime:Runtime){return (['watch','status','stop
  }
 }))}
 export function assistanceServices(runtime:Runtime):ServiceDef[]{return [
- {name:'posttrain.assist.start',scope:'session',kind:'effect',effectPolicy:policy,inputSchema:{type:'object',required:['assistanceId'],properties:{assistanceId:id},additionalProperties:false},outputSchema:{type:'object'},timeoutMs:30000,maxResultBytes:4096,async handler(input,c){if(c.source!=='client-web'||['agent','extension'].includes(c.actor.role)||!c.session||c.session.lane!=='main')throw Error('ASSIST_ACCESS_DENIED');return (await runtime()).assist.kickoff((input as any).assistanceId,consoleActor(c),c.session.key,c.wake,c.signal)}},
+ {name:'posttrain.assist.preparehandoff',scope:'profile',kind:'query',inputSchema:{type:'object',required:['taskRef','locale'],properties:{taskRef:id,locale:{type:'string',maxLength:32}},additionalProperties:false},outputSchema:{type:'object'},timeoutMs:5000,maxResultBytes:4096,async handler(input,c){
+  if(c.source!=='client-web'||['agent','extension'].includes(c.actor.role)||!input||typeof input!=='object'||Array.isArray(input)||typeof input.taskRef!=='string'||typeof input.locale!=='string')return {state:'refused'}
+  const {taskRef,locale}=input,rt=await runtime()
+  c.signal.throwIfAborted()
+  try{
+   return await rt.auth.request(async login=>rt.assist.prepareHandoff(taskRef,consoleActor(c),login.epoch,locale))
+  }catch(error){
+   const code=isRequestError(error)?error.code:error instanceof Error?error.message:''
+   if(['POSTTRAIN_LOGIN_REQUIRED','POSTTRAIN_LOGIN_CHANGED','ASSIST_ACCESS_DENIED','ASSIST_STOPPED','ASSIST_TASK_NOT_SUBMITTED'].includes(code))return {state:'refused'}
+   throw error
+  }
+ }},
+ {name:'posttrain.assist.start',scope:'session',kind:'effect',effectPolicy:policy,inputSchema:{type:'object',required:['assistanceId'],properties:{assistanceId:id,locale},additionalProperties:false},outputSchema:{type:'object'},timeoutMs:30000,maxResultBytes:4096,async handler(input,c){
+  if(c.source!=='client-web'||['agent','extension'].includes(c.actor.role)||!c.session||c.session.lane!=='main'||!input||typeof input!=='object'||Array.isArray(input)||typeof input.assistanceId!=='string')throw Error('ASSIST_ACCESS_DENIED')
+  const id=input.assistanceId,sessionId=c.session.key,owner=consoleActor(c),rt=await runtime()
+  const {handoff}=c
+  if(handoff){
+   if(handoff.taskRef!==id||handoff.sessionId!==sessionId||typeof handoff.bindWake!=='function')throw Error('ASSIST_ACCESS_DENIED')
+   return rt.assist.startHandoff({id,owner,sessionId,loginEpoch:rt.auth.require().epoch,locale:typeof input.locale==='string'?input.locale:undefined,wake:c.wake,bindWake:()=>handoff.bindWake(),signal:c.signal})
+  }
+  return rt.assist.kickoff(id,owner,sessionId,c.wake,c.signal)
+ }},
  {name:'posttrain.assist.inbox',scope:'profile',kind:'query',inputSchema:{type:'object',properties:{},additionalProperties:false},outputSchema:{type:'object'},timeoutMs:5000,maxResultBytes:65536,async handler(_input,c){
   if(c.source!=='client-web'||['agent','extension'].includes(c.actor.role))throw Error('ASSIST_ACCESS_DENIED')
   const rt=await runtime()

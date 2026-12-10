@@ -7,7 +7,7 @@ import { readFile } from 'node:fs/promises'
 import { AjvJsonSchemaValidator } from '@modelcontextprotocol/sdk/validation/ajv'
 import { apply, mountNativeWorkbench } from '../client/index.js'
 import {createLoginMonitor} from '../src/ui/login-state.ts'
-import {canLaunchAssistance,handoffAssistance,followAssistanceLaunches} from '../src/ui/assist.ts'
+import {canLaunchAssistance,handoffAssistance,followAssistanceLaunches,handoffAcceptedTask} from '../src/ui/assist.ts'
 import { followWorkbench } from '../src/ui/follow.ts'
 import { workbenchReadService } from '../src/ui/read.ts'
 import { keyFor } from '../src/planning/state.ts'
@@ -333,23 +333,73 @@ test('independent console owns tasks without sessions, ignores legacy links and 
 })
 
 
-test('approval waiting reads the native decision and resumes only the original operation after it ends',async()=>{
-  const {waitEffectReceipt}=await import('../src/ui/effect-receipt.ts')
-  for(const outcome of ['completed','refused','unknown']){
-    const request={service:'posttrain.ui.execute',input:{ticketId:'synthetic-ticket'},operationId:'original-operation'}
-    const waiting={state:'approval-required',operationId:request.operationId,decision:{id:'original-decision'}}
-    let checks=0,dispatches=0,reads=0
-    const ctx={agnes:{async call(method,input){assert.equal(method,'_agnes/v1/profile.decisions.list');assert.deepEqual(input,{});checks++;return {decisions:checks<=3?[{handle:{id:'other-decision'}},{handle:waiting.decision}]:[]}}},profile:{services:{async effect(service,input,options){assert.equal(checks,4,'No resubmission while the original decision remains pending');assert.equal(service,request.service);assert.deepEqual(input,request.input);assert.equal(options.operationId,request.operationId);dispatches++;return outcome==='completed'?{state:'running'}:{state:outcome}},async readOperation(service,id){assert.equal(service,request.service);assert.equal(id,request.operationId);reads++;return {state:'completed',output:{done:true}}}}}}
-    const result=await waitEffectReceipt(ctx,request,waiting,{valid:()=>true,onWait:()=>{},delay:async()=>{}})
-    assert.equal(result.state,outcome);assert.equal(dispatches,1);assert.equal(reads,outcome==='completed'?1:0)
+test('approval recovery reads only the original receipt and replays only an explicitly allowed request',async()=>{
+  const {approvalEnded,readOriginalReceipt,waitEffectReceipt}=await import('../src/ui/effect-receipt.ts')
+  const request={service:'posttrain.ui.execute',input:{ticketId:'synthetic-ticket'},operationId:'original-operation'}
+  const approval=approvalStatus=>({state:'approval-required',approvalStatus})
+  const complete={state:'completed',output:{assistance:{id:'accepted-task-ref'}}}
+  for(const {receipts,result,replay} of [
+    {receipts:[approval('pending'),approval('allowed'),complete],result:complete,replay:true},
+    {receipts:[complete],result:complete,replay:false},
+    {receipts:[{state:'unknown'}],result:{state:'unknown'},replay:false},
+    ...['rejected','expired','withdrawn'].map(status=>({receipts:[approval(status)],result:approval(status),replay:false})),
+  ]){
+    const calls=[]
+    const ctx={profile:{services:{async effect(service,input,options){
+      calls.push({service,input,operationId:options.operationId});return {state:'running'}
+    },async readOperation(service,id,options){
+      assert.equal(service,request.service);assert.equal(id,request.operationId)
+      assert.deepEqual(options,{includeApprovalStatus:true});return receipts.shift()
+    }}}}
+    assert.deepEqual(await waitEffectReceipt(ctx,request,approval(),{valid:()=>true,onWait:()=>{},delay:async()=>{}}),result)
+    assert.deepEqual(calls,replay?[request]:[])
   }
-  for(const failure of ['unavailable','revoked','missing-handle','full-list','inconsistent']){
-    let live=true,dispatches=0
-    const receipt={state:'approval-required',decision:failure==='missing-handle'?undefined:{id:'one'}}
-    const ctx={agnes:{async call(){if(failure==='unavailable')throw Error('offline');return {decisions:failure==='full-list'?Array.from({length:1000},(_,n)=>({handle:{id:String(n)}})):[]}}},profile:{services:{async effect(){dispatches++;return receipt},async readOperation(){assert.fail('Pending approval is not polled through an effect')}}}}
-    await assert.rejects(waitEffectReceipt(ctx,{service:'posttrain.ui.execute',input:{ticketId:'one'},operationId:'same'},receipt,{valid:()=>live,onWait:()=>{},delay:async()=>{if(failure==='revoked')live=false}}))
-    assert.equal(dispatches,failure==='inconsistent'?1:0,'An unavailable decision must not cause repeated effect submissions')
-  }
+  const ctx={profile:{services:{effect:async()=>assert.fail('Unverified approval must not dispatch'),readOperation:async()=>approval()}}}
+  await assert.rejects(waitEffectReceipt(ctx,request,approval(),{valid:()=>true,onWait:()=>{},delay:async()=>{}}),/UI_APPROVAL_STATE_UNAVAILABLE/)
+  ctx.profile.services.readOperation=async()=>approval('pending')
+  assert.deepEqual(await waitEffectReceipt(ctx,request,approval(),{valid:()=>true,onWait:()=>{},delay:async()=>{},maxReads:2}),approval('pending'))
+  const unavailable={state:'refused',code:'OPERATION_NOT_RECORDED'},startCalls=[]
+  ctx.profile.services.readOperation=async()=>unavailable
+  ctx.profile.services.effect=async(service,input,{operationId})=>{startCalls.push({service,input,operationId});return approval('pending')}
+  const readOnly={valid:()=>true,onWait:()=>{},delay:async()=>{},maxReads:1}
+  assert.deepEqual(await waitEffectReceipt(ctx,request,undefined,readOnly),unavailable)
+  assert.deepEqual(startCalls,[])
+  assert.deepEqual(await waitEffectReceipt(ctx,request,undefined,{...readOnly,resumeUnrecorded:true}),approval('pending'))
+  assert.deepEqual(startCalls,[request])
+  ctx.profile.services.readOperation=async()=>approval('rejected')
+  assert.equal(approvalEnded(await readOriginalReceipt(ctx,request.service,request.operationId)),true)
+  ctx.profile.services.readOperation=async()=>({state:'refused',code:'ACTIVATION_CHANGED'})
+  assert.equal(approvalEnded(await readOriginalReceipt(ctx,request.service,request.operationId)),false)
+  const replayed=new Set(),attempts=[]
+  ctx.profile.services.readOperation=async()=>approval('allowed')
+  ctx.profile.services.effect=async(service,input,{operationId})=>{attempts.push({service,input,operationId});throw Error('RESPONSE_LOST')}
+  const options={valid:()=>true,onWait:()=>{},maxReads:1,replayed}
+  await assert.rejects(waitEffectReceipt(ctx,request,undefined,options),/RESPONSE_LOST/)
+  await assert.rejects(waitEffectReceipt(ctx,request,undefined,options),/UI_APPROVAL_STATE_UNAVAILABLE/)
+  assert.deepEqual(attempts,[request])
+})
+
+test('accepted additive assistance addresses the same host handoff across refresh and never replays an uncertain start',async()=>{
+  const taskRef=crypto.randomUUID()
+  const row={id:taskRef,launchProtocol:'host-v1'},calls=[]
+  let receipt={state:'refused',code:'HANDOFF_NOT_FOUND'},nextReceipt
+  const ctx={profile:{handoffs:{async readOperation(action,operationId){
+    assert.equal(action,'assist');assert.equal(operationId,taskRef)
+    const current=receipt;if(nextReceipt){receipt=nextReceipt;nextReceipt=undefined}return current
+  },async start(action,input,options){
+    calls.push({action,input,options});return receipt={state:'completed',sessionId:'native-chat'}
+  }}}}
+  assert.equal(canLaunchAssistance(ctx),true)
+  assert.deepEqual(await handoffAcceptedTask(ctx,'workbench',row,()=>true),{state:'completed',sessionId:'native-chat'})
+  assert.deepEqual(await handoffAcceptedTask(ctx,'workbench',row,()=>true),{state:'completed',sessionId:'native-chat'})
+  receipt={state:'queued'};nextReceipt={state:'pending',code:'HANDOFF_RETRY_START'}
+  assert.deepEqual(await handoffAcceptedTask(ctx,'workbench',row,()=>true,{delay:async()=>{}}),{state:'completed',sessionId:'native-chat'})
+  receipt={state:'unknown'}
+  assert.deepEqual(await handoffAcceptedTask(ctx,'workbench',row,()=>true),{state:'unknown'})
+  receipt={state:'refused',code:'HANDOFF_ACCESS_DENIED'}
+  assert.deepEqual(await handoffAcceptedTask(ctx,'workbench',row,()=>true),receipt)
+  const original={action:'assist',input:{taskRef},options:{operationId:taskRef}}
+  assert.deepEqual(calls,[original,original])
 })
 
 test('recipe selectors use advertised settings and project inputs without static fallback',async()=>{
