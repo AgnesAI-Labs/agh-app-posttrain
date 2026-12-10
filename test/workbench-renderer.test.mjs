@@ -333,22 +333,68 @@ test('independent console owns tasks without sessions, ignores legacy links and 
 })
 
 
-test('approval waiting reads the native decision and resumes only the original operation after it ends',async()=>{
-  const {waitEffectReceipt}=await import('../src/ui/effect-receipt.ts')
-  for(const outcome of ['completed','refused','unknown']){
-    const request={service:'posttrain.ui.execute',input:{ticketId:'synthetic-ticket'},operationId:'original-operation'}
-    const waiting={state:'approval-required',operationId:request.operationId,decision:{id:'original-decision'}}
-    let checks=0,dispatches=0,reads=0
-    const ctx={agnes:{async call(method,input){assert.equal(method,'_agnes/v1/profile.decisions.list');assert.deepEqual(input,{});checks++;return {decisions:checks<=3?[{handle:{id:'other-decision'}},{handle:waiting.decision}]:[]}}},profile:{services:{async effect(service,input,options){assert.equal(checks,4,'No resubmission while the original decision remains pending');assert.equal(service,request.service);assert.deepEqual(input,request.input);assert.equal(options.operationId,request.operationId);dispatches++;return outcome==='completed'?{state:'running'}:{state:outcome}},async readOperation(service,id){assert.equal(service,request.service);assert.equal(id,request.operationId);reads++;return {state:'completed',output:{done:true}}}}}}
-    const result=await waitEffectReceipt(ctx,request,waiting,{valid:()=>true,onWait:()=>{},delay:async()=>{}})
-    assert.equal(result.state,outcome);assert.equal(dispatches,1);assert.equal(reads,outcome==='completed'?1:0)
+test('approval waiting uses scoped receipts and settlement hints without raw SDK authority',async()=>{
+  const {waitEffectReceipt,observeApprovalChanges}=await import('../src/ui/effect-receipt.ts')
+  const request={service:'posttrain.ui.execute',input:{ticketId:'synthetic-ticket'},operationId:'original-operation'}
+  const waiting={state:'approval-required',operationId:request.operationId,decision:{id:'original-decision'}}
+  for(const outcome of ['completed','refused','cancelled','unknown']){
+    const bus=new EventTarget(),changes=observeApprovalChanges?.(bus)
+    let round=0,answered=false,submitted=false,executions=0,probes=0
+    const hint=id=>bus.dispatchEvent(new CustomEvent('agnes:decisions-changed',{detail:{decisionId:id,approved:true}}))
+    const ctx={profile:{services:{
+      async readOperation(service,id){assert.equal(service,request.service);assert.equal(id,request.operationId);return submitted?{state:outcome,operationId:id}:waiting},
+      async effect(service,input,options){
+        assert.equal(service,request.service);assert.deepEqual(input,request.input);assert.equal(options.operationId,request.operationId)
+        probes++
+        if(!answered)return waiting // A forged notification never replaces the Host's native decision.
+        submitted=true;if(outcome==='completed')executions++
+        return outcome==='completed'?{state:'running',operationId:request.operationId}:{state:outcome,operationId:request.operationId}
+      },
+    }}}
+    const result=await waitEffectReceipt(ctx,request,waiting,{approvalChanges:changes,valid:()=>true,onWait:()=>{},delay:async()=>{
+      round++
+      if(round===1)hint('another-operation')
+      if(round===2)hint(waiting.decision.id)
+      if(round===3){assert.equal(executions,0);assert.equal(probes,1,'No repeated effect while an unchanged approval is still pending')}
+      if(round===4){answered=true;hint(waiting.decision.id)}
+      assert.ok(round<8,'The answered operation must settle without manual recovery')
+    }})
+    assert.equal(result.state,outcome);assert.equal(executions,outcome==='completed'?1:0)
+    assert.equal(probes,2,'Only matching change hints reconcile the original effect')
+    hint(waiting.decision.id);assert.equal(changes.take(waiting.decision.id),false,'A settled waiter releases its listener')
   }
-  for(const failure of ['unavailable','revoked','missing-handle','full-list','inconsistent']){
-    let live=true,dispatches=0
-    const receipt={state:'approval-required',decision:failure==='missing-handle'?undefined:{id:'one'}}
-    const ctx={agnes:{async call(){if(failure==='unavailable')throw Error('offline');return {decisions:failure==='full-list'?Array.from({length:1000},(_,n)=>({handle:{id:String(n)}})):[]}}},profile:{services:{async effect(){dispatches++;return receipt},async readOperation(){assert.fail('Pending approval is not polled through an effect')}}}}
-    await assert.rejects(waitEffectReceipt(ctx,{service:'posttrain.ui.execute',input:{ticketId:'one'},operationId:'same'},receipt,{valid:()=>live,onWait:()=>{},delay:async()=>{if(failure==='revoked')live=false}}))
-    assert.equal(dispatches,failure==='inconsistent'?1:0,'An unavailable decision must not cause repeated effect submissions')
+  { // An answer can arrive between subscribing and receiving the initiating effect receipt.
+    const bus=new EventTarget(),changes=observeApprovalChanges(bus)
+    bus.dispatchEvent(new CustomEvent('agnes:decisions-changed',{detail:{decisionId:waiting.decision.id}}))
+    let executions=0
+    const ctx={profile:{services:{async readOperation(){return waiting},async effect(service,input,options){
+      assert.equal(service,request.service);assert.deepEqual(input,request.input);assert.equal(options.operationId,request.operationId)
+      executions++;return {state:'completed'}
+    }}}}
+    const receipt=await waitEffectReceipt(ctx,request,waiting,{approvalChanges:changes,valid:()=>true,onWait:()=>{},delay:async()=>{}})
+    assert.equal(receipt.state,'completed');assert.equal(executions,1)
+  }
+  for(const failure of ['unavailable','revoked','missing-handle','changed-decision']){
+    const bus=new EventTarget(),changes=observeApprovalChanges(bus)
+    let live=true,effects=0
+    const receipt=failure==='missing-handle'?{state:'approval-required'}:waiting
+    const ctx={profile:{services:{
+      async readOperation(){if(failure==='unavailable')throw Error('offline');return failure==='changed-decision'?{...waiting,decision:{id:'replacement-decision'}}:waiting},
+      async effect(){effects++;throw Error('Must not resume an unverifiable approval')},
+    }}}
+    await assert.rejects(waitEffectReceipt(ctx,request,receipt,{approvalChanges:changes,valid:()=>live,onWait:()=>{},delay:async()=>{
+      if(failure==='revoked')live=false
+      bus.dispatchEvent(new CustomEvent('agnes:decisions-changed',{detail:{decisionId:waiting.decision.id}}))
+    }}))
+    assert.equal(effects,0)
+    bus.dispatchEvent(new CustomEvent('agnes:decisions-changed',{detail:{decisionId:waiting.decision.id}}))
+    assert.equal(changes.take(waiting.decision.id),false)
+  }
+  for(const state of ['completed','refused','cancelled','unknown']){
+    let effects=0
+    const ctx={profile:{services:{async readOperation(){return {state}},async effect(){effects++;assert.fail('Do not replay an ended or unknown operation')}}}}
+    assert.equal((await waitEffectReceipt(ctx,request,waiting,{valid:()=>true,onWait:()=>{},delay:async()=>{}})).state,state)
+    assert.equal(effects,0)
   }
 })
 

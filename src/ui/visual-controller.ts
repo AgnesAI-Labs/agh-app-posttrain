@@ -5,7 +5,7 @@ import {useCopy} from './locale.js'
 import {useEffect,useRef,useState} from 'react'
 import type {ClientContext} from '@agnes/web-client'
 import css from './visual.css'
-import {waitEffectReceipt} from './effect-receipt.js'
+import {observeApprovalChanges,waitEffectReceipt} from './effect-receipt.js'
 export type Row=Record<string,any>
 const unwrap=(v:any):any=>v?.output??v
 const clone=(v:any)=>JSON.parse(JSON.stringify(v))
@@ -48,10 +48,16 @@ export function useVisualWorkspace({ctx,state,onSelect,refresh,workspaceId,onDir
     pending.current={service:bound.service,operationId:bound.operationId}
     const requiresApproval=catalog.some(item=>item.name===name&&item.approval)
     if(requiresApproval){form.current?.closest('dialog')?.close();setNativeApproval(true)}
-    let receipt:any
+    const approvalChanges=observeApprovalChanges()
+    let receipt:any,awaitingApproval=false
     try{receipt=await ctx.profile.services.effect(bound.service,{ticketId:bound.ticketId},{operationId:bound.operationId})
-    receipt=await waitEffectReceipt(ctx,{service:bound.service,input:{ticketId:bound.ticketId},operationId:bound.operationId},receipt,{valid,onWait:state=>setNotice(state==='approval-required'?'等待原生审批；批准前不会执行。':'操作处理中…')})
-    }finally{if(requiresApproval&&valid())setNativeApproval(false)}
+    receipt=await waitEffectReceipt(ctx,{service:bound.service,input:{ticketId:bound.ticketId},operationId:bound.operationId},receipt,{valid,approvalChanges,onWait:state=>{
+      awaitingApproval=state==='approval-required'
+      if(awaitingApproval){form.current?.closest('dialog')?.close();setNativeApproval(true)}
+      setNotice(awaitingApproval?'等待原生审批；批准前不会执行。':'操作处理中…')
+    }})
+    awaitingApproval=false
+    }finally{approvalChanges.dispose();if(valid()&&!awaitingApproval)setNativeApproval(false)}
     if(!valid())throw Error('CONSOLE_WORKSPACE_CHANGED')
     pending.current=undefined
     if(receipt?.state&&receipt.state!=='completed')throw Error(receipt.state==='unknown'?'结果未知，请读取原执行记录核对，勿重复提交。':receipt.state==='refused'?'操作被拒绝；当前输入仍保留。':receipt.code??receipt.state)
@@ -66,17 +72,27 @@ export function useVisualWorkspace({ctx,state,onSelect,refresh,workspaceId,onDir
   }
   async function resume(request:Row){
     if(busyRef.current)return;busyRef.current=true;setBusy(true)
+    const approvalChanges=observeApprovalChanges()
+    let awaitingApproval=nativeApproval
     try{
       const original={service:'posttrain.ui.execute',input:{ticketId:request.ticketId},operationId:request.operationId}
       pending.current={service:original.service,operationId:original.operationId}
       let receipt:any=await ctx.profile.services.readOperation(original.service,original.operationId)
       if(!valid())throw Error('CONSOLE_WORKSPACE_CHANGED')
       // Only an explicit click may reopen an existing, dismissed native approval.
-      if(receipt.state==='approval-required')receipt=await ctx.profile.services.effect(original.service,original.input,{operationId:original.operationId})
-      receipt=await waitEffectReceipt(ctx,original,receipt,{valid,onWait:state=>setNotice(state==='approval-required'?'等待原生审批；批准前不会执行。':'操作处理中…')})
+      if(receipt.state==='approval-required'){
+        awaitingApproval=true;form.current?.closest('dialog')?.close();setNativeApproval(true)
+        receipt=await ctx.profile.services.effect(original.service,original.input,{operationId:original.operationId})
+      }
+      receipt=await waitEffectReceipt(ctx,original,receipt,{valid,approvalChanges,onWait:state=>{
+        awaitingApproval=state==='approval-required'
+        if(awaitingApproval){form.current?.closest('dialog')?.close();setNativeApproval(true)}
+        setNotice(awaitingApproval?'等待原生审批；批准前不会执行。':'操作处理中…')
+      }})
+      awaitingApproval=false
       pending.current=undefined
       if(valid())setNotice(receipt.state==='completed'?'原操作已完成。':'原操作状态：{state}；请核对进度。',receipt.state==='completed'?undefined:{state:receipt.state})
-    }catch(error){report(error)}finally{busyRef.current=false;if(valid())setBusy(false);refresh()}
+    }catch(error){report(error)}finally{approvalChanges.dispose();busyRef.current=false;if(valid()){setBusy(false);if(!awaitingApproval)setNativeApproval(false)}refresh()}
   }
   function report(error:any){if(valid())setNotice(error?.message==='UI_APPROVAL_STATE_UNAVAILABLE'?'审批状态暂时无法核对，已停止自动重试。请点击“继续核对原审批”查看原请求。':String(error?.message??error).includes('REVISION')?'请求状态已变化，请重新检查本次配置。':String(error?.message??'操作未完成，请核对原记录。'))}
   async function save() {

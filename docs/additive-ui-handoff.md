@@ -6,7 +6,7 @@
 
 1. `src/ui/assist.ts` 依赖 `workspace.list/ensure`、`createSession`、`session.list/rename`，用于在 Post-training 项目创建普通会话并保存名称。新增界面的 `ctx.agnes` 仅提供声明过的服务门面，没有这些接口。
 2. 首次启动使用 `posttrain.assist.start` 会话 effect，在后台取得原生 wake binding 后发送结构化系统事件。底座新增界面模式仅允许 effect 指向当前选中的就绪会话，无法直接沿用完整工作台中显式指定新会话的路径。
-3. `src/ui/effect-receipt.ts` 在等待原生审批时调用 `ctx.agnes.call('_agnes/v1/profile.decisions.list', {})`；新增界面模式没有 `agnes.call`。受限上下文的合成复现确认会抛出 `UI_APPROVAL_STATE_UNAVAILABLE`。应沿公开受控接口读取本操作回执并恢复，不能通过自行建立连接取得管理权限。
+3. **0.19.1 已修复审批等待。** `src/ui/effect-receipt.ts` 只通过 `ctx.profile.services.readOperation` 读取原操作回执；监听现有宿主窗口的 `agnes:decisions-changed` 通知，用匹配的 decisionId 提示核对同一 service/input/operationId。通知不证明允许或拒绝，Host 仍校验原生决定与固定请求。无关通知不接续；未知结果不重放；失败、撤销、离开页面和终态会清理监听。原生审批未确认结束时，业务抽屉保持关闭。未收到通知时不会轮询重提 effect，用户仍可通过既有显式恢复入口核对原请求。
 4. 底座已有 `ProfileManagedInit.sessions` 托管会话入口，可声明 `sessions: true` 并在主人授权的已登记工作区启动插件来源输入。当前插件尚未接入。该入口不要求 taskBinding，但托管会话的权限与生命周期不同于普通会话，且没有项目创建、标题设置或本方案的结构化系统提示参数，不能默认视为等价替换。
 
 ## 必须保留的行为与边界

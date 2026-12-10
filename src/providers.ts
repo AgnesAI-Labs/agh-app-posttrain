@@ -1,5 +1,5 @@
 /** Version-owned endpoints. No Base URL environment override or local fallback. */
-export const VERSION = '0.19.0'
+export const VERSION = '0.19.1'
 export const PUBLIC_API = Object.freeze({
   baseUrl: 'https://aicloud.agnes-ai.cn/api/agh-eval',
   contractVersion: '1.4.30',

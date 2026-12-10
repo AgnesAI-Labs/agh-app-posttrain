@@ -117,14 +117,14 @@ try {
     const independentApproval=await independentRun(standaloneImport);assert.equal(independentApproval.state,'approval-required',JSON.stringify(independentApproval))
     const decision=(await host.profileServices.listDecisions({kind:'local'})).find(s=>s.handle.id===independentApproval.decision.id)
     assert.ok(decision);assert.match(JSON.stringify(decision),/950/)
-    const {waitEffectReceipt}=await import('../src/ui/effect-receipt.ts')
+    const {waitEffectReceipt,observeApprovalChanges}=await import('../src/ui/effect-receipt.ts')
+    const approvalBus=new EventTarget(),approvalChanges=observeApprovalChanges(approvalBus)
     let approvalWaits=0,resubmissions=0
     const independentImported=await waitEffectReceipt({
-      agnes:{async call(method){assert.equal(method,'_agnes/v1/profile.decisions.list');return {decisions:await host.profileServices.listDecisions({kind:'local'})}}},
       profile:{services:{async effect(service,input,options){resubmissions++;assert.equal(approvalWaits,4,'Pending native approvals must not be resubmitted');assert.equal(service,standaloneImport.service);assert.deepEqual(input,{ticketId:standaloneImport.ticketId});assert.equal(options.operationId,standaloneImport.operationId);return independentRun(standaloneImport)},async readOperation(service,operationId){return host.profileServices.readOperation({extension:owner,service,operationId},{kind:'local'})}}},
-    },{service:standaloneImport.service,input:{ticketId:standaloneImport.ticketId},operationId:standaloneImport.operationId},independentApproval,{valid:()=>true,onWait:()=>{},delay:async()=>{
+    },{service:standaloneImport.service,input:{ticketId:standaloneImport.ticketId},operationId:standaloneImport.operationId},independentApproval,{approvalChanges,valid:()=>true,onWait:()=>{},delay:async()=>{
       approvalWaits++
-      if(approvalWaits===4)await host.profileServices.answerDecision({handle:decision.handle,revision:decision.revision,commandId:randomUUID(),response:{option:'allowed-once',value:null}},{kind:'local'})
+      if(approvalWaits===4){await host.profileServices.answerDecision({handle:decision.handle,revision:decision.revision,commandId:randomUUID(),response:{option:'allowed-once',value:null}},{kind:'local'});approvalBus.dispatchEvent(new CustomEvent('agnes:decisions-changed',{detail:{decisionId:decision.handle.id}}))}
       else assert.equal((await host.profileServices.readOperation({extension:owner,service:standaloneImport.service,operationId:standaloneImport.operationId},{kind:'local'})).state,'approval-required')
     }})
     assert.equal(resubmissions,1,'Only the answered original approval resumes')

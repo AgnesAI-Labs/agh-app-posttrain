@@ -208,3 +208,18 @@ Node v24.20.0 / pnpm 10.34.5 through the repository toolchain runner. The 74-tes
 Skill Creator 的 Python quick_validate 未执行成功：当前解释器缺少 PyYAML（`ModuleNotFoundError: yaml`）；未修改全局依赖。上述构建中的技能一致性校验与打包技能测试已通过，不把两者冒充同一个检查。
 
 本次未改动 AGH 底座，未使用真实云任务作回归，未提交、推送、安装或重启运行实例；本节是待发布源码的验证记录，不是已安装插件的版本回执，也不是线上接口实时可用性验收。
+
+
+## 0.19.1：新增界面模式原生审批恢复
+
+仅修改插件，底座无变更。审批等待不再调用原始 SDK 的全局决定列表，改为读取原操作受控回执；现有宿主窗口 `agnes:decisions-changed` 只提供匹配 decisionId 的核对提示。每次接续使用原 service、input、operationId，Host 重新校验原生决定；通知携带的 approved 等字段没有授权作用。尚未解决的自动 Agent 会话启动限制保持不变。
+
+先在旧实现上用受限上下文扩展既有测试，复现 `UI_APPROVAL_STATE_UNAVAILABLE`，修复后通过。实际 Node v24.20.0、pnpm 10.34.5，经匹配 AGH 根目录 `tools/toolchain/run.mjs` 执行：
+
+- `--dir ../agh-posttrain-plugin run build`：后端/客户端构建与类型检查通过。
+- `--dir ../agh-posttrain-plugin run test`：91/91，0 失败、0 跳过。扩展既有审批测试，覆盖无原始 SDK、无关/伪造通知、原始操作身份、拒绝/取消/未知、读取失败、撤销、句柄变更、快速通知和监听清理。
+- `--dir ../agh-posttrain-plugin exec node scripts/check-workbench-browser.mjs --approval-only`：6 个真实 Chromium 场景通过，1280 浅色和 390 深色分别覆盖允许、拒绝、回执读取异常及显式恢复；原生审批始终可见，无正常流程手动恢复，允许仅执行一次；页面异常为 0。服务和云任务均为合成。
+- `--dir ../agh-posttrain-plugin exec node --import tsx scripts/check-package.mjs`：0.19.1 原生打包准入无阻断。
+- `--dir ../agh-posttrain-plugin exec node --import tsx scripts/check-activation.mjs <archive> --ui-acceptance`：隔离安装/正式代际加载、受控审批等待、原生拒绝/允许、同一操作恢复和修订边界通过；不读取或更改日常实例，不提交真实云任务。
+
+真实生产浏览器中先前观察到的问题与本次隔离验证不是同一环境。当前运行的用户插件没有在本次源码修复中自动升级或切换应用，运行时生效需要更新到 0.19.1。
