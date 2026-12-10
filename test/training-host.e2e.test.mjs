@@ -4,6 +4,12 @@ import { defineAgnesPlugin } from '@agnes/plugin-runtime'
 import { createAuthorTestkit } from '@agnes/host/author-testkit'
 import { trainingTools } from '../src/training/tools.ts'
 import { cloudTools } from '../src/cloud/tools.ts'
+import {assistanceTools} from '../src/assist/entry.ts'
+import {AssistCoordinator} from '../src/assist/coordinator.ts'
+import {TaskMonitor} from '../src/assist/monitor.ts'
+import {keyFor,sessionScope,assistBindingKey,bindingKey} from '../src/planning/state.ts'
+import {loginTool} from '../src/auth/gate.ts'
+import {saveDraft,workspaceState} from '../src/operations/workspace.ts'
 
 test('actual Host requires native approval of the frozen training request and injects proof only after allow-once', async () => {
   for (const verdict of ['rejected', 'allowed-once']) {
@@ -32,26 +38,47 @@ test('actual Host requires native approval of the frozen training request and in
   }
 })
 
-test('actual Host gates cloud execute/cancel behind native approval and rejects unapproved effects', async () => {
-  for (const name of ['posttrain_cloud_execute', 'posttrain_cloud_cancel']) for (const verdict of ['rejected', 'allowed-once']) {
-    let executed = false
-    const record = { id: '44444444-4444-4444-8444-444444444444', input: { operation: 'deployment', projectId: '11111111-1111-4111-8111-111111111111' },
-      digest: 'a'.repeat(64), phase: 'queued', remoteId: null, createdAt: '2026-12-04T00:00:00Z', observedAt: null, observation: null, lastError: null }
-    const apply = async () => { executed = true; return record }
-    const tools = cloudTools(async () => ({ get: () => record, execute: apply, cancel: apply }))
-    const original = tools.find(tool => tool.name === name)
-    const plugin = defineAgnesPlugin({ inject: ['tools'], apply(ctx) { ctx.tools.register(original) } })
-    const kit = await createAuthorTestkit({ plugin, version: '0.3.0', capabilities: { store: true, ui: true },
-      approval: async () => ({ verdict, answeredBy: { id: 'synthetic-reviewer', org: 'local', role: 'owner', deptPath: [], attrs: {} } }) })
-    try {
-      const session = await kit.openSession()
-      const result = await session.invoke(name, { runId: record.id, specDigest: record.digest })
-      await session.assertApproval(verdict)
-      assert.equal(executed, verdict === 'allowed-once', JSON.stringify(result))
-      if (verdict === 'rejected') assert.deepEqual(await session.effects(), [])
-      else assert.equal(result.structured.phase, 'queued', JSON.stringify(result))
-    } finally { await kit.dispose() }
-  }
+test('actual Host keeps handoff chats ordinary, supports other task subscriptions and preserves native cloud approvals', async () => {
+ for(const legacy of [false,true])for(const name of ['posttrain_cloud_execute','posttrain_cloud_cancel'])for(const verdict of ['rejected','allowed-once']){
+  let executed=false,domain,chatId='normal-posttrain-chat',approvals=0
+  const record={id:'44444444-4444-4444-8444-444444444444',input:{operation:'evaluation',projectId:'11111111-1111-4111-8111-111111111111',deploymentId:'55555555-5555-4555-8555-555555555555',benchmarkVersionId:'bmv_project_existing'},digest:'a'.repeat(64),phase:'queued',remoteId:'66666666-6666-4666-8666-666666666666',observedAt:null,lastError:null,createdAt:'2026-12-04T00:00:00Z',updatedAt:'2026-12-04T00:00:00Z'}
+  const rows=new Map(),store={get:k=>structuredClone(rows.get(k)),set:(k,v)=>rows.set(k,structuredClone(v)),transaction:f=>f(),scan:({prefix})=>({rows:[...rows].filter(([key])=>key.startsWith(prefix)).map(([key,value])=>({key,value:structuredClone(value)}))})}
+  const wakes={enqueue:async()=>({wakeId:'synthetic-start',state:'queued'}),read:async()=>({wakeId:'synthetic-start',state:'delivered'})}
+  const monitor=new TaskMonitor(store,wakes,async(path,init)=>{assert.equal(init.method??'GET','GET');return {workloadId:path.split('/').at(-1),projectId:record.input.projectId,kind:path.split('/').at(-2),state:'queued',terminal:false}},new AbortController().signal,()=>true)
+  const assist=new AssistCoordinator(store,wakes, {cloud:{get:()=>record}},new AbortController().signal,()=>true,()=>{},monitor)
+  const handoff=assist.request({owner:'synthetic-owner',scope:'original-workbench-space',workspaceId:'22222222-2222-4222-8222-222222222222',taskId:'33333333-3333-4333-8333-333333333333',runId:record.id,kind:'evaluation'})
+  const plan=assist.launch(handoff.id,'synthetic-owner','prepare','/synthetic/Post-training');chatId=plan.sessionId;assist.launch(handoff.id,'synthetic-owner','created',undefined,chatId)
+  await assist.kickoff(handoff.id,'synthetic-owner',chatId,{bind:async()=>({bindingId:'synthetic-start-binding'})},new AbortController().signal)
+  const initialWatch=store.get('assist:'+handoff.id).watchId
+  const cloud=cloudTools(async()=>({get(scope){assert.equal(scope,sessionScope(chatId,'main'));return record},async prepare(scope,input){assert.equal(scope,sessionScope(chatId,'main'));return {...record,input,phase:'prepared'}},async execute(){executed=true;return record},async cancel(){executed=true;return record}}))
+  const runtime=async()=>({assist,monitor,auth:{request:work=>work({epoch:'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',controller:new AbortController()})}})
+  const plugin=defineAgnesPlugin({inject:['tools'],apply(ctx){
+   for(const tool of [...assistanceTools(runtime),...cloud.filter(t=>['posttrain_cloud_prepare',name].includes(t.name))])ctx.tools.register(loginTool({...tool,async execute(input,c){
+    domain=c.store
+    if(legacy)c.store.set(assistBindingKey(c.session.key),{scope:'original-workbench-space',taskId:handoff.taskId})
+    assert.equal(keyFor(c),sessionScope(chatId,'main'))
+    assert.equal(c.store.get(bindingKey(c.session.key)),undefined)
+    return tool.execute(input,c)
+   }},runtime))
+  }})
+  const kit=await createAuthorTestkit({plugin,version:'0.4.0',capabilities:{store:true,ui:true,wake:true},approval:async()=>{approvals++;return {verdict,answeredBy:{id:'synthetic-reviewer',org:'local',role:'owner',deptPath:[],attrs:{}}}}})
+  try{
+   const session=await kit.openSession({key:chatId})
+   const first=await session.invoke('posttrain_assist_status',{watchId:initialWatch})
+   assert.equal(first.structured.task.taskId,record.remoteId);assert.equal(approvals,0,'Initial registered tracking needs only a direct read, no approval')
+   const target={kind:'training',projectId:record.input.projectId,taskId:record.id}
+   const second=await session.invoke('posttrain_assist_watch',{task:target})
+   assert.deepEqual(second.structured.task,target);assert.notEqual(second.structured.watchId,first.structured.watchId)
+   const prepared=await session.invoke('posttrain_cloud_prepare',{request:record.input})
+   assert.equal(prepared.structured?.phase,'prepared',JSON.stringify(prepared));assert.equal(executed,false)
+   assert.equal(workspaceState({store:domain,session:{key:chatId,lane:'main'}}).selectedTask.run.runId,record.id)
+   assert.equal(workspaceState({store:domain,operationScope:'original-workbench-space'}).selectedTask,null)
+   const before=await session.effects(),result=await session.invoke(name,{runId:record.id,specDigest:record.digest,loginEpoch:'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee'})
+   await session.assertApproval(verdict);assert.equal(executed,verdict==='allowed-once',JSON.stringify(result))
+   if(verdict==='rejected')assert.deepEqual(await session.effects(),before)
+   else assert.equal(result.structured.phase,'queued')
+  }finally{await kit.dispose()}
+ }
 })
 
 test('actual Host and code bridge preserve preparation blockers and accept explicit platform-default SFT without submission', async () => {

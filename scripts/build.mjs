@@ -15,10 +15,16 @@ const clientTypes = spawnSync(process.execPath, [tsc, '-p', 'tsconfig.client.jso
 if (clientTypes.status !== 0) process.exit(clientTypes.status ?? 1)
 const catalog = JSON.parse(await readFile(new URL('../skills/catalog.json', import.meta.url), 'utf8'))
 const boundaries = await readFile(new URL('../skills/references/boundaries.md', import.meta.url), 'utf8')
-const workflow = await readFile(new URL('../skills/references/workflow.md', import.meta.url), 'utf8')
-const skills = await Promise.all(catalog.map(async ({ name, description }) => ({ name, description,
-  body: (await readFile(new URL(`../skills/${name}/SKILL.md`, import.meta.url), 'utf8')).replace(/^---\n[\s\S]*?\n---\n/, '') + (name === 'posttrain-start' ? '\n\n' + workflow : '') + '\n\n' + boundaries,
-})))
+const skills = await Promise.all(catalog.map(async ({ name, description, references = [] }) => {
+  if (!/^posttrain-[a-z-]+$/.test(name)) throw Error('SKILL_NAME_INVALID')
+  const source = await readFile(new URL(`../skills/${name}/SKILL.md`, import.meta.url), 'utf8')
+  if (!source.startsWith(`---\nname: ${name}\ndescription: ${description}\n---\n`)) throw Error('SKILL_CATALOG_MISMATCH: '+name)
+  const resources = await Promise.all(references.map(async reference => {
+    if (!/^[a-z-]+\.md$/.test(reference)) throw Error('SKILL_REFERENCE_INVALID')
+    return readFile(new URL(`../skills/references/${reference}`, import.meta.url), 'utf8')
+  }))
+  return { name, description, body: [source.replace(/^---\n[\s\S]*?\n---\n/, ''), ...resources, ...(name==='posttrain-assist'?[]:[boundaries])].join('\n\n') }
+}))
 const backend = await build({ absWorkingDir: root, entryPoints: ['src/index.ts'], outfile: 'dist/index.js',
   bundle: true, platform: 'node', format: 'esm', target: 'node24', metafile: true, legalComments: 'eof',
   external: ['@agnes/plugin-runtime', '@agnes/protocol'],
@@ -38,7 +44,7 @@ await writeFile(new URL('../client/agnes.client.json', import.meta.url), JSON.st
   id: 'posttrain-workbench', entry: './index.js', lifetime: 'profile',
   supportsAdditiveUi: true,
   homeEntries: [{ id: 'posttrain-workbench', placement: 'primary' }],
-  services: ['posttrain.workbench.read','posttrain.ui.catalog','posttrain.ui.bind','posttrain.ui.ingest','posttrain.ui.local','posttrain.ui.execute','posttrain.console.list','posttrain.console.open','posttrain.console.create','posttrain.console.link','posttrain.console.connect','posttrain.console.read','posttrain.console.catalog','posttrain.console.bind','posttrain.console.ingest'],
+  services: ['posttrain.assist.start','posttrain.assist.launch','posttrain.assist.inbox','posttrain.auth.status','posttrain.auth.challenge','posttrain.auth.login','posttrain.auth.logout','posttrain.auth.receipt','posttrain.experiments.read','posttrain.experiments.save','posttrain.workbench.read','posttrain.ui.catalog','posttrain.ui.bind','posttrain.ui.ingest','posttrain.ui.local','posttrain.ui.execute','posttrain.console.open','posttrain.console.read','posttrain.console.catalog','posttrain.console.bind','posttrain.console.ingest'],
 } }, null, 2) + '\n')
 const frontend = await build({ absWorkingDir: root, entryPoints: ['src/ui/client.ts'], outfile: 'client/index.js',
   bundle: true, platform: 'browser', format: 'esm', target: 'es2022', loader: { '.css': 'text' }, metafile: true, legalComments: 'eof',

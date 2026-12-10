@@ -1,8 +1,13 @@
+import {followAssistanceLaunches} from './assist.js'
+import { useCopy } from './locale.js'
+import { catalog } from './messages.js'
 import { createElement as h, useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { Icon } from '@agnes/web-ui'
 import { homeNavigation, type ClientContext } from '@agnes/web-client'
 import { followWorkbench, followConsole, type Snapshot } from './follow.js'
 import consoleCss from './console.css'
-import { VisualPanel } from './visual.js'
+import { LoginPage, Logout, useLogin, ConnectionNotice } from './login.js'
+import { TaskCenter } from './task-center.js'
 import { renderers } from './renderer.js'
 
 /** The native panel owns these DOM controls; preserve reader state across new backend snapshots. */
@@ -25,18 +30,20 @@ export function mountNativeWorkbench(mount: HTMLElement, view: NonNullable<Snaps
 }
 
 function View({ view, theme, locale }: { view: NonNullable<Snapshot['view']>; theme: 'light' | 'dark'; locale: 'en' | 'zh-CN' }) {
+  const display = useRef({theme,locale}); display.current={theme,locale}
   const mount = useRef<HTMLDivElement>(null), controller = useRef<ReturnType<typeof mountNativeWorkbench>>()
   useEffect(() => {
     if (!mount.current) return
-    controller.current = mountNativeWorkbench(mount.current, view, { readTheme: () => theme, readLocale: () => locale })
+    controller.current = mountNativeWorkbench(mount.current, view, { readTheme: () => display.current.theme, readLocale: () => display.current.locale })
     return () => { controller.current?.dispose(); controller.current = undefined }
     // Snapshot updates use update() below rather than recreating the panel.
-  }, [theme, locale])
-  useEffect(() => { controller.current?.update(view) }, [view])
+  }, [])
+  useEffect(() => { controller.current?.update(view) }, [view, theme, locale])
   return h('div', { ref: mount, className: 'pt-native-view', style: { overflow: 'auto', minHeight: 0, height: '100%', flex: 1 }, 'data-testid': 'posttrain-native-view' })
 }
 
-export function WorkbenchPanel({ ctx }: { ctx: ClientContext }) {
+function ProgressContent({ ctx }: { ctx: ClientContext }) {
+  const t=useCopy(ctx)
   const readiness = useSyncExternalStore(ctx.session.readiness.subscribe, ctx.session.readiness.getSnapshot)
   const binding = useSyncExternalStore(ctx.availability.subscribe, ctx.availability.getSnapshot)
   const theme = useSyncExternalStore(ctx.theme.subscribe, ctx.theme.getSnapshot)
@@ -57,55 +64,72 @@ export function WorkbenchPanel({ ctx }: { ctx: ClientContext }) {
   if (binding?.availability !== 'active') return null
   const current = result?.readiness === readiness && result.binding === binding ? result : undefined
   let text: string | undefined
-  if (readiness.status === 'no-session') text = zh ? '打开会话后可查看后训练进度。' : 'Open a conversation to view progress.'
-  else if (readiness.status !== 'ready') text = zh ? '正在等待会话连接…' : 'Waiting for the conversation…'
-  else if (!current) text = zh ? '正在读取执行记录…' : 'Reading workflow records…'
-  else if (current.value?.state === 'empty') text = zh ? '在对话中开始后训练任务后，这里会显示执行进度。' : 'Start a post-training task in the conversation to see its progress.'
-  else if (current.value?.state !== 'ready' || !current.value.view) text = zh ? '暂未获取到执行记录，将自动重试。' : 'Records are temporarily unavailable. Retrying automatically.'
+  if (readiness.status === 'no-session') text = zh ? t('打开会话后可查看后训练进度。') : 'Open a conversation to view progress.'
+  else if (readiness.status !== 'ready') text = zh ? t('正在等待会话连接…') : 'Waiting for the conversation…'
+  else if (!current) text = zh ? t('正在读取执行记录…') : 'Reading workflow records…'
+  else if (current.value?.state === 'empty') text = zh ? t('在对话中开始后训练任务后，这里会显示执行进度。') : 'Start a post-training task in the conversation to see its progress.'
+  else if (current.value?.state !== 'ready' || !current.value.view) text = zh ? t('暂未获取到执行记录，将自动重试。') : 'Records are temporarily unavailable. Retrying automatically.'
   const view = !text && current?.value?.view
   function openConsole(){homeNavigation.open('posttrain-workbench')}
-  return h('section',{'aria-label':zh?'后训练进度':'Post-training progress',style:{display:'flex',flexDirection:'column',height:'100%',minHeight:0}},
-    h('div',{style:{display:'flex',justifyContent:'flex-end',padding:'8px 12px'}},h('button',{type:'button',className:'pt-console-open',onClick:()=>void openConsole()},zh?'在控制台打开':'Open in console')),
+  return h('section',{'aria-label':zh?t('后训练进度'):'Post-training progress',style:{display:'flex',flexDirection:'column',height:'100%',minHeight:0}},
+    h('div',{style:{display:'flex',justifyContent:'flex-end',padding:'8px 12px'}},h('button',{type:'button',className:'pt-console-open',onClick:()=>void openConsole()},zh?t('打开独立工作台'):'Open workbench')),
     text?h('p',{role:'status'},text):null,
-    current?.failed&&view?h('p',{role:'status'},zh?'最新状态暂未读取，正在重试。':'Showing the last received state while retrying.'):null,
+    current?.failed&&view?h('p',{role:'status'},zh?t('最新状态暂未读取，正在重试。'):'Showing the last received state while retrying.'):null,
     view?h(View,{key:`${readiness.sessionId}:${readiness.epoch}`,view,theme,locale}):null)
 }
 
-export function ConsolePage({ctx}:{ctx:ClientContext;selection?:unknown}){
+function ConsoleContent({ctx,refreshLogin,loginEpoch}:{ctx:ClientContext;refreshLogin:()=>void;loginEpoch:string}){
+  const t=useCopy(ctx)
   const binding=useSyncExternalStore(ctx.availability.subscribe,ctx.availability.getSnapshot)
   const theme=useSyncExternalStore(ctx.theme.subscribe,ctx.theme.getSnapshot),language=useSyncExternalStore(ctx.locale.subscribe,ctx.locale.getSnapshot)
+  const mounted=useRef(true)
+  useEffect(()=>{mounted.current=true;return()=>{mounted.current=false}},[])
   const [spaceId,setSpaceId]=useState(''),[message,setMessage]=useState(''),[attempt,setAttempt]=useState(0),[received,setReceived]=useState<{id:string;binding:typeof binding;value:Snapshot|null}>()
   const selected=useRef<string>(),follower=useRef<ReturnType<typeof followConsole>>(),operation=useRef(crypto.randomUUID())
   const snapshot=received?.id===spaceId&&received.binding===binding?received.value:undefined
-  useEffect(()=>{let live=true;setMessage('')
+  useEffect(()=>{let live=true;setMessage('');setSpaceId('')
+    const valid=()=>live&&mounted.current
     const open=async()=>{
-      try{let result:any=await ctx.profile.services.effect('posttrain.console.open',{}, {operationId:operation.current})
-        while(live&&result?.state==='running'){await new Promise(resolve=>setTimeout(resolve,250));result=await ctx.profile.services.readOperation('posttrain.console.open',operation.current)}
-        if(!live)return
+      try{
+        let result:any=await ctx.profile.services.effect('posttrain.console.open',{}, {operationId:operation.current})
+        while(valid()&&result?.state==='running'){await new Promise(resolve=>setTimeout(resolve,250));if(!valid())return;result=await ctx.profile.services.readOperation('posttrain.console.open',operation.current)}
+        if(!valid())return
         if(result?.state!=='completed'||!result.output?.workspace?.id)throw Error('CONSOLE_OPEN_UNAVAILABLE')
         setSpaceId(result.output.workspace.id)
-      }catch{if(live)setMessage('工作台暂时无法连接，请重试。已有数据仍保留。')}
+      }catch{if(valid())setMessage('工作台暂时无法连接，请重试。已有数据仍保留。')}
     }
     if(binding?.availability==='active')void open()
     return()=>{live=false}
-  },[ctx,binding,attempt])
+  },[ctx,binding,attempt,loginEpoch])
   useEffect(()=>{selected.current=undefined;setReceived(undefined)
     if(!spaceId)return
     const watch=followConsole({availability:ctx.availability,profile:ctx.profile},spaceId,()=>selected.current,value=>setReceived({id:spaceId,binding,value}));follower.current=watch
     return()=>{watch.stop();follower.current=undefined}
   },[ctx,binding,spaceId])
   if(binding?.availability!=='active')return null
-  return h('section',{className:'pt-console','data-theme':theme,'aria-label':'后训练工作台'},
-    h('header',{className:'pt-console-heading'},h('p',{className:'pt-console-breadcrumb'},'开发与训练 / 独立工作台'),h('div',null,h('div',null,h('h1',null,'后训练工作台'),h('p',null,'从数据准备到模型交付，在一个工作台完成。')),h('span',{className:'pt-console-live'},'独立工作空间'))),
-    message?h('div',{className:'pt-console-status',role:'status'},h('strong',null,message),h('button',{type:'button',onClick:()=>{operation.current=crypto.randomUUID();setAttempt(n=>n+1)}},'重新连接')):!spaceId||!snapshot?h('div',{className:'pt-console-status',role:'status'},snapshot===null?'正在重新读取工作台数据…':'正在加载工作台…'):h('div',{className:'pt-console-content'},
-      h(VisualPanel,{key:spaceId,ctx,workspaceId:spaceId,state:snapshot.controls,onSelect:(id:string)=>{selected.current=id;follower.current?.refresh()},refresh:()=>follower.current?.refresh()}),
-      snapshot.view?h('details',{className:'pt-console-progress'},h('summary',null,'查看完整执行进度'),h('div',{style:{height:560}},h(View,{view:snapshot.view,theme,locale:language==='zh-CN'?'zh-CN':'en'}))):null))
+  return h('section',{className:'pt-console','data-theme':theme,lang:language,'aria-label':t('后训练工作台')},
+    h('header',{className:'pt-console-heading'},h('div',{className:'pt-console-heading-inner'},h('div',{className:'pt-console-heading-title'},h('span',{className:'pt-console-mark'},h(Icon,{name:'route',size:20})),h('div',null,h('p',{className:'pt-console-breadcrumb'},'AGH / POST-TRAINING'),h('h1',null,t('后训练工作台')),h('p',null,t('从数据准备到模型交付，在一个工作台完成。')))),h(Logout,{ctx,refresh:refreshLogin}))),
+    message?h('div',{className:'pt-console-status',role:'status'},h('strong',null,t(message)),h('button',{type:'button',onClick:()=>{operation.current=crypto.randomUUID();setAttempt(n=>n+1)}},t('重新连接'))):!spaceId||!snapshot?h('div',{className:'pt-console-status',role:'status'},snapshot===null?t('正在重新读取工作台数据…'):t('正在加载工作台…')):h('div',{className:'pt-console-content'},
+      h(TaskCenter,{key:spaceId,ctx,workspaceId:spaceId,state:snapshot.controls,onSelect:(id:string)=>{selected.current=id;follower.current?.refresh()},refresh:()=>follower.current?.refresh()})))
+}
+
+export function ConsolePage({ctx}:{ctx:ClientContext}){
+  const login=useLogin(ctx),theme=useSyncExternalStore(ctx.theme.subscribe,ctx.theme.getSnapshot)
+  return login.status?.authenticated?h('div',{className:'pt-console-shell'},login.failed?h(ConnectionNotice,{ctx,refresh:login.refresh}):null,h(ConsoleContent,{key:login.status.epoch,ctx,refreshLogin:login.refresh,loginEpoch:login.status.epoch??''})):h('section',{className:'pt-console','data-theme':theme},h(LoginPage,{ctx,...login}))
+}
+export function WorkbenchPanel({ctx}:{ctx:ClientContext}){
+  const t=useCopy(ctx)
+  const login=useLogin(ctx)
+  if(login.status?.authenticated)return h('div',{style:{display:'flex',flexDirection:'column',height:'100%'}},login.failed?h(ConnectionNotice,{ctx,refresh:login.refresh}):null,h(ProgressContent,{key:login.status.epoch,ctx}))
+  if(login.failed)return h(ConnectionNotice,{ctx,refresh:login.refresh})
+  return h('section',{'aria-label':t('后训练进度'),className:'pt-login-required'},h('p',{role:'status'},t('请先前往后训练工作台，填写 Token 并登录。')),h('button',{type:'button',onClick:()=>homeNavigation.open('posttrain-workbench')},t('前往登录')))
 }
 
 export function apply(ctx: ClientContext) {
+  ctx.effect(()=>followAssistanceLaunches(ctx))
   ctx.effect(()=>{const sheet=new CSSStyleSheet();sheet.replaceSync(consoleCss);document.adoptedStyleSheets=[...document.adoptedStyleSheets,sheet];return()=>{document.adoptedStyleSheets=document.adoptedStyleSheets.filter(s=>s!==sheet)}})
-  ctx.effect(() => ctx.locale.register('@agh/posttrain-plugin', { en: { 'posttrain.workbench.title': 'Post-training', 'posttrain.console.title':'Post-training workbench' }, 'zh-CN': { 'posttrain.workbench.title': '后训练', 'posttrain.console.title':'后训练工作台' } }))
-  ctx.homeEntries.register({id:'posttrain-workbench',placement:'primary',icon:'route',titleKey:'posttrain.console.title',order:100,component:({context})=>h(ConsolePage,{ctx,selection:context.selection})})
+  ctx.effect(() => ctx.locale.register('@agh/posttrain-plugin', { en: { ...catalog.en, 'posttrain.workbench.title': 'Post-training', 'posttrain.console.title':'Post-training workbench' }, 'zh-CN': { ...catalog['zh-CN'], 'posttrain.workbench.title': '后训练', 'posttrain.console.title':'后训练工作台' } }))
+  ctx.homeEntries.register({id:'posttrain-workbench',placement:'primary',icon:'route',titleKey:'posttrain.console.title',order:100,component:()=>h(ConsolePage,{ctx})})
   ctx.workbenchPanels.register({
     id: 'posttrain-workbench', edge: 'right', icon: 'route', titleKey: 'posttrain.workbench.title', order: -30,
     visibility: 'contextual', when: context => Boolean((context.data as { session?: { id?: string } } | undefined)?.session?.id),

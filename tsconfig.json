@@ -19,6 +19,27 @@
   "exclude": [
     "src/ui/client.ts",
     "src/ui/visual.ts",
-    "src/ui/visual-controller.ts"
+    "src/ui/visual-controller.ts",
+    "src/ui/login.ts",
+    "src/ui/locale.ts",
+    "src/ui/task-center.ts",
+    "src/ui/operation-form.ts",
+    "src/ui/phase-stream.ts",
+    "src/ui/sample-chart.ts",
+    "src/ui/training-panels.ts",
+    "src/ui/metric-motion.ts",
+    "src/ui/training-gpu.ts",
+    "src/ui/facts.ts",
+    "src/ui/project-management.ts",
+    "src/ui/experiment-panel.ts",
+    "src/ui/artifacts.ts",
+    "src/ui/model-result.ts",
+    "src/ui/model-selection.ts",
+    "src/ui/model-picker.ts",
+    "src/ui/training-output-state.ts",
+    "src/ui/assist.ts",
+    "src/ui/recipe-selector.ts",
+    "src/ui/receipt-details.ts",
+    "src/ui/benchmark-import-panel.ts"
   ]
 }

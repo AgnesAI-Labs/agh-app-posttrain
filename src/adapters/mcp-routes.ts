@@ -1,4 +1,4 @@
-// Public OpenAPI 1.4.19 routes plus verified live MCP additions from 2026-12-07.
+// Reviewed baseline routes plus explicitly integrated OpenAPI 1.4.45 observation/import operations.
 export const mcpRoutes = [
   {
     "method": "GET",
@@ -511,5 +511,51 @@ export const mcpRoutes = [
       "cursor": "integer",
       "limit": "integer"
     }
+  },
+  {
+    "method": "GET",
+    "path": "/v1/projects/{projectId}/workload-traces",
+    "operation": "readProjectWorkloadTrace",
+    "key": false,
+    "query": {
+      "jobId": "string",
+      "traceId": "string",
+      "offset": "integer",
+      "limit": "integer"
+    }
+  },
+  {
+    "method": "GET",
+    "path": "/v1/projects/{projectId}/benchmark/benchmarks/{benchmarkVersionId}/context-check",
+    "operation": "checkProjectBenchmarkContext",
+    "key": false,
+    "query": {
+      "targetId": "string",
+      "caseLimit": "integer",
+      "offset": "integer",
+      "limit": "integer",
+      "maxCompletionTokens": "integer"
+    }
+  },
+  {
+    "method": "GET",
+    "path": "/v1/projects/{projectId}/benchmark/imports/{importId}",
+    "operation": "readProjectBenchmarkImport",
+    "key": false,
+    "query": {}
+  },
+  {
+    "method": "POST",
+    "path": "/v1/projects/{projectId}/benchmark/imports/{importId}/retry-archive",
+    "operation": "retryProjectBenchmarkImportArchive",
+    "key": false,
+    "query": {}
+  },
+  {
+    "method": "GET",
+    "path": "/projects/{projectId}/data/v1/jobs/{jobId}",
+    "operation": "readProjectHarnessDataJob",
+    "key": false,
+    "query": {}
   }
 ] as const

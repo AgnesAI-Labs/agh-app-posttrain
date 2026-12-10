@@ -3,7 +3,7 @@ import { safeObject } from '../training/contracts.js'
 import { redact } from './failures.js'
 
 const metrics = ['util_percent', 'fb_used_mib', 'fb_free_mib', 'fb_total_mib', 'temperature_c', 'power_w']
-const detailKeys = ['step', 'global_step', 'loss', 'learning_rate', 'grad_norm', 'epoch', 'bytes', 'total_bytes', 'bytes_downloaded', 'bytes_uploaded', 'speed_bps',
+const detailKeys = ['total_steps','total','completed','step', 'global_step', 'loss', 'learning_rate', 'grad_norm', 'epoch', 'bytes', 'total_bytes', 'bytes_downloaded', 'bytes_uploaded', 'speed_bps',
   'duration_seconds', 'elapsed_seconds', 'duration', 'seconds', 'sample_count', 'cache_hit', 'reused', 'method', 'measurement_method', 'source', 'unit']
 const scalars = (value: unknown, keys: string[]) => Object.fromEntries(Object.entries(safeObject(value, keys)).map(([key, value]) => [key, typeof value === 'string' ? redact(value) : value]))
 function identity(data: Record<string, unknown>, args: Record<string, unknown>) {
@@ -17,7 +17,7 @@ export function trainingLogs(data: Record<string, unknown>, args: Record<string,
   if (!Array.isArray(source)) throw Error('TRAINING_LOG_CONTRACT_UNCONFIRMED')
   const result: Record<string, unknown> = { ...identity(data, args), items: source.slice(-100).map(raw => {
     if (typeof raw === 'string') return { text: redact(raw).slice(0, 2048) }
-    const row = object(raw), event: Record<string, unknown> = scalars(row, ['time', 'timestamp', 'stage', 'phase', 'event', 'level', 'message', 'text', 'traceId', 'code'])
+    const row = object(raw), event: Record<string, unknown> = scalars(row, ['step','global_step','roundId','attemptId','time', 'timestamp', 'stage', 'phase', 'event', 'level', 'message', 'text', 'traceId', 'code'])
     if (row.details && typeof row.details === 'object') event.details = scalars(row.details, detailKeys)
     return event
   }) }

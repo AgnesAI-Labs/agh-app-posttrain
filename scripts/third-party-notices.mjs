@@ -25,5 +25,5 @@ export async function writeNotices(root, metafile) {
     text += `\n## ${identity}\n\nDeclared license: ${metadata.license ?? 'See license text'}\n`
     for (const file of files) text += `\n### ${file}\n\n${await readFile(join(directory, file), 'utf8')}\n`
   }
-  await writeFile(join(root, 'THIRD-PARTY-NOTICES.md'), text)
+  await writeFile(join(root, 'THIRD-PARTY-NOTICES.md'), text.replaceAll('\r\n', '\n'))
 }

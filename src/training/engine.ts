@@ -1,5 +1,9 @@
+import {publicEvidence} from '../contracts/evidence.js'
+import {mergeTrainingObservation} from './live-observation.js'
+import {trainingLogs} from '../queries/telemetry.js'
 import { randomUUID } from 'node:crypto'
 import type { OwnedStore, BoundWakes } from '@agnes/extension-api'
+import {recipeMatchesAxes} from '../contracts/training-requirements.js'
 import { validateTrainingOptions } from '../contracts/training-options.js'
 import { object } from '../contracts/queries.js'
 import { artifactPage, digest, jobObservation, now, trainingResult, uuid, type RunRecord, type TrainingRecord, type TrainingSpec, type UploadRecord, type UploadSpec } from './contracts.js'
@@ -10,8 +14,8 @@ import { observeUpload } from './upload.js'
 const terminal = new Set(['succeeded', 'failed', 'cancelled', 'canceled'])
 const storeKey = (id: string) => `execution:${id}`
 const encode = (value: unknown) => JSON.parse(JSON.stringify(value))
-const errorCode = (error: unknown) => error && typeof error === 'object' && 'code' in error && typeof error.code === 'string' && /^[A-Z_]{1,80}$/.test(error.code)
-  ? error.code : error instanceof Error && /^[A-Z_]{1,80}$/.test(error.message) ? error.message : 'INTEGRATION_FAILURE'
+const errorCode = (error: unknown) => error && typeof error === 'object' && 'code' in error && typeof error.code === 'string' && /^[a-zA-Z][a-zA-Z0-9_]{0,79}$/.test(error.code)
+  ? error.code : error instanceof Error && /^[a-zA-Z][a-zA-Z0-9_]{0,79}$/.test(error.message) ? error.message : 'INTEGRATION_FAILURE'
 export class TrainingEngine {
   private active = new Set<string>()
   private timer: ReturnType<typeof setTimeout> | undefined
@@ -22,7 +26,7 @@ export class TrainingEngine {
   readonly api: RequestApi
   private signal: AbortSignal
   constructor(readonly store: OwnedStore, api: RequestApi, signal: AbortSignal,
-    private assertCurrent: () => void = () => {}, private wakes?: BoundWakes) {
+    private assertCurrent: () => void = () => {}, private wakes?: BoundWakes, private canObserve: () => boolean = () => true) {
     this.signal = AbortSignal.any([signal, this.controller.signal])
     this.api = (path, init = {}) => api(path, { ...init, signal: AbortSignal.any([this.signal, ...(init.signal ? [init.signal] : [])]) })
   }
@@ -88,6 +92,7 @@ export class TrainingEngine {
     const dataset = datasets.items.map(object).find(item => item.id === spec.datasetId)
     if (!dataset || dataset.state !== 'ready' || dataset.can_train !== true) throw new Error('DATASET_NOT_TRAINABLE')
     const inputs = object(await this.api(`/v1/projects/${spec.projectId}/inputs`, { signal }))
+    if (!Array.isArray(inputs.datasets) || !inputs.datasets.includes(spec.datasetId)) throw new Error('DATASET_NOT_TRAINABLE')
     if (!Array.isArray(inputs.models) || !inputs.models.includes(spec.modelId)) throw new Error('MODEL_NOT_AVAILABLE_IN_PROJECT')
     const models = object(await this.api(`/v1/projects/${spec.projectId}/models?page=${spec.modelPage}`, { signal }))
     if (!Array.isArray(models.items) || !models.items.map(object).some(item => item.id === spec.modelId && typeof item.ready_at === 'string' && Number.isFinite(Date.parse(item.ready_at))))
@@ -97,6 +102,8 @@ export class TrainingEngine {
       const recipes = object(await this.api(`/v1/projects/${spec.projectId}/training-recipes`, { signal }))
       if (!Array.isArray(recipes.items) || !recipes.items.map(object).some(row => row.recipeId === spec.recipeId)) throw new Error('TRAINING_RECIPE_NOT_AVAILABLE')
       const recipe = recipes.items.map(object).find(row => row.recipeId === spec.recipeId)!
+      if(!recipeMatchesAxes(recipe,spec))throw Error('TRAINING_RECIPE_AXES_MISMATCH')
+      if(recipe.datasetFormat&&dataset.format!==recipe.datasetFormat)throw Error('TRAINING_DATASET_FORMAT_MISMATCH')
       const options = recipe.options && typeof recipe.options === 'object' ? object(recipe.options) : {}
       validateTrainingOptions(spec.trainingOptions ?? {}, options)
     }
@@ -117,7 +124,7 @@ export class TrainingEngine {
       const wasUnknown = record.phase === 'unknown'
       await this.validate(record.spec, signal)
       signal.throwIfAborted(); this.assertCurrent()
-      record.phase = 'submitting'; record.lastError = null; record.resourceClosure = 'platform-managed-unconfirmed'; this.save(record)
+      record.phase = 'submitting'; record.lastError = null; record.errorEvidence = null; record.resourceClosure = 'platform-managed-unconfirmed'; this.save(record)
       // Intent is durable BEFORE dispatch. The remote idempotency key is the stable local run id.
       let dispatched = false
       try {
@@ -133,6 +140,7 @@ export class TrainingEngine {
       } catch (error) {
         record.phase = wasUnknown || (dispatched && (!(isRequestError(error)) || error.outcome === 'unknown')) ? 'unknown' : 'rejected'
         record.lastError = errorCode(error)
+        record.errorEvidence = isRequestError(error) ? publicEvidence({code:error.code,upstreamHttpStatus:error.status,...(error.evidence??{})}) : null
         this.save(record)
       }
       return record
@@ -170,13 +178,9 @@ export class TrainingEngine {
         }
         if (observation.id !== record.remoteId) throw new Error('UPSTREAM_JOB_MISMATCH')
         const previous = record.observation
-        if (previous?.round_id === observation.round_id && previous?.attempt_id === observation.attempt_id && previous?.trainer_summary && observation.trainer_summary) {
-          const points = new Map<number, unknown>()
-          for (const raw of [...((previous.trainer_summary as { trend?: unknown[] }).trend ?? []), ...((observation.trainer_summary as { trend?: unknown[] }).trend ?? [])]) {
-            const point = object(raw); points.set(Number(point.step), point)
-          }
-          observation.trainer_summary.trend = [...points].sort(([a],[b]) => a-b).slice(-500).map(([,point]) => point)
-        }
+        let logs
+        if(!aggregate?.terminal||!observation.trainer_summary){try{logs=trainingLogs(object(await this.api(`/v1/projects/${record.spec.projectId}/training-jobs/${record.remoteId}/logs${observation.round_id?`?round_id=${observation.round_id}`:''}`,{signal})),{jobId:record.remoteId,...(observation.round_id?{round_id:observation.round_id}:{})})}catch{signal.throwIfAborted()}}
+        observation=mergeTrainingObservation(previous,{...observation,aggregateCurrent:true,...(aggregate?{aggregate}:{})},logs) as typeof observation
         record.observation = observation; record.remoteState = observation.state; record.phase = observation.state
         record.observedAt = now(); record.observer = 'active'; record.lastError = null
         if (aggregate) {
@@ -184,7 +188,7 @@ export class TrainingEngine {
           record.remoteState = String(aggregate.state); record.phase = record.remoteState
           if (Array.isArray(aggregate.stages)) record.observation.stages = aggregate.stages
           const progress = aggregate.progress as Record<string, unknown> | undefined
-          if (progress?.unit === 'steps') record.observation.progress = { ...((record.observation.progress ?? {}) as object), global_step: progress.completed, total_steps: progress.total, percent: progress.percent, as_of: progress.observedAt }
+          if (progress?.unit === 'steps') record.observation.progress = { ...((record.observation.progress ?? {}) as object), global_step: (record.observation.progress as Record<string,any>)?.global_step??progress.completed, total_steps: (record.observation.progress as Record<string,any>)?.total_steps??progress.total, percent: (record.observation.progress as Record<string,any>)?.percent??progress.percent, as_of: progress.observedAt }
           if (typeof aggregate.pollAfterSeconds === 'number') record.observation.poll_after_seconds = aggregate.pollAfterSeconds
         } else record.observation.aggregateState = 'unavailable'
         if (observation.gpu?.state === 'released') record.resourceClosure = 'release-observed'
@@ -194,8 +198,7 @@ export class TrainingEngine {
             const prefix = `/projects/${record.spec.projectId}/training/v1/jobs/${observation.harness_job_id}`
             const job = object(await this.api(prefix, { signal }))
             if (job.native_job_id !== record.remoteId) throw new Error('UPSTREAM_JOB_MISMATCH')
-            record.observation.progress = job.progress && typeof job.progress === 'object' ?
-              jobObservation({ ...observation, progress: job.progress }).progress : null
+            if(job.progress&&typeof job.progress==='object')record.observation=mergeTrainingObservation(record.observation,{...record.observation,progress:jobObservation({...observation,progress:job.progress}).progress})
           } catch (error) { record.lastError = errorCode(error) }
         }
         if (['cancelled', 'canceled'].includes(record.phase)) record.cancellation = 'confirmed'
@@ -237,8 +240,9 @@ export class TrainingEngine {
     }
   }
   async tick() {
+    if (!this.canObserve()) return
     for (const record of this.list()) {
-      if (this.signal.aborted || this.stopped) break
+      if (this.signal.aborted || this.stopped || !this.canObserve()) break
       if (record.kind === 'training' && record.remoteId && (!terminal.has(record.phase) || record.phase === 'succeeded' && record.artifactsState !== 'ready' || (record.observation?.aggregate as { reason?: { retryAction?: string } } | undefined)?.reason?.retryAction === 'poll')) {
         const seconds = Number(record.observation?.poll_after_seconds ?? 5)
         if (!record.observedAt || Date.now() - Date.parse(record.observedAt) >= Math.max(2, seconds) * 1000 || record.observer === 'paused')

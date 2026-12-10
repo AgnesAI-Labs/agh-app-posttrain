@@ -1,3 +1,7 @@
+import {canLaunchAssistance,handoffAssistance} from './assist.js'
+import {useLogin} from './login.js'
+import {operationMessage} from './operation-feedback.js'
+import {useCopy} from './locale.js'
 import {useEffect,useRef,useState} from 'react'
 import type {ClientContext} from '@agnes/web-client'
 import css from './visual.css'
@@ -6,22 +10,24 @@ export type Row=Record<string,any>
 const unwrap=(v:any):any=>v?.output??v
 const clone=(v:any)=>JSON.parse(JSON.stringify(v))
 export function useVisualWorkspace({ctx,state,onSelect,refresh,workspaceId,onDirtyChange}: {ctx:ClientContext;state?:Row;workspaceId:string;onDirtyChange?(value:boolean):void;onSelect(id:string):void;refresh():void}) {
+  const t=useCopy(ctx),connection=useLogin(ctx),assistAvailable=canLaunchAssistance(ctx)
+  const [agentAssist,setAgentAssist]=useState(false),assistRef=useRef(false)
+  const workspaceFile=useRef(false)
+  const pendingFile=useRef<File>(),[pickedFile,setPickedFile]=useState<File>()
+  const [messageVars,setMessageVars]=useState<Record<string,string|number>>()
+  const setNotice=(source:string,vars?:Record<string,string|number>)=>{setMessage(source);setMessageVars(vars)}
   const ready=workspaceId, identity=useRef(ready);identity.current=ready
-  const [catalog,setCatalog]=useState<Row[]>([]),[catalogStatus,setCatalogStatus]=useState<'loading'|'ready'|'unavailable'>('loading'),[selected,setSelected]=useState(''),[tool,setTool]=useState('posttrain_plan'),[args,setArgs]=useState<Row>({action:'start'}),[revision,setRevision]=useState(0),[dirty,setDirty]=useState(false),[conflict,setConflict]=useState<Row|null>(null),[busy,setBusy]=useState(false),[message,setMessage]=useState(''),[lastResult,setLastResult]=useState<any>(null)
-  const form=useRef<HTMLDivElement>(null),planRevision=useRef(state?.planRevision??0);if((state?.planRevision??0)>planRevision.current)planRevision.current=state!.planRevision
+  const [catalog,setCatalog]=useState<Row[]>([]),[catalogStatus,setCatalogStatus]=useState<'loading'|'ready'|'unavailable'>('loading'),[selected,setSelected]=useState(''),[tool,setTool]=useState('posttrain_plan'),[args,setArgs]=useState<Row>({action:'start'}),[revision,setRevision]=useState(0),[dirty,setDirty]=useState(false),[conflict,setConflict]=useState<Row|null>(null),[busy,setBusy]=useState(false),[message,setMessage]=useState(''),[lastResult,setLastResult]=useState<any>(null),[nativeApproval,setNativeApproval]=useState(false)
+  const form=useRef<HTMLDivElement>(null),planRevision=useRef(state?.planRevision??0)
   const live=useRef(true), edit=useRef({selected,tool,args,revision,dirty});edit.current={selected,tool,args,revision,dirty}
   const busyRef=useRef(false), saveTimer=useRef<ReturnType<typeof setTimeout>>(), pending=useRef<{service:string;operationId:string}>()
-  const valid=()=>live.current&&identity.current===ready&&ctx.availability.getSnapshot()?.availability==='active'
-  useEffect(()=>{live.current=true;const sheet=new CSSStyleSheet();sheet.replaceSync(css);document.adoptedStyleSheets=[...document.adoptedStyleSheets,sheet];ctx.profile.services.query('posttrain.console.catalog',{}).then((v:any)=>{if(!valid())return;const result=unwrap(v);setCatalog(result.tools??[]);setCatalogStatus('ready')}).catch(()=>{if(valid()){setCatalogStatus('unavailable');setMessage('控制台操作服务暂不可用；已有记录仍可查看。')}});return()=>{live.current=false;clearTimeout(saveTimer.current);document.adoptedStyleSheets=document.adoptedStyleSheets.filter(s=>s!==sheet)}},[ctx,ready])
+  const valid=()=>live.current&&identity.current===ready&&ctx.availability.getSnapshot()?.availability==='active'&&!connection.failed
+  useEffect(()=>{live.current=true;const sheet=new CSSStyleSheet();sheet.replaceSync(css);document.adoptedStyleSheets=[...document.adoptedStyleSheets,sheet];ctx.profile.services.query('posttrain.console.catalog',{}).then((v:any)=>{if(!valid())return;const result=unwrap(v);setCatalog(result.tools??[]);setCatalogStatus('ready')}).catch(()=>{if(valid()){setCatalogStatus('unavailable');setNotice('控制台操作服务暂不可用；已有记录仍可查看。')}});return()=>{live.current=false;clearTimeout(saveTimer.current);document.adoptedStyleSheets=document.adoptedStyleSheets.filter(s=>s!==sheet)}},[ctx,ready,connection.failed])
   useEffect(()=>{
     const incoming=state?.selectedTask
-    if(!incoming||incoming.id!==edit.current.selected&&edit.current.dirty)return
-    if(!edit.current.selected||incoming.id===edit.current.selected){
-      if(incoming.revision>edit.current.revision||!edit.current.selected){
-        if(edit.current.dirty){setConflict(incoming);setMessage('对话或其他页面已更新草稿，请选择保留哪一份。')}
-        else {setSelected(incoming.id);setTool(incoming.tool);setArgs(clone(incoming.args));setRevision(incoming.revision);setConflict(null)}
-      }
-    }
+    if(!incoming||incoming.id!==edit.current.selected)return
+    // Refresh request revision only; never restore or overwrite the page-local form.
+    if(!edit.current.dirty&&incoming.revision>edit.current.revision){setRevision(incoming.revision);edit.current={...edit.current,revision:incoming.revision}}
   },[state?.revision,state?.selectedTask?.id])
   useEffect(()=>{onDirtyChange?.(dirty||busy||!!conflict);return()=>onDirtyChange?.(false)},[dirty,busy,conflict])
   async function localEffect(name:string,input:Row,options:{operationId:string}){
@@ -36,17 +42,26 @@ export function useVisualWorkspace({ctx,state,onSelect,refresh,workspaceId,onDir
     const current=edit.current, taskId=target?.taskId??(current.selected||crypto.randomUUID())
     if(!target&&!current.selected){setSelected(taskId);edit.current={...edit.current,selected:taskId}}
     const operationId=crypto.randomUUID()
-    const bound=unwrap(await localEffect('posttrain.console.bind',{workspaceId,operationId,taskId,expectedRevision:target?.revision??expected,tool:name,args:input,action},{operationId:crypto.randomUUID()}))
+    const bound=unwrap(await localEffect('posttrain.console.bind',{workspaceId,operationId,taskId,expectedRevision:target?.revision??expected,tool:name,args:input,action,workspaceFile:workspaceFile.current,agentAssist:assistRef.current},{operationId:crypto.randomUUID()}))
     if(!valid())throw Error('CONSOLE_WORKSPACE_CHANGED')
     if(bound.error)throw Error(bound.error)
     pending.current={service:bound.service,operationId:bound.operationId}
-    let receipt:any=await ctx.profile.services.effect(bound.service,{ticketId:bound.ticketId},{operationId:bound.operationId})
-    receipt=await waitEffectReceipt(ctx,{service:bound.service,input:{ticketId:bound.ticketId},operationId:bound.operationId},receipt,{valid,onWait:state=>setMessage(state==='approval-required'?'等待原生审批；批准前不会执行。':'操作处理中…')})
+    const requiresApproval=catalog.some(item=>item.name===name&&item.approval)
+    if(requiresApproval){form.current?.closest('dialog')?.close();setNativeApproval(true)}
+    let receipt:any
+    try{receipt=await ctx.profile.services.effect(bound.service,{ticketId:bound.ticketId},{operationId:bound.operationId})
+    receipt=await waitEffectReceipt(ctx,{service:bound.service,input:{ticketId:bound.ticketId},operationId:bound.operationId},receipt,{valid,onWait:state=>setNotice(state==='approval-required'?'等待原生审批；批准前不会执行。':'操作处理中…')})
+    }finally{if(requiresApproval&&valid())setNativeApproval(false)}
     if(!valid())throw Error('CONSOLE_WORKSPACE_CHANGED')
     pending.current=undefined
-    if(receipt?.state&&receipt.state!=='completed')throw Error(receipt.state==='unknown'?'结果未知，请读取原执行记录核对，勿重复提交。':receipt.state==='refused'?'操作被拒绝；草稿仍保留。':receipt.code??receipt.state)
+    if(receipt?.state&&receipt.state!=='completed')throw Error(receipt.state==='unknown'?'结果未知，请读取原执行记录核对，勿重复提交。':receipt.state==='refused'?'操作被拒绝；当前输入仍保留。':receipt.code??receipt.state)
     const output=unwrap(receipt)
     if(output?.isError&&output?.error)throw Error(output.error)
+    if(output.assistance?.id){
+      setNotice('任务已提交，正在为本任务创建 Agent 会话；请勿重复提交。')
+      try{await handoffAssistance(ctx,workspaceId,output.assistance,valid);if(valid())setNotice('任务已提交，Agent 会话已创建，可从 AGH 侧边栏进入。')}
+      catch{if(valid())setNotice('任务已提交。Agent 启动由后台继续尝试，请勿重复提交任务。')}
+    }
     refresh();return output
   }
   async function resume(request:Row){
@@ -58,64 +73,82 @@ export function useVisualWorkspace({ctx,state,onSelect,refresh,workspaceId,onDir
       if(!valid())throw Error('CONSOLE_WORKSPACE_CHANGED')
       // Only an explicit click may reopen an existing, dismissed native approval.
       if(receipt.state==='approval-required')receipt=await ctx.profile.services.effect(original.service,original.input,{operationId:original.operationId})
-      receipt=await waitEffectReceipt(ctx,original,receipt,{valid,onWait:state=>setMessage(state==='approval-required'?'等待原生审批；批准前不会执行。':'操作处理中…')})
+      receipt=await waitEffectReceipt(ctx,original,receipt,{valid,onWait:state=>setNotice(state==='approval-required'?'等待原生审批；批准前不会执行。':'操作处理中…')})
       pending.current=undefined
-      if(valid())setMessage(receipt.state==='completed'?'原操作已完成。':`原操作状态：${receipt.state}；请核对进度。`)
+      if(valid())setNotice(receipt.state==='completed'?'原操作已完成。':'原操作状态：{state}；请核对进度。',receipt.state==='completed'?undefined:{state:receipt.state})
     }catch(error){report(error)}finally{busyRef.current=false;if(valid())setBusy(false);refresh()}
   }
-  function report(error:any){if(valid())setMessage(error?.message==='UI_APPROVAL_STATE_UNAVAILABLE'?'审批状态暂时无法核对，已停止自动重试。请点击“继续核对原审批”查看原请求。':String(error?.message??error).includes('REVISION')?'草稿已被更新，已保留当前输入，请读取最新草稿后处理冲突。':String(error?.message??'操作未完成，请核对原记录。'))}
+  function report(error:any){if(valid())setNotice(error?.message==='UI_APPROVAL_STATE_UNAVAILABLE'?'审批状态暂时无法核对，已停止自动重试。请点击“继续核对原审批”查看原请求。':String(error?.message??error).includes('REVISION')?'请求状态已变化，请重新检查本次配置。':String(error?.message??'操作未完成，请核对原记录。'))}
   async function save() {
     if(busyRef.current||conflict||catalogStatus!=='ready')return false
     if(!edit.current.dirty)return true
     busyRef.current=true;setBusy(true);clearTimeout(saveTimer.current)
-    if(form.current?.querySelector(':invalid')){busyRef.current=false;setBusy(false);setMessage('字段格式不正确，请先修正。');return}
+    if(form.current?.querySelector(':invalid')){busyRef.current=false;setBusy(false);setNotice('字段格式不正确，请先修正。');return}
     const saved=clone(edit.current.args)
-    try{const output=await command('save',edit.current.tool,saved);if(!valid())return;const row=output.task;if(row){setRevision(row.revision);onSelect(row.id);if(output.planRevision)planRevision.current=output.planRevision;if(JSON.stringify(edit.current.args)===JSON.stringify(saved)){edit.current={...edit.current,revision:row.revision,dirty:false};setDirty(false)}}setMessage('');return true}
+    try{const output=await command('save',edit.current.tool,saved);if(!valid())return;const row=output.task;if(row){setRevision(row.revision);onSelect(row.id);if(output.planRevision)planRevision.current=output.planRevision;if(JSON.stringify(edit.current.args)===JSON.stringify(saved)){edit.current={...edit.current,revision:row.revision,dirty:false};setDirty(false)}}setNotice('');return true}
     catch(error){report(error);refresh();return false}finally{busyRef.current=false;if(valid())setBusy(false)}
   }
-  useEffect(()=>{if(!dirty||busy||conflict||catalogStatus!=='ready')return;clearTimeout(saveTimer.current);saveTimer.current=setTimeout(()=>void save(),700);return()=>clearTimeout(saveTimer.current)},[args,dirty,busy,conflict,catalogStatus])
+  // No autosave: ordinary edits, navigation and refresh create no request or workflow record.
   function change(next:Row){
     const oldProject=edit.current.args.projectId??edit.current.args.request?.projectId, newProject=next.projectId??next.request?.projectId
-    if(oldProject&&oldProject!==newProject){const fields=next.request??next;for(const key of ['modelId','modelVersionId','datasetId','recipeId','deploymentRunId','benchmarkRunId','trainingRunId','leaseRunId'])delete fields[key]}
+    if(oldProject!==newProject){const fields=next.request??next;for(const key of ['modelId','modelVersionId','datasetId','recipeId','recipeSourceId','deploymentRunId','benchmarkRunId','deploymentId','benchmarkVersionId','trainingRunId','leaseRunId','trainingObjective','updateMethod','method','trainingOptions'])delete fields[key]}
     if(next.runId&&next.runId!==edit.current.args.runId){const ref=[...(state?.refs?.cloud??[]),...(state?.refs?.training??[]),...(state?.refs?.benchmarks??[])].find((r:Row)=>r.runId===next.runId);if(ref?.specDigest)next.specDigest=ref.specDigest;if(ref?.platformDefaults!==undefined)next.platformDefaults=ref.platformDefaults}
-    setArgs(next);setDirty(true);setMessage('')}
+    edit.current={...edit.current,args:next,dirty:true};setArgs(next);setDirty(true);setNotice('')}
   function choose(name:string,operation?:string,initial?:Row){
-    if(busyRef.current||edit.current.dirty||conflict)return false
+    if(busyRef.current)return false
     const id=crypto.randomUUID(), next=initial??(operation?{request:{operation}}:name==='posttrain_plan'?{action:'start'}:{})
+    workspaceFile.current=false;assistRef.current=false;setAgentAssist(false)
     edit.current={selected:id,tool:name,args:next,revision:0,dirty:true}
-    setSelected(id);setTool(name);setArgs(next);setRevision(0);setConflict(null);setDirty(true);setLastResult(null);setMessage('');onSelect(id);return true
+    setSelected(id);setTool(name);setArgs(next);setRevision(0);setConflict(null);setDirty(true);setLastResult(null);setNotice('');pendingFile.current=undefined;setPickedFile(undefined);return true
   }
-  async function start(name:string,operation?:string,initial?:Row){if(edit.current.dirty&&!await save())return false;return choose(name,operation,initial)}
-  async function loadTask(task:Row){if(busyRef.current)return false;if(edit.current.dirty&&!await save())return false;edit.current={...edit.current,selected:task.id,revision:-1,dirty:false};setSelected(task.id);setRevision(-1);setDirty(false);setConflict(null);setLastResult(null);onSelect(task.id);refresh();return true}
+  async function start(name:string,operation?:string,initial?:Row){return choose(name,operation,initial)}
+  async function loadTask(task:Row){if(busyRef.current)return false;edit.current={selected:task.id,tool:task.tool,args:clone(task.args),revision:task.revision,dirty:false};setSelected(task.id);setTool(task.tool);setArgs(clone(task.args));setRevision(task.revision);setDirty(false);setConflict(null);setLastResult(null);onSelect(task.id);refresh();return true}
   async function invoke(name=tool,input=args){
-    if(form.current?.querySelector(':invalid')){setMessage('字段格式不正确，请先修正。');return}
+    if(form.current?.querySelector(':invalid')){setNotice('字段格式不正确，请先修正。');return}
     if(busyRef.current||conflict)return
+    if(pendingFile.current){const file=pendingFile.current;await materializeFile(file);if(pendingFile.current)return;input=edit.current.args}
     if(edit.current.dirty&&!await save())return
-    busyRef.current=true;setBusy(true);setMessage('正在准备操作…')
-    try{if(name==='posttrain_plan'&&input.action!=='start'&&planRevision.current)input={...input,expectedRevision:planRevision.current};const output=await command('invoke',name,input);if(valid()){if(output.result?.structured?.revision&&name==='posttrain_plan')planRevision.current=output.result.structured.revision;setLastResult(output.result??output);setMessage((output.result??output)?.isError?'操作未完成，请查看返回原因。':'本次操作已完成，请查看进度跟踪。')}}catch(error){report(error)}finally{busyRef.current=false;if(valid())setBusy(false);refresh()}
+    busyRef.current=true;setBusy(true);setNotice('正在准备操作…')
+    try{if(name==='posttrain_plan'&&input.action!=='start'&&planRevision.current)input={...input,expectedRevision:planRevision.current};const output=await command('invoke',name,input);if(valid()){if(output.result?.structured?.revision&&name==='posttrain_plan')planRevision.current=output.result.structured.revision;setLastResult(output.result??output);if(!output.assistance)setNotice(operationMessage(name,output.result??output));return output.result??output}}catch(error){report(error)}finally{busyRef.current=false;if(valid())setBusy(false);refresh()}
   }
   async function refreshOptions(queries:string[],projectId?:string){
     if(busyRef.current||catalogStatus!=='ready')return;busyRef.current=true;setBusy(true)
-    try{for(const query of queries){await command('invoke','posttrain_project_read',{query,args:query==='list_projects'?{}:query==='list_base_models'?{availability:edit.current.tool==='posttrain_plan'?'prepared':'deployable'}:projectId?{projectId}:{}})}if(valid())setMessage('选项已刷新。')}catch(error){report(error)}finally{busyRef.current=false;if(valid())setBusy(false);refresh()}
+    try{for(const query of queries){await command('invoke','posttrain_project_read',{query,args:query==='list_projects'?{}:query==='list_base_models'?{availability:edit.current.tool==='posttrain_plan'?'prepared':'deployable'}:projectId?{projectId}:{}})}if(valid())setNotice('选项已刷新。')}catch(error){report(error)}finally{busyRef.current=false;if(valid())setBusy(false);refresh()}
   }
-  async function launch(name:string,input:Row){if(!await start(name,undefined,input))return;if(!await save())return;await invoke(name,input)}
+  async function launch(name:string,input:Row){const assistance=assistRef.current;if(!await start(name,undefined,input))return;assistRef.current=assistance;setAgentAssist(assistance);if(!await save())return;await invoke(name,input)}
   async function recordAction(name:string,input:Row,runId:string){
-    if(busyRef.current||catalogStatus!=='ready')return;if(edit.current.dirty&&!await save())return
+    if(busyRef.current||catalogStatus!=='ready')return
     const task=(state?.tasks??[]).find((t:Row)=>t.run?.runId===runId),target={taskId:task?.id??crypto.randomUUID(),revision:task?.id===edit.current.selected?edit.current.revision:task?.revision??0}
     busyRef.current=true;setBusy(true)
-    try{const output=await command('invoke',name,input,0,target);if(valid()){setLastResult(output.result??output);setMessage(output.result?.isError?'未完成，请查看原因。':'记录已更新。')}}catch(error){report(error)}finally{busyRef.current=false;if(valid())setBusy(false);refresh()}
+    try{const output=await command('invoke',name,input,0,target);if(valid()){setLastResult(output.result??output);setNotice(output.result?.isError?'未完成，请查看原因。':'记录已更新。')}}catch(error){report(error)}finally{busyRef.current=false;if(valid())setBusy(false);refresh()}
   }
-  async function fileSelected(file:File){
+  function clearFile(){pendingFile.current=undefined;setPickedFile(undefined)}
+  function fileSelected(file:File){
+    if(!file.size||file.size>2*1024*1024){setNotice('请选择不超过 2 MiB 的非空文件。');return}
+    pendingFile.current=file;setPickedFile(file);setDirty(true);edit.current={...edit.current,dirty:true}
+    if(edit.current.tool==='posttrain_eval_prepare'){const base=file.name.replace(/\.[^.]+$/,'');change({...edit.current.args,name:edit.current.args.name||base.slice(0,128),inputFormat:edit.current.args.inputFormat??'alpaca-sft-v1'})}
+  }
+  async function materializeFile(file:File){
     if(busyRef.current)return;busyRef.current=true;setBusy(true)
     try{
       if(!file.size||file.size>2*1024*1024)throw Error('请选择不超过 2 MiB 的非空文件。')
       const bytes=new Uint8Array(await file.arrayBuffer()),sha256=[...new Uint8Array(await crypto.subtle.digest('SHA-256',bytes))].map(v=>v.toString(16).padStart(2,'0')).join(''),fileId=crypto.randomUUID()
       let path:string|undefined
-      for(let offset=0;offset<bytes.length;offset+=256*1024){if(!valid())throw Error('CONSOLE_WORKSPACE_CHANGED');const part=bytes.subarray(offset,offset+256*1024);let text='';for(let n=0;n<part.length;n+=8192)text+=String.fromCharCode(...part.subarray(n,n+8192));const result=unwrap(await localEffect('posttrain.console.ingest',{workspaceId,fileId,name:file.name,size:file.size,sha256,offset,data:btoa(text)},{operationId:crypto.randomUUID()}));if(result.error)throw Error(result.error);path=result.path;setMessage(`本地文件已接收 ${result.received} / ${result.total} B；尚未上传平台。`)}
-      if(valid()&&path){const current=edit.current.args,base=file.name.replace(/\.[^.]+$/,'');change(tool==='posttrain_cloud_prepare'?{...current,request:{...current.request,path}}:{...current,path,...(tool==='posttrain_eval_prepare'?{name:current.name||base.slice(0,128)}:{}),...(tool==='posttrain_eval_prepare'&&!current.benchmarkId?{benchmarkId:base.toLowerCase().replace(/[^a-z0-9._-]/g,'-').replace(/^[^a-z0-9]+/,'').slice(0,55)||'local-'+fileId.slice(0,8)}:{})})}
+      for(let offset=0;offset<bytes.length;offset+=256*1024){if(!valid())throw Error('CONSOLE_WORKSPACE_CHANGED');const part=bytes.subarray(offset,offset+256*1024);let text='';for(let n=0;n<part.length;n+=8192)text+=String.fromCharCode(...part.subarray(n,n+8192));const result=unwrap(await localEffect('posttrain.console.ingest',{workspaceId,fileId,name:file.name,size:file.size,sha256,offset,data:btoa(text)},{operationId:crypto.randomUUID()}));if(result.error)throw Error(result.error);path=result.path;setNotice('本地文件已接收 {received} / {total} B；尚未上传平台。',{received:result.received,total:result.total})}
+      if(valid()&&path){pendingFile.current=undefined;const current=edit.current.args,base=file.name.replace(/\.[^.]+$/,'');change(tool==='posttrain_cloud_prepare'?{...current,request:{...current.request,path}}:{...current,path,...(tool==='posttrain_eval_prepare'?{name:current.name||base.slice(0,128)}:{}),...(tool==='posttrain_eval_prepare'&&!current.benchmarkId?{benchmarkId:base.toLowerCase().replace(/[^a-z0-9._-]/g,'-').replace(/^[^a-z0-9]+/,'').slice(0,55)||'local-'+fileId.slice(0,8)}:{})})}
     }catch(error){report(error)}finally{busyRef.current=false;if(valid())setBusy(false)}
   }
   function resolveConflict(useLatest:boolean){if(!conflict)return;if(useLatest){setArgs(clone(conflict.args));setDirty(false);edit.current={...edit.current,args:clone(conflict.args),dirty:false,revision:conflict.revision}}else{setDirty(true);edit.current={...edit.current,revision:conflict.revision}}setRevision(conflict.revision);setConflict(null)}
-  return {catalog,catalogStatus,selected,tool,args,revision,dirty,conflict,busy,message,lastResult,form,pending:pending.current,
-    change,save,invoke,start,loadTask,launch,refreshOptions,recordAction,fileSelected,resume,resolveConflict}
+  async function readQuery(query:string,input:Row={}){
+    const output=await command('invoke','posttrain_project_read',{query,args:input},0,{taskId:crypto.randomUUID(),revision:0})
+    const result=output.result??output;if(result.isError)throw Error(result.structured?.code??'QUERY_UNAVAILABLE')
+    return result.structured??JSON.parse(result.content.filter((v:Row)=>v.type==='text').map((v:Row)=>v.text).join('\n'))
+  }
+  async function configureAssist(enabled:boolean){
+    if(busyRef.current)return
+    if(enabled&&!assistAvailable){setNotice('当前插件界面模式不支持自动创建会话；请在应用中采用完整工作台后使用 Agent 协助。');return}
+    assistRef.current=enabled;setAgentAssist(enabled);setNotice('')
+  }
+  return {connectionFailed:connection.failed,reconnect:connection.refresh,assistAvailable,agentAssist,configureAssist,nativeApproval,pickedFile,readQuery,catalog,catalogStatus,selected,tool,args,revision,planRevision:planRevision.current,dirty,conflict,busy:busy||connection.failed,message:t(message,messageVars),lastResult,form,pending:pending.current,
+    change,save,invoke,start,loadTask,launch,refreshOptions,recordAction,fileSelected,clearFile,useWorkspaceFile:(value:boolean)=>{workspaceFile.current=value},resume,resolveConflict}
 }

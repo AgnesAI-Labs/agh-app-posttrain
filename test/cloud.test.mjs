@@ -1,3 +1,6 @@
+import {mcpArguments} from '../src/adapters/public-mcp.ts'
+import {consoleRecord} from '../src/ui/records.ts'
+import {trainingResult} from '../src/training/contracts.ts'
 import { readWorkbench } from '../src/workbench.ts'
 const workbenchProjection = surface => surface.data.workbench ?? surface
 import assert from 'node:assert/strict'
@@ -64,9 +67,9 @@ test('prepared deployment is durable, idempotent and isolated; rejection and unk
   await afterRestart.engine.recover(); await afterRestart.engine.tick()
   assert.equal(afterRestart.calls.some(call => call.method === 'POST'), false)
   refused = true
-  assert.equal((await f.engine.execute('A', prepared.id, prepared.digest, signal(), undefined, true)).phase, 'unknown', 'A later local refusal cannot resolve a prior ambiguous dispatch')
+  assert.equal((await f.engine.execute('A', prepared.id, prepared.digest, signal(), true)).phase, 'unknown', 'A later local refusal cannot resolve a prior ambiguous dispatch')
   refused = false; unavailable = false
-  const accepted = await f.engine.execute('A', prepared.id, prepared.digest, signal(), undefined, true)
+  const accepted = await f.engine.execute('A', prepared.id, prepared.digest, signal(), true)
   assert.equal(accepted.remoteId, deployment)
   assert.ok(f.calls.filter(call => call.method === 'POST').every(call => call.key === prepared.id))
   assert.equal(validIntelligentSurface(cloudSurface(accepted, 'synthetic', 1)), true)
@@ -106,9 +109,9 @@ test('concurrent preparation creates a single scoped intent and cancellation sta
   })
   const records = await Promise.all([f.engine.prepare('A', deployInput, signal(), null), f.engine.prepare('A', deployInput, signal(), null)])
   assert.equal(records[0].id, records[1].id)
-  await assert.rejects(f.engine.prepare('A', deployInput, signal(), null, undefined, true), /MUST_BE_RESOLVED/)
+  await assert.rejects(f.engine.prepare('A', deployInput, signal(), null, true), /MUST_BE_RESOLVED/)
   const expired = f.engine.get('A', records[0].id); expired.phase = 'expired'; f.engine.save(expired)
-  const retry = await f.engine.prepare('A', deployInput, signal(), null, undefined, true)
+  const retry = await f.engine.prepare('A', deployInput, signal(), null, true)
   assert.notEqual(retry.id, expired.id)
   assert.equal((await f.engine.prepare('A', deployInput, signal(), null)).id, retry.id)
   const record = { ...records[0], id: job, revision: 0, input: { operation: 'evaluation', projectId: project }, phase: 'running', remoteId: job,
@@ -119,92 +122,52 @@ test('concurrent preparation creates a single scoped intent and cancellation sta
   assert.equal((await f.engine.observe('A', job, signal())).cancellation, 'confirmed')
 })
 
-test('raw upload captures COS version without persisting signed URL or bytes; unknown PUT is never blindly retried', async () => {
-  const bytes = Buffer.from('{"instruction":"x","output":"y"}\n')
-  const { createHash } = await import('node:crypto')
-  const sha256 = createHash('sha256').update(bytes).digest('hex')
-  const file = { name: 'synthetic.jsonl', size: bytes.length, read: async (offset, limit) => bytes.subarray(offset, offset + limit) }
-  const metadata = { path: '/synthetic.jsonl', name: file.name, size: file.size, sha256 }
-  for (const fail of [false, true]) {
-    const f = fixture((path, init) => {
-      if (path.endsWith('/data/v1/uploads') && init.method === 'POST') return { upload_id: job, upload_url: 'https://synthetic.cos.ap-beijing.myqcloud.com/object?private_signature=PRIVATE', required_headers: { 'content-type': 'application/octet-stream' } }
-      if (path.endsWith('/complete')) { assert.deepEqual(init.body, { object_version: 'synthetic-version', sha256 }); return { raw_artifact_id: dataset } }
-    })
-    const engine = new CloudEngine(f.store, f.engine.api, f.training, signal(), undefined, undefined, async (_url, init) => {
-      assert.equal(init.headers.Authorization, undefined); assert.deepEqual(init.body, bytes)
-      if (fail) throw new Error('PRIVATE')
-      return new Response('', { headers: { 'x-cos-version-id': 'synthetic-version' } })
-    })
-    const record = await engine.prepare('A', { operation: 'upload-raw', projectId: project, path: metadata.path, format: 'jsonl' }, signal(), null, metadata)
-    const uploaded = await engine.execute('A', record.id, record.digest, signal(), file)
-    assert.equal(uploaded.phase, fail ? 'unknown' : 'ready')
-    assert.doesNotMatch(JSON.stringify(f.store.scan({ prefix: 'cloud:', limit: 100 })), /PRIVATE|private_signature|instruction/)
-    if (fail) await assert.rejects(engine.execute('A', record.id, record.digest, signal(), file, true), /RECONCILIATION/)
-    else assert.equal(uploaded.rawArtifactId, dataset)
+test('retired operations disappear from tool input and remain readable without network, replay or background polling', async () => {
+  const { Value } = await import('@sinclair/typebox/value')
+  const { CloudInput } = await import('../src/cloud/contracts.ts')
+  const retired = ['inspect-model', 'upload-raw', 'prepare-data', 'training-plan', 'planned-training']
+  const f = fixture(() => assert.fail('Retired operations cannot access platform APIs'))
+  const tool = cloudTools(async () => f.engine).find(t => t.name === 'posttrain_cloud_prepare')
+  for (const [index, operation] of retired.entries()) {
+    const input = { operation, projectId: project }
+    assert.equal(Value.Check(CloudInput, input), false)
+    assert.equal(tool.parameters.properties.request.anyOf.some(s => s.properties.operation.const === operation), false)
+    await assert.rejects(f.engine.prepare('A', input, signal(), null), /CLOUD_OPERATION_RETIRED/)
+    const id = '77777777-7777-4777-8777-' + String(index).padStart(12, '0')
+    const record = { id, scope: 'A', revision: 0, digest: 'a'.repeat(64), input,
+      request: { path: `/projects/${project}/legacy`, method: 'POST' }, phase: 'running',
+      createdAt: '2026-12-04T00:00:00Z', updatedAt: '', observedAt: null, lastError: null,
+      remoteId: job, observationPath: `/projects/${project}/legacy/${job}`,
+      observation: { state: 'running', progress: { global_step: 2 } }, wakeBinding: null, notification: 'none' }
+    f.engine.save(record)
+    const before = f.engine.get('A', id)
+    assert.deepEqual(await f.engine.observe('A', id, signal()), before)
+    assert.equal(consoleRecord(before).retired, true)
+    await assert.rejects(f.engine.execute('A', id, before.digest, signal(), true), /CLOUD_OPERATION_RETIRED/)
+    await assert.rejects(f.engine.cancel('A', id, before.digest, signal()), /CLOUD_OPERATION_RETIRED/)
+    for(const phase of ['running','prepared','submitting','unknown']) {
+      const history={...f.engine.get('A',id),phase,cancellation:'dispatching'}
+      f.engine.save(history)
+      const saved=f.engine.get('A',id)
+      await f.engine.recover(); await f.engine.tick()
+      assert.deepEqual(f.engine.get('A',id),saved,'Retired recovery cannot rewrite or resume any saved phase')
+    }
+    await assert.rejects(f.engine.observe('B', id, signal()), /NOT_FOUND/)
   }
-})
-
-test('model inspection, data quality and training plan preserve revision bindings and refuse awaiting-probe submission', async () => {
-  let readiness = 'awaiting_probe'
-  const f = fixture((path, init) => {
-    if (path.endsWith('/model-inspections') && init.method === 'POST') return { job_id: job, state: 'queued' }
-    if (path.endsWith(`/training/v1/jobs/${job}`)) return { job_id: job, state: 'succeeded', result: { model_revision_id: model } }
-    if (path.endsWith(`/data/v1/datasets/${dataset}`)) return { quality_status: 'ready', training_compatibility: { status: 'ready' } }
-    if (path.endsWith('/training-plans') && init.method === 'POST') return { job_id: revision, state: 'queued' }
-    if (path.endsWith(`/training/v1/jobs/${revision}`)) return { job_id: revision, state: 'succeeded', result: { training_plan_id: deployment } }
-    if (path.endsWith(`/training-plans/${deployment}`)) return { readiness }
-  })
-  const inspection = await f.engine.prepare('A', { operation: 'inspect-model', projectId: project, source: { type: 'hf', repoId: 'synthetic/model', revision: 'a'.repeat(40) } }, signal(), null)
-  await f.engine.execute('A', inspection.id, inspection.digest, signal()); await f.engine.observe('A', inspection.id, signal())
-  const dataRecord = { ...f.engine.get('A', inspection.id), id: dataset, revision: 0, input: { operation: 'prepare-data', projectId: project }, observation: { result: { dataset_revision_id: dataset } } }
-  f.engine.save(dataRecord)
-  const plan = await f.engine.prepare('A', { operation: 'training-plan', projectId: project, inspectionRunId: inspection.id, dataRunId: dataRecord.id, recipeRevision: 'synthetic@1', hardwareProfileId: 'synthetic-gpu' }, signal(), null)
-  assert.deepEqual(plan.request.body, { model_revision_id: model, dataset_revision_id: dataset, recipe_revision: 'synthetic@1', hardware_profile_id: 'synthetic-gpu' })
-  await f.engine.execute('A', plan.id, plan.digest, signal()); await f.engine.observe('A', plan.id, signal())
-  await assert.rejects(f.engine.prepare('A', { operation: 'planned-training', projectId: project, planRunId: plan.id }, signal(), null), /PLAN_NOT_READY/)
-  readiness = 'ready'
-  const prepared = await f.engine.prepare('A', { operation: 'planned-training', projectId: project, planRunId: plan.id }, signal(), null)
-  assert.equal(prepared.request.body.training_plan_id, deployment)
-  assert.equal(prepared.request.body.run_id, prepared.id)
-})
-
-test('real optimizer progress renders incrementally; absent totals never invent percentages, and job mismatch retains last facts', async () => {
-  let wrongId = false, step = 2
-  const f = fixture((path, init) => {
-    if (path.endsWith('/training-jobs') && init.method === 'POST') return { job_id: job, state: 'running' }
-    if (path.includes('/metrics?')) return { series: [{ name: 'train/loss', points: [{ step: 1, value: 2.4 }, { step, value: 1.8 }] }] }
-    if (path.endsWith(`/jobs/${job}`)) return { job_id: wrongId ? model : job, state: 'running', native_job_id: revision, progress: { global_step: step, total_steps: 10, epoch: 1, as_of: '2026-12-04T00:00:00Z' } }
-  })
-  const record = { id: job, scope: 'A', revision: 0, digest: 'a'.repeat(64), input: { operation: 'planned-training', projectId: project }, request: { path: `/projects/${project}/training/v1/training-jobs`, method: 'POST' },
-    phase: 'running', createdAt: '2026-12-04T00:00:00Z', updatedAt: '', observedAt: null, lastError: null, remoteId: job,
-    observationPath: `/projects/${project}/training/v1/jobs/${job}`, observation: null, wakeBinding: null, notification: 'none' }
-  f.engine.save(record)
-  let current = await f.engine.observe('A', job, signal())
-  let surface = cloudSurface(current, 'synthetic', 1)
-  assert.equal(surface.data.progress.value, 2)
-  assert.equal(surface.data.progress.total, 10)
-  assert.equal(surface.components.some(item => item.kind === 'chart'), true)
-  assert.equal(validIntelligentSurface(surface), true)
-  step = 3; current = await f.engine.observe('A', job, signal()); assert.equal(current.observation.progress.global_step, 3)
-  assert.deepEqual(current.observation.series[0].points.map(point => point.step), [1, 2, 3], 'Observed metric windows accumulate without losing prior steps')
-  wrongId = true; current = await f.engine.observe('A', job, signal())
-  assert.equal(current.lastError, 'UPSTREAM_JOB_MISMATCH'); assert.equal(current.observation.progress.global_step, 3)
-  delete current.observation.progress.total_steps
-  surface = cloudSurface(current, 'synthetic', 3)
-  assert.equal(surface.components.some(item => item.kind === 'progress'), false)
+  assert.equal(f.calls.length,0,'Retired operations never reach a public or private platform route')
 })
 
 test('evaluation freezes backend template and exact deployed model; stop acknowledgement is not resource release', async () => {
-  let deleted = false, failDelete = true, wrongModel = false
+  let deleted = false, failDelete = true, wrongModel = false, wrongIdentity = false, wrongProject = false, changedTemplate = false, expired = false, wrongBenchmark = false, invalidTemplate = false
   const f = fixture((path, init) => {
     if (path.endsWith(`/deployments/${deployment}`)) {
       if (init.method === 'DELETE') {
         if (failDelete) throw new RequestError('WRITE_OUTCOME_UNKNOWN', 'unknown')
         return { acknowledged: true }
       }
-      return { deploymentId: deployment, state: deleted ? 'deleted' : 'ready', targetId: 'synthetic-target', modelVersionId: wrongModel ? revision : model }
+      return { deploymentId: wrongIdentity?revision:deployment, ...(wrongProject?{projectId:revision}:{}), ...(expired?{expiresAt:'2000-01-01T00:00:00Z'}:{}), state: deleted ? 'deleted' : 'ready', targetId: 'synthetic-target', modelVersionId: wrongModel ? revision : model }
     }
-    if (path.endsWith('/benchmark/benchmarks/synthetic-benchmark')) return { benchmarkId: 'synthetic-benchmark', benchmarkVersionId: 'bmv_synthetic', snapshotDigest: `sha256:${'a'.repeat(64)}`, runnerSpec: { id: 'synthetic-runner', revision: 'fixed' } }
+    if (path.endsWith('/benchmark/benchmarks/synthetic-benchmark')||path.endsWith('/benchmark/benchmarks/bmv_synthetic')) return { benchmarkId: 'synthetic-benchmark', benchmarkVersionId: wrongBenchmark?'bmv_other':'bmv_synthetic', snapshotDigest: `sha256:${'a'.repeat(64)}`, runnerSpec: invalidTemplate?[]:{ id: 'synthetic-runner', revision: changedTemplate?'changed':'fixed' } }
   })
   const base = await f.engine.prepare('A', deployInput, signal(), null)
   base.phase = 'ready'; base.remoteId = deployment; f.engine.save(base)
@@ -218,17 +181,37 @@ test('evaluation freezes backend template and exact deployed model; stop acknowl
   assert.equal(evaluation.request.body.benchmarkVersionId, 'bmv_synthetic')
   assert.equal(evaluation.request.body.snapshotDigest, `sha256:${'a'.repeat(64)}`)
   assert.equal(evaluation.modelVersionId, model)
+  assert.equal(evaluation.request.body.resourceProfile,'cpu-small','Explicit evaluation profile is frozen unchanged')
   assert.equal(f.training.list('A').length, 0, 'Evaluation of an existing model requires no training or upload run')
   assert.equal(f.store.scan({prefix:'plan:',limit:100}).rows.length, 0, 'Evaluation must not create a training draft')
   assert.ok(f.calls.every(call => !call.method || call.method === 'GET'), 'Preparing standalone evaluation performs no writes')
   const records = f.engine.list('A')
   assert.deepEqual(new Set(records.map(row => row.input.operation)), new Set(['deployment', 'freeze-benchmark', 'evaluation']))
   await assert.rejects(f.engine.prepare('B', { operation: 'evaluation', projectId: project, deploymentRunId: base.id, benchmarkRunId: dataset, resourceProfile: 'cpu-small' }, signal(), null), /NOT_FOUND/)
+  const directInput={operation:'evaluation',projectId:project,deploymentId:deployment,benchmarkVersionId:'bmv_synthetic',caseLimit:0}
+  for(const [input,code] of [[{...directInput,deploymentId:undefined},/CLOUD_INPUT_INVALID|ONE_DEPLOYMENT/],[{...directInput,deploymentRunId:base.id},/ONE_DEPLOYMENT/],[{...directInput,benchmarkVersionId:undefined},/CLOUD_INPUT_INVALID|ONE_EVALUATION_BENCHMARK/],[{...directInput,benchmarkRunId:dataset},/ONE_EVALUATION_BENCHMARK/]])await assert.rejects(f.engine.prepare('B',input,signal(),null),code)
+  wrongIdentity=true;await assert.rejects(f.engine.prepare('B',directInput,signal(),null),/IDENTITY_MISMATCH/);wrongIdentity=false
+  wrongProject=true;await assert.rejects(f.engine.prepare('B',directInput,signal(),null),/IDENTITY_MISMATCH/);wrongProject=false
+  expired=true;await assert.rejects(f.engine.prepare('B',directInput,signal(),null),/DEPLOYMENT_NOT_READY/);expired=false
+  wrongBenchmark=true;await assert.rejects(f.engine.prepare('B',directInput,signal(),null),/BENCHMARK_IDENTITY_MISMATCH/);wrongBenchmark=false
+  invalidTemplate=true;await assert.rejects(f.engine.prepare('B',directInput,signal(),null),/BENCHMARK_TEMPLATE_NOT_READY/);invalidTemplate=false
+  await assert.rejects(f.engine.prepare('B',{...directInput,projectId:revision},signal(),null),/PROJECT_EDIT_PERMISSION_REQUIRED/)
+  const direct=await f.engine.prepare('B',directInput,signal(),null)
+  assert.equal(direct.phase,'prepared');assert.equal(direct.request.body.target.deploymentId,deployment);assert.equal(direct.request.body.benchmarkVersionId,'bmv_synthetic')
+  assert.deepEqual(direct.request.body.runnerSpec,{id:'synthetic-runner',revision:'fixed'})
+  assert.equal(Object.hasOwn(direct.request.body,'resourceProfile'),false,'Omitted evaluation profile stays omitted; lease enums do not supply a default')
+  assert.deepEqual(f.engine.list('B').map(r=>r.input.operation),['evaluation'],'Project resources need no manufactured local deployment or freeze records')
+  assert.ok(f.calls.every(call=>!call.method||call.method==='GET'),'Preparing project evaluation performs no platform writes')
+  deleted=true;await assert.rejects(f.engine.execute('B',direct.id,direct.digest,signal()),/DEPLOYMENT_NOT_READY/);deleted=false
+  changedTemplate=true;await assert.rejects(f.engine.execute('B',direct.id,direct.digest,signal()),/EVALUATION_RESOURCES_CHANGED/);changedTemplate=false
+  assert.equal(f.engine.get('B',direct.id).phase,'prepared');assert.deepEqual(f.engine.get('B',direct.id).request.body.runnerSpec,{id:'synthetic-runner',revision:'fixed'})
+  assert.ok(f.calls.every(call=>!call.method||call.method==='GET'),'Changed resources must be refused before a write')
+  for(const phase of ['accepted','queued','starting','running']){const current=f.engine.get('A',base.id);current.id=crypto.randomUUID();current.revision=0;current.phase=phase;f.engine.save(current);const preparedStop=await f.engine.prepare('A',{operation:'stop-deployment',projectId:project,deploymentRunId:current.id},signal(),null);assert.equal(preparedStop.request.path.endsWith('/'+deployment),true)}
   const stop = await f.engine.prepare('A', { operation: 'stop-deployment', projectId: project, deploymentRunId: base.id }, signal(), null)
   assert.equal((await f.engine.execute('A', stop.id, stop.digest, signal())).phase, 'unknown')
   assert.equal((await f.engine.observe('A', stop.id, signal())).phase, 'unknown', 'A ready service does not resolve an unknown delete as successful')
   failDelete = false
-  const accepted = await f.engine.execute('A', stop.id, stop.digest, signal(), undefined, true)
+  const accepted = await f.engine.execute('A', stop.id, stop.digest, signal(), true)
   assert.equal(accepted.phase, 'deleting')
   assert.equal((await f.engine.observe('A', stop.id, signal())).phase, 'deleting', 'A still-ready service has not stopped')
   deleted = true
@@ -236,6 +219,22 @@ test('evaluation freezes backend template and exact deployed model; stop acknowl
 })
 
 test('new MCP queries remain read-only and strip signed URLs, credentials and sensitive log fragments', async () => {
+  let sourcesPath
+  await invoke('research','list_model_import_sources',{projectId:project},async path=>{sourcesPath=path;await mcpArguments(path);return {items:[]}},signal())
+  assert.equal(sourcesPath,`/v1/projects/${project}/model-import-sources`)
+  const counters=consoleRecord({id:job,input:{operation:'evaluation',projectId:project},observation:{completedCases:3,totalCases:5,generation:{maxCompletionTokens:2048,temperature:0},token:'PRIVATE'}})
+  assert.equal(counters.observation.completedCases,3);assert.equal(counters.observation.totalCases,5);assert.equal(counters.observation.generation.maxCompletionTokens,2048);assert.ok(!JSON.stringify(counters).includes('PRIVATE'))
+  const evalLogs=await invoke('research','read_evaluation_logs',{projectId:project,cloudJobId:job},async()=>({cloudJobId:job,nextOffset:null,items:[{event:'failed',podUid:'synthetic-pod',diagnostic:{exitCode:1,causeCode:'runner_exit_nonzero',evidenceState:'verified'}}]}),signal())
+  assert.equal(evalLogs.items[0].podUid,'synthetic-pod');assert.equal(evalLogs.items[0].diagnostic.exitCode,1)
+  const observations=await invoke('research','read_evaluation_observations',{projectId:project,cloudJobId:job},async()=>({cloudJobId:job,shards:[{shardId:revision,podUid:'synthetic-pod',startedAt:'2026-12-01T00:00:00Z'}]}),signal())
+  assert.equal(observations.shards[0].podUid,'synthetic-pod')
+  assert.equal(trainingResult({version_id:model,manifest_sha256:'a'.repeat(64)}).versionId,model)
+  const fullEval=await invoke('research','read_evaluation',{projectId:project,cloudJobId:job},async()=>({cloudJobId:job,lengthLimitedCases:0,cancellationRequested:false,telemetryCoverage:{sampleCount:5,finish_reason:5,usage:0},shardMetrics:{worker_0:{latencyMs:0,count:5,token:'PRIVATE'}},generation:{maxCompletionTokens:128,temperature:0,stopSequences:['END']}}),signal())
+  assert.equal(fullEval.lengthLimitedCases,0);assert.equal(fullEval.telemetryCoverage.usage,0);assert.equal(fullEval.shardMetrics.worker_0.latencyMs,0);assert.deepEqual(fullEval.generation.stopSequences,['END']);assert.ok(!JSON.stringify(fullEval).includes('PRIVATE'))
+  const fullServing=await invoke('research','read_deployment',{projectId:project,deploymentId:deployment},async()=>({deploymentId:deployment,modelContextLimit:8192,inferenceReadTimeoutSeconds:165,startupParameters:{context_length:4096},weightPreparation:{state:'ready',bytes:10,totalBytes:10,percent:100,weightNetworkBytes:0,siteTransferBytes:10,hubDownloads:1}}),signal())
+  assert.equal(fullServing.weightPreparation.weightNetworkBytes,0);assert.equal(fullServing.startupParameters.context_length,4096);assert.equal(fullServing.inferenceReadTimeoutSeconds,165)
+
+
   const recipes = await invoke('research', 'list_training_recipes', { projectId: project }, async () => ({ items: [{ recipeId: 'sft-lora-v1', options: { lr: 0.001, api_key: 'PRIVATE' }, signed_url: 'PRIVATE' }] }))
   assert.deepEqual(recipes.items[0].options, { lr: 0.001 })
   const logs = await invoke('research', 'read_training_logs', { projectId: project, jobId: job }, async () => ({ lines: ['Bearer PRIVATE token=PRIVATE', 'step=2 loss=0.5'] }))
@@ -243,9 +242,9 @@ test('new MCP queries remain read-only and strip signed URLs, credentials and se
   assert.match(JSON.stringify(logs), /loss=0.5/)
   const native=await invoke('research','read_training_logs',{projectId:project,jobId:job,round_id:revision},async path=>{
     assert.ok(path.endsWith('/logs?round_id='+revision))
-    return {jobId:job,roundId:revision,traceId:'a'.repeat(32),items:[{timestamp:'2026-12-07T00:00:00Z',event:'train_step',phase:'training',details:{loss:0,step:3,token:'PRIVATE'}}],telemetry:{status:'available',observed_at:'2026-12-07T00:00:00Z',phases:{train_step:{timestamp:'2026-12-07T00:00:00Z',event:'train_step',details:{bytes:0,token:'PRIVATE'}}}}}
+    return {jobId:job,roundId:revision,traceId:'a'.repeat(32),items:[{timestamp:'2026-12-07T00:00:00Z',event:'train_step',phase:'training',step:3,global_step:3,attemptId:dataset,details:{loss:0,step:3,token:'PRIVATE'}}],telemetry:{status:'available',observed_at:'2026-12-07T00:00:00Z',phases:{train_step:{timestamp:'2026-12-07T00:00:00Z',event:'train_step',details:{bytes:0,token:'PRIVATE'}}}}}
   })
-  assert.equal(native.items[0].details.loss,0);assert.equal(native.roundId,revision);assert.doesNotMatch(JSON.stringify(native),/PRIVATE/)
+  assert.equal(native.items[0].step,3);assert.equal(native.items[0].global_step,3);assert.equal(native.items[0].attemptId,dataset);assert.equal(native.items[0].details.loss,0);assert.equal(native.roundId,revision);assert.doesNotMatch(JSON.stringify(native),/PRIVATE/)
   const gpu=await invoke('research','read_training_gpu_metrics',{projectId:project,jobId:job,round_id:revision,attempt_id:dataset},async path=>{
     assert.ok(path.endsWith('/metrics?round_id='+revision+'&attempt_id='+dataset))
     return {jobId:job,roundId:revision,attemptId:dataset,source:'dcgm_prometheus',status:'partial',quality:'historical',reasonCodes:['stale'],devices:[{deviceRef:'gpu-1',metrics:{util_percent:[{at:'2026-12-07T00:00:00Z',value:0}]},sampleCountByMetric:{util_percent:1}}]}
@@ -296,9 +295,9 @@ test('benchmark registration validates uploaded evaluation format and live score
   assert.equal(f.calls.some(call => call.method === 'POST'), false)
   const prepared = await f.engine.prepare('A', input, signal(), null)
   assert.deepEqual(prepared.request.body, { name: 'Synthetic', dataset_version_id: dataset, scorer: 'exact-text-v1' })
-  await assert.rejects(f.engine.prepare('A', input, signal(), null, undefined, true), /ORIGINAL_OPERATION/)
+  await assert.rejects(f.engine.prepare('A', input, signal(), null, true), /ORIGINAL_OPERATION/)
   const rejected = { ...prepared, phase: 'rejected' }; f.engine.save(rejected)
-  const next = await f.engine.prepare('A', input, signal(), null, undefined, true)
+  const next = await f.engine.prepare('A', input, signal(), null, true)
   assert.notEqual(next.id, prepared.id)
   const ready = await f.engine.execute('A', next.id, next.digest, signal())
   assert.equal(ready.remoteId, 'bmv_synthetic'); assert.equal(ready.phase, 'ready')
@@ -425,7 +424,7 @@ test('public model download/import checks quota and source and preserves registe
   available=0;await assert.rejects(f.engine.prepare('A',{operation:'model-import',projectId:project,sourceRef:'fixed'},signal(),null),/QUOTA/);available=1
   const p=await f.engine.prepare('A',{operation:'model-download',projectId:project,url:'https://huggingface.co/synthetic/model',revision:'b'.repeat(40)},signal(),null)
   fail=true;assert.equal((await f.engine.execute('A',p.id,p.digest,signal())).phase,'unknown');await assert.rejects(f.engine.execute('A',p.id,p.digest,signal()),/RECONCILIATION/)
-  fail=false;assert.equal((await f.engine.execute('A',p.id,p.digest,signal(),undefined,true)).remoteId,job)
+  fail=false;assert.equal((await f.engine.execute('A',p.id,p.digest,signal(),true)).remoteId,job)
   const done=await f.engine.observe('A',p.id,signal());assert.equal(done.phase,'completed');assert.equal(done.observation.model.modelVersionId,model)
   assert.deepEqual(f.calls.filter(x=>x.method==='POST').map(x=>x.key),[p.id,p.id]);assert.throws(()=>f.engine.get('B',p.id),/NOT_FOUND/)
 })
@@ -446,6 +445,13 @@ test('public deployment validates startup/context/output/TTL, and leases stay ev
   assert.equal((await f.engine.execute('A',release.id,release.digest,signal())).phase,'releasing');assert.equal((await f.engine.observe('A',release.id,signal())).phase,'releasing')
   released=true;assert.equal((await f.engine.observe('A',release.id,signal())).phase,'released')
   const {done}=await import('../src/cloud/contracts.ts');assert.equal(done('completed'),true);assert.equal(cloudSurface({...p,phase:'completed'},'synthetic-completed',1).data.steps[1].status,'completed')
+  const pair=fixture((path,init)=>path.endsWith('/benchmark/leases')&&init.method==='POST'?{leaseId:revision,status:'active'}:undefined)
+  const firstLease=await pair.engine.prepare('pair',{operation:'lease-acquire',projectId:project,profile:'cpu-small'},signal(),null)
+  await pair.engine.execute('pair',firstLease.id,firstLease.digest,signal())
+  const secondLease=await pair.engine.prepare('pair',{operation:'lease-acquire',projectId:project,profile:'cpu-small'},signal(),null,true)
+  assert.notEqual(secondLease.id,firstLease.id,'A/B can explicitly prepare another lease while the first known lease is active')
+  assert.equal(secondLease.phase,'prepared');assert.equal(pair.calls.filter(c=>c.method==='POST').length,1,'A second lease still needs its own native execution')
+
 })
 
 test('own local benchmark freezes through public MCP without Eval, uses every case and checks session scope', async()=>{
@@ -466,7 +472,7 @@ test('own local benchmark freezes through public MCP without Eval, uses every ca
   },managed)
   const input={operation:'freeze-benchmark',projectId:project,name:'Synthetic local freeze',localBenchmarkRunId:localId,scorer:'exact-text-v1'}
   const localSource={scope:'A',runId:localId,snapshot:saved.snapshot}
-  const prepared=await f.engine.prepare('A',input,signal(),null,undefined,false,localSource)
+  const prepared=await f.engine.prepare('A',input,signal(),null,false,localSource)
   assert.equal(prepared.request.body.cases.length,950);assert.deepEqual(prepared.request.body.cases.at(-1),{caseId:'c949',prompt:'Question 949',answer:'Expected 949'});assert.ok(f.calls.every(c=>(c.method??'GET')==='GET'))
   const persisted=managed.get(`cloud:${prepared.id}`)
   assert.equal(owned.get(`cloud:${prepared.id}`),undefined,'tool and managed namespaces remain separate')
@@ -476,9 +482,9 @@ test('own local benchmark freezes through public MCP without Eval, uses every ca
   assert.equal(restored.request.body.cases.length,950);assert.equal(restored.digest,prepared.digest)
   assert.deepEqual(restored.request,prepared.request)
   assert.equal((await f.engine.execute('A',prepared.id,prepared.digest,signal())).phase,'unknown')
-  await f.engine.execute('A',prepared.id,prepared.digest,signal(),undefined,true)
+  await f.engine.execute('A',prepared.id,prepared.digest,signal(),true)
   assert.equal(sent.length,2);assert.deepEqual(sent[0],sent[1]);assert.equal(sent[0].body.cases.length,950)
-  await assert.rejects(f.engine.prepare('B',input,signal(),null,undefined,false,localSource),/LOCAL_BENCHMARK_NOT_READY/)
+  await assert.rejects(f.engine.prepare('B',input,signal(),null,false,localSource),/LOCAL_BENCHMARK_NOT_READY/)
   await assert.rejects(f.engine.prepare('A',{...input,catalogId:'other'},signal(),null),/ONE_BENCHMARK_SOURCE_REQUIRED/)
 })
 
@@ -506,7 +512,7 @@ test('new generation budgets and stops are policy-checked, frozen exactly and pr
  assert.equal((await f.engine.execute('A',prepared.id,prepared.digest,signal())).phase,'unknown')
  offline=false
  const recovered=fixture(route,f.store)
- assert.equal((await recovered.engine.execute('A',prepared.id,prepared.digest,signal(),undefined,true)).phase,'ready')
+ assert.equal((await recovered.engine.execute('A',prepared.id,prepared.digest,signal(),true)).phase,'ready')
  const writes=[...f.calls,...recovered.calls].filter(c=>c.method==='POST')
  assert.deepEqual(writes.map(c=>c.key),[prepared.id,prepared.id]);assert.deepEqual(writes[0].body,writes[1].body)
  const withStop=await f.engine.prepare('A',{...base,name:'Explicit stop',stopSequences:['END']},signal(),null)
@@ -548,7 +554,47 @@ test('multi-GPU and on-demand inference use project-advertised profiles, retain 
  assert.equal(f.calls.find(c=>c.method==='POST').body.resource_profile,'gpu-2x')
  await assert.rejects(f.engine.prepare('A',{...deployInput,resourceProfile:'gpu-8x'},signal(),null),/SERVING_PROFILE_NOT_AVAILABLE/)
  await assert.rejects(f.engine.prepare('A',{...deployInput,resourceProfile:'gpu-16x'},signal(),null),/CLOUD_INPUT_INVALID/)
- const result=await invoke('research','read_serving_profiles',{projectId:project},async()=>({items:[{site:'synthetic',resourceProfile:'gpu-2x',gpuCount:2,maxCompletionTokens:8192,startupParameters:{context_length:{minimum:256,maximum:4096}},token:'PRIVATE'}]}))
- assert.equal(result.items[0].gpuCount,2);assert.equal(result.items[0].maxCompletionTokens,8192);assert.equal(result.items[0].startupParameters.context_length.maximum,4096)
+ const result=await invoke('research','read_serving_profiles',{projectId:project},async()=>({items:[{site:'synthetic',resourceProfile:'gpu-2x',gpuCount:2,allocationMode:'per_gpu',maxCompletionTokens:8192,startupParameters:{context_length:{minimum:256,maximum:4096}},token:'PRIVATE'}]}))
+ assert.equal(result.items[0].allocationMode,'per_gpu');assert.equal(result.items[0].gpuCount,2);assert.equal(result.items[0].maxCompletionTokens,8192);assert.equal(result.items[0].startupParameters.context_length.maximum,4096)
  assert.doesNotMatch(JSON.stringify(result),/PRIVATE/)
+})
+
+test('URL benchmarks preserve one import across unknown replies, readiness, source archive and isolated retries',async()=>{
+ const importId=job,bmv='bmv_url_fixed',input={operation:'freeze-benchmark',projectId:project,name:'Public benchmark',sourceUrl:'https://github.com/example/data/blob/fixed/test.jsonl',sourceFormat:'benchmark-cases-v1',sourceSha256:'a'.repeat(64),scorer:'exact-text-v1'}
+ let phase='downloading',archive='queued',lose=true,retryLost=true,mismatch=false,denied=false
+ const imported=()=>({projectId:project,importId:mismatch?model:importId,state:phase,phase,sourceHost:'github.com',sourceFormat:'benchmark-cases-v1',createdAt:'2026-12-10T00:00:00Z',updatedAt:'2026-12-10T00:00:02Z',statusUrl:'https://attacker.invalid/?token=PRIVATE',progress:{downloadedBytes:50,totalBytes:100,observedAt:'2026-12-10T00:00:02Z'},archive:{state:archive,url:'https://attacker.invalid/private'},...(phase==='ready'?{benchmark:{projectId:project,benchmarkVersionId:bmv,snapshotDigest:'a'.repeat(64),caseCount:4,runnerSpec:{secret:'PRIVATE'}}}:{})})
+ const f=fixture((path,init)=>{
+  if(path==='/v1/projects'&&denied)return {items:[]}
+  if(path.endsWith('/benchmark/catalog'))return {items:[],scorers:['exact-text-v1']}
+  if(path.endsWith('/benchmark/benchmarks')&&init.method==='POST'){if(lose){lose=false;throw new RequestError('TIMEOUT','unknown')}return imported()}
+  if(path.endsWith(`/benchmark/imports/${importId}`))return imported()
+  if(path.endsWith(`/benchmark/imports/${importId}/retry-archive`)){archive='retrying';if(retryLost){retryLost=false;throw new RequestError('TIMEOUT','unknown')}return imported()}
+ })
+ const r=await f.engine.prepare('A',input,signal(),null)
+ assert.equal(f.calls.some(c=>c.method==='POST'),false,'Preparing never downloads or dispatches the import')
+ for(const url of ['http://example.com/file','https://localhost/file','https://127.0.0.1/file','https://10.1.1.1/file','https://[::1]/file','https://user:secret@example.com/file','https://example.com/file?token=PRIVATE'])await assert.rejects(f.engine.prepare('A',{...input,sourceUrl:url},signal(),null),/URL_INVALID/)
+ await assert.rejects(f.engine.prepare('A',{...input,catalogId:'also'},signal(),null),/ONE_BENCHMARK_SOURCE/)
+ assert.equal((await f.engine.prepare('A',input,signal(),null)).id,r.id)
+ await f.engine.execute('A',r.id,r.digest,signal());assert.equal(f.engine.get('A',r.id).phase,'unknown')
+ const accepted=await f.engine.execute('A',r.id,r.digest,signal(),true);assert.equal(accepted.benchmarkImportId,importId);assert.equal(accepted.phase,'downloading')
+ const posts=f.calls.filter(c=>c.path.endsWith('/benchmark/benchmarks')&&c.method==='POST');assert.equal(posts[0].key,posts[1].key);assert.deepEqual(posts[0].body,posts[1].body)
+ assert.ok(!JSON.stringify(accepted.observation).includes('PRIVATE'));assert.ok(!JSON.stringify(accepted.observation).includes('attacker'))
+ phase='ready';archive='archiving';const ready=await f.engine.observe('A',r.id,signal());assert.equal(ready.phase,'ready');assert.equal(ready.remoteId,bmv);assert.equal(ready.benchmarkImportId,importId)
+ assert.equal(ready.observation.archive.state,'archiving','A usable benchmark does not wait for COS archival')
+ // Fresh engine restores the original read path, never starts another URL import.
+ const restored=new CloudEngine(f.store,f.engine.api,f.training,signal());archive='failed'
+ const archived=await restored.observe('A',r.id,signal());assert.equal(archived.phase,'ready');assert.equal(archived.observation.archive.state,'failed')
+ const retry=await restored.prepare('A',{operation:'benchmark-archive-retry',projectId:project,importId},signal(),null)
+ await restored.execute('A',retry.id,retry.digest,signal());assert.equal(restored.get('A',retry.id).phase,'unknown')
+ const before=f.calls.filter(c=>c.method==='POST').length
+ const reconciled=await restored.execute('A',retry.id,retry.digest,signal(),true);assert.equal(reconciled.phase,'running');assert.equal(f.calls.filter(c=>c.method==='POST').length,before,'A lost archive retry response is reconciled by GET only')
+ archive='archived';await restored.observe('A',retry.id,signal());assert.equal(restored.get('A',retry.id).phase,'succeeded')
+ mismatch=true;await restored.observe('A',r.id,signal());assert.equal(restored.get('A',r.id).lastError,'UPSTREAM_IMPORT_MISMATCH');assert.equal(restored.get('A',r.id).observation.archive.state,'failed','A mismatched response never replaces the saved evidence')
+ await assert.rejects(restored.execute('B',r.id,r.digest,signal()),/NOT_FOUND/)
+ denied=true;await assert.rejects(restored.prepare('A',{...input,name:'Other'},signal(),null),/PERMISSION/)
+ assert.ok(f.calls.every(c=>!c.path.startsWith('https:')),'Only the platform fetches user-supplied source URLs')
+ const flat=fixture((path,init)=>path.endsWith('/benchmark/catalog')?{items:[],scorers:['exact-text-v1']}:path.endsWith('/benchmark/benchmarks')&&init.method==='POST'?{benchmarkVersionId:bmv,snapshotDigest:'a'.repeat(64),caseCount:4}:undefined)
+ const flatRun=await flat.engine.prepare('A',input,signal(),null),flatReady=await flat.engine.execute('A',flatRun.id,flatRun.digest,signal())
+ assert.equal(flatReady.phase,'ready');assert.equal(flatReady.remoteId,bmv,'The 200 union may return a settled frozen version directly')
+
 })

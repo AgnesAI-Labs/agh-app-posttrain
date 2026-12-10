@@ -6,11 +6,12 @@ import { trainingRequirementError } from '../contracts/training-requirements.js'
 export type StateContext = Pick<ToolContext, 'store' | 'operationScope'> & { session?: Pick<NonNullable<ToolContext['session']>, 'key' | 'lane'> }
 export const sessionScope = (key: string, lane: string) => `plan:${createHash('sha256').update(JSON.stringify([key, lane])).digest('hex')}`
 export const bindingKey = (key: string, lane = 'main') => `console-binding:${sessionScope(key,lane)}`
+export const assistBindingKey = (key: string, lane = 'main') => `assist-conversation:${sessionScope(key,lane)}`
 export function keyFor(context: StateContext): string {
   if (context.operationScope) return context.operationScope
   if (!context.session) throw Error('POSTTRAIN_SCOPE_REQUIRED')
-  const link = context.store?.get(bindingKey(context.session.key,context.session.lane)) as {scope?:string}|undefined
-  return link?.scope ?? sessionScope(context.session.key,context.session.lane)
+  // Legacy association records are retained for history but never redirect ordinary chat operations.
+  return sessionScope(context.session.key,context.session.lane)
 }
 export function read(context: StateContext): Plan | undefined {
   if (!context.store) throw new Error('POSTTRAIN_STORE_UNAVAILABLE')
@@ -44,10 +45,15 @@ export function begin(context: ToolContext, input: PlanInput): { plan: Plan; exi
       executionAuthorized: false, executionReady: false, resources: 'not-requested', ui: null, workbench: 'not-published',
     }
     current.operation = randomUUID()
-    if (input.recipeId !== undefined) current.recipeId = input.recipeId
+    if (input.projectId !== undefined && input.projectId?.toLowerCase() !== current.projectId) {
+      current.modelId = null; current.datasetId = null; current.recipeId = null; delete current.recipeSourceId; current.trainingOptions = {}
+      current.request.trainingObjective = ''; current.request.updateMethod = ''; current.request.method = ''
+    }
+    if(input.recipeId!==undefined){if(input.recipeSourceId===undefined&&input.recipeId!==current.recipeId)current.recipeSourceId=input.recipeId;current.recipeId=input.recipeId}
+    if(input.recipeSourceId!==undefined)current.recipeSourceId=input.recipeSourceId
     if (input.trainingOptions !== undefined) current.trainingOptions = input.trainingOptions
     if (input.action === 'refresh' && current.workbench === 'unavailable') current.ui = null
-    for (const field of ['goal', 'successCriteria', 'method', 'resourcePreference', 'budget', 'constraints'] as const)
+    for (const field of ['goal', 'successCriteria', 'method', 'resourcePreference', 'budget', 'constraints', 'trainingObjective', 'updateMethod'] as const)
       if (input[field] !== undefined) current.request[field] = input[field].trim()
     if (input.projectId !== undefined && input.projectId !== current.projectId) {
       current.projectId = input.projectId?.toLowerCase() ?? null; current.datasetId = null; current.datasetPage = 1

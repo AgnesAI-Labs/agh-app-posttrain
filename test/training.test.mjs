@@ -75,10 +75,12 @@ test('frozen default training submits one durable job with the original key; can
 })
 test('unknown submission survives restart without a write and reconciles with exactly the same key', async () => {
   let fail = true
-  const f = fixture({ route: async (path, init) => { if (path.endsWith('/training-jobs') && init.method === 'POST' && fail) throw new RequestError('WRITE_OUTCOME_UNKNOWN', 'unknown') } })
+  const f = fixture({ route: async (path, init) => { if (path.endsWith('/training-jobs') && init.method === 'POST' && fail) throw new RequestError('internal_error', 'unknown',500,{code:'internal_error',causeCode:'5537',traceId:'synthetic-trace',requestTrace:{requestId:'synthetic-request'},token:'PRIVATE',message:'Bearer PRIVATE https://private.invalid'}) } })
   const record = f.engine.prepare('A', spec, null)
   const unknown = await f.engine.submit('A', record.id, record.digest, signal())
   assert.equal(unknown.phase, 'unknown')
+  assert.equal(unknown.lastError,'internal_error');assert.equal(unknown.errorEvidence.upstreamHttpStatus,500);assert.equal(unknown.errorEvidence.traceId,'synthetic-trace');assert.equal(unknown.errorEvidence.requestTrace.requestId,'synthetic-request')
+  assert.doesNotMatch(JSON.stringify(unknown.errorEvidence),/PRIVATE|private.invalid/);assert.equal(f.engine.get('A',record.id).errorEvidence.traceId,'synthetic-trace')
   const unknownView = executionSurface(unknown, 'unknown', 1)
   assert.deepEqual(unknownView.data.stages.map(step => step.id), ['prepared', 'submit'])
   assert.equal(unknownView.data.stages[1].status, 'unknown')
@@ -107,6 +109,15 @@ test('permission and data readiness changes refuse before submission; approval c
   await assert.rejects(tool.execute({ runId: job, specDigest: 'a'.repeat(64), platformDefaults: true }, { signal: signal() }), /NATIVE_APPROVAL_REQUIRED/)
 })
 test('confirmed recipe and all advertised training options freeze exactly, revalidate and recover with the same key',async()=>{
+ const dynamic=fixture({route:path=>path.endsWith('/training-recipes')?{items:[{recipeId:'team/dpo-full-v3',trainingObjective:'dpo',updateMethod:'full',datasetFormat:'alpaca-pairwise-v1',options:{learning_rate:{type:'number',minimum:0.00001,maximum:0.001}}}]}:path.includes('/datasets?')?{items:[{id:data,state:'ready',can_train:true,format:'alpaca-pairwise-v1'}]}:undefined})
+ const dynamicSpec={...spec,recipeId:'team/dpo-full-v3',trainingObjective:'dpo',updateMethod:'full',trainingOptions:{learning_rate:0.0002}}
+ await dynamic.engine.validate(dynamicSpec,signal())
+ await assert.rejects(dynamic.engine.validate({...dynamicSpec,updateMethod:'lora'},signal()),/AXES_MISMATCH/)
+ await assert.rejects(dynamic.engine.validate({...dynamicSpec,trainingOptions:{learning_rate:1}},signal()),/TRAINING_OPTIONS_INVALID/)
+ const badFormat=fixture({route:path=>path.endsWith('/training-recipes')?{items:[{recipeId:'team/dpo-full-v3',trainingObjective:'dpo',updateMethod:'full',datasetFormat:'alpaca-pairwise-v1',options:{}}]}:undefined})
+ await assert.rejects(badFormat.engine.validate({...dynamicSpec,trainingOptions:{}},signal()),/DATASET_FORMAT_MISMATCH/)
+ assert.equal([...dynamic.calls,...badFormat.calls].some(c=>c.method==='POST'),false)
+
  const options={learning_rate:{type:'number',minimum:0.000001,maximum:0.001},num_train_epochs:{type:'number',exclusiveMinimum:0,maximum:5},per_device_train_batch_size:{type:'integer',minimum:1,maximum:8},max_steps:{type:'integer',minimum:1,maximum:100},lora_rank:{type:'integer',minimum:1,maximum:32}}
  let advertised=options, offline=true
  const f=fixture({route:(path,init)=>path.endsWith('/training-recipes')?{items:[{recipeId:'sft-lora-v1',options:advertised}]}:init.method==='POST'&&offline?Promise.reject(new RequestError('WRITE_UNKNOWN','unknown')):undefined})
@@ -331,7 +342,8 @@ test('evaluation upload converts exact Alpaca bytes into benchmark cases, preser
     const raw = Buffer.from(input)
     await assert.rejects(benchmarkSource({ name: 'invalid.jsonl', size: raw.length, async read() { return raw } }, 'alpaca-sft-v1', signal()), /CASES_INVALID/)
   }
-  await assert.rejects(benchmarkSource({ ...file, size: 32 * 1024 * 1024 + 1, read: () => assert.fail('Read beyond limit') }, 'alpaca-sft-v1', signal()), /LIMIT_32_MIB/)
+  await assert.rejects(benchmarkSource({ ...file, size: 64 * 1024 * 1024 + 1, read: () => assert.fail('Read beyond limit') }, 'alpaca-sft-v1', signal()), /LIMIT_64_MIB/)
+  await assert.rejects(benchmarkSource({ ...file, size: 32 * 1024 * 1024 + 1, read: () => assert.fail('Read beyond legacy limit') }, 'alpaca-sft-v1', signal(),'legacy-nested-v1'), /LIMIT_32_MIB/)
   const archivedEncodingSource = await benchmarkSource(file, 'alpaca-sft-v1', signal(), 'legacy-nested-v1')
   const { encoding: _legacyVersion, ...historical } = archivedEncodingSource.conversion
   const restoredLegacy = await restoreBenchmarkSource(file, { format: 'benchmark-cases-v1', conversion: historical }, signal())
@@ -345,6 +357,24 @@ test('evaluation upload converts exact Alpaca bytes into benchmark cases, preser
 })
 
 test('aggregate observation keeps trainer completion distinct from delivery and falls back safely when details lag',async()=>{
+  const {jobObservation}=await import('../src/training/contracts.ts')
+  const {mergeTrainingObservation}=await import('../src/training/live-observation.ts')
+  const attempt=jobObservation({id:job,state:'running',phase:'training',attempt_id:model,trainer_summary:null,attempts:[{attempt_id:model,state:'running',trainer_summary:{global_step:2,last_loss:.4,trend:[{step:2,loss:.4}]}}]})
+  assert.equal(mergeTrainingObservation(undefined,attempt).trainer_summary.last_loss,.4,'Advertised attempt summaries remain usable before top-level delivery')
+
+  const complete=jobObservation({id:job,state:'running',phase:'training',trainer_summary:{global_step:2,last_loss:0,epoch:0.5,trend:[{step:2,loss:0,learning_rate:0}],evaluation:[{step:2,loss:0.3,learning_rate:0.00001}],effective_options:{learning_rate:0.001,num_train_epochs:3,per_device_train_batch_size:4,max_steps:50,lora_rank:8,token:'PRIVATE'}},telemetry:{status:'available',source:'native_workflow_logs',reason:null,observed_at:'2026-12-08T08:00:00Z',phases:{upload_cos:{timestamp:'2026-12-08T08:00:00Z',phase:'cpu_publish_register',details:{bytes:0,total_bytes:4096,speed_bps:128,elapsed_seconds:1.2,cache_hit:false,secret:'PRIVATE'}}}}})
+  assert.equal(complete.trainer_summary.evaluation[0].learning_rate,0.00001)
+  assert.equal(complete.trainer_summary.effective_options.lora_rank,8)
+  assert.equal(complete.telemetry.phases.upload_cos.details.bytes,0)
+  assert.equal(complete.telemetry.phases.upload_cos.details.cache_hit,false)
+  assert.doesNotMatch(JSON.stringify(complete),/PRIVATE|token|secret/)
+  const retainedComplete=mergeTrainingObservation(complete,{...complete,trainer_summary:{global_step:3,last_loss:0.2,trend:[{step:3,loss:0.2}],evaluation:[{step:3,loss:0.25}]}})
+  assert.equal(retainedComplete.trainer_summary.evaluation.length,2)
+  assert.equal(retainedComplete.trainer_summary.effective_options.lora_rank,8)
+  assert.equal(retainedComplete.trainer_summary.trend[0].learning_rate,0)
+  const measured=jobObservation({id:job,state:'running',phase:'training',progress:{global_step:null,total_steps:50},telemetry:{phases:{trainer_step_observed:{timestamp:'2026-12-08T08:00:00Z',details:{global_step:3,loss:0.6,token:'PRIVATE'},secret:'PRIVATE'}}}})
+  assert.equal(mergeTrainingObservation(undefined,measured).progress.percent,6,'Optional observation telemetry supplies measured progress without waiting for logs or terminal summary')
+  assert.doesNotMatch(JSON.stringify(measured),/PRIVATE|token|secret/)
   let step=2,state='running',wrong=false
   const f=fixture({route:async(path)=>{
     if(path.includes('/workload-observations/'))return{workloadId:wrong?model:job,kind:'training',state,phase:'model_delivery',terminal:state==='succeeded',pollAfterSeconds:8,observedAt:'2026-12-07T00:00:00Z',progress:{unit:'steps',completed:step,total:6,percent:step/6*100,observedAt:'2026-12-07T00:00:00Z'},stageProgress:{unit:'bytes',completed:10,total:100,percent:10,observedAt:'2026-12-07T00:00:00Z'},stages:[{name:'archive',state:'running'}],metrics:[],reason:null}
@@ -392,4 +422,17 @@ test('built-in benchmark import preserves all 950 cases, is atomic/durable and n
     assert.equal((await run('posttrain_eval_status',{runId:legacy.id})).structured.independentReady,false)
     assert.ok(shown.every(f=>f.benchmarks.length===1))
   }finally{await rm(root,{recursive:true,force:true})}
+})
+
+test('accepted scheduling task announces handoff before a delayed presentation finishes',async()=>{
+ const f=fixture({state:'pending'})
+ const record=f.engine.prepare('A',spec,null),events=[]
+ let release
+ const rendering=new Promise(resolve=>{release=resolve})
+ const tool=trainingTools(async()=>f.engine,async()=>{events.push('presentation');await rendering;return true}).find(t=>t.name==='posttrain_training_submit')
+ const pending=tool.execute({runId:record.id,specDigest:record.digest,platformDefaults:true},{operationScope:'A',signal:signal(),approval:{},onAccepted:()=>events.push('accepted')})
+ for(let n=0;n<30&&!events.includes('presentation');n++)await new Promise(resolve=>setImmediate(resolve))
+ assert.deepEqual(events,['accepted','presentation'])
+ assert.equal(f.engine.get('A',record.id).phase,'pending')
+ release();await pending
 })

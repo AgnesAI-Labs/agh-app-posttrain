@@ -4,9 +4,7 @@ import type { PresentWorkbench } from '../workbench.js'
 import { Type } from '@sinclair/typebox'
 import { defineOperation as defineTool } from '../operations/context.js'
 import { keyFor } from '../planning/state.js'
-import { source } from '../training/tools.js'
-import { hashSource } from '../training/upload.js'
-import { CloudInput, Id, done, type CloudRecord } from './contracts.js'
+import { CloudInput, Id, done, isRetiredCloudOperation, type CloudRecord } from './contracts.js'
 import type { CloudEngine } from './engine.js'
 import { cloudPreparationFailure } from './errors.js'
 import { showCloud } from './workbench.js'
@@ -22,42 +20,37 @@ export function cloudResult(record: CloudRecord, workbench?: boolean) {
   }) } : {}) } : null
   const result = { runId: record.id, specDigest: record.digest, operation: record.input.operation, phase: record.phase,
     review: record.input,
-    projectId: record.input.projectId, modelVersionId: record.modelVersionId ?? null, remoteId: record.remoteId,
+    projectId: record.input.projectId??null, modelVersionId: record.modelVersionId ?? null, remoteId: record.remoteId, benchmarkImportId:record.benchmarkImportId??null,
     observedAt: record.observedAt, lastError: record.lastError, observation,
     ...(workbench === undefined ? {} : { workbench }),
-    instruction: '仅在右侧跟踪实际步骤和进度。聊天只询问、确认、说明阻塞或返回用户请求的试聊回答。prepared 不表示已执行；成功删除受理不表示资源已释放。' }
+    readOnly: isRetiredCloudOperation(record.input.operation),
+    instruction: isRetiredCloudOperation(record.input.operation) ? '旧能力已停用，仅可查看保存的历史记录。新训练与上传使用当前专用工具。' : '右侧和关联工作台共享实际步骤。会话简短报告关键进展、结果和阻塞，标清平台任务及模型版本 ID。prepared 不表示已执行；成功删除受理不表示资源已释放。' }
   return { content: [{ type: 'text' as const, text: JSON.stringify(result) }], structured: result }
 }
 export function cloudTools(getEngine: () => Promise<CloudEngine>, present?: PresentWorkbench) {
   const show = async (context: ToolContext, record: CloudRecord) => present ? present(context, { cloud: [record] }) : showCloud(context, record)
   return [
-    defineTool({ name: 'posttrain_cloud_prepare', description: 'Freeze a public MCP 1.4.19 operation for separate native approval: model import/download/retirement, benchmark freeze/default, deployment/startup/output budget, smoke or full evaluation, evaluation lease acquire/release, stop or chat. Only registered project assets and owned session/lane references. No training-card locking or pricing. Historical Harness extensions are not in the public contract. Upload/registration requests stop at registration when evaluation was not requested.',
+    defineTool({ name: 'posttrain_cloud_prepare', description: 'Freeze an integrated public MCP operation for separate native approval: model import/download/retirement, benchmark freeze/default or public HTTPS URL import, separate original-source archive retry, deployment/startup/output budget, smoke or full evaluation, evaluation lease acquire/release, stop or chat. Evaluation accepts current project deploymentId and benchmarkVersionId, or legacy owned deploymentRunId and benchmarkRunId, exactly one source for each resource; project access, live readiness and frozen template are verified on the backend. Other dependency references remain session/lane owned. No training-card locking or pricing. Retired historical operations are unavailable; use the dedicated upload and training tools. Upload/registration requests stop at registration when evaluation was not requested.',
       parameters: Type.Object({ request: CloudInput, newAttempt: Type.Optional(Type.Boolean()) }, { additionalProperties: false }), meta: local,
       async execute({ request: input, newAttempt }, context) {
         try {
           const engine = await getEngine(); const scope = keyFor(context)
-          let file
-          if (input.operation === 'upload-raw') {
-            const value = await source(context, String(input.path))
-            if (value.size > 256 * 1024) throw new Error('HARNESS_RAW_UPLOAD_LIMIT_256_KIB')
-            file = { path: String(input.path), name: value.name, size: value.size, sha256: await hashSource(value, context.signal) }
-          }
           const localSource = input.operation === 'freeze-benchmark' && input.localBenchmarkRunId ? { scope, runId: input.localBenchmarkRunId, snapshot: readRegisteredBenchmark(context.store!, scope, input.localBenchmarkRunId).snapshot } : undefined
           const wake = await context.wake?.bind()
-          const record = await engine.prepare(scope, input as CloudInput, context.signal, wake?.bindingId ?? null, file, newAttempt, localSource)
+          const record = await engine.prepare(scope, input as CloudInput, context.signal, wake?.bindingId ?? null, newAttempt, localSource)
           return cloudResult(record, await show(context, record))
         } catch (error) { context.signal.throwIfAborted(); return cloudPreparationFailure(error) }
       } }),
-    defineTool({ name: 'posttrain_cloud_execute', description: 'Execute the exact frozen cloud request ONLY after native approval. Unknown idempotent submissions reconcile using the SAME record/key/body with reconcile=true. Raw upload or chat outcomes unknown require provider reconciliation and cannot be blindly retried. No tokens, signed upload URLs or raw dataset bytes are returned.',
+    defineTool({ name: 'posttrain_cloud_execute', description: 'Execute the exact frozen cloud request ONLY after native approval. Unknown idempotent submissions reconcile using the SAME record/key/body with reconcile=true. URL imports retain their original key/body and import identity. An unknown archive retry only reads the original import; it never resends the POST. Chat outcomes unknown require provider reconciliation and cannot be blindly retried. No tokens, signed upload URLs or raw dataset bytes are returned.',
       parameters: Type.Object({ ...reference, reconcile: Type.Optional(Type.Boolean()) }, { additionalProperties: false }), meta: effect,
       async execute(input, context) {
         if (!context.approval) throw new Error('NATIVE_APPROVAL_REQUIRED')
-        const engine = await getEngine(); const scope = keyFor(context); const original = engine.get(scope, input.runId)
-        const file = original.input.operation === 'upload-raw' ? await source(context, original.file!.path) : undefined
-        const record = await engine.execute(scope, input.runId, input.specDigest, context.signal, file, input.reconcile)
+        const engine = await getEngine(); const scope = keyFor(context);
+        const record = await engine.execute(scope, input.runId, input.specDigest, context.signal, input.reconcile)
+        if(record.remoteId&&['deployment','evaluation'].includes(record.input.operation))context.onAccepted?.()
         return cloudResult(record, await show(context, record))
       } }),
-    defineTool({ name: 'posttrain_cloud_status', description: 'Read and observe only this session/lane’s cloud operation. Refresh real progress, Loss/LR curves, quality results, deployment readiness or evaluation results ONLY in the right workbench. A 45-second watch is bounded; keep observing while the user requests tracking. Do not repeat progress in chat.',
+    defineTool({ name: 'posttrain_cloud_status', description: 'Read and observe only this session/lane’s cloud operation. Refresh real progress and publish it to the conversation progress panel and associated console task space. A 45-second watch is bounded; keep observing while the user requests tracking. Summarize meaningful changes, final results and blockers in chat with exact task/model identities.',
       parameters: Type.Object({ runId: Id, watchSeconds: Type.Optional(Type.Integer({ minimum: 0, maximum: 45 })) }, { additionalProperties: false }),
       meta: { ...local, isPresentational: true },
       async execute(input, context) {
@@ -76,7 +69,7 @@ export function cloudTools(getEngine: () => Promise<CloudEngine>, present?: Pres
         } while (Date.now() <= deadline)
         return cloudResult(record, shown)
       } }),
-    defineTool({ name: 'posttrain_cloud_cancel', description: 'After separate native approval request cancellation of this session’s planned-training or evaluation. Harness training requires its verified native_job_id mapping. Acceptance is not cancelled or resource released; observe until the actual terminal state.',
+    defineTool({ name: 'posttrain_cloud_cancel', description: 'After separate native approval request cancellation of this session’s evaluation. Public training cancellation uses posttrain_training_cancel or training-cancel. Acceptance is not cancelled or resource released; observe until the actual terminal state.',
       parameters: Type.Object(reference, { additionalProperties: false }), meta: effect,
       async execute(input, context) {
         if (!context.approval) throw new Error('NATIVE_APPROVAL_REQUIRED')

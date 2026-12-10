@@ -36,7 +36,9 @@ async function fixture(options = {}) {
     [mcpPublicToolName('agh-posttrain-research', 'list_base_models'), args => ({ items: args.page === 2
       ? [{ id: model, name: 'Synthetic model v2', ready_at: '2026-01-01T00:00:00Z' }]
       : [{ id: model, name: 'Synthetic model', ready_at: options.unready ? null : '2026-01-01T00:00:00Z' }], next_page: args.page === 2 ? null : 2 })],
-    [mcpPublicToolName('agh-posttrain-research', 'list_project_models'), args => ({ items: [{ id: model, name: args.page === 2 ? 'Synthetic model v2' : 'Synthetic model', ready_at: options.unready ? null : '2026-01-01T00:00:00Z' }], next_page: args.page === 2 ? null : 2 })],
+    [mcpPublicToolName('agh-posttrain-research', 'list_project_models'), args => ({ items: [{ id: options.modelOnLaterPage&&args.page!==7?other:model, name: args.page === 2 ? 'Synthetic model v2' : 'Synthetic model', ready_at: options.unready ? null : '2026-01-01T00:00:00Z' }], next_page: options.cyclicModels?1:options.modelOnLaterPage?(args.page===7?null:7):args.page === 2 ? null : 2 })],
+    ['read_training_inputs', () => ({ models: options.noInputs ? [] : [model], datasets: [dataset] })],
+    ['list_training_recipes', () => ({ items: options.recipes ?? [{ recipeId:'sft-lora-v1',trainingObjective:'sft',updateMethod:'lora',options:Object.fromEntries(['learning_rate','num_train_epochs','per_device_train_batch_size','max_steps','lora_rank'].map(k=>[k, {type:'number'}])) }] })],
     [mcpPublicToolName('agh-posttrain-research', 'list_datasets'), args => ({ items: args.projectId === project ? [
       { id: dataset, name: 'Synthetic data', state: 'ready', can_train: true, samples: 50, format: 'jsonl' },
       { id: deniedData, name: 'Synthetic denied', state: 'ready', can_train: false, samples: 5, format: 'jsonl' },
@@ -51,7 +53,7 @@ async function fixture(options = {}) {
       async execute(_input, context) { const value = { ...readWorkbench(context), handle: workbenchHandle(context) ?? null }; return { structured: value, content: [{ type: 'text', text: JSON.stringify(value) }] } } }))
   } }, {
     packageDir: fileURLToPath(new URL('../', import.meta.url)), storeDir,
-    services: { skills: createSkillCordisService(registry), profileRuntime: { register: () => ({ get: async () => { throw new Error('NOT_USED') } }) } },
+    services: { skills: createSkillCordisService(registry), profileRuntime: { register: () => ({ get: async () => ({auth:{request:async work=>work({controller:new AbortController(),epoch:'synthetic'})},training:{list:()=>[]},cloud:{list:()=>[]}}) }) } },
     context: { session, tools: { list: () => [], async invoke(name, args, invokeOptions) {
       calls.push({ name, args })
       invokeOptions?.signal?.throwIfAborted()
@@ -67,7 +69,7 @@ async function fixture(options = {}) {
         return result({ surface: args.surface })
       }
       if (name === 'posttrain_project_read') { name = args.query; args = args.args ?? {} }
-      assert.ok(routes.has(name), 'Only the six approved read-only MCP tools may be invoked')
+      assert.ok(routes.has(name), 'Only approved read-only MCP tools may be invoked')
       if (options.beforeQuery) await options.beforeQuery(name, args, invokeOptions?.signal)
       invokeOptions?.signal?.throwIfAborted()
       if (options.apiFailure) return { ...result({ code: 'UPSTREAM_UNAVAILABLE', detail: 'DO_NOT_ECHO_PRIVATE_DETAIL' }), isError: true }
@@ -150,6 +152,17 @@ test('native multi-turn planning preserves facts, checks real catalog versions a
 })
 
 test('project membership, role, readiness, can_train and project changes fail closed; paging uses actual source pages', async () => {
+  const later=await fixture({modelOnLaterPage:true})
+  try{
+    const plan=await later.apply({action:'start',...complete})
+    assert.equal(plan.phase,'draft-ready','A selected version on a later project page remains a valid training input')
+    assert.equal(plan.modelPage,7,'Retain the server cursor for exact prepare/submit revalidation')
+    assert.equal(plan.models.find(row=>row.id===model)?.ready_at,'2026-01-01T00:00:00Z')
+    assert.equal((await later.apply({action:'confirm',confirmation:'确认'})).modelPage,7)
+  }finally{await later.dispose()}
+  const cyclic=await fixture({modelOnLaterPage:true,cyclicModels:true})
+  try{assert.equal((await cyclic.apply({action:'start',...complete})).phase,'blocked')}finally{await cyclic.dispose()}
+
   for (const [options, changes] of [
     [{ role: 'viewer' }, {}], [{ role: 'mystery' }, {}], [{ unready: true }, {}],
     [{}, { datasetId: deniedData }], [{}, { projectId: other }],
@@ -239,4 +252,33 @@ test('owned planning state survives same-version host reload and is isolated by 
     f.session.lane = 'main'
     assert.equal((await f.read()).request.goal, complete.goal)
   } finally { await f?.dispose(); await rm(storeDir, { recursive: true, force: true }) }
+})
+
+test('training objective and update method must match a current project recipe and inputs',async()=>{
+ const dynamic=await fixture({recipes:[{recipeId:'team/dpo-full-v3',trainingObjective:'dpo',updateMethod:'full',datasetFormat:'jsonl',options:{learning_rate:{type:'number',minimum:0.00001,maximum:0.001}}}]})
+ try{
+  const current=await dynamic.apply({action:'start',...complete,recipeId:'team/dpo-full-v3',recipeSourceId:'original/sft-lora',trainingOptions:{learning_rate:0.0002}})
+  assert.equal(current.recipeSourceId,'original/sft-lora','Display provenance survives planning without becoming the execution recipe');assert.equal(current.phase,'draft-ready');assert.equal(current.request.trainingObjective,'dpo');assert.equal(current.request.updateMethod,'full')
+  assert.equal((await dynamic.apply({action:'confirm',confirmation:'Confirm the advertised DPO recipe'})).executionReady,true)
+  const mismatched=await dynamic.apply({action:'update',trainingObjective:'sft'})
+  assert.equal(mismatched.phase,'blocked');assert.ok(mismatched.blockers.some(v=>v.includes('不匹配')))
+ }finally{await dynamic.dispose()}
+ const badFormat=await fixture({recipes:[{recipeId:'team/dpo-full-v3',trainingObjective:'dpo',updateMethod:'full',datasetFormat:'alpaca-pairwise-v1'}]})
+ try{const current=await badFormat.apply({action:'start',...complete,recipeId:'team/dpo-full-v3'});assert.equal(current.phase,'blocked');assert.ok(current.blockers.some(v=>v.includes('数据格式')))}finally{await badFormat.dispose()}
+
+ for(const options of [{noInputs:true},{recipes:[]},{}]){
+  const f=await fixture(options)
+  try{
+   const plan=await f.apply({action:'start',...complete,trainingObjective:'sft',updateMethod:'lora',recipeId:'sft-lora-v1'})
+   assert.equal(plan.phase,options.noInputs||options.recipes?'blocked':'draft-ready')
+   if(!options.noInputs&&!options.recipes){
+    const mismatch=await f.apply({action:'update',updateMethod:'full'})
+    assert.equal(mismatch.phase,'blocked');assert.ok(mismatch.blockers.some(v=>v.includes('不匹配')))
+    const fixed=await f.apply({action:'update',updateMethod:'lora'})
+    assert.equal(fixed.phase,'draft-ready')
+    const switched=await f.apply({action:'update',projectId:other})
+    assert.equal(switched.recipeId,null);assert.equal(switched.recipeSourceId,undefined);assert.equal(switched.modelId,null);assert.equal(switched.request.updateMethod,'');assert.deepEqual(switched.trainingOptions,{})
+   }
+  }finally{await f.dispose()}
+ }
 })

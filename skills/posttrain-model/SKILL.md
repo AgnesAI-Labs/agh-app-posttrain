@@ -1,10 +1,14 @@
 ---
 name: posttrain-model
-description: 查询项目模型，按登记来源或公开 HF/ModelScope 仓库导入并核对固定清单与额度。
+description: 查找基础模型、项目模型和训练输出；导入、下载、退役及产物获取，按版本 ID 关联训练与部署。
 ---
 
-# 后训练 model
+# 模型与产物
 
-从公共基模/项目 inputs 与 models 选就绪版本。训练不要求先部署。登记来源用 cloud model-import/sourceRef；公开仓库用 model-download/url/revision，只允许 HF 仓库根或 ModelScope /models/owner/repo。先核对模型额度；独立审批导入，等 completed 且固定 manifest 后使用 model.modelVersionId。退役用 model-release 独立审批，核对无活跃依赖，不能自行腾额度。
+训练先查 read_training_inputs 和 list_project_models，基础目录 list_base_models 默认 prepared；availability=deployable 包括按需准备的推理模型，不保证可训练。ready_at=null 或 trainable=false 不能当就绪训练输入。目录必须跟随分页。
 
-基模列表默认 availability="prepared"。需要按需推理部署时，posttrain_project_read(query="list_base_models",args={availability:"deployable",page:1}) 查询，保留分页、archive_state、trainable 和 ready_at。deployable 列出的待准备模型可由部署流程按需准备，但不等于已准备好训练；训练仍检查项目 inputs 和模型就绪。多卡推理只选 read_serving_profiles 实际开放的 gpu-1x/gpu-2x/gpu-4x/gpu-8x，并核对站点、框架、startupProfile、上下文、输出上限和保留时间。没有匹配规格则停止，不拿评测租约当训练锁卡。
+用 projectId + 平台 jobId 查询 read_training_result，核对返回任务身份，再取清单回执 versionId 或导出结果 platform.model_version_id；它才是部署和下一轮训练的模型版本 ID。平台 jobId、插件 trainingRunId 和输出版本不可混用。展示名称、短 ID 便于辨认，提交使用完整真实 ID；不按同名、数据文件名或相近时间推断产物。
+
+导入、下载和退役用 cloud_prepare 对应 model-import、model-download、model-release，经 cloud_execute 审批。下载模型时可指定仓库 revision；项目配额、归档状态和退役条件按实时返回处理。产物先 list_training_artifacts/read_model_training_result 核对元数据；artifact-download/artifact-sign 产生受控回执，由用户在工作台获取链接，聊天不输出签名 URL 或模型字节。
+
+已核对的公网 1.4.40 不提供旧模型体检、数据质检或探针训练规划接口。需要这些能力时说明接口缺口；可继续查询已有模型、产物和训练结果，不能调用旧扩展路径。

@@ -1,10 +1,12 @@
 ---
 name: posttrain-train
-description: 冻结确认的配方和参数，经原生审批提交训练并追踪实际结果。
+description: 冻结并审批提交训练、观察中间指标与最终产物、恢复或取消；支持以前轮真实输出版本继续训练。
 ---
 
-# 后训练 train
+# 受控训练
 
-用户明确要求执行后 training_prepare 冻结确认草案，再 training_submit 原生审批。第二轮显式选前轮登记的 modelVersionId。保存 runId/specDigest、项目、输入和配方参数。受理不等于训练成功，Trainer 100% 后仍等导出、登记、succeeded 和固定清单。未知结果仅原键/原正文经审批核对。
+用户要求执行后 posttrain_training_prepare 冻结已确认草案；保存 runId/specDigest、projectId、输入模型/数据完整版本、recipeId 和 trainingOptions。再 posttrain_training_submit 申请原生审批。自定义参数已冻结时 platformDefaults=false；参数必须与冻结请求一致，不能在提交时临时改值。
 
-自定义参数先用 posttrain_project_read(query="list_training_recipes",args={projectId}) 取当前项目配方。只接受该配方实际列出的 learning_rate、num_train_epochs（可小数）、per_device_train_batch_size、max_steps、lora_rank 及其范围，未列出则不承诺可用。max_steps 优先于 Epoch；不注入默认值。用 posttrain_plan update 的 recipeId/trainingOptions 保存，重新请用户确认，再 prepare。不要把参数藏在 method 文本里。submit 自定义参数时 platformDefaults=false，审批内容及工作台核对冻结参数；策略变动时停止，未知结果保留原请求和幂等键。
+execution_status(watchSeconds=0..45) 获取真实平台状态；用户要求跟踪时继续有界观察，结合右侧后训练页签和工作台训练监控。受理、Trainer 100%、导出上传、模型登记和最终 succeeded 是不同阶段。中间 Loss、LR、Epoch、GPU、阶段进度以平台实际采样和时间为准，缺测不填零、不用动画模拟指标。
+
+成功后 read_training_result 核对实际结果身份：kind=manifest-receipt 取 versionId；schema=agh-eval.training-result/v1（kind=training-result）须确认返回 jobId 等于请求的 jobId，再取 platform.model_version_id。把该完整 ID 作为后续 modelVersionId，不能寻找并不存在的同名字段或使用训练 jobId 代替；没有有效输出不能部署或宣称交付完成。第二轮显式使用前轮登记的输出版本重新规划，不按名称选模型。未知提交使用原 runId/specDigest 走 training_reconcile，经审批沿原键核对；training_cancel 只是申请取消，还须观察终态与资源回收。历史平台任务可用 cloud_prepare(operation="training-cancel",jobId) 受控取消，不能借用其他会话 runId。

@@ -1,3 +1,4 @@
+import {publicEvidence} from '../contracts/evidence.js'
 import { CallToolResultSchema } from '@modelcontextprotocol/sdk/types.js'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
@@ -123,10 +124,10 @@ export function createPublicMcp(credential: () => string | undefined, signal: Ab
     }
     if (!envelope || !Number.isInteger(envelope.status)) throw new RequestError('MCP_RESULT_INVALID', call.write ? 'unknown' : 'rejected')
     const status = Number(envelope.status)
-    if (status < 200 || status >= 300 || wire.isError) throw new RequestError(problemCode(envelope.data, problemCode(envelope, 'MCP_BUSINESS_ERROR')), call.write && status >= 500 ? 'unknown' : 'rejected', status)
-    if (status === 204) return { acknowledged: true }
+    if (status < 200 || status >= 300 || wire.isError) throw new RequestError(problemCode(envelope.data, problemCode(envelope, 'MCP_BUSINESS_ERROR')), call.write && status >= 500 ? 'unknown' : 'rejected', status, publicEvidence({...envelope.data as object,requestTrace:{traceId:envelope.traceId,requestId:envelope.requestId}}))
+    if (status === 204) return { acknowledged: true,...((envelope.traceId||envelope.requestId)?{requestTrace:publicEvidence({traceId:envelope.traceId,requestId:envelope.requestId})}:{}) }
     if (!envelope.data || typeof envelope.data !== 'object') throw new RequestError('MCP_RESULT_INVALID', call.write ? 'unknown' : 'rejected', status)
-    return envelope.data
+    return {...envelope.data, ...((envelope.traceId||envelope.requestId)?{requestTrace:publicEvidence({traceId:envelope.traceId,requestId:envelope.requestId})}:{})}
   }
   return { api, status: () => ({ transport: 'streamable-http', endpoint, connection: closed ? 'closed' : tools.size ? 'connected' : 'not-checked', catalogSize: tools.size }),
     async close() { closed = true; lifetime.abort(); await connecting?.catch(() => {}); await client?.close().catch(() => {}); client = undefined; tools.clear() } }

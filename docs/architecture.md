@@ -1,3 +1,5 @@
+> 0.9.0 登录更新：以下 env / credentialDirectory 描述仅为历史记录，现已停用。当前以 [Token 登录说明](login.md) 为准；URL 仍内置。
+
 > 历史版本记录。当前接入见 [公网 MCP 1.4.19](public-mcp-1.4.19.md)，旧双 MCP 与 REST 主链路描述不适用于 0.4.0。
 
 # 框架归属与兼容边界

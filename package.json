@@ -1,6 +1,6 @@
 {
   "name": "@agh/posttrain-plugin",
-  "version": "0.8.4",
+  "version": "0.19.0",
   "private": true,
   "type": "module",
   "license": "Apache-2.0",
@@ -25,7 +25,7 @@
   "scripts": {
     "build": "node scripts/build.mjs",
     "typecheck": "tsc --noEmit && tsc -p tsconfig.client.json --noEmit",
-    "test": "node --import tsx --test test/adapters.test.mjs test/tools.test.mjs test/plugin.test.mjs test/planning.test.mjs test/training.test.mjs test/cloud.test.mjs test/workbench-renderer.test.mjs",
+    "test": "node --import tsx --test test/adapters.test.mjs test/tools.test.mjs test/plugin.test.mjs test/planning.test.mjs test/training.test.mjs test/cloud.test.mjs test/workbench-renderer.test.mjs test/contract-completion.test.mjs test/assistance.test.mjs",
     "test:e2e": "node --import tsx --test test/*.e2e.test.mjs",
     "test:browser": "node scripts/check-workbench-browser.mjs"
   },
@@ -45,7 +45,7 @@
     "@types/react": "18.3.12",
     "react": "18.3.1",
     "@modelcontextprotocol/sdk": "1.25.2",
-    "@agnes/extension-api": "5.25.0",
+    "@agnes/extension-api": "5.26.0",
     "@agnes/web-ui": "0.0.0"
   },
   "agnes": {
@@ -53,7 +53,7 @@
       {
         "id": "ext:agh-posttrain/main",
         "export": "main",
-        "apiRange": "^5.25.0",
+        "apiRange": "^5.26.0",
         "runtime": "in-process",
         "inject": [
           "tools",
@@ -96,12 +96,12 @@
         },
         "metadata": {
           "displayName": "AGH Post-training",
-          "summary": "Approved training, quality checks, evaluation and hosted deployment using project APIs.",
-          "description": "Public MCP 1.4.19 client with native-approved, session-isolated post-training workflows.",
+          "summary": "Approved training, evaluation and hosted deployment using project APIs.",
+          "description": "Public MCP 1.4.30 client with native-approved, session-isolated post-training workflows.",
           "locales": {
             "zh-CN": {
               "displayName": "AGH 后训练",
-              "summary": "原生审批的训练、数据质检、评测、部署与真实进度跟踪。",
+              "summary": "原生审批的训练、评测、部署与真实进度跟踪。",
               "description": "直接接入平台公网 MCP，保留原生审批、任务恢复和统一工作台。训练选卡与计费待平台合同。"
             }
           }
@@ -113,7 +113,7 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 4096,
-              "description": "Absolute directory containing private .env.local; no API address or token in this field."
+              "description": "Deprecated compatibility field; ignored. Use the workbench Token login."
             }
           },
           "additionalProperties": false
@@ -127,12 +127,12 @@
     },
     "metadata": {
       "displayName": "AGH Post-training",
-      "summary": "Approved training, quality checks, evaluation and hosted deployment using project APIs.",
-      "description": "Public MCP 1.4.19 client with native-approved, session-isolated post-training workflows.",
+      "summary": "Approved training, evaluation and hosted deployment using project APIs.",
+      "description": "Public MCP 1.4.30 client with native-approved, session-isolated post-training workflows.",
       "locales": {
         "zh-CN": {
           "displayName": "AGH 后训练",
-          "summary": "原生审批的训练、数据质检、评测、部署与真实进度跟踪。",
+          "summary": "原生审批的训练、评测、部署与真实进度跟踪。",
           "description": "直接接入平台公网 MCP，保留原生审批、任务恢复和统一工作台。训练选卡与计费待平台合同。"
         }
       },
@@ -145,7 +145,8 @@
       "skills",
       "tool",
       "ui",
-      "service"
+      "service",
+      "bundle"
     ],
     "clientDescriptors": [
       {
@@ -160,6 +161,44 @@
           "entries": [
             "@agh/posttrain-plugin#posttrain-workbench"
           ]
+        }
+      }
+    },
+    "bundles": {
+      "task-assistant": {
+        "profile": {
+          "skills": [
+            "posttrain-connect",
+            "posttrain-start",
+            "posttrain-project",
+            "posttrain-model",
+            "posttrain-data",
+            "posttrain-plan",
+            "posttrain-train",
+            "posttrain-monitor",
+            "posttrain-evaluate",
+            "posttrain-deploy",
+            "posttrain-recover",
+            "posttrain-compare",
+            "posttrain-assist"
+          ]
+        },
+        "presets": {
+          "task-assistant": {
+            "name": "task-assistant",
+            "extends": "standard"
+          }
+        },
+        "launch": {
+          "title": {
+            "en": "Post-training task assistant",
+            "zh-CN": "后训练任务协助"
+          },
+          "description": {
+            "zh-CN": "与人工工作台共享任务，跟踪状态并使用完整后训练技能协作。",
+            "en": "Collaborate with the workbench using the complete post-training workflow and real task tracking."
+          },
+          "preset": "task-assistant"
         }
       }
     }

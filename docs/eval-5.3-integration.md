@@ -1,3 +1,5 @@
+> 历史接入记录：其中 inspect-model、upload-raw、prepare-data、training-plan、planned-training 已停用，不再提供新建、执行、重放、取消或后台轮询。当前能力以 [1.4.40 核对](contract-1.4.40-review.md) 为准。
+
 > 历史版本记录。当前接入见 [公网 MCP 1.4.19](public-mcp-1.4.19.md)，旧双 MCP 与 REST 主链路描述不适用于 0.4.0。
 
 # Eval 5.3 能力接入（插件 0.3.0）

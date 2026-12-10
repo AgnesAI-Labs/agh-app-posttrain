@@ -1,19 +1,15 @@
-# 按用途进入，按用户范围停止
+# 按目的组合流程
 
-后训练能力不是必须逐步跑完的流水线。明确用途后用 posttrain_task_route(task) 核对所需输入和停止点；此工具只给指引，不创建任务、不构成授权。用途不明用 unspecified，只问用途，不默认启动训练规划。已有任务查询/恢复直接读取原记录。
+| 用户目的 | 入口 | 停止点 |
+| --- | --- | --- |
+| 只上传 | upload_prepare → upload_execute → execution_status | 数据版本 ready |
+| 本地题库 | eval_prepare → eval_import → eval_status | independentReady=true |
+| 云端题集 | evaluation用途上传（需要时）→ freeze-benchmark prepare/execute | 冻结版本与摘要可读 |
+| 只规划 | plan_read → plan start/update/confirm | 确认草案 |
+| 训练 | 确认草案 → training_prepare → training_submit → execution_status | 成功且输出版本可核对 |
+| 部署 | 真实模型版本 → deployment prepare/execute → cloud_status | 服务 ready |
+| 评测 | 现有就绪部署+冻结题集 → evaluation prepare/execute | 结果与逐题证据 |
+| 实验 | experiment_read / experiment_save | 完整可比结果及有证据的决策 |
+| 项目管理 | project_read → 对应 cloud_prepare/execute | 所请求管理结果 |
 
-| 用户目的 | task | 需要的环节 | 停止位置 |
-| --- | --- | --- | --- |
-| 只做训练规划 | training-plan | 训练草案查询与补全 | 草案确认即止 |
-| 训练/微调 | training | 确认的训练草案；模型和训练数据可分别准备 | 训练结果即止 |
-| 评测已有模型 | evaluation | 项目与已有模型/就绪推理服务、题集、评分范围 | 所请求的评测结果 |
-| 只上传训练集 | training-data-upload | 项目、文件、格式、上传及平台校验 | 数据 ready |
-| 只导入/上传本地题集 | benchmark-import | 文件转换校验、自身题库登记 | independentReady=true |
-| 明确要求登记云端题集 | benchmark-register | 项目、题集来源、评分器、冻结与登记 | 云端题集 ready |
-| 只部署已有模型 | deployment | 项目、modelVersionId、推理规格 | 部署 ready |
-| 只试聊 | chat | 本会话管理的就绪部署、用户问题 | 返回答案 |
-| 查询进度/结果 | status | 原任务记录 | 返回真实观测 |
-
-只有训练任务才使用 posttrain_plan / posttrain_training_prepare。评测、上传、题集导入、部署都不要求训练草案、训练目标或训练数据。用户只说“上传题集”默认导入插件内置题库；是否需要云端登记另行按用户目的确认，不默认提交评测。评测题集与推理服务可独立准备；已有模型直接用 modelVersionId 部署，无需先训练。
-
-现有就绪部署和云端题集在本会话/通道已有受控记录时可直接复用；其他会话 runId、任意推理地址不冒充受控记录。不能复用时说明限制，询问是否创建本会话所需部署/登记，不绕去训练、不静默重复部署。用户授权多个环节才继续后续环节；每次实际写入仍单独原生审批。工作台保持一个，仅累积实际准备或执行过的记录，不填充未执行的训练步骤。
+完整闭环只在用户要求时组合这些流程，每步复用已有就绪资产。某步失败先恢复原记录；不要重跑已成功的上传、训练或部署。独立工作台可按相同项目查看平台任务与资产；本地草稿分别维护，不需要关联会话。

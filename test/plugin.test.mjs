@@ -12,6 +12,8 @@ import { createSkillCandidateRegistry, createSkillCordisService } from '@agnes/r
 import { main, statusTool, mcpDefinitions, mcpSetupTool } from '../dist/index.js'
 import { Value } from '@sinclair/typebox/value'
 import { checkProvidedExternals } from '@agnes/plugin-runtime/provided-externals'
+import { RequestError } from '../src/training/http.ts'
+const skillCatalog = JSON.parse(await readFile(new URL('../skills/catalog.json', import.meta.url), 'utf8'))
 import { registrationCommands } from '../scripts/setup-mcp.mjs'
 
 test('AGH public author host mounts status tool/query and disposes registrations', async () => {
@@ -33,20 +35,25 @@ test('AGH public author host mounts status tool/query and disposes registrations
   const relocated = await loader.import(join(generation, 'dist/index.js'))
   const registry = createSkillCandidateRegistry({ barrier: { quiesce: async (_id, publish) => publish({}) } })
   await mkdir(join(temporary, 'store'), { recursive: true })
+  let authenticated=false
+  const runtime={auth:{status:()=>({authenticated,epoch:authenticated?'synthetic':null}),async request(work){if(!authenticated)throw new RequestError('POSTTRAIN_LOGIN_REQUIRED','rejected');return work({controller:new AbortController(),epoch:'synthetic'})}}}
   const host = await createPluginTestHost(relocated.main, {
     storeDir: join(temporary, 'store'),
     packageDir: fileURLToPath(new URL('../', import.meta.url)),
-    services: { skills: createSkillCordisService(registry), profileRuntime: { register: () => ({ get: async () => { throw new Error('NOT_USED') } }) } },
+    services: { skills: createSkillCordisService(registry), profileRuntime: { register: () => ({ get: async () => runtime }) } },
   })
   try {
     const result = (await host.invoke(statusTool.name, {})).structured
     assert.equal(result.effectsEnabled, true)
     assert.equal(result.remoteHealth, 'not-checked')
     assert.equal((await host.invokeProfileService('posttrain.framework.status', {})).phase, 'execution')
-    assert.equal(registry.snapshot().list().length, 11)
+    assert.equal(registry.snapshot().list().length, skillCatalog.length)
+    for (const name of ['posttrain_plan_read','posttrain_workspace_read']) assert.equal((await host.invoke(name,{})).structured.code,'POSTTRAIN_LOGIN_REQUIRED')
+    assert.equal((await host.invoke('posttrain_task_route',{task:'evaluation'})).structured.code,'POSTTRAIN_LOGIN_REQUIRED')
+    authenticated=true
     const beforePlan = (await host.invoke('posttrain_plan_read', {})).structured
     assert.equal(beforePlan.state, 'not-started')
-    for (const task of ['training-plan', 'training', 'evaluation', 'training-data-upload', 'benchmark-import', 'benchmark-register', 'deployment', 'chat', 'status', 'unspecified']) {
+    for (const task of ['training-plan', 'training', 'evaluation', 'training-data-upload', 'benchmark-import', 'benchmark-register', 'deployment', 'chat', 'status', 'evaluation-data-upload', 'experiment', 'administration', 'recovery', 'unspecified']) {
       const routed = (await host.invoke('posttrain_task_route', { task })).structured
       assert.equal(routed.task, task)
       assert.equal(routed.executionAuthorized, false)
@@ -74,7 +81,7 @@ test('AGH public author host mounts status tool/query and disposes registrations
   assert.equal(host.tools.size, 0)
   assert.equal(registry.snapshot().list().length, 0)
 })
-test('all eleven packaged Skills resolve resource references and unload with plugin lifetime', async () => {
+test('all packaged Skills resolve resource references and unload with plugin lifetime', async () => {
   const registry = createSkillCandidateRegistry({ barrier: { quiesce: async (_id, publish) => publish({}) } })
   const root = new Context()
   root.provide('skills', createSkillCordisService(registry))
@@ -85,15 +92,19 @@ test('all eleven packaged Skills resolve resource references and unload with plu
   try {
     await fiber.await()
     const skills = registry.snapshot().list()
-    assert.equal(skills.length, 11)
+    assert.equal(skills.length, skillCatalog.length)
     const names = new Set(skills.map(skill => skill.name))
-    assert.ok(names.has('posttrain-start') && names.has('posttrain-recover') && names.has('posttrain-connect'))
+    assert.ok(names.has('posttrain-start') && names.has('posttrain-recover') && names.has('posttrain-connect') && names.has('posttrain-compare'))
     for (const skill of skills) {
       const read = registry.read(skill.resourceId, { sessionKey: 'synthetic-test' })
       assert.equal(read.ok, true)
       assert.match(read.content, /原生审批|native|approval/)
       assert.doesNotMatch(read.content, /^---/)
-      assert.match(read.content, /posttrain_task_route/, 'Every loaded Skill carries the independent-task boundary')
+      const definition=skillCatalog.find(entry=>entry.name===skill.name)
+      assert.ok(definition,skill.name)
+      assert.equal(skill.description,definition.description)
+      for(const reference of definition.references??[]){const body=await readFile(new URL('../skills/references/'+reference,import.meta.url),'utf8');assert.ok(read.content.includes(body),`${skill.name} inlines its packaged reference ${reference}`)}
+      if(skill.name!=='posttrain-assist')assert.match(read.content, /posttrain_task_route/, 'General workflow Skills carry the independent-task boundary')
     }
   } finally { await fiber.dispose(); await root.fiber.dispose() }
   assert.equal(registry.snapshot().list().length, 0)
@@ -112,8 +123,8 @@ test('bootstrap describes backend-owned public MCP without helper registration, 
     assert.equal(plan.endpoint, 'https://aicloud.agnes-ai.cn/api/agh-eval/v1/mcp')
     assert.equal(plan.remoteHealth, 'not-checked')
     assert.deepEqual(plan.definitions, [])
-    assert.deepEqual(plan.next, { tool: 'posttrain_project_read', arguments: { query: 'check_connection' } })
-    assert.ok(['present-unverified', 'missing', 'invalid'].includes(plan.privateCredentialFile))
+    assert.deepEqual(plan.next, { page:'posttrain-workbench' })
+    assert.equal(plan.privateCredentialFile,undefined);assert.match(plan.instructions,/先点击左侧/)
     await assert.rejects(host.invoke(mcpSetupTool.name, { approved: true }), /Invalid arguments/)
     await assert.rejects(host.invoke('posttrain_project_read', { query: 'submitProjectTrainingJob', args: {} }), /Invalid arguments/)
   } finally { await host.dispose() }

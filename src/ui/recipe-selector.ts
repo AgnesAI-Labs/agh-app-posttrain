@@ -1,0 +1,27 @@
+import {createElement as h} from 'react'
+import {trainingSelection} from './visual-model.js'
+import {recipeIsCustom,matchingRecipes} from './training-recipe.js'
+type Row=Record<string,any>
+export function RecipeSelector({state,args,busy,onSelect,onAxis,onExecution,onRefresh,t}:any){
+ const {recipes,recipe}=trainingSelection(state,args),custom=recipeIsCustom(args,recipe),status=state.evaluationOptions?.list_training_recipes
+ const source=recipes.find((r:Row)=>r.recipeId===(args.recipeSourceId??args.recipeId)),name=source?.name??source?.recipeId??args.recipeSourceId
+ const objective=args.trainingObjective??recipe?.trainingObjective??'',method=args.updateMethod??recipe?.updateMethod??''
+ const matches=matchingRecipes({...args,trainingObjective:objective,updateMethod:method},recipes)
+ const placeholder=status==='loading'?'正在读取项目资源…':status==='unavailable'?'读取失败，请重试':!recipes.length?'暂无可用配方，请刷新':'请选择训练配方'
+ const axis=(key:'trainingObjective'|'updateMethod',label:string,value:string,values:string[])=>h('div',{className:'pt-studio-field',key},
+  h('label',{htmlFor:`pt-recipe-${key}`},t(label)),h('select',{id:`pt-recipe-${key}`,value,disabled:busy||status==='loading',onChange:(e:any)=>onAxis(key,e.target.value||undefined)},h('option',{value:''},t('请选择')),...values.map(v=>h('option',{key:v,value:v},v))))
+ return h('section',{'aria-label':t('训练配方设置')},
+  h('div',{className:'pt-studio-field'},h('label',{htmlFor:'pt-training-recipe'},t('训练配方')),
+   h('select',{id:'pt-training-recipe',value:custom?'__custom__':args.recipeId??'',disabled:busy||status==='loading',onChange:(e:any)=>onSelect(e.target.value||undefined)},
+    h('option',{value:''},t(placeholder)),custom?h('option',{value:'__custom__',disabled:true},name?t('自定义（基于 {name}）',{name}):t('自定义配置')):null,
+    ...recipes.map((r:Row)=>h('option',{key:r.recipeId,value:r.recipeId},r.name??r.recipeId))),
+   h('small',null,t('配方会带入配置；训练目标、更新方式和参数均可调整，修改后显示自定义。'))),
+  h('div',{className:'pt-task-actions'},h('button',{type:'button',className:'pt-task-link',disabled:busy||status==='loading',onClick:onRefresh},t('刷新配方')),
+   source?h('button',{type:'button',className:'pt-task-link',disabled:busy||!custom,onClick:()=>onSelect(source.recipeId)},t('重置为配方配置')):null),
+  h('div',{className:'pt-task-form-grid'},axis('trainingObjective','训练目标',objective,[...new Set<string>(recipes.map((r:Row)=>r.trainingObjective))]),
+   axis('updateMethod','参数更新方式',method,[...new Set<string>(recipes.filter((r:Row)=>!objective||r.trainingObjective===objective).map((r:Row)=>r.updateMethod))])),
+  matches.length>1?h('div',{className:'pt-studio-field'},h('label',{htmlFor:'pt-execution-recipe'},t('执行配方')),h('select',{id:'pt-execution-recipe',value:args.recipeId??'',disabled:busy,onChange:(e:any)=>onExecution(matches.find((r:Row)=>r.recipeId===e.target.value))},h('option',{value:''},t('多个配方符合此组合，请选择执行配方')),...matches.map((r:Row)=>h('option',{key:r.recipeId,value:r.recipeId},r.name??r.recipeId)))):null,
+  h('dl',{className:'pt-recipe-summary'},h('div',null,h('dt',null,t('数据格式')),h('dd',null,recipe?.datasetFormat??'—')),custom&&recipe?h('div',null,h('dt',null,t('执行配方')),h('dd',null,recipe.recipeId)):null),
+  !recipe&&objective&&method?h('p',{role:'status',className:'pt-task-notice'},t(matches.length?'多个配方符合此组合，请选择执行配方':'当前项目没有此组合的可执行配方，请调整选择。')):null,
+  args.recipeId&&!recipe?h('p',{role:'alert',className:'pt-task-notice'},t('所选训练配方当前不可用，请刷新或重新选择。')):null)
+}

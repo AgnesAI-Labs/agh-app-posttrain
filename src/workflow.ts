@@ -3,6 +3,26 @@ import { Type } from '@sinclair/typebox'
 
 /** Guidance only: no task state, authority, remote calls or implied continuation. */
 const routes = {
+  'evaluation-data-upload': {
+    label:'上传评测数据',requiresTrainingPlan:false,requiredInputs:['项目','评测文件及格式'],
+    preparation:'upload_prepare 显式 purpose=evaluation；支持 Alpaca 转换或 benchmark-cases-v1 全量校验。',
+    tools:['posttrain_upload_prepare','posttrain_upload_execute','posttrain_execution_status'],stopAfter:'评测用途数据版本就绪；不自动冻结或评测',
+  },
+  experiment: {
+    label:'实验与同题对比',requiresTrainingPlan:false,requiredInputs:['项目','基线和候选的原生评测 ID，或实验标识'],
+    preparation:'读取同题证据或保存经验证谱系；不新建云端任务。',
+    tools:['posttrain_experiment_read','posttrain_experiment_save'],stopAfter:'比较完整结果或保存所请求实验记录；不扩大训练或评测范围',
+  },
+  administration: {
+    label:'项目与资源管理',requiresTrainingPlan:false,requiredInputs:['目标项目或邀请','具体管理目的与对象'],
+    preparation:'先读权限和现状，按具体 cloud operation 准备可审阅请求，再原生审批。',
+    tools:['posttrain_project_read','posttrain_cloud_prepare','posttrain_cloud_execute','posttrain_cloud_status'],stopAfter:'所请求管理结果已核对',
+  },
+  recovery: {
+    label:'恢复既有任务',requiresTrainingPlan:false,requiredInputs:['原任务身份和已知错误'],
+    preparation:'先读原状态；未知结果沿原键和摘要核对，需要写操作时仍单独审批。',
+    tools:['posttrain_workspace_read','posttrain_execution_list','posttrain_cloud_list','posttrain_execution_status','posttrain_cloud_status','posttrain_project_read'],stopAfter:'原任务状态已查明或需用户处理；不盲目新建任务',
+  },
   'training-plan': {
     label: '仅规划训练', requiresTrainingPlan: true,
     requiredInputs: ['项目', '训练目标与验收条件', '候选模型和训练数据'],
@@ -19,11 +39,11 @@ const routes = {
   },
   evaluation: {
     label: '评测已有模型', requiresTrainingPlan: false,
-    requiredInputs: ['项目', '已有模型或本会话管理的就绪部署', '评测题集', '评测范围与评分器'],
+    requiredInputs: ['项目', '已有模型或当前项目就绪部署', '评测题集', '评测范围与评分器'],
     preparation: '模型/推理服务和题集可独立准备；就绪后才准备评测请求。已有模型直接用于部署，无需训练。',
     tools: ['posttrain_project_read', 'posttrain_eval_prepare', 'posttrain_eval_import', 'posttrain_cloud_prepare', 'posttrain_cloud_execute', 'posttrain_cloud_status'],
     stopAfter: '所请求的评测结果已查询；不自动训练或扩大评测范围',
-    limitation: '评测当前引用本会话/通道管理的 deploymentRunId 和 benchmarkRunId；任意外部地址或其他会话记录不能直接冒用。',
+    limitation: '支持当前项目 deploymentId/benchmarkVersionId，或本空间 deploymentRunId/benchmarkRunId，每种资源恰选一种；不能冒用其他空间记录或外部地址。',
   },
   'training-data-upload': {
     label: '上传训练数据', requiresTrainingPlan: false,
@@ -55,7 +75,7 @@ const routes = {
   },
   chat: {
     label: '模型试聊', requiresTrainingPlan: false,
-    requiredInputs: ['本会话管理的就绪部署', '用户问题'],
+    requiredInputs: ['当前项目就绪 deploymentId 或本空间 deploymentRunId', '用户问题'],
     preparation: '复用已有部署记录；需要新部署时先单独确认部署，不自动训练或导入题集。',
     tools: ['posttrain_cloud_status', 'posttrain_cloud_prepare', 'posttrain_cloud_execute'],
     stopAfter: '返回所请求的回答；不自动评测',

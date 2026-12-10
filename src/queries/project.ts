@@ -1,3 +1,6 @@
+import {diagnosticQueries,diagnosticQuery} from './diagnostics.js'
+import {administrationQueries,administrationQuery} from './administration.js'
+import { workloadQueries, workloadQuery } from './workloads.js'
 import { CAPABILITIES, frameworkStatus, PUBLIC_API, type Provider } from '../providers.js'
 import { IntegrationError, type GetJson } from '../adapters/public-api.js'
 import { argumentsFor, object, page, pick, UUID } from '../contracts/queries.js'
@@ -11,7 +14,7 @@ const tool = (name: string, description: string, inputSchema = input()) => ({
 export function toolsFor(provider: Provider) {
   const common = [tool('capabilities', 'Read local framework capabilities. This does not check upstream API health.'),
     tool('check_connection', 'GET /v1/me to check the current credential and public API. No resource changes.')]
-  return provider === 'research' ? [...common, ...cloudQueries(),
+  return provider === 'research' ? [...common, ...cloudQueries(), ...administrationQueries(), ...workloadQueries(), ...diagnosticQueries(),
     tool('list_projects', 'List projects and provider-reported roles for the current API identity.'),
     tool('list_base_models', 'List prepared base models by default; availability=deployable includes registered on-demand inference models. trainable=false or ready_at=null is not a ready training input. Preserve pagination.',
       input({ page: { type: 'integer', minimum: 1, maximum: 100000 }, availability: { type: 'string', enum: ['prepared', 'deployable'] } })),
@@ -22,7 +25,7 @@ export function toolsFor(provider: Provider) {
     tool('list_training_jobs', 'Read existing project training jobs. Listing does not create work.', input({ projectId: uuid, page: { type: 'integer', minimum: 1, maximum: 100000 } }, ['projectId'])),
     ...['read_training_job', 'read_training_observations', 'list_training_artifacts', 'read_training_result'].map(name => tool(name,
       'Read one project training job, observations, registered artifact metadata or result metadata. Signed URLs and model bytes are never returned.',
-      input({ projectId: uuid, jobId: uuid }, ['projectId', 'jobId']))),
+      input({ projectId: uuid, jobId: uuid, ...(name === 'read_training_observations' ? { round_id: uuid } : name === 'list_training_artifacts' ? { page: { type: 'integer', minimum: 1, maximum: 100000 } } : {}) }, ['projectId', 'jobId']))),
   ] : [...common,
     tool('read_capacity', 'Read eval_run pool capacity (GiB), not money or training-card availability.', input({ projectId: uuid }, ['projectId'])),
     tool('read_lease', 'Read one owned evaluation lease. Release requested and actually released differ.',
@@ -45,6 +48,9 @@ export async function invoke(provider: Provider, name: string, value: unknown, g
     argumentsFor(value, [])
     return page(await get('/v1/projects', signal), ['projectId', 'name', 'role'], false)
   }
+  if (provider === 'research' && diagnosticQueries().some(query=>query.name===name))return diagnosticQuery(name,value,get,signal)
+  if (provider === 'research' && workloadQueries().some(query => query.name === name)) return workloadQuery(name, value, get, signal)
+  if(provider==='research'&&administrationQueries().some(t=>t.name===name))return administrationQuery(name,value,get,signal)
   if (provider === 'research' && cloudQueries().some(query => query.name === name)) return cloudQuery(name, value, get, signal)
   if (name === 'list_base_models') {
     const args = object(value ?? {})
@@ -76,10 +82,12 @@ export async function invoke(provider: Provider, name: string, value: unknown, g
     return { items: data.items.map(jobObservation), next_page: data.next_page }
   }
   if (['read_training_job', 'read_training_observations', 'list_training_artifacts', 'read_training_result'].includes(name)) {
-    const args = argumentsFor(value, ['projectId', 'jobId'])
-    const suffix = name === 'read_training_job' ? '' : name === 'read_training_observations' ? '/observations' : name === 'list_training_artifacts' ? '/artifacts?page=1' : '/results'
+    const args = argumentsFor(value, ['projectId', 'jobId', ...(name === 'read_training_observations' && object(value).round_id !== undefined ? ['round_id'] : name === 'list_training_artifacts' ? ['page'] : [])])
+    const suffix = name === 'read_training_job' ? '' : name === 'read_training_observations' ? `/observations${args.round_id ? `?round_id=${args.round_id}` : ''}` : name === 'list_training_artifacts' ? `/artifacts?page=${args.page ?? 1}` : '/results'
     const data = await get(`/v1/projects/${args.projectId}/training-jobs/${args.jobId}${suffix}`, signal)
-    return name === 'list_training_artifacts' ? artifactPage(data) : name === 'read_training_result' ? trainingResult(data) : jobObservation(data)
+    if(name==='list_training_artifacts')return artifactPage(data)
+    if(name==='read_training_result'){const result=trainingResult(data);if('jobId' in result&&result.jobId!==args.jobId)throw Error('UPSTREAM_JOB_MISMATCH');return result}
+    const observed=jobObservation(data);if(observed.id!==args.jobId)throw new IntegrationError('UPSTREAM_JOB_MISMATCH');return observed
   }
   if (name === 'read_capacity') {
     const args = argumentsFor(value, ['projectId'])
@@ -91,5 +99,5 @@ export async function invoke(provider: Provider, name: string, value: unknown, g
   }
   const args = argumentsFor(value, ['projectId', 'leaseId'])
   return pick(await get(`/v1/projects/${args.projectId}/benchmark/leases/${args.leaseId}`, signal),
-    ['leaseId', 'provider', 'purpose', 'profile', 'cpu', 'memoryGb', 'gpu', 'runId', 'status', 'grantedAt', 'expiresAt', 'releaseRequested', 'cloudJobId'])
+    ['leaseId', 'provider', 'purpose', 'profile', 'cpu', 'memoryGb', 'gpu', 'runId', 'status', 'grantedAt', 'expiresAt', 'releaseRequested', 'cloudJobId','resourceReleasedAt','releasedAt'])
 }

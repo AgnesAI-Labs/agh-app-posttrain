@@ -1,0 +1,3 @@
+import {createElement as h,useEffect,useState} from 'react'
+import {Facts} from './facts.js'
+export function ModelResult({projectId,modelVersionId,query,t}:any){const [value,setValue]=useState<any>(),[error,setError]=useState('');useEffect(()=>{let live=true;query('read_model_training_result',{projectId,modelVersionId}).then((r:any)=>{if(live)setValue(r)}).catch(()=>{if(live)setError('该版本的训练结果暂不可用；基础模型可能没有训练回执。')});return()=>{live=false}},[projectId,modelVersionId]);return h('section',{className:'pt-task-card'},h('h3',null,t('模型训练结果')),value?h(Facts,{value,t}):h('p',{role:'status'},t(error||'正在读取…')))}

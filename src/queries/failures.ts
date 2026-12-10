@@ -1,8 +1,8 @@
 import { object } from '../contracts/queries.js'
 import { IntegrationError } from '../adapters/public-api.js'
 
-const fields = ['eventId', 'recordedAt', 'code', 'step', 'source', 'traceId', 'requestId', 'httpStatus', 'observedAt',
-  'errorNumber', 'causeErrorNumber', 'causeCode', 'workloadId', 'workloadType', 'operationId', 'stage', 'category', 'retryable', 'message']
+const fields = ['historical','eventId', 'recordedAt', 'code', 'step', 'source', 'traceId', 'requestId', 'httpStatus', 'observedAt',
+  'podUid','shardId','exitCode','nextAction','evidenceState','retryAction','retryAfterSeconds','errorNumber', 'causeErrorNumber', 'causeCode', 'workloadId', 'workloadType', 'operationId', 'stage', 'category', 'retryable', 'message']
 export const redact = (text: string) => text.replace(/https?:\/\/[^\s"<>]+/gi, '[url redacted]').replace(/Bearer\s+\S+/gi, 'Bearer [redacted]')
   .replace(/((?:token|api[_-]?key|password|secret|authorization|q-signature)\s*[=:]\s*)[^\s,;]+/gi, '$1[redacted]')
 /** Retained evidence only; the platform enforces each event's original read scope. No raw errors or payloads. */

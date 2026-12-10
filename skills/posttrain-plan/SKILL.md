@@ -1,10 +1,12 @@
 ---
 name: posttrain-plan
-description: 仅为明确的训练/微调任务生成和确认草案，不作为上传、题集导入、部署或评测的前置条件。
+description: 为明确的训练请求确认目标、模型、数据、配方与自定义参数；规划不是上传、部署或评测的前置条件。
 ---
 
-# 后训练 plan
+# 训练规划
 
-只有用户明确要训练/微调或训练规划才进入本技能；其他任务直接走相应独立入口。模型选择、训练集上传可分别准备，提交训练前统一核对。
+先 plan_read，使用当前 expectedRevision 更新、刷新或确认已有草案。核对项目、可训练的完整 modelId、ready 且 can_train 的 datasetId、目标与验收标准。切换项目后重读输入目录，不能沿用旧权限或输入。
 
-posttrain_plan_read 获取当前 revision，再 update/refresh/confirm。项目模型包括已登记导入和前轮产物。切项目重新核对版本和 can_train。读取 list_training_recipes，按平台目录使用 LoRA/QLoRA/全参/冻结 SFT；只覆盖该项目配方公布且在范围内的 learning_rate、num_train_epochs、per_device_train_batch_size、max_steps、lora_rank。Epoch 可小数，max_steps 优先；参数放 trainingOptions，不放 method 文本，不注入省略的默认值；修改参数后重新确认。训练选卡和硬预算仍未支持，不忽略用户约束。确认不授权执行。
+先从 list_training_recipes 的当前项目可用 items 中选择一个 recipeId，由配方带出 trainingObjective、updateMethod、datasetFormat 和可调参数。SFT 是目标，LoRA 等是更新方式，不能随意拼接或靠名称猜配方 ID。目录没有可用配方时停止并说明原因，不从文档枚举补造候选。数据必须满足配方声明的格式；目标和更新方式与目录不一致时拒绝，不能静默改成 SFT。trainingOptions 仅可覆盖已公布且执行器支持的五项数值参数，并逐项遵守范围；仅使用配方明确提供的 default，不猜默认值。页面“自定义（基于 XXX）”只是配置已修改的展示状态，后台保留原 recipeId；恢复原值即恢复原配方状态。用户也可直接调整训练目标和更新方式；此时重新读取当前项目配方并解析匹配的执行 recipeId，一个匹配可确定，多个匹配必须让用户选择，无匹配时停止，不能沿用不兼容的旧 ID。recipeSourceId 仅保存自定义显示来源，不参与授权、不传给训练接口。切换配方清理旧参数，手动修改组合仅保留新配方允许的参数键；保留数据选择并解释实际不兼容原因，重新核验后再确认。Epoch 可以小数，max_steps 优先。不把保存配置等同于新建/发布云端配方，当前工具尚未接入项目配方版本接口。
+
+用户约束含选卡、硬预算或未提供能力时明确说明限制并补问，不静默忽略。read_capacity 是评测池，不能证明训练资源可选。confirm 仅确认草案，用户明确要开始训练才准备执行。

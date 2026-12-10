@@ -44,6 +44,10 @@ test('project/model/dataset queries preserve versions and pagination without pri
   })
   assert.equal(datasets.items[0].can_train, false)
   assert.equal(datasets.next_page, null)
+  const result={schema:'agh-eval.training-result/v1',status:'succeeded',jobId:leaseId,platform:{model_version_id:projectId}}
+  assert.equal((await invoke('research','read_training_result',{projectId,jobId:leaseId},async()=>result)).platform.model_version_id,projectId)
+  await assert.rejects(invoke('research','read_training_result',{projectId,jobId:leaseId},async()=>({...result,jobId:projectId})),/UPSTREAM_JOB_MISMATCH/)
+
 })
 test('capacity is eval-only, zero and unknown survive, lease release is not inferred', async () => {
   const capacity = await invoke('ops', 'read_capacity', { projectId }, async path => {
@@ -75,9 +79,9 @@ test('failure events retain structured correlation, page cursors and scope while
  const args={projectId,traceId,workloadId:leaseId,cursor:8,limit:2}
  const result=await invoke('research','list_failure_events',args,async path=>{
   assert.equal(path,`/v1/projects/${projectId}/failure-events?traceId=${traceId}&workloadId=${leaseId}&cursor=8&limit=2`)
-  return {projectId,items:[{eventId:8,recordedAt:'2026-12-07T00:00:00Z',traceId,code:'runner_failed',step:'training',source:'trainer',httpStatus:500,errorNumber:123,causeErrorNumber:45,message:'Bearer PRIVATE token=PRIVATE https://test.invalid/?secret=PRIVATE',token:'PRIVATE'}],nextCursor:7}
+  return {projectId,items:[{eventId:8,recordedAt:'2026-12-07T00:00:00Z',traceId,code:'runner_failed',step:'training',source:'trainer',historical:true,httpStatus:500,errorNumber:123,causeErrorNumber:45,message:'Bearer PRIVATE token=PRIVATE https://test.invalid/?secret=PRIVATE',token:'PRIVATE'}],nextCursor:7}
  })
- assert.equal(result.nextCursor,7);assert.equal(result.items[0].errorNumber,123);assert.equal(result.items[0].traceId,traceId)
+ assert.equal(result.items[0].historical,true);assert.equal(result.nextCursor,7);assert.equal(result.items[0].errorNumber,123);assert.equal(result.items[0].traceId,traceId)
  assert.doesNotMatch(JSON.stringify(result),/PRIVATE|https:/)
  for(const change of [{traceId:'bad'},{cursor:0},{limit:201},{approved:true},{workloadId:'../x'}])await assert.rejects(invoke('research','list_failure_events',{...args,...change},()=>assert.fail('invalid query dispatched')), /INVALID_ARGUMENTS/)
  await assert.rejects(invoke('ops','list_failure_events',args,()=>assert.fail('wrong provider')), /UNKNOWN_TOOL/)
@@ -85,4 +89,54 @@ test('failure events retain structured correlation, page cursors and scope while
  await assert.rejects(invoke('research','list_failure_events',{projectId},async()=>({projectId,items:[],nextCursor:0})), /CONTRACT/)
  const empty=await invoke('research','list_failure_events',{projectId},async()=>({projectId,items:[],nextCursor:null}))
  assert.deepEqual(empty,{projectId,items:[],nextCursor:null})
+})
+
+test('recipe axes, runtime and OpenAPI 3.0 option bounds survive the read facade',async()=>{
+ const recipes=await invoke('research','list_training_recipes',{projectId},async()=>({items:[{recipeId:'sft-lora-v1',trainingObjective:'sft',updateMethod:'lora',runtimeDigest:null,optionsRuntimeDigest:'a'.repeat(64),options:{num_train_epochs:{type:'number',minimum:0,exclusiveMinimum:true,maximum:5},max_steps:{type:'integer',minimum:1,maximum:100,enum:[10,20]},token:{default:'PRIVATE'}}}]}))
+ await assert.rejects(invoke('research','list_training_recipes',{projectId},async()=>({items:[{recipeId:'sft-lora-v1',options:{learning_rate:{default:{token:'PRIVATE'}}}}]})),/NOT_ADVERTISED/)
+ assert.equal(recipes.items[0].optionsRuntimeDigest,'a'.repeat(64));assert.equal(recipes.items[0].trainingObjective,'sft');assert.equal(recipes.items[0].updateMethod,'lora')
+ assert.deepEqual(recipes.items[0].options.num_train_epochs,{type:'number',exclusiveMinimum:0,maximum:5})
+ assert.doesNotMatch(JSON.stringify(recipes),/PRIVATE/)
+ const {validateTrainingOptions}=await import('../src/contracts/training-options.ts')
+ validateTrainingOptions({num_train_epochs:1.5},{num_train_epochs:{type:'number',minimum:0,exclusiveMinimum:true}})
+ assert.throws(()=>validateTrainingOptions({num_train_epochs:0},{num_train_epochs:{minimum:0,exclusiveMinimum:true}}),/INVALID/)
+ assert.throws(()=>validateTrainingOptions({max_steps:15},recipes.items[0].options),/INVALID/)
+})
+test('1.4.30 read evidence retains pagination, zero samples and partial results; refuses invalid ranges and identities',async()=>{
+ const {mcpArguments}=await import('../src/adapters/public-mcp.ts')
+ const result=await invoke('research','read_deployment_metrics',{projectId,deploymentId:leaseId,from:'2026-12-08T00:00:00Z',to:'2026-12-08T01:00:00Z',stepSeconds:60,metric:['gpu.utilization','gpu.memory.used']},async path=>{
+  const call=await mcpArguments(path);assert.equal(call.name,'agh.readProjectDeploymentMetrics');assert.deepEqual(call.args.query.metric,['gpu.utilization','gpu.memory.used'])
+  return {deploymentId:leaseId,traceId:null,series:[{name:'gpu.utilization',unit:'%',deviceRef:'GPU-0',availability:'partial',sampleCount:1,samples:[{at:'2026-12-08T00:00:00Z',value:0}]}]}
+ })
+ assert.equal(result.series[0].samples[0].value,0);assert.equal(result.series[0].availability,'partial')
+ for(const args of [{stepSeconds:44},{from:'bad'},{from:'2026-12-06T00:00:00Z',to:'2026-12-08T00:00:00Z'},{metric:['wrong']}])await assert.rejects(invoke('research','read_deployment_metrics',{projectId,deploymentId:leaseId,...args},()=>assert.fail('invalid dispatched')),/INVALID/)
+ await assert.rejects(invoke('research','read_deployment_metrics',{projectId,deploymentId:leaseId},async()=>({deploymentId:projectId,series:[]})),/MISMATCH/)
+ const logs=await invoke('research','read_evaluation_logs',{projectId,cloudJobId:leaseId,offset:20,limit:2},async path=>{
+  assert.match(path,/offset=20&limit=2/);return {cloudJobId:leaseId,items:[{event:'failed',at:'2026-12-08T00:00:00Z',diagnostic:{message:'token=PRIVATE',causeErrorNumber:5008}}],nextOffset:22}
+ });assert.equal(logs.nextOffset,22);assert.doesNotMatch(JSON.stringify(logs),/PRIVATE/)
+ const partial=await invoke('research','read_evaluation',{projectId,cloudJobId:leaseId},async()=>({cloudJobId:leaseId,state:'running',partialMetrics:{completedCases:2,totalCases:5,summaryMetrics:{accuracy:0}},summaryMetrics:{}}))
+ assert.equal(partial.partialMetrics.summaryMetrics.accuracy,0);assert.deepEqual(partial.summaryMetrics,{})
+ const observations=await invoke('research','read_training_observations',{projectId,jobId:leaseId,round_id:projectId},async path=>{assert.match(path,new RegExp('round_id='+projectId));return {id:leaseId,state:'running',phase:'training',stages:[]}})
+ assert.equal(observations.id,leaseId)
+})
+
+test('1.4.45 diagnosis exposes only project-scoped typed reads, validates selectors and never follows provider URLs',async()=>{
+ const {mcpArguments}=await import('../src/adapters/public-mcp.ts'),traceId='a'.repeat(32),at='2026-12-10T00:00:00Z'
+ const entry={kind:'benchmark-import',jobId:leaseId,traceId,createdAt:at,observationPath:'https://attacker.invalid/token=PRIVATE'}
+ const value=await invoke('research','read_workload_trace',{projectId,jobId:leaseId,limit:1},async path=>{
+  const call=await mcpArguments(path);assert.equal(call.name,'agh.readProjectWorkloadTrace');assert.equal(call.args.query.jobId,leaseId)
+  return {projectId,traceId,anchor:entry,items:[entry],nextOffset:null,failureEventsPath:'https://attacker.invalid/PRIVATE',token:'PRIVATE'}
+ })
+ assert.equal(value.items[0].kind,'benchmark-import');assert.ok(!JSON.stringify(value).includes('PRIVATE'))
+ for(const args of [{projectId},{projectId,jobId:leaseId,traceId},{projectId,traceId:'0'.repeat(32)}])await assert.rejects(invoke('research','read_workload_trace',args,()=>assert.fail('Invalid selectors must not dispatch')))
+ await assert.rejects(invoke('research','read_workload_trace',{projectId,traceId},async()=>({projectId:leaseId,traceId,items:[],anchor:null,nextOffset:null})),/PROJECT_MISMATCH/)
+ const data=await invoke('research','read_harness_data_job',{projectId,jobId:leaseId},async path=>{const call=await mcpArguments(path);assert.equal(call.name,'agh.readProjectHarnessDataJob');return {job_id:leaseId,state:'running',phase:'validating',progress:{unit:'stages',completed:1,total:4},result:{token:'PRIVATE'}}})
+ assert.equal(data.progress.completed,1);assert.equal(data.result,undefined)
+ const targetId='agh-'+traceId
+ const context=await invoke('research','check_benchmark_context',{projectId,benchmarkVersionId:'bmv_fixed',targetId,caseLimit:4,offset:0,limit:1},async path=>{assert.equal((await mcpArguments(path)).name,'agh.checkProjectBenchmarkContext');return {benchmarkVersionId:'bmv_fixed',targetId,status:'estimated',contextIncludesTemplate:false,items:[{caseId:'one',promptTextTokens:0,estimatedStatus:'within_text_budget',prompt:'PRIVATE'}],nextOffset:null}})
+ assert.equal(context.contextIncludesTemplate,false);assert.equal(context.items[0].promptTextTokens,0);assert.ok(!JSON.stringify(context).includes('PRIVATE'))
+ for(const source of ['dcgm_prometheus','runner_nvml','training_pod_nvidia_smi']){const gpu=await invoke('research','read_training_gpu_metrics',{projectId,jobId:leaseId},async()=>({jobId:leaseId,source,status:'ok',quality:'stale',latestSampleAt:at,devices:[]}));assert.equal(gpu.source,source);assert.equal(gpu.quality,'stale')}
+ const observed=await invoke('research','read_workload_observation',{projectId,kind:'training',workloadId:leaseId},async()=>({workloadId:leaseId,kind:'training',state:'running',terminal:false,lossSeries:[{step:1,value:0,observedAt:at,source:'native_workflow_logs',token:'PRIVATE'}]}))
+ assert.equal(observed.lossSeries[0].value,0);assert.ok(!JSON.stringify(observed).includes('PRIVATE'))
+ await assert.rejects(invoke('research','read_workload_observation',{projectId,kind:'training',workloadId:leaseId},async()=>({workloadId:leaseId,kind:'training',state:'running',terminal:false,lossSeries:[{step:0,value:4,observedAt:at,source:'unverified'}]})),/METRICS_INVALID/)
 })

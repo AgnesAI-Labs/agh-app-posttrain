@@ -1,10 +1,14 @@
 ---
 name: posttrain-deploy
-description: 独立部署已有模型、试聊与停止服务；不要求训练或题集。
+description: 部署真实模型版本、观察排队和冷启动、试聊已有服务、停止服务和确认资源回收。
 ---
 
-# 后训练 deploy
+# 模型服务
 
-只部署已有模型直接使用 modelVersionId，不创建训练草案、不要求训练数据或评测题集。部署 ready 后停止；试聊、评测和停止服务仅在用户要求时继续。
+先核对完整 modelVersionId 的来源、项目与可部署状态，查询项目推理规格和模型限制。直接部署已有模型无需训练；前轮产物也可用本空间 trainingRunId，但不能把原生 jobId 当该 runId。名称仅供展示，训练列表输出版本与部署选择必须是同一个完整版本 ID。
 
-查 read_serving_profiles，从同一记录选 site/framework/resourceProfile/startupProfile；contextLength/maxCompletionTokens/ttlSec 均按目录范围。deployment 引用成功 trainingRunId 或明确可用 modelVersionId，经独立审批后等 ready；使用 endpoint.modelName 试聊。chat 单独审批、非流式、请求预算不超过部署 cap。stop-deployment 经审批后核对 deleted/expired 和 resourceReleasedAt；受理不等于释放或费用结清。
+cloud_prepare(operation="deployment",projectId,modelVersionId,...) 冻结平台支持的 startupProfile/site/framework/resourceProfile/contextLength/maxCompletionTokens/ttlSec，再 cloud_execute 原生审批。首次验证建议保留1800秒，仍须在当前规格允许范围；TTL 从平台受理起含排队和冷启动，不是 ready 后重新计时。权重准备100%不等于服务ready；按queue、readiness、lease、expiresAt和日志判断。
+
+容量不足保持原请求观察；不能未经授权停止既有服务，也不盲目新建多个部署。需要停止时核对具体 deploymentId 再审批 stop-deployment，删除受理不是物理资源已回收。
+
+试聊支持当前项目 deploymentId 或本空间 deploymentRunId，恰选一个；prompt 或 messages 恰选一种，可按平台限制设置 temperature/topP/maxTokens。chat 经独立原生审批，返回用户请求的回答。未知试聊不自动重发；只部署不自动试聊或评测。

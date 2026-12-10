@@ -1,0 +1,37 @@
+import {UUID} from '../contracts/queries.js'
+import type { RunRecord } from '../training/contracts.js'
+import { isRetiredCloudOperation, type CloudRecord } from '../cloud/contracts.js'
+import type { EvalBenchmarkRecord } from '../eval-benchmark.js'
+import { redact } from '../queries/failures.js'
+
+/** Only already-validated domain facts; never source paths, request bytes or signed links. */
+function evidence(value:unknown,depth=0):any {
+  if(depth>8)return null
+  if(typeof value==='string')return redact(value).slice(0,2048)
+  if(value===null||typeof value==='boolean'||typeof value==='number'&&Number.isFinite(value))return value
+  if(Array.isArray(value))return value.slice(-128).map(v=>evidence(v,depth+1))
+  if(value&&typeof value==='object')return Object.fromEntries(Object.entries(value).filter(([k])=>!/^(?:token|secret|password|credential|authorization|api[_-]?key|url|download_url|inferenceUrl|path|directory|cases|prompt|messages)$/i.test(k)).slice(0,64).map(([k,v])=>[k,evidence(v,depth+1)]))
+  return null
+}
+export function consoleRecord(record:RunRecord|CloudRecord|EvalBenchmarkRecord){
+  const r=record as any,kind=r.kind??(r.operation??r.input?.operation?'cloud':'benchmark')
+  const spec=r.spec??r.input??{}
+  const out:any={runId:r.id,kind,retired:isRetiredCloudOperation(r.input?.operation),operation:r.input?.operation,phase:r.phase,remoteId:r.remoteId??r.versionId??null,benchmarkImportId:r.benchmarkImportId,projectId:spec.projectId??null,
+    name:kind==='training'?spec.modelName:kind==='upload'?spec.name:r.name??spec.name??r.input?.operation,
+    createdAt:r.createdAt,updatedAt:r.updatedAt,observedAt:r.observedAt??null,lastError:r.lastError,errorEvidence:r.errorEvidence,specDigest:r.digest,
+    configuration:Object.fromEntries(['projectId','projectName','modelId','modelName','datasetId','datasetName','goal','successCriteria','recipeId','trainingObjective','updateMethod','trainingOptions','modelVersionId','startupProfile','framework','site','resourceProfile','contextLength','ttlSec','cpu','memoryGb','gpu','profile','subject','role','tokenId','artifactId','jobId','cloudJobId','deploymentId','deploymentRunId','benchmarkRunId','leaseId','datasetVersionId','catalogId','desiredShards','accept','maxCompletionTokens','maxTokens','temperature','topP','caseLimit','scorer','split','format','size'].filter(k=>spec[k]!==undefined).map(k=>[k,spec[k]]))}
+  if(r.kind==='training')Object.assign(out,{observation:r.observation,artifactsState:r.artifactsState,result:r.result,resourceClosure:r.resourceClosure})
+  else if(r.kind==='upload')Object.assign(out,{transferredBytes:r.transferredBytes,size:spec.size,dataset:r.dataset,progress:r.spec.size?{completed:r.transferredBytes,total:r.spec.size,percent:Math.min(100,r.transferredBytes/r.spec.size*100),unit:'bytes'}:null})
+  else if(r.input)out.observation=r.observation
+  else Object.assign(out,{caseCount:r.caseCount,versionId:r.versionId,snapshotDigest:r.snapshotDigest,benchmarkId:r.benchmarkId})
+  const safe=evidence(out)
+  if(Buffer.byteLength(JSON.stringify(safe))>60000){safe.observation={aggregate:safe.observation?.aggregate,progress:safe.observation?.progress,trainer_summary:safe.observation?.trainer_summary?{global_step:safe.observation.trainer_summary.global_step,last_loss:safe.observation.trainer_summary.last_loss}:null};safe.observationTruncated=true}
+  return safe
+}
+
+/** Optional, additive read projection. Only a successful, validated output proves provenance. */
+export function trainingOutputReference(r:RunRecord){
+ if(r.kind!=='training'||r.phase!=='succeeded')return {}
+ const id=r.result?.versionId??(r.result?.platform as Record<string,unknown>|undefined)?.model_version_id
+ return typeof id==='string'&&UUID.test(id)?{outputModelId:id,datasetId:r.spec.datasetId}:{}
+}

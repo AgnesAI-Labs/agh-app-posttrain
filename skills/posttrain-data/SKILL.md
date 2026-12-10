@@ -1,10 +1,22 @@
 ---
 name: posttrain-data
-description: 独立上传训练集或导入本地题集；不要求模型选择或训练草案。
+description: 独立上传训练或评测数据、转换 Alpaca、从公共 HTTPS 网址导入题集，核对冻结版本、下载和归档状态。
 ---
 
-# 后训练 data
+# 数据准备
 
-只上传训练集时，仅核对项目、文件和格式，数据 ready 后停止，不创建训练草案或要求选择模型。只上传题集时默认独立本地导入，按 posttrain-evaluate 处理，不走训练数据上传。
+只需项目和本地文件/附件即可 posttrain_upload_prepare，不要求模型或训练草案。训练上传默认 purpose=training；评测文件显式 purpose=evaluation，并用 inputFormat=alpaca-sft-v1 转换 instruction/input/output，或 benchmark-cases-v1 校验已有用例。新增评测转换按 64 MiB、50000 条上限全量校验，不删坏行、不截断、不把训练上传当评测数据。
 
-posttrain_upload_prepare 固定原件身份，upload_execute 单独原生审批。默认 multipart；MCP 管理会话/签名/finish，字节直传 COS。工作区文件最多 512 MiB，附件 32 MiB，MCP 小文件最多 512 KiB。本地评测使用 posttrain_eval_prepare → posttrain_eval_import → posttrain_eval_status，详见 posttrain-evaluate；直接登记后训练内置题库（不需要 Eval 插件），不走 dataset-uploads。以下评测上传仅保留给明确要求的兼容云端路径，不能自动选用：评测显式 purpose=evaluation 和 inputFormat=alpaca-sft-v1 或 benchmark-cases-v1。新转换输出顶层 caseId/prompt/answer；prompt<=16000、answer<=4000，源及输出各 32 MiB/100000 条，任一坏行停止、不删行。purpose 不发送到平台，format 决定格式。旧编码/摘要/幂等键不可改写；从原文件新准备评测上传，不复用训练记录。100% 字节不等于 ready。invalid 不盲目重传，paused 经新审批沿原会话续传。只要求上传/登记时登记后停止。
+用返回 runId/specDigest 经原生审批 posttrain_upload_execute，再 execution_status 核对 ready 数据版本及用途。multipart 可沿原上传会话恢复；paused 需要批准恢复，轮询不能恢复传输。512 MiB 工作区文件、32 MiB 附件是读取通道上限，转换仍受更小的用途上限限制；工作台浏览器上传限制不应套到会话文件。
+
+仅要本地题库时，eval_prepare(path,inputFormat,benchmarkId,name,expectedCases) → eval_import 原生审批 → eval_status，independentReady=true 后停止，不需要部署或训练。插件持有自身快照，不依赖外部 Eval 插件。
+
+云端冻结用 cloud_prepare(operation="freeze-benchmark")，从 localBenchmarkRunId、catalogId、datasetVersionId、datasetRunId 或显式 cases 选择一种来源，使用平台评分器。显式 cases 上限1000；大文件用评测用途上传后的 ready datasetVersionId/datasetRunId。收到 recovery 时沿其建议重新准备评测上传，再冻结新数据版本，不能复用旧训练上传。冻结得到 benchmarkVersionId/snapshotDigest 后才可评测；本地 bmv_ 身份不能冒充平台云端版本。
+
+## 从公共网址导入题集
+
+使用 `posttrain_cloud_prepare(request={operation:"freeze-benchmark",projectId,name,sourceUrl,sourceFormat,sourceSha256?,scorer})`。来源必须与 catalogId/datasetVersionId/datasetRunId/localBenchmarkRunId/cases 互斥；sourceFormat 可为 benchmark-cases-v1 或 gsm8k-source-v1，SHA-256 可选。URL 是公开 HTTPS 文件，支持平台解析的 GitHub/Hugging Face 文件链接；不接收凭据、签名URL或内网地址。插件不自行下载或绕过平台校验。
+
+先准备固定请求，再用返回 runId/specDigest 请求原生审批后 cloud_execute。受理会返回 benchmarkImportId，而不是可评测版本；用 `read_benchmark_import(projectId,importId)` 或原 cloud_status 读下载/校验/冻结阶段。state=ready 后才使用 benchmark.benchmarkVersionId，并重新查询该版本完整冻结模板用于评测。
+
+原文件 archive.state 与题集可评测状态独立；归档失败不会自动重建题集。用户要求恢复时，`cloud_prepare(request={operation:"benchmark-archive-retry",projectId,importId})` → 原生审批 cloud_execute，只重试原 import 的归档。未知导入提交沿原记录/正文/幂等键核对；未知归档重试仅查询原 import，不盲目重发 POST。

@@ -10,18 +10,21 @@ import { showExecution } from './workbench.js'
 import type { RunRecord } from './contracts.js'
 import { benchmarkSource, restoreBenchmarkSource } from './benchmark-data.js'
 import { cloudPreparationFailure } from '../cloud/errors.js'
-import { trainingRequirementError } from '../contracts/training-requirements.js'
+import { trainingRequirementError,trainingAxes } from '../contracts/training-requirements.js'
 const preparationReasons = {
   CONFIRMED_TRAINING_PLAN_REQUIRED: '请先补全并确认训练规划。',
   HARD_BUDGET_NOT_SUPPORTED_REMOVE_CONSTRAINT_OR_WAIT: '当前接口不能保证硬预算，请与用户确认是否移除该约束，或等待平台提供能力。',
   CARD_SELECTION_NOT_SUPPORTED_REMOVE_CONSTRAINT_OR_WAIT: '当前接口不能选择训练卡，请与用户确认改用平台默认资源，或等待平台提供能力。',
-  TRAINING_METHOD_NOT_SUPPORTED: '当前普通训练链路支持 SFT/LoRA，请核对训练方式；不要忽略其他训练方式约束。',
+  TRAINING_METHOD_NOT_SUPPORTED: '请按项目配方选择训练目标和参数更新方式，不要忽略额外训练约束。',
+  TRAINING_OBJECTIVE_NOT_SUPPORTED: '所选训练目标不在当前项目可用配方中。',
   TRAINING_SELECTION_STALE: '所选项目、模型或数据不在规划目录中，请重新查询并确认版本。',
   PROJECT_EDIT_PERMISSION_REQUIRED: '当前账号不再具备所选项目的训练编辑权限。',
   DATASET_NOT_TRAINABLE: '所选训练数据集尚未就绪或不允许训练。',
   MODEL_NOT_READY: '所选基础模型版本未就绪，请刷新目录核对。',
   TRAINING_RECIPE_REQUIRED: '自定义参数需要已登记的训练配方。',
   TRAINING_RECIPE_NOT_AVAILABLE: '所选训练配方当前不可用。',
+  TRAINING_RECIPE_AXES_MISMATCH: '训练目标或参数更新方式与当前配方不匹配，请重新选择配方。',
+  TRAINING_DATASET_FORMAT_MISMATCH: '训练数据格式与配方要求不匹配。',
   TRAINING_OPTIONS_NOT_ADVERTISED: '仅可使用当前项目配方明确允许的学习率、Epoch、每卡批大小、步数和 LoRA Rank。',
   MODEL_NOT_AVAILABLE_IN_PROJECT: '所选模型不在当前项目可用输入中。',
   TRAINING_OPTIONS_INVALID: '训练参数不符合当前接口约束，请核对配方。',
@@ -46,7 +49,7 @@ const localMeta = { isReadOnly: false, isDestructive: false, isConcurrencySafe: 
 function result(record: RunRecord, workbench?: boolean) {
   const { scope: _scope, wakeBinding: _wake, ...safe } = record
   const value = { ...safe, ...(workbench === undefined ? {} : { workbench }),
-    instruction: '聊天只简短提问、确认或说明需处理的阻塞；详细进度在右侧。训练/上传不会由文本确认自动执行。结果未知时保留原幂等键核对。资源回收未确认，不要声称已还卡。' }
+    instruction: '会话简短报告关键状态、结果和阻塞，标清任务与输出版本 ID；详细进度在右侧及关联工作台。训练/上传不会由文本确认自动执行。结果未知时保留原幂等键核对。资源回收未确认，不要声称已还卡。' }
   return { content: [{ type: 'text' as const, text: JSON.stringify(value) }], structured: value }
 }
 function approval(context: ToolContext) { if (!context.approval) throw new Error('NATIVE_APPROVAL_REQUIRED'); context.signal.throwIfAborted() }
@@ -80,7 +83,7 @@ export function trainingTools(getRuntime: () => Promise<TrainingEngine>, present
           const spec = { projectId: plan.projectId, modelId: plan.modelId, datasetId: plan.datasetId,
             projectName: project.name, modelName: model.name, datasetName: data.name, modelPage: plan.modelPage, datasetPage: plan.datasetPage,
             goal: plan.request.goal, successCriteria: plan.request.successCriteria, planId: plan.id,
-            ...(plan.recipeId ? { recipeId: plan.recipeId } : {}), ...(plan.trainingOptions ? { trainingOptions: plan.trainingOptions } : {}) }
+            ...(plan.recipeId ? { recipeId: plan.recipeId,...trainingAxes(plan.request) } : {}), ...(plan.trainingOptions ? { trainingOptions: plan.trainingOptions } : {}) }
           await engine.validate(spec, context.signal)
           const wake = await context.wake?.bind()
           const record = engine.prepare(keyFor(context), spec, wake?.bindingId ?? null)
@@ -101,10 +104,11 @@ export function trainingTools(getRuntime: () => Promise<TrainingEngine>, present
         if (input.platformDefaults && Object.keys(prepared.spec.trainingOptions ?? {}).length) throw new Error('CUSTOM_OPTIONS_ARE_NOT_PLATFORM_DEFAULTS')
         const record = action === 'cancel' ? await engine.cancel(keyFor(context), input.runId, input.specDigest, context.signal)
           : await engine.submit(keyFor(context), input.runId, input.specDigest, context.signal, action === 'reconcile')
+        if(action!=='cancel'&&record.remoteId)context.onAccepted?.()
         return result(record, await show(context, record))
       },
     })),
-    defineTool({ name: 'posttrain_execution_status', description: 'Read this session/lane’s training or upload record, refresh real platform observations and update ONLY the right workbench. No remote writes. watchSeconds is an integer from 0 to 45 inclusive; omit it for a single refresh. A paused upload requires separately approved resume, not more polling. Continue bounded observation while the user wants tracking. Do not repeat progress logs in chat.',
+    defineTool({ name: 'posttrain_execution_status', description: 'Read this session/lane’s training or upload record, refresh real platform observations and update the progress panel and associated console task space. No remote writes. watchSeconds is an integer from 0 to 45 inclusive; omit it for a single refresh. A paused upload requires separately approved resume, not more polling. Continue bounded observation while the user wants tracking. Report meaningful progress, results and blockers concisely with exact native job/output identities.',
       parameters: Type.Object({ runId: uuidSchema, watchSeconds: Type.Optional(Type.Integer({ minimum: 0, maximum: 45 })) }, { additionalProperties: false }),
       meta: { ...localMeta, isPresentational: true },
       async execute(input, context) {
@@ -135,7 +139,7 @@ export function trainingTools(getRuntime: () => Promise<TrainingEngine>, present
         const value = { records: (await getRuntime()).list(keyFor(context)).slice(-100).map(record => ({ runId: record.id, kind: record.kind, phase: record.phase, updatedAt: record.updatedAt, specDigest: record.digest })) }
         return { content: [{ type: 'text', text: JSON.stringify(value) }], structured: value }
       } }),
-    defineTool({ name: 'posttrain_upload_prepare', description: 'Standalone dataset upload: project and file only, no model selection or training plan required. Prepare an exact dataset upload without remote writes. Default purpose=training preserves alpaca-sft-v1. For evaluation use purpose=evaluation and inputFormat=alpaca-sft-v1 to convert instruction/input/output, or benchmark-cases-v1 to validate existing cases. Evaluation conversion is bounded to 32 MiB and 100000 cases; stores metadata only and uploads benchmark-cases-v1 via separately approved multipart. For evaluation or registration requests, set purpose=evaluation explicitly. When freeze-benchmark returns recovery, immediately call its posttrain_upload_prepare arguments, then request native upload approval and register using the NEW ready runId. Do not reuse the old training upload or ask the user to manually convert supported Alpaca data. Never use a training upload as a benchmark.',
+    defineTool({ name: 'posttrain_upload_prepare', description: 'Standalone dataset upload: project and file only, no model selection or training plan required. Prepare an exact dataset upload without remote writes. Default purpose=training preserves alpaca-sft-v1. For evaluation use purpose=evaluation and inputFormat=alpaca-sft-v1 to convert instruction/input/output, or benchmark-cases-v1 to validate existing cases. New evaluation conversion follows the platform snapshot limit of 64 MiB and 50000 cases; existing recorded legacy encodings retain their original bounds; stores metadata only and uploads benchmark-cases-v1 via separately approved multipart. For evaluation or registration requests, set purpose=evaluation explicitly. When freeze-benchmark returns recovery, immediately call its posttrain_upload_prepare arguments, then request native upload approval and register using the NEW ready runId. Do not reuse the old training upload or ask the user to manually convert supported Alpaca data. Never use a training upload as a benchmark.',
       parameters: Type.Object({ projectId: uuidSchema, path: Type.String({ minLength: 1, maxLength: 4096 }),
         purpose: Type.Optional(Type.Union([Type.Literal('training'), Type.Literal('evaluation')])),
         inputFormat: Type.Optional(Type.Union([Type.Literal('alpaca-sft-v1'), Type.Literal('benchmark-cases-v1')])) }, { additionalProperties: false }), meta: localMeta,

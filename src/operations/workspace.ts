@@ -16,7 +16,7 @@ const runKey = (scope: string, runId: string) => `ui-run:${hashValue(scope)}:${r
 export const taskTitles: Record<string, string> = {
   posttrain_plan: '训练草案', posttrain_training_prepare: '模型训练', posttrain_upload_prepare: '上传训练集',
   posttrain_eval_prepare: '导入本地题集', deployment: '部署模型', evaluation: '模型评测',
-  'freeze-benchmark': '登记云端题集', 'model-import': '导入模型', 'model-download': '下载模型', 'model-release': '退役模型',
+  'benchmark-archive-retry':'重试题集归档', 'freeze-benchmark': '登记云端题集', 'model-import': '导入模型', 'model-download': '下载模型', 'model-release': '退役模型',
   'lease-acquire': '预留评测资源', 'lease-release': '释放评测资源', 'stop-deployment': '停止部署', chat: '模型试聊', 'benchmark-default': '评测生成设置',
 }
 export function workspaceTasks(context: StateContext) {
@@ -29,7 +29,7 @@ export function getTask(store: OwnedStore, scope: string, id: string) { return s
 export function workspaceState(context: StateContext) {
   const tasks = workspaceTasks(context), activeTaskId = context.store?.get(activeKey(keyFor(context))) ?? null
   const plan = context.store ? readPlan(context) : undefined
-  if(!tasks.length&&plan)tasks.push({id:plan.id,revision:0,tool:'posttrain_plan',args:{action:'update',expectedRevision:plan.revision,...plan.request,projectId:plan.projectId,modelId:plan.modelId,datasetId:plan.datasetId,...(plan.recipeId?{recipeId:plan.recipeId}:{}),...(plan.trainingOptions?{trainingOptions:plan.trainingOptions}:{})},title:'训练草案',updatedAt:plan.updatedAt,source:'conversation'})
+  if(!tasks.length&&plan)tasks.push({id:plan.id,revision:0,tool:'posttrain_plan',args:{action:'update',expectedRevision:plan.revision,...plan.request,projectId:plan.projectId,modelId:plan.modelId,datasetId:plan.datasetId,...(plan.recipeId?{recipeId:plan.recipeId}:{}),...(plan.recipeSourceId!==undefined?{recipeSourceId:plan.recipeSourceId}:{}),...(plan.trainingOptions?{trainingOptions:plan.trainingOptions}:{})},title:'训练草案',updatedAt:plan.updatedAt,source:'conversation'})
   const selected = tasks.find(t => t.id === (context as any).workbenchTaskId) ?? tasks.find(t => t.id === activeTaskId) ?? tasks[0]
   return { revision: hashValue([tasks, plan?.revision]), activeTaskId, tasks: tasks.map(({args, ...task})=>({...task,operation:args.request?.operation??task.run?.operation??null})), selectedTask: selected ? {...selected,canExecute:!!selected.run && selected.preparedArgsDigest===hashValue(selected.args)} : null, planRevision: plan?.revision ?? null }
 }
@@ -47,10 +47,20 @@ export function saveDraft(context: OperationContext, input: { taskId: string; ex
     if (input.tool === 'posttrain_plan') {
       const plan = readPlan(context)
       if (plan) {
-        for (const field of ['goal', 'successCriteria', 'method', 'resourcePreference', 'budget', 'constraints'] as const)
+        // Only the first save of an explicit new UI draft starts a fresh training intent.
+        // Keep revisions monotonic and old executions immutable; normal edits/autosaves
+        // must retain this intent so native retries keep their original identity.
+        if (!previous && input.args.action === 'start') {
+          plan.id = randomUUID(); plan.ui = null; plan.workbench = 'not-published'
+          plan.projects = []; plan.models = []; plan.datasets = []; plan.capacity = null
+          plan.pages = { projects: { next: null, truncated: false }, models: { next: null, truncated: false }, datasets: { next: null, truncated: false } }
+          plan.missing = []; plan.executionAuthorized = false
+        }
+        for (const field of ['goal', 'successCriteria', 'method', 'resourcePreference', 'budget', 'constraints', 'trainingObjective', 'updateMethod'] as const)
           plan.request[field] = String(input.args[field] ?? '')
-        for (const field of ['projectId', 'modelId', 'datasetId', 'recipeId', 'trainingOptions', 'modelPage', 'datasetPage'] as const)
+        for (const field of ['projectId', 'modelId', 'datasetId', 'recipeId', 'recipeSourceId', 'trainingOptions', 'modelPage', 'datasetPage'] as const)
           (plan as any)[field] = Object.hasOwn(input.args, field) ? clone(input.args[field]) : field === 'trainingOptions' ? {} : ['modelPage','datasetPage'].includes(field) ? 1 : null
+        if(!Object.hasOwn(input.args,'recipeSourceId'))delete plan.recipeSourceId
         plan.operation = randomUUID(); plan.revision++; plan.updatedAt = row.updatedAt; plan.confirmation = null
         plan.phase = 'draft-ready'; plan.executionReady = false; plan.blockers = ['草稿已修改，请刷新校验后重新确认训练规划']
         plan.checks = plan.checks.map(check => ({ ...check, state: 'pending' as const }))
@@ -84,7 +94,7 @@ export function observeOperation(context: OperationContext, tool: string, input:
     if (tool === 'posttrain_plan') {
       const plan = readPlan(context)
       if (plan) args = { action: 'update', expectedRevision: plan.revision, ...plan.request, projectId: plan.projectId, modelId: plan.modelId, datasetId: plan.datasetId,
-        ...(plan.recipeId ? { recipeId: plan.recipeId } : {}), ...(plan.trainingOptions ? { trainingOptions: plan.trainingOptions } : {}) }
+        ...(plan.recipeId ? { recipeId: plan.recipeId } : {}), ...(plan.recipeSourceId!==undefined?{recipeSourceId:plan.recipeSourceId}:{}), ...(plan.trainingOptions ? { trainingOptions: plan.trainingOptions } : {}) }
     } else if (tool.endsWith('_prepare')) args = input
     const row: WorkspaceTask = { ...previous, id, revision: (previous?.revision ?? 0) + (!previous || hashValue(previous.args) !== hashValue(args) ? 1 : 0), tool: previous?.tool ?? baseTool, args: clone(args),
       title: taskTitles[input.request?.operation ?? output.operation ?? baseTool] ?? '后训练操作', updatedAt: new Date().toISOString(), source: context.origin ?? 'conversation',
