@@ -1,57 +1,110 @@
 [
   {
     "name": "posttrain-connect",
-    "title": "MCP 接入",
-    "description": "核对插件直接连接的公网 MCP 身份和私有凭据配置，不安装本地服务。"
+    "title": "连接和登录",
+    "description": "检查后训练插件、登录身份、MCP 工具与平台连接。用于无法登录、工具缺失或平台不可达。已连接后的项目权限管理交给项目技能。"
   },
   {
     "name": "posttrain-start",
-    "title": "任务入口",
-    "description": "按用户目的分流训练、已有模型评测、独立上传、题集导入、部署、试聊和查询；只补问该任务所需信息，不默认启动训练规划。"
+    "title": "后训练入口",
+    "description": "后训练目标尚不明确，或需梳理跨数据、训练、部署、评测的流程时，确定下一步和停止点。目标明确时直接选对应技能。",
+    "references": [
+      "workflow.md"
+    ]
   },
   {
     "name": "posttrain-project",
-    "title": "项目接入",
-    "description": "核对当前身份、项目和平台角色。"
+    "title": "项目管理",
+    "description": "查项目、权限、资源池、报价或跨任务清单，管理成员、邀请、项目 Token 和默认评测配置。单个任务的进度用监控技能。",
+    "references": [
+      "public-api.md"
+    ]
   },
   {
     "name": "posttrain-model",
-    "title": "模型选择",
-    "description": "查询项目模型，按登记来源或公开 HF/ModelScope 仓库导入并核对固定清单与额度。"
+    "title": "模型准备",
+    "description": "查找可训练或可部署的模型、核实训练输出版本、下载产物，处理模型导入、下载和退役。只取版本或文件时到此为止。",
+    "references": [
+      "public-api.md"
+    ]
   },
   {
     "name": "posttrain-data",
-    "title": "数据准备",
-    "description": "独立上传训练集或导入本地题集；不要求模型选择或训练草案。"
+    "title": "数据与题集",
+    "description": "单独上传训练或评测数据、转换格式、建本地题库、从公共网址导入或冻结云端题集，核对下载和归档。登记完成即停。",
+    "references": [
+      "public-api.md"
+    ]
   },
   {
     "name": "posttrain-plan",
-    "title": "方案生成",
-    "description": "仅为明确的训练/微调任务生成和确认草案，不作为上传、题集导入、部署或评测的前置条件。"
+    "title": "训练规划",
+    "description": "拟定或修改训练方案，选配方、模型、数据、算力和参数，校验并确认草案。只要求规划时止于草案，明确开跑再转训练执行。"
   },
   {
     "name": "posttrain-train",
-    "title": "训练提交",
-    "description": "冻结确认的配方和参数，经原生审批提交训练并追踪实际结果。"
+    "title": "训练执行",
+    "description": "提交、续训或取消云端训练，按审批执行并核对交付。只改方案用规划技能，只停提醒用协助技能，提交结果未知先核对原请求。",
+    "references": [
+      "telemetry.md",
+      "training-observation.md",
+      "reply-training.md"
+    ],
+    "replyGuide": "reply-training.md"
   },
   {
     "name": "posttrain-monitor",
-    "title": "进度查询",
-    "description": "在右侧持续观察训练、数据检查、评测和部署的真实状态。"
+    "title": "监控与结果",
+    "description": "单次查询已有任务的进度、阶段、日志、指标或最终结果，分析损失与 GPU 采样。只读取当前事实，持续通知及取消提醒交给协助技能。",
+    "references": [
+      "telemetry.md",
+      "training-observation.md",
+      "reply-monitoring.md"
+    ],
+    "replyGuide": "reply-monitoring.md"
   },
   {
     "name": "posttrain-evaluate",
-    "title": "评测",
-    "description": "评测已有模型或独立导入题集；无需训练草案或训练数据，按请求范围停止。"
+    "title": "模型评测",
+    "description": "运行、调整或取消单次评测，核对题集、生成预算、逐题得分，排查零分、解析失败和截断。跨评测选版本用实验对比。",
+    "references": [
+      "public-api.md",
+      "reply-evaluation.md"
+    ],
+    "replyGuide": "reply-evaluation.md"
   },
   {
     "name": "posttrain-deploy",
-    "title": "部署和试聊",
-    "description": "独立部署已有模型、试聊与停止服务；不要求训练或题集。"
+    "title": "部署与试聊",
+    "description": "部署现有模型、试聊就绪服务、停止推理并确认资源回收。复用已有部署，单独试聊无需新建服务。",
+    "references": [
+      "public-api.md",
+      "reply-serving.md"
+    ],
+    "replyGuide": "reply-serving.md"
   },
   {
     "name": "posttrain-recover",
-    "title": "异常与恢复",
-    "description": "核对未知结果、取消和资源收尾。"
+    "title": "恢复与收尾",
+    "description": "排查卡住、排队超时、提交结果未知或失败的任务。按原记录关联 Trace、区分历史与当前原因，恢复上传、归档或核实资源释放。",
+    "references": [
+      "telemetry.md",
+      "reply-diagnostics.md"
+    ],
+    "replyGuide": "reply-diagnostics.md"
+  },
+  {
+    "name": "posttrain-compare",
+    "title": "实验对比",
+    "description": "对照多次评测或训练轮次，核验可比性、逐题得失与版本谱系，记录实验和选型决策。单次评分解读用评测技能。",
+    "references": [
+      "reply-comparison.md"
+    ],
+    "replyGuide": "reply-comparison.md"
+  },
+  {
+    "name": "posttrain-assist",
+    "title": "任务协助",
+    "description": "持续跟踪指定任务、接手工作台交接、处理后台变化通知，或停止本会话提醒。适用于训练、部署和评测，停止订阅保留云任务。"
   }
 ]

@@ -11,6 +11,9 @@ export type OperationContext = Pick<ToolContext, 'store' | 'signal' | 'timeoutMs
   operationScope?: string
   tools: Pick<ToolContext['tools'], 'invoke'>
   workbenchTaskId?: string
+  beforeCloudDispatch?: () => void
+  recipeProgress?: (waiting: boolean) => void
+  onAccepted?: () => void
   origin?: 'conversation' | 'visual'
 }
 type Operation = (input: any, context: OperationContext) => Promise<ToolResult>

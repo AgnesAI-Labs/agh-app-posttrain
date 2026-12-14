@@ -1,9 +1,14 @@
 import type { OperationContext as ToolContext } from '../operations/context.js'
 import type { ToolResult } from '@agnes/plugin-runtime'
 import { defineOperation as defineTool } from '../operations/context.js'
+import {hasPlacement,validatePlacement} from '../contracts/placement.js'
+import {trainingAxes,recipeMatchesAxes} from '../contracts/training-requirements.js'
+import { validateTrainingOptions } from '../contracts/training-options.js'
 import { Type } from '@sinclair/typebox'
 import { PlanInput, PENDING, type Candidate, type Plan } from './contracts.js'
-import { begin, derive, read, save } from './state.js'
+import { PlanValidation } from './validation.js'
+import { coldRecipe, readBatch, readFailure } from '../queries/read-batch.js'
+import { begin, confirmValidated, derive, keyFor, read, save } from './state.js'
 import type { PresentWorkbench } from '../workbench.js'
 import { publish } from './workbench.js'
 
@@ -41,11 +46,26 @@ function catalog(value: Record<string, unknown>, kind: 'projects' | 'models' | '
   if (next !== undefined && next !== null && (!Number.isInteger(next) || Number(next) < 1 || Number(next) > 100000)) throw new Error('MCP_CONTRACT_MISMATCH')
   return { rows, next: typeof next === 'number' ? next : null, truncated: items.length > 40 }
 }
+/** Resolve only the selected version, following server cursors within a bounded read budget. */
+async function selectedCatalog(context: ToolContext, tool: string, kind: 'models'|'datasets', args: Record<string, any>, selected: string|null) {
+  let page=Number(args.page??1), current:ReturnType<typeof catalog>|undefined
+  const visited=new Set<number>()
+  for(let count=0;count<100;count++){
+    if(visited.has(page))throw Error('MCP_CATALOG_CURSOR_CYCLE')
+    visited.add(page)
+    current=catalog(await query(context,'research',tool,{...args,page}),kind,selected)
+    if(!selected||current.rows.some(row=>row.id===selected)||current.next===null)return {...current,page,incomplete:false}
+    if(visited.has(current.next))throw Error('MCP_CATALOG_CURSOR_CYCLE')
+    if(count===99)return {...current,page,incomplete:true}
+    page=current.next
+  }
+  throw Error('MCP_CATALOG_UNAVAILABLE')
+}
 function output(plan: Plan | undefined) {
   const snapshot = plan ? (({ operation: _operation, ui: _ui, ...rest }) => rest)(plan) : undefined
   const value = snapshot ? { ...snapshot, pending: PENDING,
-    conversationGuidance: '聊天只用简短自然语言询问缺失需求、说明需用户处理的阻塞或确认草案。右侧仅展示实际发生或正在执行的步骤与结果；revision、详细 ID 和开发对接说明保留在工具记录中，不向用户展示。不要在聊天复述操作日志或进度表，不创建自定义选择卡片。',
-    next: snapshot.phase === 'waiting-input' ? '用 AGH 原生多轮对话补全 missing；调用 update 保存。不要创建选择卡片。' : snapshot.phase === 'draft-ready' ? '在对话中请用户确认规划；confirm 仅记录意向，不启动训练。' : snapshot.phase === 'confirmed-draft' ? '用户明确要求开始训练时执行 posttrain_training_prepare，然后单独申请 posttrain_training_submit 原生审批。只确认规划不能自动提交。预算和自选卡仍待对接；配方及参数按已确认草案冻结。' : '以实际阻塞和待对接表为准。' }
+    conversationGuidance: '聊天只用简短自然语言询问缺失需求、说明需用户处理的阻塞或确认草案。右侧仅展示实际发生或正在执行的步骤与结果；按需给出项目、任务和输出版本标识，便于在工作台对应。不要在聊天复述操作日志或进度表，不创建自定义选择卡片。',
+    next: snapshot.phase === 'waiting-input' ? '用 AGH 原生多轮对话补全 missing；调用 update 保存。不要创建选择卡片。' : snapshot.phase === 'draft-ready' ? '在对话中请用户确认规划；confirm 仅记录意向，不启动训练。' : snapshot.phase === 'confirmed-draft' ? '用户明确要求开始训练时执行 posttrain_training_prepare，然后单独申请 posttrain_training_submit 原生审批。只确认规划不能自动提交。硬预算与费用结算未接入；结构化选卡来自项目资源目录，配方及参数按已确认草案冻结。' : '按实际阻塞原因说明下一步。' }
     : { state: 'not-started', next: '仅当用户要求训练或训练规划时调用 posttrain_plan action=start；其他任务使用 posttrain_task_route 的独立入口。' }
   return { content: [{ type: 'text' as const, text: JSON.stringify(value) }], structured: value }
 }
@@ -55,12 +75,23 @@ export const planReadTool = defineTool({
   meta: { isReadOnly: true, isDestructive: false, isConcurrencySafe: true, isOpenWorld: false, replay: 'safe', requiresApproval: 'never' },
   async execute(_input, context) { context.signal.throwIfAborted(); return output(read(context)) },
 })
-export function createPlanTool(present?: PresentWorkbench) { return defineTool({
+export function createPlanTool(present?: PresentWorkbench, loginEpoch?: () => Promise<string>) {
+  const validation = new PlanValidation()
+  return defineTool({
   name: 'posttrain_plan',
-  description: 'Only for explicit training or training-planning requests; never a prerequisite for upload, benchmark import, deployment or evaluation. Build/update a persisted training plan from public project MCP read-only queries, and automatically publish planning progress ONLY to the right workbench. Follow posttrain-start/posttrain-plan Skill. Use native Agent conversation to fill missing fields; no custom selection cards. Chat only asks concise questions or confirms intent; do not repeat progress, tool logs or revisions in chat. start is idempotent; update/refresh/confirm require current expectedRevision from posttrain_plan_read. IDs/pages must come from actual catalogs. confirm records intent, NEVER authorizes or submits training. No resource writes.',
+  description: 'Only for explicit training or training-planning requests; never a prerequisite for upload, benchmark import, deployment or evaluation. Build/update a persisted training plan from public project MCP read-only queries, and publish planning progress to the panel and associated console task space. Follow posttrain-start/posttrain-plan Skill. Use native Agent conversation to fill missing fields; no custom selection cards. Ask concise questions, confirm intent and report useful outcomes or blockers; include resource identities when needed. start is idempotent; update/refresh/confirm require current expectedRevision from posttrain_plan_read. IDs/pages must come from actual catalogs. Select recipeId from the current project list_training_recipes items first. Derive its trainingObjective, updateMethod and datasetFormat; validate all supplied axes and overrides against that exact recipe. Custom UI state keeps the base recipeId, not a fabricated custom identifier. Preserve the legacy method field only for old plans. confirm records intent, NEVER authorizes or submits training. Optional placement must match list_training_resources. No resource writes.',
   parameters: PlanInput,
   meta: { isReadOnly: false, isDestructive: false, isConcurrencySafe: false, isOpenWorld: true, replay: 'idempotent', requiresApproval: 'never' },
   async execute(input, context) {
+    const scope = keyFor(context)
+    const epoch = context.origin === 'visual' && loginEpoch ? await loginEpoch() : undefined
+    context.signal.throwIfAborted()
+    const previous = read(context)
+    if (validation.take(scope, previous, input, epoch, context.workbenchTaskId)) {
+      const plan = confirmValidated(context, previous!, input.confirmation!)
+      await publish(context, plan, present)
+      return output(plan)
+    }
     const { plan, existing } = begin(context, input)
     if (existing) return output(plan)
     await publish(context, plan, present)
@@ -71,40 +102,59 @@ export function createPlanTool(present?: PresentWorkbench) { return defineTool({
       try {
         await task(); context.signal.throwIfAborted()
         check.state = 'done'; check.description = '真实只读接口查询成功'; check.checkedAt = new Date().toISOString()
-      } catch {
+      } catch (error) {
         context.signal.throwIfAborted()
-        check.state = 'error'; check.description = '真实 MCP 查询失败或契约不匹配；请检查连接/授权后 refresh'
-        plan.blockers.push(`${check.label}失败；未使用历史成功记录代替本次查询`)
+        const failure = readFailure(id, error)
+        check.state = 'error'; check.description = coldRecipe(failure) ? '平台暂未返回训练配方，配置已保留。请稍后重试。' : '平台查询未完成，尚无法判断训练配置是否有效；请重试或检查权限。'
+        check.failure = { query: failure.query, code: failure.code, ...(failure.status ? { status: failure.status } : {}) }
+        plan.blockers.push(check.description)
       }
       save(context, plan); await publish(context, plan, present)
     }
     await run('identity', async () => {
       for (const provider of ['research'] as const) {
-        const identity = await query(context, provider, 'check_connection')
+        const [identity] = await readBatch([{name:'check_connection',read:()=>query(context, provider, 'check_connection')}],context.signal)
         if (identity.remoteHealth !== 'reachable' || typeof identity.subject !== 'string' || !/^[a-f0-9]{64}$/.test(identity.subject)) throw new Error('MCP_IDENTITY_INVALID')
       }
     })
     if (!plan.blockers.length) await run('catalog', async () => {
-      const projects = catalog(await query(context, 'research', 'list_projects'), 'projects', plan.projectId)
+      const [projectResult, models] = await readBatch([
+        {name:'list_projects',read:()=>query(context, 'research', 'list_projects')},
+        {name:plan.projectId?'list_project_models':'list_base_models',read:()=>selectedCatalog(context,plan.projectId?'list_project_models':'list_base_models','models',{...(plan.projectId?{projectId:plan.projectId}:{}),page:plan.modelPage},plan.modelId)},
+      ],context.signal)
+      const projects = catalog(projectResult, 'projects', plan.projectId)
       plan.projects = projects.rows; plan.pages.projects = { next: null, truncated: projects.truncated }
-      const models = catalog(await query(context, 'research', plan.projectId ? 'list_project_models' : 'list_base_models', { ...(plan.projectId ? { projectId: plan.projectId } : {}), page: plan.modelPage }), 'models', plan.modelId)
-      plan.models = models.rows; plan.pages.models = { next: models.next, truncated: models.truncated }
+      plan.modelPage=models.page; if(models.incomplete)plan.blockers.push('模型目录仍有后续分页，请重新校验以继续查找所选版本'); plan.models = models.rows; plan.pages.models = { next: models.next, truncated: models.truncated }
     })
     if (!plan.blockers.length && plan.projectId && plan.projects.some(item => item.id === plan.projectId)) await run('project', async () => {
-      const datasets = catalog(await query(context, 'research', 'list_datasets', { projectId: plan.projectId, page: plan.datasetPage }), 'datasets', plan.datasetId)
-      plan.datasets = datasets.rows; plan.pages.datasets = { next: datasets.next, truncated: datasets.truncated }
-      try {
-      const capacity = await query(context, 'ops', 'read_capacity', { projectId: plan.projectId })
-      if (capacity.supportedPurpose !== 'eval_run') throw new Error('MCP_CAPACITY_PURPOSE_MISMATCH')
-      plan.capacity = { purpose: 'eval_run', cpuTotal: typeof capacity.cpuTotal === 'number' ? capacity.cpuTotal : null,
-        gpuTotal: typeof capacity.gpuTotal === 'number' ? capacity.gpuTotal : null,
-        gpuAvailability: typeof capacity.gpuAvailability === 'string' ? capacity.gpuAvailability.slice(0, 64) : 'unknown',
-        observedAt: typeof capacity.observedAt === 'string' ? capacity.observedAt.slice(0, 64) : new Date().toISOString() }
-
-      } catch { plan.capacity = null }
+      const [inputs, recipes, datasets, resources] = await readBatch([
+        {name:'read_training_inputs',read:()=>query(context, 'research', 'read_training_inputs', { projectId: plan.projectId })},
+        {name:'list_training_recipes',read:()=>query(context, 'research', 'list_training_recipes', { projectId: plan.projectId })},
+        {name:'list_datasets',read:()=>selectedCatalog(context,'list_datasets','datasets',{projectId:plan.projectId,page:plan.datasetPage},plan.datasetId)},
+        {name:'list_training_resources',read:()=>hasPlacement(plan)?query(context,'research','list_training_resources',{projectId:plan.projectId}):Promise.resolve(null)},
+      ],context.signal,context.recipeProgress)
+      if(resources)validatePlacement(plan,resources.items as Record<string,any>[])
+      if (!Array.isArray(inputs.models) || !Array.isArray(inputs.datasets)) throw Error('MCP_CONTRACT_MISMATCH')
+      plan.models = plan.models.filter(row => (inputs.models as unknown[]).includes(row.id))
+      if (!Array.isArray(recipes.items)) throw Error('MCP_CONTRACT_MISMATCH')
+      if (plan.recipeId || plan.request.trainingObjective || plan.request.updateMethod || Object.keys(plan.trainingOptions ?? {}).length) {
+        const recipe = (recipes.items as Record<string, unknown>[]).find(row => row.recipeId === plan.recipeId)
+        if (!recipe) plan.blockers.push('所选训练配方当前不可用，请重新选择训练配方')
+        else if (!recipeMatchesAxes(recipe,trainingAxes(plan.request))) plan.blockers.push('训练目标、参数更新方式与配方不匹配，请重新选择')
+        else {
+          if(typeof recipe.trainingObjective==='string')plan.request.trainingObjective=recipe.trainingObjective
+          if(typeof recipe.updateMethod==='string')plan.request.updateMethod=recipe.updateMethod
+          try { validateTrainingOptions(plan.trainingOptions ?? {}, recipe.options ?? {}) }
+          catch { plan.blockers.push('自定义训练参数不符合当前项目配方，请重新检查') }
+        }
+      }
+      plan.datasetPage=datasets.page; if(datasets.incomplete)plan.blockers.push('数据目录仍有后续分页，请重新校验以继续查找所选版本'); plan.datasets = datasets.rows.filter(row => (inputs.datasets as unknown[]).includes(row.id));
+      const recipe=(recipes.items as Record<string,unknown>[]).find(row=>row.recipeId===plan.recipeId),chosen=plan.datasets.find(row=>row.id===plan.datasetId)
+      if(recipe?.datasetFormat&&chosen&&chosen.format!==recipe.datasetFormat)plan.blockers.push('训练数据格式与配方要求不匹配，请重新选择训练数据'); plan.pages.datasets = { next: datasets.next, truncated: datasets.truncated }
     })
     derive(plan, input.action === 'confirm' ? input.confirmation : undefined)
     save(context, plan); await publish(context, plan, present)
+    validation.remember(scope, plan, epoch, context.workbenchTaskId)
     return output(plan)
   },
 }) }

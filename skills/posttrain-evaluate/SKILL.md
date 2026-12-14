@@ -1,20 +1,26 @@
 ---
 name: posttrain-evaluate
-description: 评测已有模型或独立导入题集；无需训练草案或训练数据，按请求范围停止。
+description: 运行、调整或取消单次评测，核对题集、生成预算、逐题得分，排查零分、解析失败和截断。跨评测选版本用实验对比。
 ---
 
-# 后训练评测题集
+# 评测已有模型
 
-明确评测已有模型时，不创建训练草案、不提交训练。先用 posttrain_project_read 核对项目与可部署模型，分别准备推理服务和题集：部署用 modelVersionId，不要求 trainingRunId。复用本会话已有就绪 deploymentRunId 与 benchmarkRunId 可直接准备 evaluation；没有受控记录时说明限制并确认所需部署/登记。只要冒烟就不扩为全量；只要题集导入则导入完成即止。
+## 核对评测条件
 
-本地文件或会话附件通过 posttrain_eval_prepare(path,inputFormat,benchmarkId,name,expectedCases) 全量严格转换。支持 Alpaca 和公开 benchmark-cases-v1 顶层文本用例。生成 benchmark.json/cases.jsonl，用例为 caseId/input.prompt/reference.expected。任一坏行或条数不符停止，不删行、不截断，不复用训练数据集记录。
+只分析已有成绩时直接进入结果分析。只登记题集用 `posttrain-data`，多次评测选型用 `posttrain-compare`。
 
-使用 runId/specDigest 调用 posttrain_eval_import，经本插件自身的原生审批，保存到本插件内置题库。没有 eval_import_benchmark、eval_list_assets、Eval 服务或动态模块依赖，不要求安装 Eval。posttrain_eval_status 从自身持久快照校验版本、摘要与全部条数。导入成功后即使转换目录丢失也可查询；同一请求重复导入只核对既有快照。提交失败沿原记录处理，不能盲目换请求。
+复用同项目就绪的 deploymentId 和冻结的 benchmarkVersionId，也可分别使用本空间 deploymentRunId、benchmarkRunId。每个对象只给一种引用。核实模型版本、readiness、过期时间、题集范围、评分器、模板和摘要。无需训练草案，禁止使用任意外部推理地址。缺少部署或题集时仅在用户要求范围内转相应技能并分别审批。
 
-旧 registry=eval-local 记录是历史外部登记，不等于独立题库 ready。用户要求独立迁移时从原始数据重新 prepare，再导入自身题库；不能读取或修改 Eval 私有数据库，不能把旧成功标记直接升级成独立成功。所有实际步骤仍归并到一个后训练工作台，不增加静态页。
+- 冻结前读 `list_benchmark_catalog` 和 `read_benchmark_generation_default`。maxCompletionTokens 与停止词的数量、长度和唯一性遵守工具约束。生成预算还受评分器、项目策略、模型及部署输出上限约束。stopSequences 仅在支持时指定，省略继承策略，[] 禁用自定义停止词，保留 EOS。`benchmark-default` 可单独调整 maxCompletionTokens 或 stopSequences，null 恢复默认。更改默认值单独审批，调整已有快照预算要另行冻结。
+- 预检用 `check_benchmark_context` 传 projectId、benchmarkVersionId、targetId 及实际评测范围 caseLimit，按 nextOffset 续查，可预览 maxCompletionTokens。只估算文本，不推理、不改配置。contextIncludesTemplate=false 时，within_text_budget 不能保证含聊天模板仍能放下。
+- 用 `list_benchmark_resource_profiles` 核对 supported、available、maxAllocatableShards 和 unavailableReason。缺测不视为空闲。未指定规格且无租约时省略 resourceProfile，由平台分配和回收，不能套用租约枚举或擅自指定 CPU。
 
-只要求导入/登记时到 independentReady=true 即停止。未经明确要求不能提交训练、Smoke、Full、部署或申请资源。
+## 资源与执行
 
-用户后续明确要求云端评测时，可先 posttrain_cloud_prepare(request={operation:"freeze-benchmark",projectId,name,localBenchmarkRunId:本会话独立题集runId,scorer:目录真实评分器})。后端读取自身完整快照并转换全部 cases，再由 posttrain_cloud_execute 单独审批冻结。超过 1000 条或 2 MiB 拒绝，不能截断；数据集上传的用途映射未修复时不自动回退上传。云端返回的 benchmarkRunId 才供原 evaluation 流程引用，本地 bmv_ 版本不能冒充云端 UUID。部署 cap 覆盖冻结输出预算，评测继续按平台原生接口和审批。当前精确匹配快照不代表开放生成主观质量验收。
+`list_benchmark_leases` 传 unboundOnly=true，按 nextOffset 翻页。只选 selectable=true、有效、未绑定、未释放且未申请释放的匹配租约。leaseId 与本地 leaseRunId 互斥。有租约时沿用其规格。`lease-acquire` 和 `lease-release` 需分别审批，插件申请默认 3600 秒，用 `read_lease` 核实实际释放。eval_run 不可用于训练锁卡。
 
-冻结前可用 read_benchmark_generation_default(projectId,scorer) 及 list_benchmark_catalog 查看真实生成策略。maxCompletionTokens 的公网上限为 8192，实际不得超过该项目策略；stopSequences 为最多 4 个互不重复的 1..64 字符字符串，仅在 customStopSequencesSupported=true 时提供。省略表示继承策略，[] 表示仅模型 EOS，不要混为一谈。二者在 freeze-benchmark 中冻结并在审批前展示；不能默默更改已登记题集。benchmark-default 支持 1..8192 或 null 以恢复平台默认，仍需 owner/admin 与单独原生审批。只要求登记则不提交评测。
+`evaluation` 全量通常省略 caseLimit，冒烟测试只跑用户指定范围。只要求登记题集时不执行评测。用户要求调整或取消时分别审批 `evaluation-scale`、`evaluation-cancel`，本地评测记录也可用 `posttrain_cloud_cancel`。
+
+## 分析结果
+
+以 cloudJobId 读取 `read_evaluation`，运行中核对 completedCases/totalCases 和 partialMetrics。完成后分页查全 `read_evaluation_cases`、`read_evaluation_logs`，按 summaryMetrics 核对总数、有效分数、失败原因、模型与题集范围。结合 verdict、解析结果、lengthLimitedCases、finish_reason=length、usage 和 traceRef 排查截断。区分执行失败、零分与未评分。不自动增加预算、重跑或声称可逐题恢复。

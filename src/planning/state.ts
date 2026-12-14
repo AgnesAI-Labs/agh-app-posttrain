@@ -6,11 +6,12 @@ import { trainingRequirementError } from '../contracts/training-requirements.js'
 export type StateContext = Pick<ToolContext, 'store' | 'operationScope'> & { session?: Pick<NonNullable<ToolContext['session']>, 'key' | 'lane'> }
 export const sessionScope = (key: string, lane: string) => `plan:${createHash('sha256').update(JSON.stringify([key, lane])).digest('hex')}`
 export const bindingKey = (key: string, lane = 'main') => `console-binding:${sessionScope(key,lane)}`
+export const assistBindingKey = (key: string, lane = 'main') => `assist-conversation:${sessionScope(key,lane)}`
 export function keyFor(context: StateContext): string {
   if (context.operationScope) return context.operationScope
   if (!context.session) throw Error('POSTTRAIN_SCOPE_REQUIRED')
-  const link = context.store?.get(bindingKey(context.session.key,context.session.lane)) as {scope?:string}|undefined
-  return link?.scope ?? sessionScope(context.session.key,context.session.lane)
+  // Legacy association records are retained for history but never redirect ordinary chat operations.
+  return sessionScope(context.session.key,context.session.lane)
 }
 export function read(context: StateContext): Plan | undefined {
   if (!context.store) throw new Error('POSTTRAIN_STORE_UNAVAILABLE')
@@ -44,10 +45,17 @@ export function begin(context: ToolContext, input: PlanInput): { plan: Plan; exi
       executionAuthorized: false, executionReady: false, resources: 'not-requested', ui: null, workbench: 'not-published',
     }
     current.operation = randomUUID()
-    if (input.recipeId !== undefined) current.recipeId = input.recipeId
+    if (input.projectId !== undefined && input.projectId?.toLowerCase() !== current.projectId) {
+      current.modelId = null; current.datasetId = null; current.recipeId = null; delete current.recipeSourceId; current.trainingOptions = {}
+      for(const k of ['site','gpuModel','gpuCount','preferredGpuModels'])delete (current as any)[k]
+      current.request.trainingObjective = ''; current.request.updateMethod = ''; current.request.method = ''
+    }
+    if(input.recipeId!==undefined){if(input.recipeSourceId===undefined&&input.recipeId!==current.recipeId)current.recipeSourceId=input.recipeId;current.recipeId=input.recipeId}
+    if(input.recipeSourceId!==undefined)current.recipeSourceId=input.recipeSourceId
+    for(const field of ['site','gpuModel','gpuCount','preferredGpuModels'] as const)if(Object.hasOwn(input,field))(current as any)[field]=input[field]
     if (input.trainingOptions !== undefined) current.trainingOptions = input.trainingOptions
     if (input.action === 'refresh' && current.workbench === 'unavailable') current.ui = null
-    for (const field of ['goal', 'successCriteria', 'method', 'resourcePreference', 'budget', 'constraints'] as const)
+    for (const field of ['goal', 'successCriteria', 'method', 'resourcePreference', 'budget', 'constraints', 'trainingObjective', 'updateMethod'] as const)
       if (input[field] !== undefined) current.request[field] = input[field].trim()
     if (input.projectId !== undefined && input.projectId !== current.projectId) {
       current.projectId = input.projectId?.toLowerCase() ?? null; current.datasetId = null; current.datasetPage = 1
@@ -64,6 +72,19 @@ export function begin(context: ToolContext, input: PlanInput): { plan: Plan; exi
   })
   return { plan, existing }
 }
+/** Confirm backend-validated intent with the same revision guard as a full check. */
+export function confirmValidated(context: ToolContext, previous: Plan, confirmation: string) {
+  context.signal.throwIfAborted()
+  return context.store!.transaction(() => {
+    const current = read(context)
+    if (!current || current.revision !== previous.revision || current.operation !== previous.operation) throw Error('POSTTRAIN_REVISION_CONFLICT')
+    current.operation = randomUUID()
+    derive(current, confirmation)
+    current.updatedAt = new Date().toISOString(); current.revision++
+    context.store!.set(keyFor(context), JSON.parse(JSON.stringify(current)))
+    return current
+  })
+}
 export function derive(plan: Plan, confirmation?: string) {
   const project = plan.projects.find(item => item.id === plan.projectId)
   const model = plan.models.find(item => item.id === plan.modelId)
@@ -76,12 +97,14 @@ export function derive(plan: Plan, confirmation?: string) {
   if (!plan.datasetId) plan.missing.push('训练数据集版本')
   if (trainingRequirementError(plan.request, plan.recipeId) === 'TRAINING_RECIPE_REQUIRED') plan.missing.push('训练配方')
   if (Object.keys(plan.trainingOptions ?? {}).length && !plan.recipeId) plan.missing.push('训练配方')
-  if (plan.projectId && !project) plan.blockers.push('所选项目不在本次可见目录中')
+  const checked = (id: string) => plan.checks.some(check => check.id === id && check.state === 'done')
+  const unavailable = plan.checks.some(check => ['identity','catalog','project'].includes(check.id) && check.state === 'error')
+  if (checked('catalog') && plan.projectId && !project) plan.blockers.push('所选项目不在本次可见目录中')
   if (project && !['owner', 'admin', 'editor'].includes(project.role ?? '')) plan.blockers.push('项目角色无训练编辑权限或角色未知；以服务端最终授权为准')
-  if (plan.modelId && (!model || !model.ready_at)) plan.blockers.push('基础模型版本未就绪或不在当前查询页；请核对页码')
-  if (plan.datasetId && (!dataset || dataset.state !== 'ready' || dataset.can_train !== true)) plan.blockers.push('数据集不属于当前项目/查询页，或尚未获准训练')
+  if (checked('catalog') && (!plan.projectId || checked('project')) && plan.modelId && (!model || !model.ready_at)) plan.blockers.push('基础模型版本未就绪或不在当前查询页；请核对页码')
+  if (checked('project') && plan.datasetId && (!dataset || dataset.state !== 'ready' || dataset.can_train !== true)) plan.blockers.push('数据集不属于当前项目/查询页，或尚未获准训练')
   const validation = plan.checks.find(check => check.id === 'validate')!
-  validation.state = plan.blockers.length ? 'error' : plan.missing.some(field => ['项目', '基础模型版本', '训练数据集版本'].includes(field)) ? 'pending' : 'done'
+  validation.state = unavailable ? 'pending' : plan.blockers.length ? 'error' : plan.missing.some(field => ['项目', '基础模型版本', '训练数据集版本'].includes(field)) ? 'pending' : 'done'
   validation.description = validation.state === 'done' ? '已核对目录中的版本、项目角色与 can_train；不代表质量验收' : '需要有效选择；不自动推断权限或质量验收'
   const requirements = plan.checks.find(check => check.id === 'requirements')!
   requirements.state = plan.missing.length ? 'active' : 'done'

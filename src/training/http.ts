@@ -4,7 +4,7 @@ export type RequestApi = (path: string, init?: { method?: 'GET' | 'POST' | 'DELE
 const requestErrorBrand = Symbol.for('@agh/posttrain-plugin/request-error/v1')
 export class RequestError extends IntegrationError {
   readonly [requestErrorBrand] = true
-  constructor(code: string, readonly outcome: 'rejected' | 'unknown', status?: number) { super(code, status) }
+  constructor(code: string, readonly outcome: 'rejected' | 'unknown', status?: number, readonly evidence?:Record<string,unknown>) { super(code, status) }
 }
 /** Profile runtimes and pinned tools can load separate copies of this class. Only our branded adapter errors certify refusal. */
 export function isRequestError(error: unknown): error is RequestError {

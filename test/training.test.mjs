@@ -75,10 +75,12 @@ test('frozen default training submits one durable job with the original key; can
 })
 test('unknown submission survives restart without a write and reconciles with exactly the same key', async () => {
   let fail = true
-  const f = fixture({ route: async (path, init) => { if (path.endsWith('/training-jobs') && init.method === 'POST' && fail) throw new RequestError('WRITE_OUTCOME_UNKNOWN', 'unknown') } })
+  const f = fixture({ route: async (path, init) => { if (path.endsWith('/training-jobs') && init.method === 'POST' && fail) throw new RequestError('internal_error', 'unknown',500,{code:'internal_error',causeCode:'5537',traceId:'synthetic-trace',requestTrace:{requestId:'synthetic-request'},token:'PRIVATE',message:'Bearer PRIVATE https://private.invalid'}) } })
   const record = f.engine.prepare('A', spec, null)
   const unknown = await f.engine.submit('A', record.id, record.digest, signal())
   assert.equal(unknown.phase, 'unknown')
+  assert.equal(unknown.lastError,'internal_error');assert.equal(unknown.errorEvidence.upstreamHttpStatus,500);assert.equal(unknown.errorEvidence.traceId,'synthetic-trace');assert.equal(unknown.errorEvidence.requestTrace.requestId,'synthetic-request')
+  assert.doesNotMatch(JSON.stringify(unknown.errorEvidence),/PRIVATE|private.invalid/);assert.equal(f.engine.get('A',record.id).errorEvidence.traceId,'synthetic-trace')
   const unknownView = executionSurface(unknown, 'unknown', 1)
   assert.deepEqual(unknownView.data.stages.map(step => step.id), ['prepared', 'submit'])
   assert.equal(unknownView.data.stages[1].status, 'unknown')
@@ -107,11 +109,25 @@ test('permission and data readiness changes refuse before submission; approval c
   await assert.rejects(tool.execute({ runId: job, specDigest: 'a'.repeat(64), platformDefaults: true }, { signal: signal() }), /NATIVE_APPROVAL_REQUIRED/)
 })
 test('confirmed recipe and all advertised training options freeze exactly, revalidate and recover with the same key',async()=>{
+ const dynamic=fixture({route:path=>path.endsWith('/training-recipes')?{items:[{recipeId:'team/dpo-full-v3',trainingObjective:'dpo',updateMethod:'full',datasetFormat:'alpaca-pairwise-v1',options:{learning_rate:{type:'number',minimum:0.00001,maximum:0.001}}}]}:path.includes('/datasets?')?{items:[{id:data,state:'ready',can_train:true,format:'alpaca-pairwise-v1'}]}:undefined})
+ const dynamicSpec={...spec,recipeId:'team/dpo-full-v3',trainingObjective:'dpo',updateMethod:'full',trainingOptions:{learning_rate:0.0002}}
+ await dynamic.engine.validate(dynamicSpec,signal())
+ await assert.rejects(dynamic.engine.validate({...dynamicSpec,updateMethod:'lora'},signal()),/AXES_MISMATCH/)
+ await assert.rejects(dynamic.engine.validate({...dynamicSpec,trainingOptions:{learning_rate:1}},signal()),/TRAINING_OPTIONS_INVALID/)
+ const badFormat=fixture({route:path=>path.endsWith('/training-recipes')?{items:[{recipeId:'team/dpo-full-v3',trainingObjective:'dpo',updateMethod:'full',datasetFormat:'alpaca-pairwise-v1',options:{}}]}:undefined})
+ await assert.rejects(badFormat.engine.validate({...dynamicSpec,trainingOptions:{}},signal()),/DATASET_FORMAT_MISMATCH/)
+ assert.equal([...dynamic.calls,...badFormat.calls].some(c=>c.method==='POST'),false)
+
  const options={learning_rate:{type:'number',minimum:0.000001,maximum:0.001},num_train_epochs:{type:'number',exclusiveMinimum:0,maximum:5},per_device_train_batch_size:{type:'integer',minimum:1,maximum:8},max_steps:{type:'integer',minimum:1,maximum:100},lora_rank:{type:'integer',minimum:1,maximum:32}}
  let advertised=options, offline=true
  const f=fixture({route:(path,init)=>path.endsWith('/training-recipes')?{items:[{recipeId:'sft-lora-v1',options:advertised}]}:init.method==='POST'&&offline?Promise.reject(new RequestError('WRITE_UNKNOWN','unknown')):undefined})
  const trainingOptions={learning_rate:0.0002,num_train_epochs:1.5,per_device_train_batch_size:2,max_steps:50,lora_rank:16}
  const configuration={...spec,recipeId:'sft-lora-v1',trainingOptions}
+ const cold=fixture({route:path=>path.endsWith('/training-recipes')?Promise.reject(new RequestError('recipe_observation_unavailable','rejected',503,{retryable:false})):undefined})
+ const pending=cold.engine.prepare('A',configuration,null)
+ await assert.rejects(cold.engine.submit('A',pending.id,pending.digest,signal()),{code:'recipe_observation_unavailable'})
+ assert.equal(cold.engine.get('A',pending.id).phase,'prepared')
+ assert.equal(cold.calls.some(c=>c.method==='POST'),false)
  const record=f.engine.prepare('A',configuration,null)
  assert.equal((await f.engine.submit('A',record.id,record.digest,signal())).phase,'unknown')
  const restored=fixture({store:f.store,route:(path)=>path.endsWith('/training-recipes')?{items:[{recipeId:'sft-lora-v1',options:advertised}]}:undefined})
@@ -133,6 +149,13 @@ test('confirmed recipe and all advertised training options freeze exactly, reval
  await assert.rejects(f.engine.validate(noRecipe.spec,signal()),/RECIPE/)
 })
 test('preparation validates the backend credential path and versions without writing remotely, refusing unsupported constraints', async () => {
+  let release
+  const ready=new Promise(resolve=>{release=resolve})
+  const parallel=fixture({route:async(path,init)=>{
+    if(path.includes('/datasets?')) { let abort;try{await Promise.race([ready,new Promise((_,reject)=>{abort=()=>reject(init.signal.reason);init.signal.addEventListener('abort',abort,{once:true})})])}finally{init.signal.removeEventListener('abort',abort)} }
+    if(path.endsWith('/inputs'))release()
+  }})
+  try { await parallel.engine.validate(spec,AbortSignal.timeout(3000));assert.equal(parallel.calls.some(call=>call.method==='POST'),false) } finally { release() }
   const f = fixture(); const context = { signal: signal(), session: { key: 'synthetic', lane: 'main' }, store: f.store,
     tools: { async invoke() { assert.fail('Native publication must not render a generic UI') } } }
   const plan = { id: 'synthetic', revision: 1, operation: 'synthetic', checks: [], updatedAt: '2026-12-04T00:00:00Z', phase: 'confirmed-draft', projectId: project, modelId: model, datasetId: data, modelPage: 1, datasetPage: 1,
@@ -331,7 +354,8 @@ test('evaluation upload converts exact Alpaca bytes into benchmark cases, preser
     const raw = Buffer.from(input)
     await assert.rejects(benchmarkSource({ name: 'invalid.jsonl', size: raw.length, async read() { return raw } }, 'alpaca-sft-v1', signal()), /CASES_INVALID/)
   }
-  await assert.rejects(benchmarkSource({ ...file, size: 32 * 1024 * 1024 + 1, read: () => assert.fail('Read beyond limit') }, 'alpaca-sft-v1', signal()), /LIMIT_32_MIB/)
+  await assert.rejects(benchmarkSource({ ...file, size: 64 * 1024 * 1024 + 1, read: () => assert.fail('Read beyond limit') }, 'alpaca-sft-v1', signal()), /LIMIT_64_MIB/)
+  await assert.rejects(benchmarkSource({ ...file, size: 32 * 1024 * 1024 + 1, read: () => assert.fail('Read beyond legacy limit') }, 'alpaca-sft-v1', signal(),'legacy-nested-v1'), /LIMIT_32_MIB/)
   const archivedEncodingSource = await benchmarkSource(file, 'alpaca-sft-v1', signal(), 'legacy-nested-v1')
   const { encoding: _legacyVersion, ...historical } = archivedEncodingSource.conversion
   const restoredLegacy = await restoreBenchmarkSource(file, { format: 'benchmark-cases-v1', conversion: historical }, signal())
@@ -345,6 +369,68 @@ test('evaluation upload converts exact Alpaca bytes into benchmark cases, preser
 })
 
 test('aggregate observation keeps trainer completion distinct from delivery and falls back safely when details lag',async()=>{
+  const {workloadObservation}=await import('../src/training/observations.ts')
+  const points=Array.from({length:128},(_,i)=>({step:i+23,value:i===77?0:((i*73)%223)/100,observedAt:'2026-12-14T02:00:00Z',source:'native_workflow_logs'}))
+  const raw={workloadId:job,kind:'training',state:'succeeded',terminal:true,lossSeries:points,series:[{name:'unfamiliar_measure',points:points.map(({step,value})=>({step,value}))}],replyCharts:[{mermaid:'UNTRUSTED'}]}
+  const read=async data=>workloadObservation(async()=>data,project,'training',job,signal())
+  const charted=await read(raw)
+  const tail=[0.83503347,1.27353501,1.17741358,2.18295169,0.91295987]
+  const check=await read({...raw,series:[],lossSeries:tail.map((value,i)=>({...points[i],step:46+i,value}))})
+  const metric=check.metricSummaries[0]
+  assert.equal(metric.lastFive.max.step,49)
+  assert.equal(metric.lastFive.min.step,46)
+  assert.equal(metric.lastFive.range,'0.835–2.183')
+  assert.match(metric.markdownRow,/0\.913\*\*/)
+  assert.equal(check.replyCharts,undefined)
+  assert.equal(charted.replyCharts.length,2,'Named series and native Loss use the same data-shaped projection')
+  for(const summary of charted.metricSummaries){
+    assert.equal(summary.sampleCount,128)
+    assert.deepEqual(summary.latest,{step:150,value:points.at(-1).value})
+    assert.equal(summary.min.value,0)
+    assert.ok(summary.markdownRow.startsWith('| **'+summary.metric+'** | **'+points.at(-1).value+'** (step 150)'))
+    assert.ok(summary.markdownRow.includes('0–'+summary.max.value+' · step 23–150 (n=128)'))
+    assert.equal(summary.max.value,Math.max(...points.map(p=>p.value)))
+    assert.ok(charted.replyCharts.some(c=>c.id===summary.chartId))
+  }
+  for(const chart of charted.replyCharts){
+    assert.deepEqual(JSON.parse(chart.mermaid.match(/line (\[[^\n]+\])/)[1]),points.map(p=>p.value),'Every original point, including zero, is preserved in order')
+    assert.equal(chart.sampleCount,128);assert.equal(chart.firstStep,23);assert.equal(chart.lastStep,150)
+    assert.match(chart.mermaid,/x-axis "step" 23 --> 150/)
+  }
+  assert.deepEqual((await read(raw)).replyCharts,charted.replyCharts,'The same task/window yields stable candidates')
+  assert.notEqual((await read({...raw,lossSeries:points.map((p,i)=>i===1?{...p,value:p.value+1}:p)})).replyCharts[1].id,charted.replyCharts[1].id)
+  for(const lossSeries of [[],points.slice(0,1),points.slice(0,4),points.filter((_,i)=>i!==50),[points[1],points[0]]]){
+    const observed=await read({...raw,series:[],lossSeries})
+    assert.equal(observed.replyCharts,undefined,'No fabricated history, duplicate-step trend or line across missing samples')
+    if(lossSeries.length===4)assert.deepEqual(observed.metricSummaries[0].latest,{step:26,value:points[3].value})
+    if(lossSeries.length===0)assert.equal(observed.metricSummaries,undefined)
+    assert.deepEqual(observed.lossSeries,lossSeries,'Unavailable chart does not discard the source facts')
+  }
+  const shortRun={...raw,series:[],lossSeries:points.slice(0,12)}
+  assert.equal((await read({...shortRun,trainer_summary:{total_steps:150}})).replyCharts,undefined)
+  assert.equal((await read({...shortRun,trainer_summary:{total_steps:40}})).replyCharts.length,1)
+  const untrusted=await read({...raw,lossSeries:[],series:[{name:'bad"\n%%{init: [click](https://example.test)}',points:points.slice(0,32)}]})
+  assert.doesNotMatch(untrusted.replyCharts[0].mermaid,/%%|https:|init:|click\]|UNTRUSTED/,'No upstream chart source or executable syntax is adopted')
+  await assert.rejects(read({...raw,lossSeries:[{...points[0],value:NaN}]}),/UPSTREAM_METRICS_INVALID/)
+
+  const {jobObservation}=await import('../src/training/contracts.ts')
+  const {mergeTrainingObservation}=await import('../src/training/live-observation.ts')
+  const attempt=jobObservation({id:job,state:'running',phase:'training',attempt_id:model,trainer_summary:null,attempts:[{attempt_id:model,state:'running',trainer_summary:{global_step:2,last_loss:.4,trend:[{step:2,loss:.4}]}}]})
+  assert.equal(mergeTrainingObservation(undefined,attempt).trainer_summary.last_loss,.4,'Advertised attempt summaries remain usable before top-level delivery')
+
+  const complete=jobObservation({id:job,state:'running',phase:'training',trainer_summary:{global_step:2,last_loss:0,epoch:0.5,trend:[{step:2,loss:0,learning_rate:0}],evaluation:[{step:2,loss:0.3,learning_rate:0.00001}],effective_options:{learning_rate:0.001,num_train_epochs:3,per_device_train_batch_size:4,max_steps:50,lora_rank:8,token:'PRIVATE'}},telemetry:{status:'available',source:'native_workflow_logs',reason:null,observed_at:'2026-12-08T08:00:00Z',phases:{upload_cos:{timestamp:'2026-12-08T08:00:00Z',phase:'cpu_publish_register',details:{bytes:0,total_bytes:4096,speed_bps:128,elapsed_seconds:1.2,cache_hit:false,secret:'PRIVATE'}}}}})
+  assert.equal(complete.trainer_summary.evaluation[0].learning_rate,0.00001)
+  assert.equal(complete.trainer_summary.effective_options.lora_rank,8)
+  assert.equal(complete.telemetry.phases.upload_cos.details.bytes,0)
+  assert.equal(complete.telemetry.phases.upload_cos.details.cache_hit,false)
+  assert.doesNotMatch(JSON.stringify(complete),/PRIVATE|token|secret/)
+  const retainedComplete=mergeTrainingObservation(complete,{...complete,trainer_summary:{global_step:3,last_loss:0.2,trend:[{step:3,loss:0.2}],evaluation:[{step:3,loss:0.25}]}})
+  assert.equal(retainedComplete.trainer_summary.evaluation.length,2)
+  assert.equal(retainedComplete.trainer_summary.effective_options.lora_rank,8)
+  assert.equal(retainedComplete.trainer_summary.trend[0].learning_rate,0)
+  const measured=jobObservation({id:job,state:'running',phase:'training',progress:{global_step:null,total_steps:50},telemetry:{phases:{trainer_step_observed:{timestamp:'2026-12-08T08:00:00Z',details:{global_step:3,loss:0.6,token:'PRIVATE'},secret:'PRIVATE'}}}})
+  assert.equal(mergeTrainingObservation(undefined,measured).progress.percent,6,'Optional observation telemetry supplies measured progress without waiting for logs or terminal summary')
+  assert.doesNotMatch(JSON.stringify(measured),/PRIVATE|token|secret/)
   let step=2,state='running',wrong=false
   const f=fixture({route:async(path)=>{
     if(path.includes('/workload-observations/'))return{workloadId:wrong?model:job,kind:'training',state,phase:'model_delivery',terminal:state==='succeeded',pollAfterSeconds:8,observedAt:'2026-12-07T00:00:00Z',progress:{unit:'steps',completed:step,total:6,percent:step/6*100,observedAt:'2026-12-07T00:00:00Z'},stageProgress:{unit:'bytes',completed:10,total:100,percent:10,observedAt:'2026-12-07T00:00:00Z'},stages:[{name:'archive',state:'running'}],metrics:[],reason:null}
@@ -392,4 +478,30 @@ test('built-in benchmark import preserves all 950 cases, is atomic/durable and n
     assert.equal((await run('posttrain_eval_status',{runId:legacy.id})).structured.independentReady,false)
     assert.ok(shown.every(f=>f.benchmarks.length===1))
   }finally{await rm(root,{recursive:true,force:true})}
+})
+
+test('accepted scheduling task announces handoff before a delayed presentation finishes',async()=>{
+ const f=fixture({state:'pending'})
+ const record=f.engine.prepare('A',spec,null),events=[]
+ let release
+ const rendering=new Promise(resolve=>{release=resolve})
+ const tool=trainingTools(async()=>f.engine,async()=>{events.push('presentation');await rendering;return true}).find(t=>t.name==='posttrain_training_submit')
+ const pending=tool.execute({runId:record.id,specDigest:record.digest,platformDefaults:true},{operationScope:'A',signal:signal(),approval:{},onAccepted:()=>events.push('accepted')})
+ for(let n=0;n<30&&!events.includes('presentation');n++)await new Promise(resolve=>setImmediate(resolve))
+ assert.deepEqual(events,['accepted','presentation'])
+ assert.equal(f.engine.get('A',record.id).phase,'pending')
+ release();await pending
+})
+
+test('1.4.50 selected cards freeze, revalidate and recover with the original key',async()=>{
+ let count=2,unknown=true
+ const f=fixture({route:(path,init)=>{if(path.endsWith('/training-resources'))return {items:[{site:'synthetic',gpuModel:'NVIDIA A100',gpuCount:count}]};if(path.endsWith('/training-jobs')&&init.method==='POST'){if(unknown)throw new RequestError('LOST','unknown');return observation()}}})
+ const input={...spec,site:'synthetic',gpuModel:'A100',gpuCount:2}
+ await f.engine.validate(input,signal());const r=f.engine.prepare('A',input,null)
+ count=1;await assert.rejects(f.engine.submit('A',r.id,r.digest,signal()),/COMPUTE_SELECTION_UNAVAILABLE/);assert.equal(f.calls.some(c=>c.method==='POST'),false)
+ count=2;assert.equal((await f.engine.submit('A',r.id,r.digest,signal())).phase,'unknown');unknown=false
+ assert.equal((await f.engine.submit('A',r.id,r.digest,signal(),true)).remoteId,job)
+ const writes=f.calls.filter(c=>c.method==='POST');assert.deepEqual(writes[0].body,{site:'synthetic',gpu_model:'A100',gpu_count:2,dataset_version_id:data,model_version_id:model});assert.deepEqual(writes[0].body,writes[1].body);assert.equal(writes[0].key,writes[1].key)
+ await assert.rejects(f.engine.validate({...input,preferredGpuModels:['A100']},signal()),/GPU_MODEL_SELECTORS_CONFLICT/)
+ await assert.rejects(f.engine.validate({...input,gpuModel:undefined,preferredGpuModels:['H100']},signal()),/GPU_MODEL_PREFERENCE_UNAVAILABLE/)
 })

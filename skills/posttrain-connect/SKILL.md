@@ -1,8 +1,10 @@
 ---
 name: posttrain-connect
-description: 核对插件直接连接的公网 MCP 身份和私有凭据配置，不安装本地服务。
+description: 检查后训练插件、登录身份、MCP 工具与平台连接。用于无法登录、工具缺失或平台不可达。已连接后的项目权限管理交给项目技能。
 ---
 
-# 后训练 connect
+# 连接与身份
 
-直接 posttrain_project_read({query:"check_connection"}) 验证平台身份。profile 后端完成公网 MCP 握手和发现，不调用 mcp_manage 安装两个本地服务。异常时 posttrain_mcp_setup_plan 查看连接方式与文件存在状态。凭据仅由后端读取管理员配置 credentialDirectory 下 0600 的 .env.local，不进入工具参数。旧 stdio 连接留给旧会话，不自动删除。
+1. 先读取 `posttrain_framework_status`。本地 `capabilities` 只用于核对已提供的能力。区分插件加载、登录与远端可用性。未登录时引导用户用左侧「后训练工作台」登录，退出或服务重启后需重新登录。
+2. 已登录时用 `check_connection` 核对实际身份，再用 `list_projects` 验证项目可见性。只做连通检查时到此停止。身份已核实但目标项目不可见时，交给 `posttrain-project` 核对可见范围，不反复要求登录。
+3. 失败时保留原任务，按证据区分网络、登录和权限问题。插件内置公网 MCP 客户端，`posttrain_mcp_setup_plan` 只提供接入指引，无需本地安装或配置凭据。若会话固定的工具集缺少所需入口，说明需采用更新后的插件并新建会话，避免反复调用缺失工具。

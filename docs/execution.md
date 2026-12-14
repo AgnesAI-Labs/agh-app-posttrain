@@ -1,8 +1,10 @@
+> 0.9.0 登录更新：以下 env / credentialDirectory 描述仅为历史记录，现已停用。当前以 [Token 登录说明](login.md) 为准；URL 仍内置。
+
 > 历史版本记录。当前接入见 [公网 MCP 1.4.19](public-mcp-1.4.19.md)，旧双 MCP 与 REST 主链路描述不适用于 0.4.0。
 
 # 0.3.0 补充
 
-普通训练现支持确认并冻结 recipeId/trainingOptions；新增模型检查、数据质检、探针计划、评测与部署见 [Eval 5.3 接入记录](eval-5.3-integration.md)。下文为 0.2.0 默认链路历史说明，能力状态以当前接入记录为准。
+普通训练支持确认并冻结 recipeId/trainingOptions；旧模型检查、数据质检和探针计划已停用，旧记录仅可读取。[Eval 5.3 接入记录](eval-5.3-integration.md) 仅供历史参考，当前接口依据见 [1.4.40 核对](contract-1.4.40-review.md)。下文为 0.2.0 默认链路历史说明，能力状态以当前接入记录为准。
 
 # 平台默认训练接入（0.2.0）
 

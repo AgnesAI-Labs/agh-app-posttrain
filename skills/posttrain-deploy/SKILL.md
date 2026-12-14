@@ -1,10 +1,15 @@
 ---
 name: posttrain-deploy
-description: 独立部署已有模型、试聊与停止服务；不要求训练或题集。
+description: 部署现有模型、试聊就绪服务、停止推理并确认资源回收。复用已有部署，单独试聊无需新建服务。
 ---
 
-# 后训练 deploy
+# 部署、试聊和停止服务
 
-只部署已有模型直接使用 modelVersionId，不创建训练草案、不要求训练数据或评测题集。部署 ready 后停止；试聊、评测和停止服务仅在用户要求时继续。
+只试聊或停止时先定位现有服务，跳过新建流程。持续排队且用户要求排障时按 `posttrain-recover` 核对阻塞原因。
 
-查 read_serving_profiles，从同一记录选 site/framework/resourceProfile/startupProfile；contextLength/maxCompletionTokens/ttlSec 均按目录范围。deployment 引用成功 trainingRunId 或明确可用 modelVersionId，经独立审批后等 ready；使用 endpoint.modelName 试聊。chat 单独审批、非流式、请求预算不超过部署 cap。stop-deployment 经审批后核对 deleted/expired 和 resourceReleasedAt；受理不等于释放或费用结清。
+新部署先按项目核实完整 modelVersionId、版本来源和可部署状态。已有模型可直接部署，前轮产物也可用本空间 trainingRunId 引用。核对输出与部署版本一致，不能用原生 jobId 或名称代替。
+
+- `deployment` 先查 `read_serving_profiles`，按模型和站点支持范围确定 startupProfile、site、framework、resourceProfile、contextLength、maxCompletionTokens、ttlSec。卡数与规格须匹配，精确 gpuModel 与有序 preferredGpuModels 互斥，CPU 或 gpuCount=0 均不带卡型。auto 指定卡型时也须匹配 GPU 规格。默认保留时间按 1800 秒与规格上限取较小值，从受理开始，含排队和冷启动。
+- 按 `list_deployments`、`read_deployment` 和 `read_deployment_logs` 核对队列、readiness、租约及 expiresAt。权重加载完成后仍需验证 ready。以详情或聚合观测核对 site、gpuModel、gpuCount、gpuIds、price，报价仅供参考。容量不足继续观察原请求，禁止擅停其他服务或重复创建。
+- 仅部署时不自动试聊或评测。`chat` 单独审批，deploymentId 与本地 deploymentRunId 二选一，prompt 与 messages 二选一。按服务上限设置 temperature、topP、maxTokens，默认输出预算 128。返回所问内容，结果未知不自动重发。
+- `stop-deployment` 核对目标后单独审批。删除受理后继续核实终态和 resourceReleasedAt，历史卡号可能保留。

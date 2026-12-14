@@ -1,0 +1,107 @@
+import {bindingKey} from '../src/planning/state.ts'
+import {invokeOperation} from '../src/operations/context.ts'
+import {consoleActor} from '../src/operations/console.ts'
+import {checkServiceDef} from '@agnes/extension-api'
+import assert from 'node:assert/strict'
+import {test} from 'node:test'
+import {generateKeyPairSync,privateDecrypt,constants} from 'node:crypto'
+import {CloudEngine} from '../src/cloud/engine.ts'
+import {TrainingEngine} from '../src/training/engine.ts'
+import {ReceiptVault} from '../src/auth/receipts.ts'
+import {tokenRest} from '../src/auth/token-rest.ts'
+import {compareEvaluations,experimentServices,experimentTools} from '../src/experiments.ts'
+import {pollDelay,releaseConfirmed} from '../src/contracts/evidence.ts'
+import {administrationQuery} from '../src/queries/administration.ts'
+import {mcpArguments} from '../src/adapters/public-mcp.ts'
+const P='11111111-1111-4111-8111-111111111111',M='22222222-2222-4222-8222-222222222222',J='33333333-3333-4333-8333-333333333333',D='44444444-4444-4444-8444-444444444444',B='55555555-5555-4555-8555-555555555555',C='66666666-6666-4666-8666-666666666666',S='a'.repeat(64)
+const signal=()=>new AbortController().signal
+function store(){const map=new Map();return {map,get:k=>structuredClone(map.get(k)),set:(k,v)=>map.set(k,structuredClone(v)),delete:k=>map.delete(k),transaction:f=>f(),scan:({prefix,limit=128,cursor})=>{const a=[...map].filter(([k])=>k.startsWith(prefix)&&(!cursor||k>cursor)).sort();return {rows:a.slice(0,limit).map(([key,value])=>({key,value:structuredClone(value)})),...(a.length>limit?{nextCursor:a[limit-1][0]}:{})}}}}
+test('new administrative operations freeze closed paths and bodies; refusal and native execution stay separate',async()=>{
+ const owned=store(),calls=[],vault=new ReceiptVault();let role='owner'
+ const api=async(path,init={})=>{calls.push({path,...init});if(!init.method||init.method==='GET'){if(path==='/v1/projects')return {items:[{projectId:P,role}]};if(path==='/v1/project-invitations')return {items:[{projectId:P}]};return {download_url:'https://synthetic.myqcloud.com/artifact?sign=private',expires_at:new Date(Date.now()+60000).toISOString()}}return {projectId:P,tokenId:B,token:'synthetic-issued-secret',projectToken:{token:'synthetic-issued-secret',tokenId:B},acknowledged:true,desiredShards:2}}
+ const train=new TrainingEngine(owned,api,signal()),engine=new CloudEngine(owned,api,train,signal(),()=>{},undefined,mcpArguments,()=>true,(scope,op,raw)=>vault.capture(scope,'epoch',op,raw))
+ const rows=[['project-create',{name:'Synthetic'}],['member-invite',{subject:S,role:'viewer'}],['member-role',{subject:S,role:'editor'}],['member-remove',{subject:S}],['invitation-answer',{accept:true}],['token-issue',{name:'Synthetic'}],['token-revoke',{tokenId:B}],['artifact-download',{jobId:J,artifactId:'manifest'}],['artifact-sign',{modelVersionId:M,artifactId:'manifest'}],['evaluation-scale',{cloudJobId:C,desiredShards:2}],['evaluation-cancel',{cloudJobId:C}],['training-cancel',{jobId:J}]]
+ for(const [operation,args]of rows){const input={operation,...(operation==='project-create'?{}:{projectId:P}),...args},count=calls.filter(c=>c.method&&c.method!=='GET').length,r=await engine.prepare('scope',input,signal(),null);assert.equal(r.phase,'prepared');assert.equal(calls.filter(c=>c.method&&c.method!=='GET').length,count);await assert.rejects(engine.execute('other',r.id,r.digest,signal()),/NOT_FOUND/);await assert.rejects(engine.execute('scope',r.id,'f'.repeat(64),signal()),/SPEC_CHANGED/);const executed=await engine.execute('scope',r.id,r.digest,signal());assert.equal(executed.phase,operation.endsWith('-cancel')?'cancelling':'succeeded');assert.ok(!JSON.stringify([...owned.map]).includes('synthetic-issued-secret'));assert.ok(!JSON.stringify([...owned.map]).includes('sign=private'));if(['project-create','token-issue','artifact-download','artifact-sign'].includes(operation))assert.ok(executed.observation.receiptRef)}
+ role='editor';await assert.rejects(engine.prepare('scope',{operation:'member-remove',projectId:P,subject:S},signal(),null),/ADMIN_PERMISSION/)
+})
+test('REST-only credential management uses the fixed origin and correct bearer/key, never arbitrary routes',async()=>{
+ const calls=[],fetcher=async(url,init)=>{calls.push({url,init});return new Response(JSON.stringify({tokenId:B,name:'synthetic',token:'synthetic-new'}),{status:201,headers:{'Content-Type':'application/json'}})}
+ const result=await tokenRest('synthetic-login',`/v1/projects/${P}/tokens`,{method:'POST',key:'fixed-key',body:{name:'synthetic'}},fetcher)
+ assert.equal(result.token,'synthetic-new');assert.equal(calls[0].url,`https://aicloud.agnes-ai.cn/api/agh-eval/v1/projects/${P}/tokens`);assert.equal(calls[0].init.headers.Authorization,'Bearer synthetic-login');assert.equal(calls[0].init.headers['Idempotency-Key'],'fixed-key')
+ await assert.rejects(tokenRest('x','/v1/projects',{method:'POST',key:'x'},fetcher),/TOKEN_ROUTE_REFUSED/)
+ await assert.rejects(tokenRest('x',`/v1/projects/${P}/tokens`,{method:'POST'},fetcher),/IDEMPOTENCY/)
+ const metadata=await administrationQuery('list_project_tokens',{projectId:P},async()=>({items:[{tokenId:B,token:'synthetic-private',name:'x',scopes:['read'],revokedAt:null}]}))
+ assert.ok(!JSON.stringify(metadata).includes('synthetic-private'));assert.equal(metadata.items[0].tokenId,B)
+})
+test('one-time credentials are scoped, epoch fenced, encrypted and destroyed by reveal, expiry or logout',()=>{
+ const v=new ReceiptVault(),raw={tokenId:B,token:'synthetic-private'},receipt=v.capture('A','epoch','token-issue',raw)
+ assert.ok(!JSON.stringify(receipt).includes('synthetic-private'))
+ const pair=generateKeyPairSync('rsa',{modulusLength:4096}),key=pair.publicKey.export({format:'der',type:'spki'}).toString('base64')
+ assert.throws(()=>v.reveal('B','epoch',receipt.receiptRef,key),/DENIED/);assert.throws(()=>v.reveal('A','old',receipt.receiptRef,key),/DENIED/)
+ const r=v.reveal('A','epoch',receipt.receiptRef,key);assert.equal(r.row.value,'synthetic-private');r.consume();assert.throws(()=>v.reveal('A','epoch',receipt.receiptRef,key),/DENIED/)
+ const again=v.capture('A','epoch','token-issue',raw);v.clear();assert.throws(()=>v.reveal('A','epoch',again.receiptRef,key),/DENIED/)
+ assert.throws(()=>v.capture('A','epoch','artifact-sign',{url:'http://attacker.invalid/secret'}),/DESTINATION/)
+})
+function comparisonFixture(options={}){return async(path)=>{
+ if(path.includes('/eval-jobs?'))return {items:[{cloudJobId:B,benchmarkVersionId:'bmv_fixed',targetId:'base'},{cloudJobId:C,benchmarkVersionId:options.different?'bmv_other':'bmv_fixed',targetId:'candidate'}],nextOffset:null}
+ if(path.includes('/cases?')){const candidate=path.includes(C);return {cloudJobId:candidate?C:B,items:(candidate?[{caseId:options.missing?'other':'b',score:0,verdict:'fail'},{caseId:'a',score:1,verdict:'pass'}]:[{caseId:'a',score:0,verdict:'fail'},{caseId:'b',score:0,verdict:'fail'}]),nextOffset:null}}
+ if(path.includes('/benchmark/benchmarks/'))return {benchmarkVersionId:'bmv_fixed',snapshotDigest:S,runnerSpec:{scorer:'exact-text-v1'},generation:{maxCompletionTokens:128}}
+ const id=path.split('/').at(-1);return {cloudJobId:id,state:options.partial?'running':'completed',completedCases:options.partial?1:2,totalCases:2,summaryMetrics:{accuracy:id===C?.5:0}}
+}}
+test('same-question comparison aligns caseId, keeps real zero, rejects incomplete or incompatible conditions',async()=>{
+ const x=await compareEvaluations(comparisonFixture(),P,B,C,signal());assert.equal(x.comparable,true);assert.equal(x.rows[0].caseId,'a');assert.equal(x.rows[0].delta,1);assert.equal(x.rows[1].delta,0)
+ for(const options of [{different:true},{partial:true},{missing:true}])assert.equal((await compareEvaluations(comparisonFixture(options),P,B,C,signal())).comparable,false)
+ await assert.rejects(compareEvaluations(comparisonFixture(),P,B,B,signal()),/DISTINCT/)
+ const cloud=[{remoteId:B,request:{body:{runnerSpec:{a:1},snapshotDigest:S}}},{remoteId:C,request:{body:{runnerSpec:{a:1},snapshotDigest:S,caseLimit:2}}}]
+ assert.equal((await compareEvaluations(comparisonFixture(),P,B,C,signal(),cloud)).comparable,false)
+})
+test('experiment services refuse cross-owner workspaces and stale decisions before storing facts',async()=>{
+ const owned=store(),space='77777777-7777-4777-8777-777777777777',actor={id:'human',role:'user',org:'test'},c={source:'client-web',actor,store:owned,signal:signal(),admission:{operationId:J}}
+ const defs=experimentServices(async()=>({cloud:{api:comparisonFixture(),list:()=>[]}}))
+ for(const definition of defs)assert.equal(checkServiceDef(definition).ok,true)
+ await assert.rejects(defs[0].handler({workspaceId:space,projectId:P},c),/ACCESS_DENIED/)
+ owned.set('console-space:'+space,{id:space,scope:'owned',owner:consoleActor(c),title:'Synthetic',createdAt:new Date().toISOString()})
+ const cloud=[{remoteId:B,modelVersionId:M,request:{body:{benchmarkVersionId:'bmv_fixed',snapshotDigest:S,runnerSpec:{scorer:'exact-text-v1'},target:{targetId:'base'}}}},{remoteId:C,modelVersionId:D,request:{body:{benchmarkVersionId:'bmv_fixed',snapshotDigest:S,runnerSpec:{scorer:'exact-text-v1'},target:{targetId:'candidate'}}}}]
+ const base=comparisonFixture(),api=async path=>path.endsWith(`/training-jobs/${J}/results`)?{version_id:D}:path.endsWith(`/training-jobs/${J}`)?{id:J,state:'succeeded',projectId:P,model_version_id:M,dataset_version_id:D}:base(path)
+ const runtime=async()=>({auth:{status:()=>({epoch:'test'})},training:{list:scope=>scope==='owned'?[{kind:'training',remoteId:J,spec:{projectId:P,modelId:M,datasetId:D,recipeId:'sft-lora-v1'}}]:[]},cloud:{api,list:scope=>scope==='owned'?cloud:[]}}),services=experimentServices(runtime),save=services[1],read=services[0]
+ const input={workspaceId:space,projectId:P,experimentId:J,title:'Synthetic two-round comparison',expectedRevision:0,rounds:[{inputModelId:M,outputModelId:D,trainingJobId:J,baselineJobId:B,candidateJobId:C}]}
+ const saved=await save.handler(input,c);assert.equal(saved.revision,1);assert.equal(saved.rounds[0].outputModelId,D)
+ assert.equal((await save.handler(input,c)).revision,1,'Native replay keeps the original local experiment')
+ c.admission={operationId:D};await assert.rejects(save.handler(input,c),/REVISION_CONFLICT/)
+ const compared=await read.handler({workspaceId:space,projectId:P,baselineJobId:B,candidateJobId:C},c);assert.equal(compared.comparable,true)
+ const accepted=await save.handler({...input,expectedRevision:1,decision:'candidate',roundIndex:0},c);assert.equal(accepted.decision,'candidate');assert.equal(accepted.decisions[0].evidence.caseCount,2)
+ c.admission={operationId:C};await assert.rejects(save.handler({...input,expectedRevision:2,rounds:[{...input.rounds[0],outputModelId:P}]},c),/MODEL_MISMATCH/)
+ const tools=experimentTools(runtime),context={store:owned,session:{key:'conversation',lane:'main'},signal:signal(),tools:{invoke:()=>assert.fail('No fabricated tool context')},fs:{}}
+ owned.set(bindingKey('conversation','main'),{workspaceId:space,scope:'owned'})
+ const fromConversation=await invokeOperation(tools[0],{projectId:P,experimentId:J},context)
+ assert.equal(fromConversation.structured.items.length,0,'Legacy links cannot expose workbench-local experiments in a chat')
+ const edited=await invokeOperation(tools[1],{projectId:P,experimentId:J,operationId:M,title:'Independent chat experiment',expectedRevision:0,note:'separate workspace'},context)
+ assert.equal(edited.structured.revision,1)
+ assert.equal((await invokeOperation(tools[1],{projectId:P,experimentId:J,operationId:M,title:'Independent chat experiment',expectedRevision:0,note:'separate workspace'},context)).structured.revision,1)
+ await assert.rejects(invokeOperation(tools[1],{projectId:P,experimentId:J,operationId:M,title:'Changed original body',expectedRevision:0,note:'separate workspace'},context),/OPERATION_CHANGED/)
+ assert.equal((await read.handler({workspaceId:space,projectId:P,experimentId:J},c)).items[0].note,'')
+ assert.equal((await invokeOperation(tools[0],{projectId:P},{...context,session:{key:'other',lane:'main'}})).structured.items.length,0)
+ await assert.rejects(invokeOperation(tools[0],{projectId:P,workspaceId:space},context),/INPUT_INVALID/)
+ await assert.rejects(invokeOperation(tools[0],{projectId:P,baselineJobId:B},context),/PAIR_REQUIRED/)
+ await assert.rejects(invokeOperation(tools[1],{projectId:P,operationId:C,title:'stale',experimentId:J,expectedRevision:2},context),/REVISION_CONFLICT/)
+ const exported=experimentTools(async()=>({...await runtime(),cloud:{api:async path=>path.endsWith(`/training-jobs/${J}/results`)?{schema:'agh-eval.training-result/v1',status:'succeeded',jobId:J,platform:{model_version_id:D}}:api(path),list:()=>cloud}}))
+ const fromExport=await invokeOperation(exported[1],{projectId:P,operationId:B,title:'Public training export',expectedRevision:0,rounds:[{inputModelId:M,trainingJobId:J,outputModelId:D}]},context)
+ assert.equal(fromExport.structured.rounds[0].outputModelId,D)
+ await assert.rejects(invokeOperation(tools[1],{projectId:P,operationId:C,title:'Unverified history',expectedRevision:0,rounds:input.rounds,decision:'candidate'},{...context,session:{key:'unlinked',lane:'main'}}),/INPUT_EVIDENCE_REQUIRED/)
+
+
+})
+test('polling and resource release use explicit evidence and preserve retry-after scheduling',()=>{
+ assert.equal(pollDelay({pollAfterSeconds:9}),9000);assert.equal(pollDelay({terminal:true,reason:{retryAction:'poll',retryAfterSeconds:37}}),37000)
+ assert.equal(releaseConfirmed({state:'deleted'}),false);assert.equal(releaseConfirmed({state:'deleted',resourceReleasedAt:'2026-12-08T00:00:00Z'}),true)
+})
+
+test('large same-question results resume across bounded reads and never claim incomplete rows comparable',async()=>{
+ const owned=store(),space='77777777-7777-4777-8777-777777777777',actor={id:'human',role:'user',org:'test'},c={source:'client-web',actor,store:owned,signal:signal(),admission:{operationId:J}}
+ owned.set('console-space:'+space,{id:space,scope:'owned',owner:consoleActor(c),title:'Synthetic',createdAt:new Date().toISOString()})
+ const base=comparisonFixture(),api=async path=>{if(path.includes('/cases?')){const url=new URL(path,'https://synthetic.invalid'),offset=Number(url.searchParams.get('offset')),job=path.includes(C)?C:B;return {cloudJobId:job,items:Array.from({length:Math.min(200,5000-offset)},(_,i)=>({caseId:'case-'+(offset+i),score:0,verdict:'fail'})),nextOffset:offset+200<5000?offset+200:null}}if(path.endsWith(B)||path.endsWith(C))return {cloudJobId:path.split('/').at(-1),state:'completed',completedCases:5000,totalCases:5000,summaryMetrics:{accuracy:0}};return base(path)}
+ const read=experimentServices(async()=>({auth:{status:()=>({epoch:'synthetic'})},cloud:{api,list:()=>[]}}))[0],input={workspaceId:space,projectId:P,baselineJobId:B,candidateJobId:C}
+ const [first,concurrent]=await Promise.all([read.handler(input,c),read.handler(input,c)]);assert.equal(concurrent.comparable,false);assert.equal(first.state,'collecting');assert.equal(first.comparable,false);assert.equal(first.receivedBaseline,2400)
+ const second=await read.handler(input,c);assert.equal(second.state,'collecting');assert.equal(second.receivedCandidate,4800)
+ const final=await read.handler(input,c);assert.equal(final.comparable,true);assert.equal(final.caseCount,5000);assert.equal(final.rows.length,100);assert.equal(final.rows[0].delta,0)
+})

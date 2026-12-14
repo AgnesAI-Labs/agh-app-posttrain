@@ -1,10 +1,16 @@
 ---
 name: posttrain-model
-description: 查询项目模型，按登记来源或公开 HF/ModelScope 仓库导入并核对固定清单与额度。
+description: 查找可训练或可部署的模型、核实训练输出版本、下载产物，处理模型导入、下载和退役。只取版本或文件时到此为止。
 ---
 
-# 后训练 model
+# 选择模型与核实产物
 
-从公共基模/项目 inputs 与 models 选就绪版本。训练不要求先部署。登记来源用 cloud model-import/sourceRef；公开仓库用 model-download/url/revision，只允许 HF 仓库根或 ModelScope /models/owner/repo。先核对模型额度；独立审批导入，等 completed 且固定 manifest 后使用 model.modelVersionId。退役用 model-release 独立审批，核对无活跃依赖，不能自行腾额度。
+只问某次产物时直接核实该任务的回执。要用它续训或部署时，分别按 `posttrain-plan` 或 `posttrain-deploy` 核实目标用途的资格。
 
-基模列表默认 availability="prepared"。需要按需推理部署时，posttrain_project_read(query="list_base_models",args={availability:"deployable",page:1}) 查询，保留分页、archive_state、trainable 和 ready_at。deployable 列出的待准备模型可由部署流程按需准备，但不等于已准备好训练；训练仍检查项目 inputs 和模型就绪。多卡推理只选 read_serving_profiles 实际开放的 gpu-1x/gpu-2x/gpu-4x/gpu-8x，并核对站点、框架、startupProfile、上下文、输出上限和保留时间。没有匹配规格则停止，不拿评测租约当训练锁卡。
+训练先查 `read_training_inputs` 和 `list_project_models`。`list_base_models` 默认返回 prepared，availability=deployable 还包括按需准备的推理模型。ready_at=null 或 trainable=false 时不可作为就绪训练输入。目录需按页查全。
+
+用 `read_training_result` 按项目和 jobId 核实任务身份。清单回执取 versionId，导出结果取 platform.model_version_id。部署和续训使用完整模型版本 ID，不能用 jobId、trainingRunId、同名文件或相近时间代替。
+
+- 导入前查 `list_model_import_sources` 和 `read_model_quota`。按需准备 `model-import`、`model-download` 或 `model-release`，下载可指定仓库 revision。用 `list_model_imports` 和 `read_model_import` 核实归档、配额及退役条件。
+- 用 `list_training_artifacts` 和 `read_model_training_result` 查产物元数据。`artifact-download` 按任务和产物定位，`artifact-sign` 按模型版本和产物定位。由用户在工作台通过受控回执取链接。
+- 模型体检、原件准备、数据质检、探针规划和旧计划训练仅能查看已有记录。说明能力缺口，可继续核对已有模型、产物和训练结果，禁止调用已停用的写入路径。

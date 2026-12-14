@@ -1,5 +1,10 @@
-// Public OpenAPI 1.4.19 routes plus verified live MCP additions from 2026-12-07.
+// Reviewed baseline routes plus explicitly integrated OpenAPI 1.4.45 observation/import operations.
 export const mcpRoutes = [
+{"method": "GET", "path": "/v1/projects/{projectId}/training-resources", "operation": "listProjectTrainingResources", "key": false, "query": {}},
+{"method": "GET", "path": "/v1/projects/{projectId}/resource-pools", "operation": "listProjectResourcePools", "key": false, "query": {"purpose": "string"}},
+{"method": "GET", "path": "/v1/projects/{projectId}/workloads", "operation": "listProjectWorkloads", "key": false, "query": {"kind": "string", "status": "string", "site": "string", "createdFrom": "string", "createdTo": "string", "offset": "integer", "limit": "integer"}},
+{"method": "GET", "path": "/v1/projects/{projectId}/benchmark/resource-profiles", "operation": "listProjectBenchmarkResourceProfiles", "key": false, "query": {}},
+{"method": "GET", "path": "/v1/projects/{projectId}/benchmark/leases", "operation": "listProjectLeases", "key": false, "query": {"status": "string", "unboundOnly": "boolean", "offset": "integer", "limit": "integer"}},
   {
     "method": "GET",
     "path": "/v1/me",
@@ -511,5 +516,51 @@ export const mcpRoutes = [
       "cursor": "integer",
       "limit": "integer"
     }
+  },
+  {
+    "method": "GET",
+    "path": "/v1/projects/{projectId}/workload-traces",
+    "operation": "readProjectWorkloadTrace",
+    "key": false,
+    "query": {
+      "jobId": "string",
+      "traceId": "string",
+      "offset": "integer",
+      "limit": "integer"
+    }
+  },
+  {
+    "method": "GET",
+    "path": "/v1/projects/{projectId}/benchmark/benchmarks/{benchmarkVersionId}/context-check",
+    "operation": "checkProjectBenchmarkContext",
+    "key": false,
+    "query": {
+      "targetId": "string",
+      "caseLimit": "integer",
+      "offset": "integer",
+      "limit": "integer",
+      "maxCompletionTokens": "integer"
+    }
+  },
+  {
+    "method": "GET",
+    "path": "/v1/projects/{projectId}/benchmark/imports/{importId}",
+    "operation": "readProjectBenchmarkImport",
+    "key": false,
+    "query": {}
+  },
+  {
+    "method": "POST",
+    "path": "/v1/projects/{projectId}/benchmark/imports/{importId}/retry-archive",
+    "operation": "retryProjectBenchmarkImportArchive",
+    "key": false,
+    "query": {}
+  },
+  {
+    "method": "GET",
+    "path": "/projects/{projectId}/data/v1/jobs/{jobId}",
+    "operation": "readProjectHarnessDataJob",
+    "key": false,
+    "query": {}
   }
 ] as const

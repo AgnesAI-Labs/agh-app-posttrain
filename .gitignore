@@ -1,11 +1,11 @@
 node_modules/
 dist/
 artifacts/
-/client/agnes.client.json
-/client/index.js
+.agh/
+client/index.js
+client/agnes.client.json
 *.tsbuildinfo
 .env
 .env.*
 !.env.example
-/.agh/secrets/
 .DS_Store
