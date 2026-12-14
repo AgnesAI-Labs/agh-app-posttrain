@@ -1,5 +1,10 @@
 // Reviewed baseline routes plus explicitly integrated OpenAPI 1.4.45 observation/import operations.
 export const mcpRoutes = [
+{"method": "GET", "path": "/v1/projects/{projectId}/training-resources", "operation": "listProjectTrainingResources", "key": false, "query": {}},
+{"method": "GET", "path": "/v1/projects/{projectId}/resource-pools", "operation": "listProjectResourcePools", "key": false, "query": {"purpose": "string"}},
+{"method": "GET", "path": "/v1/projects/{projectId}/workloads", "operation": "listProjectWorkloads", "key": false, "query": {"kind": "string", "status": "string", "site": "string", "createdFrom": "string", "createdTo": "string", "offset": "integer", "limit": "integer"}},
+{"method": "GET", "path": "/v1/projects/{projectId}/benchmark/resource-profiles", "operation": "listProjectBenchmarkResourceProfiles", "key": false, "query": {}},
+{"method": "GET", "path": "/v1/projects/{projectId}/benchmark/leases", "operation": "listProjectLeases", "key": false, "query": {"status": "string", "unboundOnly": "boolean", "offset": "integer", "limit": "integer"}},
   {
     "method": "GET",
     "path": "/v1/me",

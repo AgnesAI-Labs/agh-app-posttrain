@@ -1,3 +1,4 @@
+import {placementEvidence} from '../contracts/placement-evidence.js'
 import { recipeOptionBounds } from '../contracts/training-options.js'
 import { Value } from '@sinclair/typebox/value'
 import { Type, type TProperties } from '@sinclair/typebox'
@@ -56,7 +57,7 @@ export async function cloudQuery(name: string, input: unknown, get: GetJson, sig
   if (name in listFields) {
     if (!Array.isArray(data.items) || data.items.length > 500) throw new Error('UPSTREAM_CONTRACT_MISMATCH')
     return { items: data.items.map(raw => {
-      const row = object(raw); const result: Record<string, unknown> = safeObject(row, listFields[name])
+      const row = object(raw); const result: Record<string, unknown> = {...safeObject(row, listFields[name]),...placementEvidence(row)}
       if (name === 'list_training_recipes' && row.options && typeof row.options === 'object') {
         const options = object(row.options)
         const keys = Object.keys(options).filter(key => /^[a-zA-Z][a-zA-Z0-9_]{0,63}$/.test(key) && !/token|api.?key|secret|password|credential|url|command|script/i.test(key))

@@ -15,6 +15,16 @@ export class BenchmarkDatasetFormatError extends Error {
 }
 
 const reasons: Record<string, string> = {
+  BENCHMARK_GENERATION_SETTING_REQUIRED:'请设置输出预算或停止条件，也可恢复平台默认。',
+  COMPUTE_SELECTION_UNAVAILABLE:'所选机房、卡型或卡数不在当前可用目录中，请刷新资源选项。',
+  GPU_MODEL_PREFERENCE_UNAVAILABLE:'优先卡型不在当前机房和卡数的授权目录中。',
+  GPU_MODEL_SELECTORS_CONFLICT:'精确卡型和优先卡型列表不能同时指定。',
+  GPU_COUNT_PROFILE_CONFLICT:'卡数与资源规格不一致，请重新选择。',
+  invalid_gpu_model:'CPU 规格不能指定 GPU 卡型，请修改资源选择。',
+  gpu_count_unavailable:'平台暂不支持所选训练卡数，请根据目录重新选择。',
+  gpu_model_unavailable:'所选卡型当前不可用，请查看资源池或选择其他卡型。',
+  EVALUATION_RESOURCE_UNAVAILABLE:'所选评测规格不支持或当前可用性未确认，请刷新规格。',
+  EVALUATION_LEASE_UNAVAILABLE:'所选租约已到期、已绑定或不可用，请刷新租约。',
   PROJECT_ADMIN_PERMISSION_REQUIRED:'当前操作需要项目负责人或管理员权限，请切换到相应管理身份。',
   PROJECT_INVITATION_NOT_FOUND:'当前身份没有该项目的待处理邀请，请刷新邀请目录。',
   ONE_CHAT_SOURCE_REQUIRED:'请在单次问题和多轮消息之间选择一种输入。',
@@ -39,7 +49,7 @@ const reasons: Record<string, string> = {
   BENCHMARK_SCORER_REQUIRED: '请先从平台目录读取可用评分器，与用户确认评分方式后再准备登记。',
   BENCHMARK_SCORER_NOT_AVAILABLE: '指定评分器不在平台返回的目录中，请勿猜测名称或批量尝试。',
   BENCHMARK_CATALOG_NOT_AVAILABLE: '指定题集不在平台目录中，请使用真实 catalogId。',
-  ONE_BENCHMARK_SOURCE_REQUIRED: '登记时只选择一个来源：目录题集 catalogId 或本会话评测上传 datasetRunId。',
+  ONE_BENCHMARK_SOURCE_REQUIRED: '登记时只选择一种来源，可用目录题集、评测数据版本或上传记录、本地题库、显式用例或公共 HTTPS 文件。',
   ORIGINAL_OPERATION_MUST_BE_RESOLVED: '原任务仍待执行、运行或结果待核对。请读取原记录，不要创建新的尝试。',
   BENCHMARK_CASES_INVALID: '评测文件结构无效。Alpaca 需要 instruction/input/output；标准文本用例需要唯一 caseId、input.prompt 和 reference.answer。没有丢弃任何行。',
   BENCHMARK_CONVERSION_LIMIT_32_MIB: '评测转换限源文件及转换结果各 32 MiB、最多 100000 条；请先拆分文件。',

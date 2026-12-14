@@ -1,20 +1,26 @@
 ---
 name: posttrain-evaluate
-description: 评测已有服务或训练产物，冻结题集与生成预算，查看逐题结果、诊断失败、调整或取消评测。
+description: 运行、调整或取消单次评测，核对题集、生成预算、逐题得分，排查零分、解析失败和截断。跨评测选版本用实验对比。
 ---
 
 # 评测已有模型
 
-不需要训练草案。优先复用当前项目的就绪 deploymentId 和冻结 benchmarkVersionId；也可使用本空间持有的 deploymentRunId/benchmarkRunId。每种资源恰选一种引用，不同时传原生与本地引用，不接受任意外部推理 URL。分别核对部署模型版本、readiness、过期时间、题集模板、评分器和快照。
+## 核对评测条件
 
-没有题集时按 posttrain-data 准备；冻结前查 read_benchmark_generation_default 与 list_benchmark_catalog。maxCompletionTokens 最多8192且受项目策略约束；stopSequences 最多4个互异的1..64字符，仅在策略支持时设置。省略继承策略，[] 仅模型 EOS；部署输出上限必须覆盖冻结预算。默认预算变更是单独 benchmark-default 审批，不暗改已有快照。
+只分析已有成绩时直接进入结果分析。只登记题集用 `posttrain-data`，多次评测选型用 `posttrain-compare`。
 
-cloud_prepare(request={operation:"evaluation",projectId,deploymentId,benchmarkVersionId,...}) → 核对具体请求 → cloud_execute 原生审批。全量通常省略 caseLimit；冒烟只设用户要求的范围，不能自动扩大。需要新部署或评测租约时按明确闭环范围准备和审批；eval_run 租约不能当训练锁卡。
+复用同项目就绪的 deploymentId 和冻结的 benchmarkVersionId，也可分别使用本空间 deploymentRunId、benchmarkRunId。每个对象只给一种引用。核实模型版本、readiness、过期时间、题集范围、评分器、模板和摘要。无需训练草案，禁止使用任意外部推理地址。缺少部署或题集时仅在用户要求范围内转相应技能并分别审批。
 
-cloud_status 或 read_evaluation/read_evaluation_cases/read_evaluation_logs 查询执行与逐题结果。先区别执行 failed 与 completed 但 score=0；核对 verdict、finish_reason、预算、解析和模型身份。保留所有页及完整统计，部分结果不下最终胜负。evaluation-scale/evaluation-cancel 仅按用户要求经 cloud_prepare/execute 执行。完成后给总数、有效评分、失败原因、使用版本与题集范围；只要登记题集就不要提交评测。
+- 冻结前读 `list_benchmark_catalog` 和 `read_benchmark_generation_default`。maxCompletionTokens 与停止词的数量、长度和唯一性遵守工具约束。生成预算还受评分器、项目策略、模型及部署输出上限约束。stopSequences 仅在支持时指定，省略继承策略，[] 禁用自定义停止词，保留 EOS。`benchmark-default` 可单独调整 maxCompletionTokens 或 stopSequences，null 恢复默认。更改默认值单独审批，调整已有快照预算要另行冻结。
+- 预检用 `check_benchmark_context` 传 projectId、benchmarkVersionId、targetId 及实际评测范围 caseLimit，按 nextOffset 续查，可预览 maxCompletionTokens。只估算文本，不推理、不改配置。contextIncludesTemplate=false 时，within_text_budget 不能保证含聊天模板仍能放下。
+- 用 `list_benchmark_resource_profiles` 核对 supported、available、maxAllocatableShards 和 unavailableReason。缺测不视为空闲。未指定规格且无租约时省略 resourceProfile，由平台分配和回收，不能套用租约枚举或擅自指定 CPU。
 
-## 过程进度和上下文诊断
+## 资源与执行
 
-对已冻结 benchmarkVersionId 和部署 targetId，可用只读 `check_benchmark_context`，显式传与评测一致的 caseLimit，按 nextOffset 分页。contextIncludesTemplate=false 表示估算不含聊天模板；within_text_budget 不保证实际推理一定装入上下文。预算冲突用诊断结果解释；更改输出预算需新冻结题集并单独审批，不自动修改旧版本。
+`list_benchmark_leases` 传 unboundOnly=true，按 nextOffset 翻页。只选 selectable=true、有效、未绑定、未释放且未申请释放的匹配租约。leaseId 与本地 leaseRunId 互斥。有租约时沿用其规格。`lease-acquire` 和 `lease-release` 需分别审批，插件申请默认 3600 秒，用 `read_lease` 核实实际释放。eval_run 不可用于训练锁卡。
 
-跟踪 read_evaluation 的运行中 completedCases/totalCases 及 partialMetrics；不要把部分成绩当最终得分。lengthLimitedCases、finish_reason=length、每题 usage 和 traceRef 用于定位截断，不能靠提高预算或重跑自动掩盖错误。1.4.45 不包含自动预算调整或逐题恢复。
+`evaluation` 全量通常省略 caseLimit，冒烟测试只跑用户指定范围。只要求登记题集时不执行评测。用户要求调整或取消时分别审批 `evaluation-scale`、`evaluation-cancel`，本地评测记录也可用 `posttrain_cloud_cancel`。
+
+## 分析结果
+
+以 cloudJobId 读取 `read_evaluation`，运行中核对 completedCases/totalCases 和 partialMetrics。完成后分页查全 `read_evaluation_cases`、`read_evaluation_logs`，按 summaryMetrics 核对总数、有效分数、失败原因、模型与题集范围。结合 verdict、解析结果、lengthLimitedCases、finish_reason=length、usage 和 traceRef 排查截断。区分执行失败、零分与未评分。不自动增加预算、重跑或声称可逐题恢复。

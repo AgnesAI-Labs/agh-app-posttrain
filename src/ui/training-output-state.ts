@@ -9,7 +9,7 @@ export function useTrainingOutputs(workspaceId:string,projectId:string,rows:Row[
  const [snapshot,setSnapshot]=useState<{scope:string;rows:Row[]}>({scope,rows:[]}),[retry,setRetry]=useState(0)
  const jobs=JSON.stringify(rows.filter(r=>r.kind==='training'&&['succeeded','completed'].includes(r.phase)&&r.remoteId&&!r.outputModelId).map(r=>[r.remoteId,r.phase,r.name,r.datasetName]))
  useEffect(()=>{
-  if(!projectId)return
+  if(!projectId||!rows.length)return
   let live=true,timer:ReturnType<typeof setTimeout>|undefined
   const current=cache.current,valid=()=>live&&cache.current===current
   if(current.refresh!==refresh){for(const entry of current.values.values())entry.retryAt=0;current.refresh=refresh}

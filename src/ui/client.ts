@@ -1,11 +1,13 @@
+import {sameBinding} from './binding.js'
 import {followAssistanceLaunches} from './assist.js'
 import { useCopy } from './locale.js'
 import { catalog } from './messages.js'
 import { createElement as h, useEffect, useRef, useState, useSyncExternalStore } from 'react'
-import { Icon } from '@agnes/web-ui'
+import { PosttrainBrandIcon, brandIconCss } from './brand-icon.js'
 import { homeNavigation, type ClientContext } from '@agnes/web-client'
 import { followWorkbench, followConsole, type Snapshot } from './follow.js'
 import consoleCss from './console.css'
+import selectCss from './select.css'
 import { LoginPage, Logout, useLogin, ConnectionNotice } from './login.js'
 import { TaskCenter } from './task-center.js'
 import { renderers } from './renderer.js'
@@ -45,7 +47,7 @@ function View({ view, theme, locale }: { view: NonNullable<Snapshot['view']>; th
 function ProgressContent({ ctx }: { ctx: ClientContext }) {
   const t=useCopy(ctx)
   const readiness = useSyncExternalStore(ctx.session.readiness.subscribe, ctx.session.readiness.getSnapshot)
-  const binding = useSyncExternalStore(ctx.availability.subscribe, ctx.availability.getSnapshot)
+  const binding = useBinding(ctx)
   const theme = useSyncExternalStore(ctx.theme.subscribe, ctx.theme.getSnapshot)
   const language = useSyncExternalStore(ctx.locale.subscribe, ctx.locale.getSnapshot)
   const locale = language === 'zh-CN' ? 'zh-CN' : 'en', zh = locale === 'zh-CN'
@@ -80,7 +82,7 @@ function ProgressContent({ ctx }: { ctx: ClientContext }) {
 
 function ConsoleContent({ctx,refreshLogin,loginEpoch}:{ctx:ClientContext;refreshLogin:()=>void;loginEpoch:string}){
   const t=useCopy(ctx)
-  const binding=useSyncExternalStore(ctx.availability.subscribe,ctx.availability.getSnapshot)
+  const binding=useBinding(ctx)
   const theme=useSyncExternalStore(ctx.theme.subscribe,ctx.theme.getSnapshot),language=useSyncExternalStore(ctx.locale.subscribe,ctx.locale.getSnapshot)
   const mounted=useRef(true)
   useEffect(()=>{mounted.current=true;return()=>{mounted.current=false}},[])
@@ -108,7 +110,7 @@ function ConsoleContent({ctx,refreshLogin,loginEpoch}:{ctx:ClientContext;refresh
   },[ctx,binding,spaceId])
   if(binding?.availability!=='active')return null
   return h('section',{className:'pt-console','data-theme':theme,lang:language,'aria-label':t('后训练工作台')},
-    h('header',{className:'pt-console-heading'},h('div',{className:'pt-console-heading-inner'},h('div',{className:'pt-console-heading-title'},h('span',{className:'pt-console-mark'},h(Icon,{name:'route',size:20})),h('div',null,h('p',{className:'pt-console-breadcrumb'},'AGH / POST-TRAINING'),h('h1',null,t('后训练工作台')),h('p',null,t('从数据准备到模型交付，在一个工作台完成。')))),h(Logout,{ctx,refresh:refreshLogin}))),
+    h('header',{className:'pt-console-heading'},h('div',{className:'pt-console-heading-inner'},h('div',{className:'pt-console-heading-title'},h('span',{className:'pt-console-mark'},h(PosttrainBrandIcon,{size:24})),h('div',null,h('p',{className:'pt-console-breadcrumb'},'AGH / POST-TRAINING'),h('h1',null,t('后训练工作台')),h('p',null,t('从数据准备到模型交付，在一个工作台完成。')))),h(Logout,{ctx,refresh:refreshLogin}))),
     message?h('div',{className:'pt-console-status',role:'status'},h('strong',null,t(message)),h('button',{type:'button',onClick:()=>{operation.current=crypto.randomUUID();setAttempt(n=>n+1)}},t('重新连接'))):!spaceId||!snapshot?h('div',{className:'pt-console-status',role:'status'},snapshot===null?t('正在重新读取工作台数据…'):t('正在加载工作台…')):h('div',{className:'pt-console-content'},
       h(TaskCenter,{key:spaceId,ctx,workspaceId:spaceId,state:snapshot.controls,onSelect:(id:string)=>{selected.current=id;follower.current?.refresh()},refresh:()=>follower.current?.refresh()})))
 }
@@ -127,7 +129,7 @@ export function WorkbenchPanel({ctx}:{ctx:ClientContext}){
 
 export function apply(ctx: ClientContext) {
   ctx.effect(()=>followAssistanceLaunches(ctx))
-  ctx.effect(()=>{const sheet=new CSSStyleSheet();sheet.replaceSync(consoleCss);document.adoptedStyleSheets=[...document.adoptedStyleSheets,sheet];return()=>{document.adoptedStyleSheets=document.adoptedStyleSheets.filter(s=>s!==sheet)}})
+  ctx.effect(()=>{const sheet=new CSSStyleSheet();sheet.replaceSync(consoleCss+'\n'+selectCss+'\n'+brandIconCss);document.adoptedStyleSheets=[...document.adoptedStyleSheets,sheet];return()=>{document.adoptedStyleSheets=document.adoptedStyleSheets.filter(s=>s!==sheet)}})
   ctx.effect(() => ctx.locale.register('@agh/posttrain-plugin', { en: { ...catalog.en, 'posttrain.workbench.title': 'Post-training', 'posttrain.console.title':'Post-training workbench' }, 'zh-CN': { ...catalog['zh-CN'], 'posttrain.workbench.title': '后训练', 'posttrain.console.title':'后训练工作台' } }))
   ctx.homeEntries.register({id:'posttrain-workbench',placement:'primary',icon:'route',titleKey:'posttrain.console.title',order:100,component:()=>h(ConsolePage,{ctx})})
   ctx.workbenchPanels.register({
@@ -135,4 +137,14 @@ export function apply(ctx: ClientContext) {
     visibility: 'contextual', when: context => Boolean((context.data as { session?: { id?: string } } | undefined)?.session?.id),
     component: () => h(WorkbenchPanel, { ctx }),
   })
+}
+
+/** Roster refreshes with identical authority must not reset forms or pending submissions. */
+function useBinding(ctx:ClientContext){
+ const last=useRef(ctx.availability.getSnapshot())
+ return useSyncExternalStore(ctx.availability.subscribe,()=>{
+  const next=ctx.availability.getSnapshot()
+  if(!sameBinding(last.current,next))last.current=next
+  return last.current
+ })
 }

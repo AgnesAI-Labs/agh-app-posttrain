@@ -1,15 +1,18 @@
-# 按目的组合流程
+## 任务入口与停止条件
 
-| 用户目的 | 入口 | 停止点 |
+| 目标 | 业务技能 | 停止条件 |
 | --- | --- | --- |
-| 只上传 | upload_prepare → upload_execute → execution_status | 数据版本 ready |
-| 本地题库 | eval_prepare → eval_import → eval_status | independentReady=true |
-| 云端题集 | evaluation用途上传（需要时）→ freeze-benchmark prepare/execute | 冻结版本与摘要可读 |
-| 只规划 | plan_read → plan start/update/confirm | 确认草案 |
-| 训练 | 确认草案 → training_prepare → training_submit → execution_status | 成功且输出版本可核对 |
-| 部署 | 真实模型版本 → deployment prepare/execute → cloud_status | 服务 ready |
-| 评测 | 现有就绪部署+冻结题集 → evaluation prepare/execute | 结果与逐题证据 |
-| 实验 | experiment_read / experiment_save | 完整可比结果及有证据的决策 |
-| 项目管理 | project_read → 对应 cloud_prepare/execute | 所请求管理结果 |
+| 登录与连通 | posttrain-connect | 身份与可见项目已核实 |
+| 项目管理与资源查询 | posttrain-project | 返回所需信息或核对管理结果 |
+| 模型与产物 | posttrain-model | 所选版本或操作回执已核实 |
+| 上传、登记题库或冻结题集 | posttrain-data | 按用途核实数据版本 ready、本地 independentReady 或云端冻结版本与摘要 |
+| 只规划 | posttrain-plan | 给出方案，按用户要求保存或确认草案 |
+| 执行或取消训练 | posttrain-train | 核对执行回执，交付需验证输出版本，取消需核实终态 |
+| 部署或试聊 | posttrain-deploy | 只部署到服务 ready，试聊到取得回答 |
+| 评测 | posttrain-evaluate | 最终统计与逐题证据 |
+| 实验对比 | posttrain-compare | 可比结果与有证据的决策 |
+| 单次查询 | posttrain-monitor | 返回实际进展或结果，不创建订阅 |
+| 持续跟踪、接手事件或停止提醒 | posttrain-assist | 核实指定订阅状态，保留云任务 |
+| 诊断、恢复与收尾 | posttrain-recover | 核实原因、原操作结果或资源回收 |
 
-完整闭环只在用户要求时组合这些流程，每步复用已有就绪资产。某步失败先恢复原记录；不要重跑已成功的上传、训练或部署。独立工作台可按相同项目查看平台任务与资产；本地草稿分别维护，不需要关联会话。
+例如“上传好留着训练”止于数据就绪。“用上次产物跑评测”先核对输出版本和已有部署，不重训。“停一下”若可能指提醒或云任务，先确认要停止的对象。

@@ -1,3 +1,4 @@
+import {validatePlacement,placementBody} from '../contracts/placement.js'
 import {validateBenchmarkSource} from './benchmark-source.js'
 import {benchmarkImport,archivePending} from '../contracts/benchmark-import.js'
 import {managementRequest,administration,immediate} from './management.js'
@@ -105,17 +106,40 @@ export class CloudEngine {
     const policy = object(await this.api(`/v1/projects/${input.projectId}/benchmark/generation-defaults/${scorer}`, { signal }))
     if (input.maxCompletionTokens !== null && input.maxCompletionTokens !== undefined &&
       (typeof policy.maxCompletionTokens !== 'number' || !Number.isFinite(policy.maxCompletionTokens) || policy.maxCompletionTokens < 1 || Number(input.maxCompletionTokens) > policy.maxCompletionTokens)) throw Error('BENCHMARK_GENERATION_BUDGET_NOT_AVAILABLE')
-    if (input.stopSequences !== undefined && policy.customStopSequencesSupported !== true) throw Error('BENCHMARK_STOP_SEQUENCES_NOT_SUPPORTED')
+    if (input.stopSequences !== undefined && input.stopSequences !== null && policy.customStopSequencesSupported !== true) throw Error('BENCHMARK_STOP_SEQUENCES_NOT_SUPPORTED')
+  }
+  private async validateEvaluationSelection(input:CloudInput,signal:AbortSignal){
+    if(input.leaseRunId&&input.leaseId)throw Error('ONE_LEASE_SOURCE_REQUIRED')
+    if(input.resourceProfile){const d=object(await this.api(`/v1/projects/${input.projectId}/benchmark/resource-profiles`,{signal}));const r=Array.isArray(d.items)?d.items.map(object).find(r=>r.resourceProfile===input.resourceProfile):undefined;if(!r||r.supported!==true||r.available!==true)throw Error('EVALUATION_RESOURCE_UNAVAILABLE')}
+    if(input.leaseId){
+      let offset=0;const seen=new Set<number>()
+      for(let n=0;n<100;n++){
+        if(seen.has(offset))throw Error('UPSTREAM_PAGE_INVALID');seen.add(offset)
+        const d=object(await this.api(`/v1/projects/${input.projectId}/benchmark/leases?unboundOnly=true&offset=${offset}&limit=200`,{signal}))
+        if(!Array.isArray(d.items))throw Error('UPSTREAM_CONTRACT_MISMATCH')
+        const r=d.items.map(object).find(r=>r.leaseId===input.leaseId)
+        if(r){if(r.selectable!==true||r.expired===true||r.bound===true||r.releaseRequested===true||!r.expiresAt||Date.parse(String(r.expiresAt))<=Date.now()||!Number.isFinite(Date.parse(String(r.expiresAt))))throw Error('EVALUATION_LEASE_UNAVAILABLE');if(input.resourceProfile&&r.profile!==input.resourceProfile)throw Error('EVALUATION_LEASE_PROFILE_MISMATCH');return r}
+        if(d.nextOffset===null)break
+        if(!Number.isSafeInteger(d.nextOffset)||Number(d.nextOffset)<=offset)throw Error('UPSTREAM_PAGE_INVALID');offset=Number(d.nextOffset)
+      }
+      throw Error('EVALUATION_LEASE_UNAVAILABLE')
+    }
   }
   private async validateServing(input: CloudInput, signal: AbortSignal) {
     const profiles = object(await this.api(`/v1/projects/${input.projectId}/serving-profiles`, { signal }))
     if (!Array.isArray(profiles.items) || !profiles.items.length) throw Error('SERVING_PROFILES_UNAVAILABLE')
-    const compatible = profiles.items.map(object).find(profile =>
+    if(input.gpuModel&&input.preferredGpuModels)throw Error('GPU_MODEL_SELECTORS_CONFLICT')
+    const countProfile:Record<string,string>={'0':'cpu-small','1':'gpu-1x','2':'gpu-2x','4':'gpu-4x','8':'gpu-8x'}
+    if(input.gpuCount!==undefined&&input.resourceProfile&&input.resourceProfile!=='auto'&&countProfile[String(input.gpuCount)]!==input.resourceProfile)throw Error('GPU_COUNT_PROFILE_CONFLICT')
+    if((input.resourceProfile==='cpu-small'||input.gpuCount===0)&&(input.gpuModel||input.preferredGpuModels))throw Error('invalid_gpu_model')
+    const candidates = profiles.items.map(object).filter(profile =>
       (!input.site || profile.site === input.site) && (!input.framework || profile.framework === input.framework) &&
       (!input.resourceProfile || input.resourceProfile === 'auto' || profile.resourceProfile === input.resourceProfile) && (!input.startupProfile || profile.startupProfile === input.startupProfile) &&
       (!input.ttlSec || typeof profile.maxTtlSec === 'number' && Number(input.ttlSec) <= profile.maxTtlSec) &&
       (!input.maxCompletionTokens || typeof profile.maxCompletionTokens === 'number' && Number(input.maxCompletionTokens) <= profile.maxCompletionTokens) &&
       (!input.contextLength || profile.startupParameters && typeof profile.startupParameters === 'object' && (() => { const raw = object(profile.startupParameters).context_length; if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return false; const limits = object(raw); return Number(input.contextLength) >= Number(limits.minimum) && Number(input.contextLength) <= Number(limits.maximum) })()))
+    if(input.gpuCount!==undefined||input.gpuModel||input.preferredGpuModels)validatePlacement(input as any,candidates,true)
+    const compatible=candidates.find(profile=>(input.gpuCount===undefined||profile.gpuCount===input.gpuCount)&&(!input.gpuModel||String(profile.gpuModel??'').toLowerCase().replace(/^nvidia\s+/,'')===String(input.gpuModel).toLowerCase().replace(/^nvidia\s+/,''))&&(!input.preferredGpuModels||(input.preferredGpuModels as string[]).some(v=>String(profile.gpuModel??'').toLowerCase().replace(/^nvidia\s+/,'')===v.toLowerCase().replace(/^nvidia\s+/,''))))
     if (!compatible) throw Error('SERVING_PROFILE_NOT_AVAILABLE')
     if (input.contextLength && input.maxCompletionTokens && Number(input.maxCompletionTokens) > Number(input.contextLength)) throw Error('DEPLOYMENT_OUTPUT_LIMIT_EXCEEDED')
     return compatible
@@ -184,8 +208,9 @@ export class CloudEngine {
         request = { path: `${base}/benchmark/leases/${leaseId}`, method: 'DELETE' }; break
       }
       case 'benchmark-default':
+        if(input.maxCompletionTokens===undefined&&input.stopSequences===undefined)throw Error('BENCHMARK_GENERATION_SETTING_REQUIRED')
         await this.validateGeneration(input, String(input.scorer), signal)
-        request = { path: `${base}/benchmark/generation-defaults/${input.scorer}`, method: 'PATCH', body: { maxCompletionTokens: input.maxCompletionTokens } }; break
+        request = { path: `${base}/benchmark/generation-defaults/${input.scorer}`, method: 'PATCH', body: { ...(input.maxCompletionTokens!==undefined?{maxCompletionTokens:input.maxCompletionTokens}:{}),...(input.stopSequences!==undefined?{stopSequences:input.stopSequences}:{}) } }; break
       case 'benchmark-archive-retry': {
         const current=benchmarkImport(object(await this.api(`${base}/benchmark/imports/${input.importId}`,{signal})),String(input.importId),projectId)
         if(current.archive.state!=='failed')throw Error('BENCHMARK_ARCHIVE_RETRY_NOT_AVAILABLE')
@@ -237,18 +262,19 @@ export class CloudEngine {
           if(!await find(`${base}/models?page={page}`,true)&&!await find('/v1/base-models?page={page}&availability=deployable',false))throw Error('MODEL_NOT_READY')
         }
         const compatible = await this.validateServing(input, signal)
-        request = { path: `${base}/deployments`, method: 'POST', body: { model_version_id: modelVersionId,
+        request = { path: `${base}/deployments`, method: 'POST', body: { ...placementBody(input as any), model_version_id: modelVersionId,
           resource_profile: input.resourceProfile ?? 'auto', ttl_sec: input.ttlSec ?? Math.min(1800, Number(compatible.maxTtlSec ?? 1800)),
           ...(input.site ? { site: input.site } : {}), ...(input.framework ? { framework: input.framework } : {}), ...(input.startupProfile ? { startup_profile: input.startupProfile } : {}), ...(input.contextLength ? { startup_parameters: { context_length: input.contextLength } } : {}), ...(input.maxCompletionTokens ? { max_completion_tokens: input.maxCompletionTokens } : {}) } }; break
       }
       case 'evaluation': {
+        const nativeLease=input.leaseId||input.resourceProfile?await this.validateEvaluationSelection(input,signal):undefined
         const { deployed, frozen, deploymentId, modelVersionId: evaluatedModel } = await this.evaluationResources(scope, input, signal)
         const lease = input.leaseRunId ? this.ref(scope, projectId!, input.leaseRunId, 'lease-acquire', ['active']) : undefined
         if (lease && input.resourceProfile && lease.request.body?.profile !== input.resourceProfile) throw new Error('EVALUATION_LEASE_PROFILE_MISMATCH')
         modelVersionId = evaluatedModel
         request = { path: `${base}/benchmark/v1/eval-jobs`, method: 'POST', body: {
-          runId: lease?.request.body?.runId ?? id, idempotencyKey: id, benchmarkVersionId: frozen.benchmarkVersionId, snapshotDigest: frozen.snapshotDigest,
-          runnerSpec: frozen.runnerSpec, target: { targetId: idValue(deployed.targetId), deploymentId }, ...((input.resourceProfile ?? lease?.request.body?.profile) ? { resourceProfile: input.resourceProfile ?? lease?.request.body?.profile } : {}), ...(Number(input.caseLimit) > 0 ? { caseLimit: input.caseLimit } : {}), ...(lease ? { leaseId: lease.remoteId } : {}),
+          runId: lease?.request.body?.runId ?? nativeLease?.runId ?? id, idempotencyKey: id, benchmarkVersionId: frozen.benchmarkVersionId, snapshotDigest: frozen.snapshotDigest,
+          runnerSpec: frozen.runnerSpec, target: { targetId: idValue(deployed.targetId), deploymentId }, ...((input.resourceProfile ?? lease?.request.body?.profile) ? { resourceProfile: input.resourceProfile ?? lease?.request.body?.profile } : {}), ...(Number(input.caseLimit) > 0 ? { caseLimit: input.caseLimit } : {}), ...(lease ? { leaseId: lease.remoteId } : input.leaseId?{leaseId:input.leaseId}:{}),
         } }; break
       }
       case 'stop-deployment': case 'chat': {
@@ -302,6 +328,7 @@ export class CloudEngine {
         if (current.modelVersionId !== record.modelVersionId || current.deploymentId !== object(body.target).deploymentId || current.deployed.targetId !== object(body.target).targetId ||
           current.frozen.benchmarkVersionId !== body.benchmarkVersionId || current.frozen.snapshotDigest !== body.snapshotDigest || digest(current.frozen.runnerSpec) !== digest(body.runnerSpec)) throw Error('EVALUATION_RESOURCES_CHANGED')
       }
+      if(record.input.operation==='evaluation'&&!wasUnknown&&(record.input.leaseId||record.input.resourceProfile))await this.validateEvaluationSelection(record.input,signal)
       if (record.input.operation === 'deployment') await this.validateServing(record.input, signal)
       if (record.input.operation === 'benchmark-default') await this.validateGeneration(record.input, String(record.input.scorer), signal)
       if (record.input.operation === 'freeze-benchmark' && (record.input.maxCompletionTokens !== undefined || record.input.stopSequences !== undefined)) {

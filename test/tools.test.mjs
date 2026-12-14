@@ -7,6 +7,7 @@ const leaseId = '00000000-0000-4000-8000-000000000002'
 test('provider catalogs contain only read tools; local readiness is separate from upstream', async () => {
   for (const provider of ['ops', 'research']) {
     assert.ok(toolsFor(provider).every(tool => tool.annotations.readOnlyHint))
+    for(const tool of toolsFor(provider)) assert.doesNotMatch(tool.description, /\b\d+\.\d+\.\d+\b/)
     const local = await invoke(provider, 'capabilities', {}, () => assert.fail('network called'))
     assert.equal(local.effectsEnabled, false)
     assert.equal(local.effectPolicy, 'controlled-public-mcp')
@@ -79,8 +80,9 @@ test('failure events retain structured correlation, page cursors and scope while
  const args={projectId,traceId,workloadId:leaseId,cursor:8,limit:2}
  const result=await invoke('research','list_failure_events',args,async path=>{
   assert.equal(path,`/v1/projects/${projectId}/failure-events?traceId=${traceId}&workloadId=${leaseId}&cursor=8&limit=2`)
-  return {projectId,items:[{eventId:8,recordedAt:'2026-12-07T00:00:00Z',traceId,code:'runner_failed',step:'training',source:'trainer',historical:true,httpStatus:500,errorNumber:123,causeErrorNumber:45,message:'Bearer PRIVATE token=PRIVATE https://test.invalid/?secret=PRIVATE',token:'PRIVATE'}],nextCursor:7}
+  return {projectId,items:[{eventId:8,recordedAt:'2026-12-07T00:00:00Z',traceId,code:'runner_failed',step:'training',source:'trainer',historical:true,httpStatus:500,errorNumber:123,causeErrorNumber:4413,message:'Bearer PRIVATE token=PRIVATE https://test.invalid/?secret=PRIVATE',token:'PRIVATE'}],nextCursor:7}
  })
+ assert.equal(result.items[0].causeMeaning,'gpu_model_mismatch');assert.equal(result.items[0].errorMeaning,undefined)
  assert.equal(result.items[0].historical,true);assert.equal(result.nextCursor,7);assert.equal(result.items[0].errorNumber,123);assert.equal(result.items[0].traceId,traceId)
  assert.doesNotMatch(JSON.stringify(result),/PRIVATE|https:/)
  for(const change of [{traceId:'bad'},{cursor:0},{limit:201},{approved:true},{workloadId:'../x'}])await assert.rejects(invoke('research','list_failure_events',{...args,...change},()=>assert.fail('invalid query dispatched')), /INVALID_ARGUMENTS/)
@@ -112,8 +114,8 @@ test('1.4.30 read evidence retains pagination, zero samples and partial results;
  for(const args of [{stepSeconds:44},{from:'bad'},{from:'2026-12-06T00:00:00Z',to:'2026-12-08T00:00:00Z'},{metric:['wrong']}])await assert.rejects(invoke('research','read_deployment_metrics',{projectId,deploymentId:leaseId,...args},()=>assert.fail('invalid dispatched')),/INVALID/)
  await assert.rejects(invoke('research','read_deployment_metrics',{projectId,deploymentId:leaseId},async()=>({deploymentId:projectId,series:[]})),/MISMATCH/)
  const logs=await invoke('research','read_evaluation_logs',{projectId,cloudJobId:leaseId,offset:20,limit:2},async path=>{
-  assert.match(path,/offset=20&limit=2/);return {cloudJobId:leaseId,items:[{event:'failed',at:'2026-12-08T00:00:00Z',diagnostic:{message:'token=PRIVATE',causeErrorNumber:5008}}],nextOffset:22}
- });assert.equal(logs.nextOffset,22);assert.doesNotMatch(JSON.stringify(logs),/PRIVATE/)
+  assert.match(path,/offset=20&limit=2/);return {cloudJobId:leaseId,items:[{event:'failed',at:'2026-12-08T00:00:00Z',diagnostic:{message:'token=PRIVATE',errorNumber:5607,causeErrorNumber:5008}}],nextOffset:22}
+ });assert.equal(logs.items[0].diagnostic.errorMeaning,'gpu_model_unavailable');assert.equal(logs.nextOffset,22);assert.doesNotMatch(JSON.stringify(logs),/PRIVATE/)
  const partial=await invoke('research','read_evaluation',{projectId,cloudJobId:leaseId},async()=>({cloudJobId:leaseId,state:'running',partialMetrics:{completedCases:2,totalCases:5,summaryMetrics:{accuracy:0}},summaryMetrics:{}}))
  assert.equal(partial.partialMetrics.summaryMetrics.accuracy,0);assert.deepEqual(partial.summaryMetrics,{})
  const observations=await invoke('research','read_training_observations',{projectId,jobId:leaseId,round_id:projectId},async path=>{assert.match(path,new RegExp('round_id='+projectId));return {id:leaseId,state:'running',phase:'training',stages:[]}})
@@ -137,6 +139,14 @@ test('1.4.45 diagnosis exposes only project-scoped typed reads, validates select
  assert.equal(context.contextIncludesTemplate,false);assert.equal(context.items[0].promptTextTokens,0);assert.ok(!JSON.stringify(context).includes('PRIVATE'))
  for(const source of ['dcgm_prometheus','runner_nvml','training_pod_nvidia_smi']){const gpu=await invoke('research','read_training_gpu_metrics',{projectId,jobId:leaseId},async()=>({jobId:leaseId,source,status:'ok',quality:'stale',latestSampleAt:at,devices:[]}));assert.equal(gpu.source,source);assert.equal(gpu.quality,'stale')}
  const observed=await invoke('research','read_workload_observation',{projectId,kind:'training',workloadId:leaseId},async()=>({workloadId:leaseId,kind:'training',state:'running',terminal:false,lossSeries:[{step:1,value:0,observedAt:at,source:'native_workflow_logs',token:'PRIVATE'}]}))
+ for (const [errorNumber,meaning] of [[4409,'invalid_gpu_count'],[4410,'invalid_gpu_model'],[4411,'training_site_unavailable'],[4412,'gpu_count_unavailable'],[4413,'gpu_model_mismatch'],[5607,'gpu_model_unavailable'],[5522,'deployment_expired'],[9999,undefined]]) {
+  const reason={errorNumber,retryAction:'poll',causeErrorNumber:4411}
+  const task=await invoke('research','read_workload_observation',{projectId,kind:'training',workloadId:leaseId},async()=>({workloadId:leaseId,kind:'training',state:'running',terminal:false,reason}))
+  assert.equal(task.reason.errorMeaning,meaning)
+  assert.equal(task.reason.causeMeaning,'training_site_unavailable')
+  assert.equal(task.reason.retryAction,'poll')
+  assert.equal(task.reason.errorNumber,errorNumber)
+ }
  assert.equal(observed.lossSeries[0].value,0);assert.ok(!JSON.stringify(observed).includes('PRIVATE'))
  await assert.rejects(invoke('research','read_workload_observation',{projectId,kind:'training',workloadId:leaseId},async()=>({workloadId:leaseId,kind:'training',state:'running',terminal:false,lossSeries:[{step:0,value:4,observedAt:at,source:'unverified'}]})),/METRICS_INVALID/)
 })

@@ -1,3 +1,5 @@
+import {hasPlacement,validatePlacement,placementBody} from '../contracts/placement.js'
+import {readBatch,type RecipeProgress} from '../queries/read-batch.js'
 import {publicEvidence} from '../contracts/evidence.js'
 import {mergeTrainingObservation} from './live-observation.js'
 import {trainingLogs} from '../queries/telemetry.js'
@@ -85,21 +87,30 @@ export class TrainingEngine {
     const project = projects.items.map(object).find(row => row.projectId === projectId)
     if (!project || !['owner', 'admin', 'editor'].includes(String(project.role))) throw new Error('PROJECT_EDIT_PERMISSION_REQUIRED')
   }
-  async validate(spec: TrainingSpec, signal: AbortSignal) {
+  async validate(spec: TrainingSpec, signal: AbortSignal, progress?: RecipeProgress) {
     await this.membership(spec.projectId, signal)
-    const datasets = object(await this.api(`/v1/projects/${spec.projectId}/datasets?page=${spec.datasetPage}`, { signal }))
+    if(hasPlacement(spec)){const catalog=object(await this.api(`/v1/projects/${spec.projectId}/training-resources`,{signal}));if(!Array.isArray(catalog.items))throw Error('UPSTREAM_CONTRACT_MISMATCH');validatePlacement(spec,catalog.items.map(object))}
+    const [datasetResult, inputResult, modelResult, recipeResult] = await readBatch([
+      {name:'list_datasets',read:()=>this.api(`/v1/projects/${spec.projectId}/datasets?page=${spec.datasetPage}`, { signal })},
+      {name:'read_training_inputs',read:()=>this.api(`/v1/projects/${spec.projectId}/inputs`, { signal })},
+      {name:'list_project_models',read:()=>this.api(`/v1/projects/${spec.projectId}/models?page=${spec.modelPage}`, { signal })},
+      {name:'list_training_recipes',read:()=>spec.recipeId || spec.trainingOptions && Object.keys(spec.trainingOptions).length
+        ? this.api(`/v1/projects/${spec.projectId}/training-recipes`, { signal }) : Promise.resolve(undefined)},
+    ],signal,progress)
+    signal.throwIfAborted(); this.assertCurrent()
+    const datasets = object(datasetResult)
     if (!Array.isArray(datasets.items)) throw new Error('UPSTREAM_CONTRACT_MISMATCH')
     const dataset = datasets.items.map(object).find(item => item.id === spec.datasetId)
     if (!dataset || dataset.state !== 'ready' || dataset.can_train !== true) throw new Error('DATASET_NOT_TRAINABLE')
-    const inputs = object(await this.api(`/v1/projects/${spec.projectId}/inputs`, { signal }))
+    const inputs = object(inputResult)
     if (!Array.isArray(inputs.datasets) || !inputs.datasets.includes(spec.datasetId)) throw new Error('DATASET_NOT_TRAINABLE')
     if (!Array.isArray(inputs.models) || !inputs.models.includes(spec.modelId)) throw new Error('MODEL_NOT_AVAILABLE_IN_PROJECT')
-    const models = object(await this.api(`/v1/projects/${spec.projectId}/models?page=${spec.modelPage}`, { signal }))
+    const models = object(modelResult)
     if (!Array.isArray(models.items) || !models.items.map(object).some(item => item.id === spec.modelId && typeof item.ready_at === 'string' && Number.isFinite(Date.parse(item.ready_at))))
       throw new Error('MODEL_NOT_READY')
     if (spec.recipeId || spec.trainingOptions && Object.keys(spec.trainingOptions).length) {
       if (!spec.recipeId || !/^[a-zA-Z0-9_.@/-]{1,128}$/.test(spec.recipeId)) throw new Error('TRAINING_RECIPE_REQUIRED')
-      const recipes = object(await this.api(`/v1/projects/${spec.projectId}/training-recipes`, { signal }))
+      const recipes = object(recipeResult)
       if (!Array.isArray(recipes.items) || !recipes.items.map(object).some(row => row.recipeId === spec.recipeId)) throw new Error('TRAINING_RECIPE_NOT_AVAILABLE')
       const recipe = recipes.items.map(object).find(row => row.recipeId === spec.recipeId)!
       if(!recipeMatchesAxes(recipe,spec))throw Error('TRAINING_RECIPE_AXES_MISMATCH')
@@ -114,7 +125,7 @@ export class TrainingEngine {
     const task = work(); this.tasks.add(task)
     try { return await task } finally { this.active.delete(id); this.tasks.delete(task) }
   }
-  async submit(scope: string, id: string, specDigest: string, signal: AbortSignal, reconcile = false, beforeCloudDispatch?: () => void) {
+  async submit(scope: string, id: string, specDigest: string, signal: AbortSignal, reconcile = false, beforeCloudDispatch?: () => void, progress?: RecipeProgress) {
     return this.exclusive(id, async () => {
       const record = this.get(scope, id)
       if (record.kind !== 'training' || record.digest !== specDigest) throw new Error('TRAINING_SPEC_CHANGED')
@@ -122,7 +133,7 @@ export class TrainingEngine {
       if (record.phase === 'unknown' && !reconcile) throw new Error('RECONCILE_SAME_IDEMPOTENCY_KEY_REQUIRED')
       if (!['prepared', 'unknown', 'rejected'].includes(record.phase)) throw new Error('TRAINING_STATE_REFUSED')
       const wasUnknown = record.phase === 'unknown'
-      await this.validate(record.spec, signal)
+      await this.validate(record.spec, signal, progress)
       signal.throwIfAborted(); this.assertCurrent()
       record.phase = 'submitting'; record.lastError = null; record.errorEvidence = null; record.resourceClosure = 'platform-managed-unconfirmed'; this.save(record)
       // Intent is durable BEFORE dispatch. The remote idempotency key is the stable local run id.
@@ -132,7 +143,7 @@ export class TrainingEngine {
         beforeCloudDispatch?.()
         dispatched = true
         const receipt = jobObservation(await this.api(`/v1/projects/${record.spec.projectId}/training-jobs`, {
-          method: 'POST', key: record.id, body: { dataset_version_id: record.spec.datasetId, model_version_id: record.spec.modelId,
+          method: 'POST', key: record.id, body: { ...placementBody(record.spec), dataset_version_id: record.spec.datasetId, model_version_id: record.spec.modelId,
             ...(record.spec.recipeId ? { recipe_id: record.spec.recipeId } : {}),
             ...(record.spec.trainingOptions && Object.keys(record.spec.trainingOptions).length ? { training_options: record.spec.trainingOptions } : {}) }, signal,
         }))

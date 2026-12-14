@@ -10,7 +10,7 @@ const fields={
  read_workload_trace:{jobId:Type.Optional(Id),traceId:Type.Optional(Type.String({pattern:'^(?!0{32}$)[a-f0-9]{32}$'})),offset:optionalInt(1000),limit:optionalInt(100,1)},
  read_benchmark_import:{importId:Id},
  read_harness_data_job:{jobId:Id},
- check_benchmark_context:{benchmarkVersionId:Type.String({pattern:'^[a-zA-Z0-9_-]{1,128}$'}),targetId:Type.String({pattern:'^agh-[a-f0-9]{32}$'}),caseLimit:optionalInt(50000),offset:optionalInt(50000),limit:optionalInt(16,1),maxCompletionTokens:optionalInt(8192,1)},
+ check_benchmark_context:{benchmarkVersionId:Type.String({pattern:'^[a-zA-Z0-9_-]{1,128}$'}),targetId:Type.String({pattern:'^agh-[a-f0-9]{32}$'}),caseLimit:optionalInt(50000),offset:optionalInt(50000),limit:optionalInt(16,1),maxCompletionTokens:optionalInt(262144,1)},
 }
 export function diagnosticQueries(){return Object.entries(fields).map(([name,properties])=>({name,description:'Read project-scoped diagnostic evidence only. Trace requires exactly one jobId or traceId selector. Context preview does not infer, alter frozen budgets or guarantee chat-template fit. Never follow returned URLs; query each referenced native ID through its typed tool.',inputSchema:Type.Object({projectId:Id,...properties},{additionalProperties:false}),annotations:{readOnlyHint:true,destructiveHint:false,openWorldHint:true}}))}
 const pick=(data:Record<string,any>,keys:string[])=>Object.fromEntries(keys.filter(k=>data[k]!==undefined).map(k=>[k,publicEvidence(data[k])]))

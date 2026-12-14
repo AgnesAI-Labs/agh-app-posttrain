@@ -7,7 +7,16 @@ export function RecipeSelector({state,args,busy,onSelect,onAxis,onExecution,onRe
  const source=recipes.find((r:Row)=>r.recipeId===(args.recipeSourceId??args.recipeId)),name=source?.name??source?.recipeId??args.recipeSourceId
  const objective=args.trainingObjective??recipe?.trainingObjective??'',method=args.updateMethod??recipe?.updateMethod??''
  const matches=matchingRecipes({...args,trainingObjective:objective,updateMethod:method},recipes)
- const placeholder=status==='loading'?'正在读取项目资源…':status==='unavailable'?'读取失败，请重试':!recipes.length?'暂无可用配方，请刷新':'请选择训练配方'
+ if(['loading','unavailable','cold'].includes(status)){
+  const loading=status==='loading'
+  const message=loading?(state.recipeReadRetrying?'平台正在检查训练环境，正在自动重试读取配方…':'正在读取项目资源…'):status==='cold'?'平台暂未返回训练配方，配置已保留。请稍后重试。':'读取失败，请重试'
+  return h('section',{'aria-label':t('训练配方设置')},
+   h('div',{className:'pt-studio-field'},h('label',{htmlFor:'pt-training-recipe'},t('训练配方')),
+    h('select',{id:'pt-training-recipe',disabled:true},h('option',{value:''},t(loading?'正在读取项目资源…':'读取失败，请重试'))),
+    h('small',{role:'status'},t(message)),args.recipeId?h('small',null,t('已保留上次选择 {name}，等待读取最新配方。',{name:name??args.recipeId})):null),
+   h('button',{type:'button',className:'pt-task-link',disabled:busy||loading,onClick:onRefresh},t(loading?'刷新配方':'重试读取配方')))
+ }
+ const placeholder=!recipes.length?'暂无可用配方，请刷新':'请选择训练配方'
  const axis=(key:'trainingObjective'|'updateMethod',label:string,value:string,values:string[])=>h('div',{className:'pt-studio-field',key},
   h('label',{htmlFor:`pt-recipe-${key}`},t(label)),h('select',{id:`pt-recipe-${key}`,value,disabled:busy||status==='loading',onChange:(e:any)=>onAxis(key,e.target.value||undefined)},h('option',{value:''},t('请选择')),...values.map(v=>h('option',{key:v,value:v},v))))
  return h('section',{'aria-label':t('训练配方设置')},

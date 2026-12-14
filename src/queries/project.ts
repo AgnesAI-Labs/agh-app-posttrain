@@ -1,3 +1,4 @@
+import {computeQueries,computeQuery} from './compute.js'
 import {diagnosticQueries,diagnosticQuery} from './diagnostics.js'
 import {administrationQueries,administrationQuery} from './administration.js'
 import { workloadQueries, workloadQuery } from './workloads.js'
@@ -14,7 +15,7 @@ const tool = (name: string, description: string, inputSchema = input()) => ({
 export function toolsFor(provider: Provider) {
   const common = [tool('capabilities', 'Read local framework capabilities. This does not check upstream API health.'),
     tool('check_connection', 'GET /v1/me to check the current credential and public API. No resource changes.')]
-  return provider === 'research' ? [...common, ...cloudQueries(), ...administrationQueries(), ...workloadQueries(), ...diagnosticQueries(),
+  return provider === 'research' ? [...common, ...computeQueries(), ...cloudQueries(), ...administrationQueries(), ...workloadQueries(), ...diagnosticQueries(),
     tool('list_projects', 'List projects and provider-reported roles for the current API identity.'),
     tool('list_base_models', 'List prepared base models by default; availability=deployable includes registered on-demand inference models. trainable=false or ready_at=null is not a ready training input. Preserve pagination.',
       input({ page: { type: 'integer', minimum: 1, maximum: 100000 }, availability: { type: 'string', enum: ['prepared', 'deployable'] } })),
@@ -34,6 +35,7 @@ export function toolsFor(provider: Provider) {
 }
 export async function invoke(provider: Provider, name: string, value: unknown, get: GetJson = async () => { throw new IntegrationError('MCP_CONNECTION_REQUIRED') }, signal?: AbortSignal) {
   if (!toolsFor(provider).some(tool => tool.name === name)) throw new IntegrationError('UNKNOWN_TOOL')
+  if (provider==='research'&&computeQueries().some(t=>t.name===name))return computeQuery(name,value,get,signal)
   if (name === 'capabilities') {
     argumentsFor(value, [])
     return { ...frameworkStatus(), effectsEnabled: false, effectPolicy: 'controlled-public-mcp', controlledEffects: 'Use the plugin posttrain_training_prepare/submit and posttrain_upload_prepare/execute tools with native approval; this flag describes only this read facade; the platform MCP also has writes.', provider, contractVersion: PUBLIC_API.contractVersion, capabilities: CAPABILITIES }

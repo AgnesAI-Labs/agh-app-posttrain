@@ -1,3 +1,5 @@
+import {placementEvidence} from '../contracts/placement-evidence.js'
+import type {Placement} from '../contracts/placement.js'
 import {publicEvidence} from '../contracts/evidence.js'
 import {trainerTelemetry} from './live-observation.js'
 import { createHash } from 'node:crypto'
@@ -9,7 +11,7 @@ export function uuid(value: unknown): string {
 }
 export const digest = (value: unknown) => createHash('sha256').update(JSON.stringify(value)).digest('hex')
 export const now = () => new Date().toISOString()
-export interface TrainingSpec {
+export interface TrainingSpec extends Placement {
   projectId: string; modelId: string; datasetId: string; modelPage: number; datasetPage: number
   projectName: string; modelName: string; datasetName: string; goal: string; successCriteria: string; planId: string
   recipeId?: string; trainingObjective?: string; updateMethod?: string; trainingOptions?: Record<string, string | number | boolean>
@@ -65,7 +67,7 @@ export function jobObservation(value: unknown) {
   return trainer
   }
   const trainer=summary(data.trainer_summary)
-  return { round_id: typeof data.round_id === 'string' ? uuid(data.round_id) : null, attempt_id: typeof data.attempt_id === 'string' ? uuid(data.attempt_id) : null, id, rounds:Array.isArray(data.rounds)?data.rounds.slice(-64).map(raw=>{const row=object(raw);return {round_id:uuid(row.round_id),...safeObject(row,['ordinal','state'])}}):[], attempts:Array.isArray(data.attempts)?data.attempts.slice(-64).map(raw=>{const row=object(raw);return {attempt_id:uuid(row.attempt_id),...safeObject(row,['state']),trainer_summary:summary(row.trainer_summary)}}):[], ...safeObject(data,['name','model_name','dataset_name','created_at','updated_at']), state: data.state, phase: data.phase, stages, observed_at: typeof data.observed_at === 'string' ? data.observed_at.slice(0, 128) : null,
+  return { ...placementEvidence(data), round_id: typeof data.round_id === 'string' ? uuid(data.round_id) : null, attempt_id: typeof data.attempt_id === 'string' ? uuid(data.attempt_id) : null, id, rounds:Array.isArray(data.rounds)?data.rounds.slice(-64).map(raw=>{const row=object(raw);return {round_id:uuid(row.round_id),...safeObject(row,['ordinal','state'])}}):[], attempts:Array.isArray(data.attempts)?data.attempts.slice(-64).map(raw=>{const row=object(raw);return {attempt_id:uuid(row.attempt_id),...safeObject(row,['state']),trainer_summary:summary(row.trainer_summary)}}):[], ...safeObject(data,['name','model_name','dataset_name','created_at','updated_at']), state: data.state, phase: data.phase, stages, observed_at: typeof data.observed_at === 'string' ? data.observed_at.slice(0, 128) : null,
     poll_after_seconds: Number.isFinite(data.poll_after_seconds) ? Math.max(2, Math.min(60, Number(data.poll_after_seconds))) : 5,
     ...safeObject(data,['trainer_source','availabilityReason']),telemetry:trainerTelemetry(data.telemetry),trainer_state: data.trainer_state === 'available' ? 'available' : 'unavailable', trainer_summary: trainer,
     gpu: data.gpu && typeof data.gpu === 'object' ? safeObject(data.gpu, ['state', 'device_count', 'observed_at']) : null,

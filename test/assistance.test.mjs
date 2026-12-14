@@ -22,7 +22,7 @@ function store(){const map=new Map();return {map,get:k=>structuredClone(map.get(
 function fixture(scope='shared'){const owned=store(),domain=store(),wakes=[],state={phase:'running',kind:'training',id,remoteId:taskId,attempt:1,spec:{projectId:workspace,modelId:workspace,modelName:'Synthetic',datasetId:workspace}},input={owner:'owner',scope,workspaceId:workspace,taskId,runId:id,kind:'training'};let auth=true,reads=0,denied=false,pause
  const runtime={training:{get(runScope,run){assert.equal(runScope,scope);assert.equal(run,id);return structuredClone(state)}},cloud:{get(runScope,run){assert.equal(runScope,scope);return structuredClone({...state,id:run,input:{operation:'deployment',projectId:workspace}})}}}
  const wakePort={async enqueue(request){wakes.push(request);return {wakeId:'wake-'+wakes.length,state:'queued'}},async read(id){return {wakeId:id,state:'delivered'}}}
- const api=async(path,init)=>{reads++;assert.equal(init.method??'GET','GET');if(denied)throw Error('PROJECT_ACCESS_DENIED');if(pause)await pause(init.signal);const task=path.split('/').at(-1),kind=path.split('/').at(-2);return {workloadId:task,projectId:path.split('/')[3],kind,state:state.phase,phase:state.phase,terminal:['succeeded','failed'].includes(state.phase),pollAfterSeconds:5}}
+ const api=async(path,init)=>{reads++;assert.equal(init.method??'GET','GET');if(denied)throw Error('PROJECT_ACCESS_DENIED');if(pause)await pause(init.signal);if(path.endsWith('/results'))return state.output??{version_id:id,manifest_sha256:'a'.repeat(64)};const task=path.split('/').at(-1),kind=path.split('/').at(-2);return {workloadId:task,projectId:path.split('/')[3],kind,state:state.phase,phase:state.phase,terminal:['succeeded','failed'].includes(state.phase),pollAfterSeconds:5,...state.telemetry}}
  const monitor=new TaskMonitor(owned,wakePort,api,signal(),()=>auth)
  const create=()=>new AssistCoordinator(owned,wakePort,runtime,signal(),()=>auth,()=>{},monitor)
  const c={store:domain,session:{key:'ordinary-chat',lane:'main'}}
@@ -73,8 +73,78 @@ test('conversation notifications survive loss of the handoff receipt, deduplicat
  assert.equal(f.wakes.length,1);assert.deepEqual(f.wakes[0].event.data.task,target)
  f.state.phase='succeeded';f.due();await f.monitor.tick();await f.monitor.tick();await f.monitor.tick()
  assert.equal(f.wakes.length,2);assert.equal((await f.monitor.status(chat,signal(),watched.watchId)).terminal,true)
+ assert.equal((await f.monitor.status(chat,signal(),watched.watchId)).observation.outputModelVersionId,id)
+ f.state.output={jobId:id,version_id:id,manifest_sha256:'a'.repeat(64)}
+ assert.equal((await f.monitor.status(chat,signal(),watched.watchId)).observation.outputModelVersionId,undefined)
  f.monitor.stop(chat,watched.watchId);f.state.phase='running';f.due();await f.monitor.tick();assert.equal(f.wakes.length,2)
  assert.equal((await f.monitor.status(chat,signal(),watched.watchId)).state,'stopped')
+})
+test('status adds diagnostic guidance only on failure or a current scheduling blocker',async()=>{
+ const guides={monitoring:'monitor only',training:'train only',deployment:'deploy only',diagnostics:'diagnose'}
+ const diagnostic=fixture()
+ const check=assistanceTools(async()=>({monitor:diagnostic.monitor}),guides).find(t=>t.name==='posttrain_assist_status')
+ const advice=async task=>(await check.execute({task},{...diagnostic.c,signal:signal()})).structured.replyGuide
+ diagnostic.state.telemetry={lastError:{code:'historical'},reason:{code:'metric_samples_stale'}}
+ assert.equal(await advice(target),'monitor only\ntrain only')
+ diagnostic.state.phase='failed'
+ assert.equal(await advice(target),'monitor only\ntrain only\ndiagnose')
+ diagnostic.state.phase='queued'
+ diagnostic.state.telemetry={schedulingBlocker:{code:'gpu_count_unavailable'}}
+ assert.equal(await advice(other),'monitor only\ndeploy only\ndiagnose')
+ diagnostic.state.telemetry.schedulingBlocker.historical=true
+ assert.equal(await advice(other),'monitor only\ndeploy only')
+ diagnostic.state.telemetry.schedulingBlocker.historical=false
+ diagnostic.state.phase='succeeded'
+ assert.equal(await advice(other),'monitor only\ndeploy only')
+})
+test('first useful series wakes a running task once, even across missing and rolling windows',async()=>{
+ const f=fixture()
+ const sample=async(count,start=1)=>{
+   f.state.telemetry={series:[{name:'new_metric',points:Array.from({length:count},(_,i)=>({step:start+i,value:i/2}))}]}
+   f.due();await f.monitor.tick();await f.monitor.tick()
+ }
+ const {watchId}=await f.monitor.watch(f.c,{bind:async()=>({bindingId:'watch'})},signal(),target)
+ await sample(1);await sample(4)
+ // Older versions offered a chart even for four points. Do not mark it notified.
+ for(const [key,row] of f.owned.map)if(key.startsWith('task-watch:')){
+   delete row.metricWindowNotified
+   row.observation.replyCharts=[{sampleCount:4,firstStep:1,lastStep:4}]
+   f.owned.set(key,row)
+ }
+ assert.equal(f.wakes.length,0)
+ await sample(48)
+ assert.equal(f.wakes.length,1)
+ assert.equal(f.wakes[0].event.data.firstMetricWindow,true)
+ assert.match(f.wakes[0].event.data.instruction,/include.*chart/i)
+ const guides={monitoring:'monitor only',training:'train only',deployment:'deploy only'}
+ const tool=assistanceTools(async()=>({monitor:f.monitor}),guides).find(t=>t.name==='posttrain_assist_status')
+ const read=async input=>(await tool.execute(input,{...f.c,signal:signal()})).structured
+ const status=await read({watchId:f.wakes[0].event.data.watchId})
+ assert.equal(status.watchId,watchId)
+ assert.equal(status.replyGuide,'monitor only\ntrain only')
+ assert.equal((await read({task:other})).replyGuide,'monitor only\ndeploy only')
+ assert.equal(status.observation.metricSummaries[0].latest.value,23.5)
+ const chart=status.observation.replyCharts.find(c=>c.id===status.observation.metricSummaries[0].chartId)
+ assert.match(chart.mermaid,/xychart-beta/)
+ await sample(0);await sample(48,11);await sample(128,23)
+ assert.equal(f.wakes.length,1)
+ f.state.output={};f.state.phase='succeeded';await sample(128,23)
+ assert.equal(f.wakes.length,1,'Give registration a bounded grace period')
+ f.state.output={schema:'agh-eval.training-result/v1',status:'succeeded',jobId:taskId,platform:{model_version_id:id}}
+ await sample(128,23)
+ assert.equal((await read({watchId})).observation.outputModelVersionId,id)
+ assert.equal(f.wakes.length,2)
+ assert.ok(!f.wakes[1].event.data.firstMetricWindow)
+ assert.doesNotMatch(f.wakes[1].event.data.instruction,/chart|firstMetricWindow|mermaid/i,'Routine phase changes should not prompt chart commentary')
+ // Native loss telemetry and a simultaneous stage change produce a single event.
+ const g=fixture()
+ await g.monitor.watch(g.c,{bind:async()=>({bindingId:'another'})},signal(),target)
+ g.state.telemetry={lossSeries:Array.from({length:128},(_,i)=>({step:i+23,value:i/7,observedAt:'2026-12-14T01:02:03Z',source:'native_workflow_logs'}))}
+ g.state.phase='exporting'
+ g.due();await g.monitor.tick();await g.monitor.tick()
+ g.due();await g.monitor.tick()
+ assert.equal(g.wakes.length,1)
+ assert.equal(g.wakes[0].event.data.firstMetricWindow,true)
 })
 test('legacy automatic and manual scope keys cannot affect ordinary tools',async()=>{
  const f=fixture();f.domain.set(assistBindingKey(f.c.session.key),{scope:'shared',taskId})
@@ -203,13 +273,14 @@ test('a failed training preflight leaves no assistant claim for the next login, 
    if(preflightFails)throw Error('PROJECT_DIRECTORY_UNAVAILABLE')
    return {items:[{projectId:workspace,role:'owner'}]}
   }
+  if(path.endsWith('/training-resources'))return {items:[{gpuModel:'A100'},{gpuModel:'H100'}]}
   if(path.includes('/datasets?'))return {items:[{id:workspace,state:'ready',can_train:true}]}
   if(path.endsWith('/inputs'))return {datasets:[workspace],models:[workspace]}
   if(path.includes('/models?'))return {items:[{id:workspace,ready_at:'2026-12-01T00:00:00Z'}]}
   assert.fail('Unexpected synthetic request: '+path)
  },signal())
  f.runtime.training=engine
- const preparedRun=engine.prepare(space.scope,{projectId:workspace,modelId:workspace,datasetId:workspace,modelPage:1,datasetPage:1,modelName:'Synthetic'},null)
+ const preparedRun=engine.prepare(space.scope,{projectId:workspace,modelId:workspace,datasetId:workspace,modelPage:1,datasetPage:1,modelName:'Synthetic',preferredGpuModels:['H100','A100']},null)
  const runtime=async()=>({uiStore:f.owned,assist:f.assist,training:engine,auth:{require:()=>({epoch})}})
  const defs=uiServices(runtime,trainingTools(async()=>engine,async()=>false),(ticket,c)=>({store:c.store,operationScope:ticket.scope,signal:c.signal,approval:c.admission?.approval,origin:'visual',workbenchTaskId:ticket.taskId}))
  const service=name=>defs.find(s=>s.name===name)
@@ -218,6 +289,11 @@ test('a failed training preflight leaves no assistant claim for the next login, 
  async function submit(ticket){
   const execute=service(ticket.service),input={ticketId:ticket.ticketId}
   const prepared=await execute.prepare(input,context)
+  assert.equal(prepared.presentation.reviewFields.find(r=>r.label.en==='Base model').value,'Synthetic · '+workspace.slice(0,8))
+  const fields=prepared.presentation.reviewFields
+  assert.deepEqual(fields.filter(r=>r.label.en.startsWith('GPU preference')).map(r=>r.value),['H100','A100'])
+  assert.ok(!fields.some(r=>r.value?.en==='Automatic'),'An ordered GPU preference must be visible before approval')
+  assert.match(prepared.presentation.reviewFields.find(r=>r.label.en==='Agent assistance').value.en,/On/)
   return execute.handler(input,{...context,admission:{operationId:ticket.operationId,prepared,approval:{requestId:'native',subjectRevision:'rev',answeredBy:actor}}})
  }
  const first=await bind()

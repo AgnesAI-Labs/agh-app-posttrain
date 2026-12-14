@@ -18,6 +18,7 @@
   ],
   "exclude": [
     "src/ui/client.ts",
+    "src/ui/brand-icon.ts",
     "src/ui/visual.ts",
     "src/ui/visual-controller.ts",
     "src/ui/login.ts",
@@ -40,6 +41,9 @@
     "src/ui/assist.ts",
     "src/ui/recipe-selector.ts",
     "src/ui/receipt-details.ts",
-    "src/ui/benchmark-import-panel.ts"
+    "src/ui/benchmark-import-panel.ts",
+    "src/ui/training-submission.ts",
+    "src/ui/task-pagination.ts",
+    "src/ui/training-model-picker.ts"
   ]
 }

@@ -21,8 +21,8 @@ assert.ok(archive, 'Archive path required')
 const root = await mkdtemp(join(tmpdir(), 'posttrain-delivery-'))
 const profile = join(root, 'profiles', 'local-dev')
 await mkdir(profile, {recursive:true})
-writeLock(profile,{...emptyLock('local-dev','5.25.0'),resolvedProfileHash:`sha256-${'0'.repeat(64)}`,seams:Object.fromEntries(['approval','checkpoint','billing','verifier','repair','artifacts','principals'].map(name=>[name,{provider:'local'}])),policySnapshot:{capabilityCeiling:['services','ui','store','wake','network','filesystem.read','filesystem.write','tools.invoke','managedServices'],workspacePackages:'require-project-trust'}})
-const manager = createPackageManager({dataDir:root,cwd:root,agnesVersion:'5.25.0',references:async()=>[],ceiling:['services','ui','store','wake','network','filesystem.read','filesystem.write','tools.invoke','managedServices']})
+writeLock(profile,{...emptyLock('local-dev','5.25.0'),resolvedProfileHash:`sha256-${'0'.repeat(64)}`,seams:Object.fromEntries(['approval','checkpoint','billing','verifier','repair','artifacts','principals'].map(name=>[name,{provider:'local'}])),policySnapshot:{capabilityCeiling:['hooks','services','ui','store','wake','network','filesystem.read','filesystem.write','tools.invoke','managedServices'],workspacePackages:'require-project-trust'}})
+const manager = createPackageManager({dataDir:root,cwd:root,agnesVersion:'5.25.0',references:async()=>[],ceiling:['hooks','services','ui','store','wake','network','filesystem.read','filesystem.write','tools.invoke','managedServices']})
 let host
 const previousFetch=globalThis.fetch
 const remoteCalls=[]
@@ -54,7 +54,7 @@ try {
   assert.deepEqual(appPreview.dependencies.map(d=>d.packageId),[preview.id])
   const catalogue = runtimePluginSnapshotsFromInventory(inventory)
   const rowId='ext:agh-posttrain/main', owner=pluginRowSource(rowId)
-  const target = buildRuntimeTarget({rows:[createPluginRow({id:rowId,plugin:`${preview.id}@${entry.integrity}/main`,snapshotDigest:entry.integrity,exportName:'main',entryRevision:entry.integrity,extrasRevision:'none',mountRevision:'native-ui-activation:v1',runtime:'in-process',inject:['tools','services','skills','profileRuntime']})],resources:{mcp:[],skills:{}},resourceRevision:'0'.repeat(64),compositeRevision:'0'.repeat(64)})
+  const target = buildRuntimeTarget({rows:[createPluginRow({id:rowId,plugin:`${preview.id}@${entry.integrity}/main`,snapshotDigest:entry.integrity,exportName:'main',entryRevision:entry.integrity,extrasRevision:'none',mountRevision:'native-ui-activation:v1',runtime:'in-process',inject:['tools','services','skills','profileRuntime','hooks']})],resources:{mcp:[],skills:{}},resourceRevision:'0'.repeat(64),compositeRevision:'0'.repeat(64)})
   const snapshots = new RuntimeGenerationSnapshotStore(profile)
   const generation = snapshots.create(target,catalogue,'posttrain-activation')
   const skills = createSkillCandidateRegistry({barrier:{quiesce:async(_id,publish)=>publish({})}})

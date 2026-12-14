@@ -1,12 +1,16 @@
 ---
 name: posttrain-project
-description: 选择项目、核对权限、成员邀请、API Token、容量和默认评测配置；执行工作台支持的受控项目管理操作。
+description: 查项目、权限、资源池、报价或跨任务清单，管理成员、邀请、项目 Token 和默认评测配置。单个任务的进度用监控技能。
 ---
 
-# 项目与管理
+# 项目管理与资源查询
 
-用 list_projects 选择项目并核对平台角色；同名项目按真实 projectId 区分。目录按返回游标分页，不能把第一页当全部。管理前查询当前成员、邀请、配额、Token 元数据或默认配置；查询名和参数以 posttrain_project_read 的实时 schema 为准。
+用 `list_projects` 核对项目角色和 projectId，同名按完整 ID 区分。管理前先读 `list_project_members`、`list_project_invitations`、`list_project_tokens` 或 `read_benchmark_generation_default`。邀请列表按当前身份查询。仅在明确要求新建时按指定名称创建，无需已有 projectId。查询不到项目时先核对账号与可见范围。账号的实际项目权限决定可执行范围。
 
-写操作使用 posttrain_cloud_prepare 的 project-create、member-invite、member-role、member-remove、invitation-answer、token-issue、token-revoke 或 benchmark-default，再单独 posttrain_cloud_execute。平台角色决定操作是否可用，客户端角色文本不授权。邀请接受/拒绝、修改他人权限、撤销 Token、变更默认值须符合用户明确范围。
+按用户明确要求选择 `project-create`、`member-invite`、`member-role`、`member-remove`、`invitation-answer`、`token-issue`、`token-revoke` 或 `benchmark-default`。核对邀请接受或拒绝、权限变更对象、撤销目标和默认值影响。签发凭据只给一次性回执引用。项目 Token 无权修改平台单价。
 
-签发 Token 或下载凭据只返回一次性回执引用，用户在工作台查看；不要索取、转述或保存明文凭据。容量 read_capacity 是 eval_run 资源池，不是训练卡库存、报价或费用。不能为了腾容量自动停止用户已有服务。
+## 资源与任务
+
+- `list_resource_pools` 可按 purpose 区分训练、部署和评测。结合站点、GPU 容量、队列、健康度、freshness、observedAt 和 prices 回答。observation_incomplete、过期或 gpuAvailable=null 时说明可用量尚未核实。零报价可能待定价，保留币种和单位，不能承诺免费。
+- 训练查 `list_training_resources`，部署查 `read_serving_profiles`，评测查 `list_benchmark_resource_profiles` 和 `list_benchmark_leases`。`read_capacity` 仅反映评测池。不能为了腾容量自动停服务。
+- `list_workloads` 用 kind、status、site、createdFrom、createdTo 筛选。状态可选 active、queued、running、terminal、failed。用 offset、limit 分页，默认 50、最多 200，按 nextOffset 续读。总量取 summary，不能以当前页条数代替。

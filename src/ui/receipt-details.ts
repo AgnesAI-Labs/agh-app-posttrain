@@ -2,7 +2,7 @@ import {createElement as h,useState} from 'react'
 import {statusLabel} from './visual-model.js'
 import type {Copy} from './messages.js'
 type Row=Record<string,any>
-const labels:Record<string,string>={
+const labels:Record<string,string>={gpuIds:'物理 GPU 标识',gpuModel:'GPU 卡型',gpuCount:'GPU 卡数',preferredGpuModels:'优先卡型',price:'卡时参考报价',perGpuHour:'单卡每小时',perHour:'合计每小时',currency:'币种',failedStage:'失败阶段',executorStage:'执行器阶段',errorType:'异常类型',
  projectId:'项目 ID',projectName:'所属项目',modelId:'基础模型 ID',modelName:'基础模型',datasetId:'训练数据集 ID',datasetName:'训练数据集',goal:'业务目标',successCriteria:'验收条件',recipeId:'训练配方',trainingObjective:'训练目标',updateMethod:'参数更新方式',trainingOptions:'训练参数',effective_options:'实际生效参数',
  learning_rate:'学习率',num_train_epochs:'训练 Epoch 配置',per_device_train_batch_size:'单卡批量大小',max_steps:'最大训练步数',lora_rank:'LoRA Rank',versionId:'输出模型版本',model_version_id:'输出模型版本',modelVersionId:'模型版本',inputModelId:'输入模型版本',outputModelId:'输出模型版本',platform:'平台回执',kind:'回执类型',manifestSha256:'Manifest SHA-256',manifestVersion:'Manifest 版本',
  id:'任务 ID',runId:'本地任务 ID',remoteId:'云任务 ID',round_id:'轮次 ID',attempt_id:'尝试 ID',rounds:'轮次记录',attempts:'尝试记录',state:'状态',status:'状态',phase:'阶段',stage:'阶段名称',stages:'执行阶段',aggregate:'聚合观测',observed_at:'观测时间',observedAt:'观测时间',receivedAt:'读取时间',createdAt:'创建时间',updatedAt:'更新时间',startedAt:'开始时间',finishedAt:'结束时间',poll_after_seconds:'建议轮询间隔（秒）',pollAfterSeconds:'建议轮询间隔（秒）',trainer_source:'训练器数据来源',trainer_state:'训练器观测状态',trainer_summary:'训练器摘要',telemetry:'采集事件',phases:'阶段事件',progress:'训练进度',global_step:'训练步数',total_steps:'总步数',completed:'已完成',total:'总量',percent:'进度百分比',unit:'单位',last_loss:'最近 Loss',loss:'Loss',epoch:'当前 Epoch',trend:'训练采样',evaluation:'验证采样',step:'采样步数',log_updated_at:'训练日志更新时间',as_of:'进度采样时间',

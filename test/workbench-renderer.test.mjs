@@ -8,7 +8,7 @@ import { AjvJsonSchemaValidator } from '@modelcontextprotocol/sdk/validation/ajv
 import { apply, mountNativeWorkbench } from '../client/index.js'
 import {createLoginMonitor} from '../src/ui/login-state.ts'
 import {canLaunchAssistance,handoffAssistance,followAssistanceLaunches,handoffAcceptedTask} from '../src/ui/assist.ts'
-import { followWorkbench } from '../src/ui/follow.ts'
+import { followWorkbench,followConsole } from '../src/ui/follow.ts'
 import { workbenchReadService } from '../src/ui/read.ts'
 import { keyFor } from '../src/planning/state.ts'
 import { TrainingEngine } from '../src/training/engine.ts'
@@ -101,7 +101,7 @@ test('native read polling uses only current authorized session, refuses late res
   assert.deepEqual(received, [])
   first.stop()
   const second = followWorkbench(source, value => received.push(value))
-  pending.shift()({ state: 'ready', revision: 'B', view: fixture() }); await turn()
+  binding={...binding};pending.shift()({ state: 'ready', revision: 'B', view: fixture() }); await turn()
   assert.equal(received.at(-1).revision, 'B')
   assert.equal(calls.at(-1).input.sessionId, 'B')
   second.stop(); await second.refresh(); assert.equal(calls.length, 2)
@@ -110,6 +110,14 @@ test('native read polling uses only current authorized session, refuses late res
   readiness = { status: 'ready', sessionId: 'B', epoch: 4 }
   const disabled = followWorkbench(source, () => assert.fail('Disabled module must discard its response'))
   binding = { availability: 'inactive' }; pending.shift()({ state: 'empty', revision: 'empty', view: null }); await turn(); disabled.stop()
+  binding={availability:'active'};let listener
+  const visibility={hidden:true,addEventListener(_name,fn){listener=fn},removeEventListener(_name,fn){if(listener===fn)listener=undefined}}
+  const count=calls.length,independent=followConsole(source,'C',()=>undefined,value=>received.push(value),2000,visibility)
+  assert.equal(calls.length,count,'Hidden console projections do not poll')
+  visibility.hidden=false;listener();assert.equal(calls.length,count+1,'Returning to the page reads immediately')
+  visibility.hidden=true;listener();pending.shift()({state:'empty',revision:'C',view:null});await turn()
+  independent.stop();assert.equal(listener,undefined,'Visibility subscriptions are disposed')
+
 })
 
 function store() {
@@ -261,6 +269,32 @@ test('UI requests bind authenticated session and actor, refuse stale drafts and 
   const stale=await bind({value:'another'})
   await assert.rejects(get('execute').prepare({ticketId:stale.ticketId},base),/REVISION_CONFLICT/)
   assert.equal(effects,1);assert.equal(workspaceState({...base,session:{...base.session,key:'B'}}).tasks.length,0)
+})
+
+test('independent console publishes live recipe retries only to the originating login and clears them on recovery',async t=>{
+  const {consoleServices}=await import('../src/operations/console.ts')
+  const {uiServices}=await import('../src/ui/actions.ts')
+  const {projectReadTool}=await import('../src/project-tools.ts')
+  const {RequestError}=await import('../src/training/http.ts')
+  t.mock.timers.enable({apis:['setTimeout','Date'],now:10000})
+  const base={store:store(),signal:new AbortController().signal,actor:{id:'synthetic',org:'local',role:'user'},source:'client-web',admission:{operationId:crypto.randomUUID()}}
+  const {workspace}=await consoleServices().find(s=>s.name==='posttrain.console.open').handler({},base)
+  const workspaceId=workspace.id,operationId=crypto.randomUUID()
+  let cold=true,epoch='initial'
+  const runtime={uiStore:store(),auth:{require:()=>({epoch})},training:{list:()=>[]},cloud:{list:()=>[]},
+    async query(){if(cold)throw new RequestError('recipe_observation_unavailable','rejected',503);return {items:[{recipeId:'fresh'}]}}}
+  const defs=uiServices(async()=>runtime,[projectReadTool(async()=>runtime)],(ticket,c)=>({...c,operationScope:ticket.scope,origin:'visual',workbenchTaskId:ticket.taskId}))
+  const service=name=>defs.find(s=>s.name===name)
+  const status=workbenchReadService(async()=>runtime,true)
+  const pending=async()=> (await status.handler({workspaceId},base)).controls.pending.filter(row=>row.retryingRecipe)
+  const ticket=await service('posttrain.console.bind').handler({workspaceId,operationId,taskId:crypto.randomUUID(),expectedRevision:0,tool:'posttrain_project_read',args:{query:'list_training_recipes',args:{projectId:crypto.randomUUID()}},action:'invoke'},base)
+  const response=service(ticket.service).handler({ticketId:ticket.ticketId},{...base,admission:{operationId}})
+  await new Promise(resolve=>setImmediate(resolve))
+  assert.deepEqual((await pending()).map(row=>row.operationId),[operationId])
+  epoch='other';assert.deepEqual(await pending(),[])
+  epoch='initial';cold=false;t.mock.timers.tick(2000)
+  assert.equal((await response).result.structured.items[0].recipeId,'fresh')
+  assert.deepEqual(await pending(),[])
 })
 
 test('independent console owns tasks without sessions, ignores legacy links and retains isolation and native approval',async()=>{
@@ -456,7 +490,7 @@ test('recipe selectors use advertised settings and project inputs without static
  const {Field}=await import('../src/ui/visual.ts')
  const {renderToStaticMarkup}=createRequire(new URL('../../agnes-harness/packages/web/package.json',import.meta.url))('react-dom/server')
  const markup=renderToStaticMarkup(React.createElement(Field,{name:'resourceProfile',schema:{type:'string'},state,args:{request:{projectId:'p',operation:'evaluation'}},onChange(){},t}))
- assert.match(markup,/<input/);assert.doesNotMatch(markup,/<select|cpu-small|gpu-2x/)
+ assert.match(markup,/<select/);assert.doesNotMatch(markup,/cpu-small|gpu-2x/)
  const {selectTrainingRecipe,recipeDefaults,recipeIsCustom}=await import('../src/ui/training-recipe.ts')
  const configured={recipeId:'team/sft-adapter-v2',trainingObjective:'sft',updateMethod:'lora',options:{learning_rate:{type:'number',default:0.0002},max_steps:{type:'integer',minimum:1},lora_rank:{type:'integer',default:16}}}
  const selected=selectTrainingRecipe({...args,trainingOptions:{max_steps:50},method:'LoRA'},configured)
@@ -488,6 +522,8 @@ test('recipe selectors use advertised settings and project inputs without static
  const rows=[{id:'ready',name:'Ready',state:'ready',can_train:true,format:'alpaca-sft-v1'},{id:'other',name:'Pairwise',state:'ready',can_train:true,format:'alpaca-pairwise-v1'},{id:'unknown-format',name:'Missing format',state:'ready',can_train:true},{id:'not-ready',state:'invalid',can_train:true,format:'alpaca-sft-v1'}]
  const inputs={datasets:rows.map(r=>r.id)},dataChoices=trainingDatasetOptions(rows,inputs,'alpaca-sft-v1',t)
  assert.deepEqual(dataChoices.map(o=>o.value),rows.map(r=>r.id),'Incompatible and incomplete metadata remain visible, never an empty-project claim')
+ const sameNames=trainingDatasetOptions([{...rows[0],id:'aaaaaaaa-1',name:'Same'},{...rows[0],id:'bbbbbbbb-2',name:'Same'}],{datasets:['aaaaaaaa-1','bbbbbbbb-2']},'alpaca-sft-v1',t)
+ assert.notEqual(sameNames[0].label,sameNames[1].label);assert.match(sameNames[0].label,/aaaaaaaa/)
  assert.equal(dataChoices[0].disabled,false);assert.match(dataChoices[1].label,/格式不匹配/);assert.equal(dataChoices[1].disabled,true)
  assert.match(dataChoices[2].label,/待核验/);assert.equal(dataChoices[3].disabled,true)
  assert.ok(trainingDatasetOptions(rows,inputs,'alpaca-sft-v1',t,'unavailable').every(o=>o.disabled),'A failed current eligibility read cannot use stale authorization as availability')
@@ -497,7 +533,12 @@ test('recipe selectors use advertised settings and project inputs without static
 
 // Shared presentation contract: do not turn absent observations into artificial progress.
 test('task center uses only measured progress and scoped asset identities',async()=>{
- const {observedProgress,taskRows,deploymentLifetime,requestedRun}=await import('../src/ui/task-center-model.ts')
+ const {observedProgress,taskRows,deploymentLifetime,requestedRun,listPage}=await import('../src/ui/task-center-model.ts')
+ const loaded=Array.from({length:33},(_,id)=>({id}))
+ assert.deepEqual(listPage(loaded,1,10).items,loaded.slice(0,10),'Cloud page size does not dictate rendered row count')
+ assert.deepEqual(listPage(loaded,4,10),{index:4,pages:4,start:31,end:33,items:loaded.slice(30)})
+ assert.equal(listPage(loaded,4,20).index,2,'Changing count or page size clamps to a real display page')
+ assert.deepEqual(listPage([],4,10),{index:1,pages:1,start:0,end:0,items:[]})
  const {consoleRecord}=await import('../src/ui/records.ts')
  const {managementReceipt}=await import('../src/ui/visual-model.ts')
  const issued={projectId:'p',operation:'token-issue',observation:{receiptRef:'scoped'}}
@@ -640,7 +681,7 @@ test('transient login reads retain verified status, bound retries and discard la
  assert.equal(requests.length,1,'Both mounted views share one status read')
  const loggedIn={state:'authenticated',authenticated:true,epoch:'verified-login'}
  requests[0].resolve(loggedIn);await turn();assert.equal(monitor.getSnapshot().status.authenticated,true)
- monitor.refresh();requests[1].reject(Error('connection lost'));await turn()
+ monitor.refresh();assert.ok([...timers.values()].some(timer=>timer.delay===15000),'Allow a slow status read during an authenticated operation');requests[1].reject(Error('connection lost'));await turn()
  assert.equal(monitor.getSnapshot().failed,true);assert.equal(monitor.getSnapshot().status.epoch,'verified-login')
  monitor.refresh();run(8000);assert.equal(monitor.getSnapshot().failed,true)
  monitor.refresh();const count=requests.length;monitor.refresh();assert.equal(requests.length,count,'At most two native reads remain outstanding')
@@ -772,4 +813,54 @@ test('locale copy renders through the shared t surface without requiring bind',a
   try{await host.render('locale-probe');assert.equal(host.container.textContent,(language==='en'?'Copy Task ID':'复制 Task ID')+' / Business label')}
   finally{await host.dispose()}
  }
+})
+
+
+test('console reads share pending requests, bound parallel work and discard expired scopes',async()=>{
+ const {createReadPool,refreshDirectory,appendDirectory}=await import('../src/ui/read-loading.ts')
+ let valid=true;const releases=[],started=[]
+ const read=createReadPool((name,args)=>{started.push([name,args]);return new Promise((resolve,reject)=>releases.push({resolve,reject}))},()=>valid,2)
+ const first=read('models',{projectId:'A',page:1}),same=read('models',{page:1,projectId:'A'})
+ const other=read('services',{projectId:'A'}),queued=read('models',{projectId:'B'})
+ assert.equal(first,same,'Identical in-flight reads share one result regardless of argument order')
+ assert.deepEqual(started.map(r=>r[0]),['models','services'],'Independent sources start together within the bound')
+ releases[1].reject(Error('upstream'));await assert.rejects(other,/upstream/)
+ await new Promise(resolve=>setImmediate(resolve));assert.equal(started.length,3,'One source failure does not block other reads')
+ releases[0].resolve({items:['A']});assert.deepEqual(await first,{items:['A']})
+ releases[2].resolve({items:['B']});await queued
+ const retry=read('models',{projectId:'A',page:1});assert.equal(started.length,4,'Settled values are not a fact cache; refresh reads the source again')
+ const pending=read('services',{projectId:'A'}),expired=read('unused',{projectId:'A'})
+ valid=false;releases[3].resolve({});releases[4].resolve({})
+ await assert.rejects(retry,/READ_SCOPE_CHANGED/);await assert.rejects(pending,/READ_SCOPE_CHANGED/);await assert.rejects(expired,/READ_SCOPE_CHANGED/)
+ assert.equal(started.length,5,'Queued reads from an expired scope never dispatch')
+ const appended=appendDirectory({items:[{id:'A'},{id:'B',state:'running'}],next_page:2},{items:[{id:'B',state:'succeeded'},{id:'C'}],next_page:null})
+ assert.deepEqual(appended.items,[{id:'A'},{id:'B',state:'succeeded'},{id:'C'}],'Overlapping cloud pages update the same ID without duplicating display rows')
+ assert.equal(appended.next_page,null);assert.equal(appended.firstPageSize,2);assert.equal(appended.expanded,true)
+ const previous={items:[{id:'A',name:'same'},{id:'B',name:'same'},{id:'C'}],firstPageSize:1,expanded:true,next_page:3}
+ const refreshed=refreshDirectory(previous,{items:[{id:'B',state:'ready'}],next_page:2})
+ assert.deepEqual(refreshed.items,[{id:'B',state:'ready'},{id:'C'}]);assert.equal(refreshed.next_page,3,'A background refresh retains the explicit next-page cursor')
+ assert.deepEqual(refreshDirectory({...previous,expanded:false},{items:[{id:'D'}],next_page:2}).items,[{id:'D'}],'An explicit refresh resets accumulated pages')
+
+})
+
+
+test('training submission checks the prepared configuration against the clicked intent before requesting approval',async()=>{
+ const {sameBinding}=await import('../src/ui/binding.ts')
+ const binding={lifetime:'profile',owner:'plugin',packageId:'package',integrity:'hash',profileId:'profile',activationId:'activation',availability:'active'}
+ assert.equal(sameBinding(binding,{...binding}),true)
+ for(const key of Object.keys(binding))assert.equal(sameBinding(binding,{...binding,[key]:'changed'}),false,`A changed ${key} must invalidate the old scope`)
+ assert.equal(sameBinding(binding,undefined),false)
+ const {assertTrainingDraft,assertPreparedTraining}=await import('../src/ui/training-submission.ts')
+ const input={projectId:'project',modelId:'model',datasetId:'data',recipeId:'recipe',trainingOptions:{max_steps:50,learning_rate:0},goal:'quality',successCriteria:'evaluate'}
+ const result={kind:'training',phase:'prepared',id:'run',digest:'digest',spec:{...input,planId:'plan'}}
+ const draft={id:'plan',revision:8,args:input};assert.doesNotThrow(()=>assertTrainingDraft(draft,input));assert.doesNotThrow(()=>assertTrainingDraft({...draft,revision:11},input))
+ for(const key of ['modelId','datasetId','recipeId','goal','successCriteria'])assert.throws(()=>assertTrainingDraft({...draft,args:{...input,[key]:'changed'}},input),/TRAINING_CONFIGURATION_CHANGED/)
+ assert.throws(()=>assertTrainingDraft({...draft,args:{...input,trainingOptions:{max_steps:100}}},input),/TRAINING_CONFIGURATION_CHANGED/)
+ assert.doesNotThrow(()=>assertPreparedTraining(result,input,'plan'))
+ for(const key of ['site','gpuModel','gpuCount','preferredGpuModels','projectId','modelId','datasetId','recipeId','goal','successCriteria','planId']){
+  assert.throws(()=>assertPreparedTraining({...result,spec:{...result.spec,[key]:'changed'}},input,'plan'),/TRAINING_CONFIGURATION_CHANGED/)
+ }
+ assert.throws(()=>assertPreparedTraining({...result,spec:{...result.spec,trainingOptions:{max_steps:100}}},input,'plan'),/TRAINING_CONFIGURATION_CHANGED/)
+ assert.throws(()=>assertPreparedTraining({...result,phase:'unknown'},input,'plan'),/TRAINING_PREPARATION_NOT_CONFIRMED/)
+ assert.throws(()=>assertPreparedTraining({...result,spec:undefined},input,'plan'),/TRAINING_PREPARATION_NOT_CONFIRMED/)
 })

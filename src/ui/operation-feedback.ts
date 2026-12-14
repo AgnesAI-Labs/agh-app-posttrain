@@ -15,5 +15,5 @@ export function trainingReview(state:Row,w:Row){
  const matching=!w.dirty&&result.revision===w.planRevision&&state.plan?.revision===result.revision&&state.plan?.phase===result.phase
  const syncing=!w.dirty&&(!state.plan||state.plan.revision<result.revision)
  const phase=w.dirty?'changed':syncing?'syncing':!matching?'stale':result.phase
- return {phase,blockers:(result.blockers??[]).filter((v:any)=>typeof v==='string'),missing:(result.missing??[]).filter((v:any)=>typeof v==='string'),checks:(result.checks??[]).filter((v:Row)=>['identity','catalog','project','validate'].includes(v.id)),canConfirm:matching&&!(result.blockers?.length)&&!(result.missing?.length)&&['draft-ready','confirmed-draft'].includes(result.phase)}
+ return {phase,unavailable:phase==='blocked'&&(result.checks??[]).some((check:Row)=>['identity','catalog','project'].includes(check.id)&&check.state==='error'),blockers:(result.blockers??[]).filter((v:any)=>typeof v==='string'),missing:(result.missing??[]).filter((v:any)=>typeof v==='string'),checks:(result.checks??[]).filter((v:Row)=>['identity','catalog','project','validate'].includes(v.id)),canConfirm:matching&&!(result.blockers?.length)&&!(result.missing?.length)&&['draft-ready','confirmed-draft'].includes(result.phase)}
 }

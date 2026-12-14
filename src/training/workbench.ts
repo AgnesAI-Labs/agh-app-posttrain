@@ -39,7 +39,7 @@ export function executionSurface(record: RunRecord, id: string, revision: number
   const stages = (record.kind === 'training' ? trainingSteps(record) : uploadSteps(record)).map(entry => ({ ...entry,
     state: entry.status === 'completed' || entry.status === 'cancelled' ? 'done' : entry.status === 'failed' ? 'error' : 'active',
     ...(entry.id === 'prepared' ? { checkedAt: record.createdAt, details: record.kind === 'training'
-      ? `项目：${record.spec.projectName}\n模型：${record.spec.modelName}\n训练数据：${record.spec.datasetName}\n目标：${record.spec.goal}${record.spec.recipeId ? `\n训练配方：${record.spec.recipeId}` : ''}${Object.keys(record.spec.trainingOptions ?? {}).length ? `\n训练参数：${JSON.stringify(record.spec.trainingOptions)}` : ''}`
+      ? `项目：${record.spec.projectName}\n模型：${record.spec.modelName}\n训练数据：${record.spec.datasetName}\n目标：${record.spec.goal}\n算力：${JSON.stringify({site:record.spec.site,gpuModel:record.spec.gpuModel,gpuCount:record.spec.gpuCount,preferredGpuModels:record.spec.preferredGpuModels})}${record.spec.recipeId ? `\n训练配方：${record.spec.recipeId}` : ''}${Object.keys(record.spec.trainingOptions ?? {}).length ? `\n训练参数：${JSON.stringify(record.spec.trainingOptions)}` : ''}`
       : `文件：${record.spec.name}\n大小：${bytes(record.spec.size)}` } : {}),
     ...(entry.id === 'train' && record.kind === 'training' && record.observedAt ? { checkedAt: record.observedAt } : {}),
     ...(entry.id === 'artifacts' && record.kind === 'training' ? { details: record.artifacts.slice(0, 20).map(item => String(item.name)).join('\n') } : {}),

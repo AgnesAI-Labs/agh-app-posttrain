@@ -1,3 +1,6 @@
+import { diagnosticEvidence } from '../queries/failures.js'
+import {placementEvidence} from '../contracts/placement-evidence.js'
+import {PlacementFields} from '../contracts/placement.js'
 import {publicEvidence,metricEvidence} from '../contracts/evidence.js'
 import { Type, type Static, type TProperties } from '@sinclair/typebox'
 import { object } from '../contracts/queries.js'
@@ -17,17 +20,17 @@ export const CloudInput = Type.Union([
   operation('artifact-download',{jobId:Id,artifactId:name}),operation('artifact-sign',{modelVersionId:Id,artifactId:name}),
   operation('evaluation-scale',{cloudJobId:Id,desiredShards:Type.Integer({minimum:1})}),operation('evaluation-cancel',{cloudJobId:Id}),operation('training-cancel',{jobId:Id}),
   operation('benchmark-archive-retry', { importId:Id }),
-  operation('freeze-benchmark', { sourceUrl:Type.Optional(Type.String({minLength:1,maxLength:2048})), sourceFormat:Type.Optional(Type.Union(['benchmark-cases-v1','gsm8k-source-v1'].map(v=>Type.Literal(v)))), sourceSha256:Type.Optional(Type.String({pattern:'^[a-f0-9]{64}$'})), localBenchmarkRunId: Type.Optional(Id), cases: Type.Optional(Type.Array(Type.Object({ caseId: Type.String({ minLength: 1, maxLength: 160 }), prompt: Type.String({ minLength: 1, maxLength: 16000 }), answer: Type.String({ minLength: 1, maxLength: 4000 }) }, { additionalProperties: false }), { minItems: 1, maxItems: 1000 })), split: Type.Optional(Type.Union(['validation', 'test', 'selection', 'final'].map(x => Type.Literal(x)))), license: Type.Optional(Type.String({ maxLength: 100 })), maxCompletionTokens: Type.Optional(Type.Integer({ minimum: 1, maximum: 8192 })), stopSequences: Type.Optional(Type.Array(Type.String({ minLength: 1, maxLength: 64 }), { maxItems: 4, uniqueItems: true })), name: Type.String({ minLength: 1, maxLength: 128 }), catalogId: Type.Optional(name), datasetVersionId:Type.Optional(Id), datasetRunId: Type.Optional(Id), scorer: Type.Optional(name) }),
-  operation('deployment', { trainingRunId: Type.Optional(Id), modelVersionId: Type.Optional(Id), modelPage: Type.Optional(Type.Integer({ minimum: 1, maximum: 100000 })),
+  operation('freeze-benchmark', { sourceUrl:Type.Optional(Type.String({minLength:1,maxLength:2048})), sourceFormat:Type.Optional(Type.Union(['benchmark-cases-v1','gsm8k-source-v1'].map(v=>Type.Literal(v)))), sourceSha256:Type.Optional(Type.String({pattern:'^[a-f0-9]{64}$'})), localBenchmarkRunId: Type.Optional(Id), cases: Type.Optional(Type.Array(Type.Object({ caseId: Type.String({ minLength: 1, maxLength: 160 }), prompt: Type.String({ minLength: 1, maxLength: 16000 }), answer: Type.String({ minLength: 1, maxLength: 4000 }) }, { additionalProperties: false }), { minItems: 1, maxItems: 1000 })), split: Type.Optional(Type.Union(['validation', 'test', 'selection', 'final'].map(x => Type.Literal(x)))), license: Type.Optional(Type.String({ maxLength: 100 })), maxCompletionTokens: Type.Optional(Type.Integer({ minimum: 1, maximum: 262144 })), stopSequences: Type.Optional(Type.Array(Type.String({ minLength: 1, maxLength: 64 }), { maxItems: 4, uniqueItems: true })), name: Type.String({ minLength: 1, maxLength: 128 }), catalogId: Type.Optional(name), datasetVersionId:Type.Optional(Id), datasetRunId: Type.Optional(Id), scorer: Type.Optional(name) }),
+  operation('deployment', { ...PlacementFields, gpuCount:Type.Optional(Type.Union([0,1,2,4,8].map(v=>Type.Literal(v)))), trainingRunId: Type.Optional(Id), modelVersionId: Type.Optional(Id), modelPage: Type.Optional(Type.Integer({ minimum: 1, maximum: 100000 })),
     startupProfile: Type.Optional(Type.String({minLength:1,maxLength:64,pattern:'^[^\\x00-\\x1f\\x7f]+$'})), contextLength: Type.Optional(Type.Integer({ minimum: 1, maximum: 262144 })), maxCompletionTokens: Type.Optional(Type.Integer({ minimum: 1, maximum: 262144 })), site: Type.Optional(Type.String({minLength:1,maxLength:64,pattern:'^[^\\x00-\\x1f\\x7f]+$'})), framework: Type.Optional(Type.Union([Type.Literal('sglang'), Type.Literal('vllm')])),
     resourceProfile: Type.Optional(Type.Union(['auto', 'cpu-small', 'gpu-1x', 'gpu-2x', 'gpu-4x', 'gpu-8x'].map(value => Type.Literal(value)))), ttlSec: Type.Optional(Type.Integer({ minimum: 60, maximum: 86400 })) }),
-  operation('evaluation', { deploymentRunId: Type.Optional(Id), benchmarkRunId: Type.Optional(Id), deploymentId: Type.Optional(Id), benchmarkVersionId: Type.Optional(benchmarkVersionId), resourceProfile: Type.Optional(name), caseLimit: Type.Optional(Type.Integer({ minimum: 0 })), leaseRunId: Type.Optional(Id) }),
+  operation('evaluation', { deploymentRunId: Type.Optional(Id), benchmarkRunId: Type.Optional(Id), deploymentId: Type.Optional(Id), benchmarkVersionId: Type.Optional(benchmarkVersionId), resourceProfile: Type.Optional(name), caseLimit: Type.Optional(Type.Integer({ minimum: 0 })), leaseRunId: Type.Optional(Id), leaseId:Type.Optional(Id) }),
   operation('model-import', { sourceRef: Type.String({ minLength: 1, maxLength: 100 }) }),
   operation('model-download', { url: Type.String({ minLength: 1, maxLength: 512 }), revision: Type.Optional(Type.String({ minLength: 1, maxLength: 128 })) }),
   operation('model-release', { modelVersionId: Id }),
   operation('lease-acquire', { cpu:Type.Optional(Type.Integer({minimum:1,maximum:100000})),memoryGb:Type.Optional(Type.Integer({minimum:1,maximum:100000})),gpu:Type.Optional(Type.Integer({minimum:0})), profile: Type.Union(['cpu-small', 'cpu-standard', 'cpu-large', 'gpu-1x'].map(x => Type.Literal(x))), ttlSec: Type.Optional(Type.Integer({ minimum: 1, maximum: 86400 })) }),
   operation('lease-release', { leaseRunId: Type.Optional(Id),leaseId:Type.Optional(Id) }),
-  operation('benchmark-default', { scorer: Type.Union(['exact-text-v1', 'gsm8k-v1', 'multiple-choice-v1'].map(x => Type.Literal(x))), maxCompletionTokens: Type.Union([Type.Integer({ minimum: 1, maximum: 8192 }), Type.Null()]) }),
+  operation('benchmark-default', { scorer: Type.Union(['exact-text-v1', 'gsm8k-v1', 'multiple-choice-v1'].map(x => Type.Literal(x))), maxCompletionTokens: Type.Optional(Type.Union([Type.Integer({ minimum: 1, maximum: 262144 }), Type.Null()])),stopSequences:Type.Optional(Type.Union([Type.Array(Type.String({minLength:1,maxLength:64}),{maxItems:4,uniqueItems:true}),Type.Null()])) }),
   operation('stop-deployment', { deploymentRunId: Type.Optional(Id),deploymentId:Type.Optional(Id) }),
   operation('chat', { deploymentRunId:Type.Optional(Id),deploymentId:Type.Optional(Id),prompt:Type.Optional(Type.String({minLength:1,maxLength:16000})),messages:Type.Optional(Messages),temperature:Type.Optional(Type.Number({minimum:0,maximum:2})),topP:Type.Optional(Type.Number({minimum:0,maximum:1})),maxTokens:Type.Optional(Type.Integer({minimum:1,maximum:262144})) }),
 ])
@@ -80,7 +83,7 @@ export function projection(value: unknown): Record<string, unknown> {
     if (data[key] && typeof data[key] === 'object' && !Array.isArray(data[key])) {
       const nested = object(data[key])
       result[key] = safeObject(nested, [
-      'phase', 'errorNumber', 'causeErrorNumber', 'code', 'causeCode', 'category', 'observedAt', 'stage', 'message', 'nextAction', 'evidenceState', 'retryable', 'retryAction', 'retryAfterSeconds', 'exitCode', 'unit', 'completed', 'percent', 'maxCompletionTokens', 'temperature', 'bytes', 'totalBytes', 'speedBps', 'leaseId', 'allocatedShards', 'maxShards', 'resourceProfile', 'expiresAt', 'modelVersionId', 'sourceRef', 'name', 'revision', 'manifestSha256', 'manifestVersion', 'requestedRevision', 'resolvedRevision', 'site', 'total_bytes', 'speed_bps', 'model_revision_id', 'dataset_revision_id', 'training_plan_id', 'native_job_id', 'model_version_id', 'dataset_version_id',
+      'phase', 'errorNumber', 'causeErrorNumber', 'code', 'causeCode', 'category', 'observedAt', 'stage', 'message', 'nextAction', 'evidenceState', 'retryable', 'retryAction', 'retryAfterSeconds', 'failedStage','executorStage','errorType','attempts','exitCode', 'unit', 'completed', 'percent', 'maxCompletionTokens', 'temperature', 'bytes', 'totalBytes', 'speedBps', 'leaseId', 'allocatedShards', 'maxShards', 'resourceProfile', 'expiresAt', 'modelVersionId', 'sourceRef', 'name', 'revision', 'manifestSha256', 'manifestVersion', 'requestedRevision', 'resolvedRevision', 'site', 'total_bytes', 'speed_bps', 'model_revision_id', 'dataset_revision_id', 'training_plan_id', 'native_job_id', 'model_version_id', 'dataset_version_id',
       'trained_steps', 'checkpoint', 'status', 'state', 'quality_status', 'accepted', 'rejected', 'total', 'valid',
       'epoch_total', 'epoch', 'epoch_step', 'epoch_steps_total', 'global_step', 'total_steps', 'step_seconds_p50',
       'as_of', 'estimated_finish_at', 'unavailable_reason', 'last_loss', 'log_updated_at', 'accuracy', 'score', 'passed', 'failed', 'caseCount',
@@ -89,7 +92,10 @@ export function projection(value: unknown): Record<string, unknown> {
         (result[key] as Record<string, unknown>).checkpoint = safeObject(nested.checkpoint, ['artifact_ref', 'sha256', 'global_step', 'step', 'format'])
     }
   }
-  for (const key of ['queue', 'lastError', 'modelArchive']) if (data[key] && typeof data[key] === 'object') result[key] = safeObject(data[key], ['position','scope','observedAt','estimatedWaitSeconds','requestExpiresAt','estimateBasis','activeLeaseExpiresAt','code','stage','message','nextAction','evidenceState','causeErrorNumber','exitCode','requestedContextLength','modelContextLimit','state','transferId','attempt','phase','bytes','totalBytes','percent','speedBps','causeCode','causeObservedAt'])
+  for (const key of ['queue', 'lastError', 'modelArchive']) if (data[key] && typeof data[key] === 'object') result[key] = safeObject(data[key], ['position','scope','observedAt','estimatedWaitSeconds','requestExpiresAt','estimateBasis','activeLeaseExpiresAt','code','errorNumber','stage','message','nextAction','evidenceState','causeErrorNumber','failedStage','executorStage','errorType','attempts','exitCode','requestedContextLength','modelContextLimit','state','transferId','attempt','phase','bytes','totalBytes','percent','speedBps','causeCode','causeObservedAt'])
+  for (const key of ['reason', 'lastError']) {
+    if (result[key]) result[key] = diagnosticEvidence(object(result[key]))
+  }
   if(data.schedulingBlocker)result.schedulingBlocker=publicEvidence(data.schedulingBlocker)
   if (data.partialMetrics && typeof data.partialMetrics === 'object') {
     const partial = object(data.partialMetrics)
@@ -116,5 +122,5 @@ export function projection(value: unknown): Record<string, unknown> {
   if(data.shardMetrics)result.shardMetrics=metricEvidence(data.shardMetrics)
   for(const key of ['modelContextLimit','inferenceReadTimeoutSeconds','resourceProfile','gpuCount','site','servingProfile','framework','startupParameters','modelReleaseId','nativeModelId','nativeInstanceId','accessScope','message','errorMessage','cancellationRequested','lengthLimitedCases','telemetryCoverage','weightPreparation'])if(data[key]!==undefined)result[key]=publicEvidence(data[key])
   for(const key of ['generation','projectToken','requestTrace','shards','diagnostics','resourceTime','resources','usage','observedModel','blockers'])if(data[key]!==undefined)result[key]=publicEvidence(data[key])
-  return result
+  return {...result,...placementEvidence(data)}
 }

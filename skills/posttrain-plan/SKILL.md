@@ -1,12 +1,20 @@
 ---
 name: posttrain-plan
-description: 为明确的训练请求确认目标、模型、数据、配方与自定义参数；规划不是上传、部署或评测的前置条件。
+description: 拟定或修改训练方案，选配方、模型、数据、算力和参数，校验并确认草案。只要求规划时止于草案，明确开跑再转训练执行。
 ---
 
-# 训练规划
+# 确认训练方案
 
-先 plan_read，使用当前 expectedRevision 更新、刷新或确认已有草案。核对项目、可训练的完整 modelId、ready 且 can_train 的 datasetId、目标与验收标准。切换项目后重读输入目录，不能沿用旧权限或输入。
+仅咨询参数时根据任务目标、数据规模和约束说明建议及权衡，标清平台默认值和建议改动，不改草稿。需要保存方案时，先 `posttrain_plan_read`，再用 `posttrain_plan` 启动草案。更新、刷新、确认都带当前 expectedRevision。冲突时重读草案，对照用户修改和最新值，只合并互不冲突的变更。涉及同一字段且意图不明时让用户选定，禁止直接覆盖。核对项目、目标、验收标准、可训练的完整 modelId 和 ready 且 can_train 的 datasetId。切换项目后重新读取授权和输入目录。
 
-先从 list_training_recipes 的当前项目可用 items 中选择一个 recipeId，由配方带出 trainingObjective、updateMethod、datasetFormat 和可调参数。SFT 是目标，LoRA 等是更新方式，不能随意拼接或靠名称猜配方 ID。目录没有可用配方时停止并说明原因，不从文档枚举补造候选。数据必须满足配方声明的格式；目标和更新方式与目录不一致时拒绝，不能静默改成 SFT。trainingOptions 仅可覆盖已公布且执行器支持的五项数值参数，并逐项遵守范围；仅使用配方明确提供的 default，不猜默认值。页面“自定义（基于 XXX）”只是配置已修改的展示状态，后台保留原 recipeId；恢复原值即恢复原配方状态。用户也可直接调整训练目标和更新方式；此时重新读取当前项目配方并解析匹配的执行 recipeId，一个匹配可确定，多个匹配必须让用户选择，无匹配时停止，不能沿用不兼容的旧 ID。recipeSourceId 仅保存自定义显示来源，不参与授权、不传给训练接口。切换配方清理旧参数，手动修改组合仅保留新配方允许的参数键；保留数据选择并解释实际不兼容原因，重新核验后再确认。Epoch 可以小数，max_steps 优先。不把保存配置等同于新建/发布云端配方，当前工具尚未接入项目配方版本接口。
+## 配方与自定义参数
 
-用户约束含选卡、硬预算或未提供能力时明确说明限制并补问，不静默忽略。read_capacity 是评测池，不能证明训练资源可选。confirm 仅确认草案，用户明确要开始训练才准备执行。
+从 `list_training_recipes` 的当前项目 items 选择 recipeId。按配方取得 trainingObjective、updateMethod、datasetFormat 和可调参数，分别核对训练目标、参数更新方式和数据格式。不能把 LoRA 当训练目标，或擅自改成 SFT。读取失败时保留输入，区分暂时不可用与目录无匹配。
+
+用户改目标或更新方式时重新匹配。唯一匹配使用实际 recipeId，多个匹配请用户选择，无匹配停止并说明原因。切换配方清理旧参数，手动调整组合只保留新配方允许的键，保留数据选择并指出实际不兼容处。
+
+trainingOptions 只覆盖配方公布且执行器支持的数值项，按 trainingOptions 的工具定义逐项核对范围，默认值只取明确的 default。Epoch 可为小数，max_steps 优先。自定义保留基础 recipeId，恢复原值后恢复原配方展示。recipeSourceId 只标记显示来源，不授权、不传给训练接口。保存草案不会新建或发布云端配方，项目配方版本管理尚未接入。
+
+## 资源与确认
+
+先查 `list_training_resources`，在授权组合中保存 site、gpuCount、精确 gpuModel 或有序 preferredGpuModels，精确与偏好互斥。遵守目录支持的卡数，未指定由平台选择。resourcePreference 文本不执行选卡，`read_capacity` 只针对评测。硬预算和结算未接入，遇到此类约束需说明。重新核验后 confirm 只确认意图，用户明确要求执行才转入 `posttrain-train`。

@@ -48,6 +48,7 @@ assert.deepEqual(services.map(({name,kind,scope})=>[name,kind,scope]),[
 ])
 assert.deepEqual(services[1].inputSchema.required,['assistanceId','loginEpoch'])
 assert.deepEqual(grants, {
+  hooks: ['context'],
   ui: true,
   store: true,
   wake: true,
@@ -69,7 +70,7 @@ assert.deepEqual(grants, {
 
 const source = JSON.parse(await readFile(new URL('../../agnes-harness/package.json', import.meta.url), 'utf8'))
 const manager = createPackageManager({ dataDir: join(root, 'data'), cwd: root,
-  agnesVersion: source.version, ceiling: ['services', 'ui', 'store', 'wake', 'network', 'filesystem.read', 'filesystem.write', 'tools.invoke', 'managedServices'] })
+  agnesVersion: source.version, ceiling: ['hooks', 'services', 'ui', 'store', 'wake', 'network', 'filesystem.read', 'filesystem.write', 'tools.invoke', 'managedServices'] })
 const preview = await manager.inspect(join(root, 'profile'), { type: 'file', ref: `file:${archive}` })
 console.log(JSON.stringify({ archive, id: preview.id, version: preview.version,
   privateConfigExcluded: true, blockers: preview.blockers, warnings: preview.warnings }, null, 2))

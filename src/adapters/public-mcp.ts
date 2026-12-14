@@ -25,7 +25,8 @@ export async function mcpArguments(path: string, init: Parameters<RequestApi>[1]
       const type = (route.query as Record<string, string>)[key], values = params.getAll(key)
       if (!type || type !== 'array' && values.length !== 1) throw new RequestError('MCP_ARGUMENTS_INVALID', 'rejected')
       if (type === 'integer' && !/^\d+$/.test(values[0])) throw new RequestError('MCP_ARGUMENTS_INVALID', 'rejected')
-      query[key] = type === 'integer' ? Number(values[0]) : type === 'array' ? values : values[0]
+      if(type==='boolean'&&!['true','false'].includes(values[0]))throw new RequestError('MCP_ARGUMENTS_INVALID','rejected')
+      query[key] = type === 'boolean' ? values[0]==='true' : type === 'integer' ? Number(values[0]) : type === 'array' ? values : values[0]
     }
     if (Object.keys(query).length) args.query = query
     if (route.key) {

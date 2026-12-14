@@ -11,7 +11,17 @@ const id={type:'string',pattern:'^[a-fA-F0-9-]{36}$'},policy={isDestructive:fals
 const locale={enum:['en','zh-CN']}
 const result=(v:any)=>({structured:v,content:[{type:'text' as const,text:JSON.stringify(v)}]})
 const targetSchema=Type.Object({kind:Type.Union(['training','deployment','evaluation'].map(v=>Type.Literal(v))),projectId:Type.String({pattern:'^[a-fA-F0-9-]{36}$'}),taskId:Type.String({pattern:'^[a-fA-F0-9-]{36}$'})},{additionalProperties:false})
-export function assistanceTools(runtime:Runtime){return (['watch','status','stop'] as const).map(action=>defineTool({
+export function assistanceTools(runtime:Runtime, guides:Readonly<Record<string,string>>={}){
+ const report=(v:Awaited<ReturnType<TaskMonitor['status']>>)=>{
+  if(v.state==='stopped')return result(v)
+  // A previous error or a gap in telemetry alone is not a current failure.
+  const {state,terminal,schedulingBlocker}=v.observation
+  const blocked=!terminal && Boolean(schedulingBlocker?.code) && schedulingBlocker.historical!==true
+  const diagnose=state==='failed'||state==='expired'||blocked
+  const replyGuide=[guides.monitoring,guides[v.task.kind],diagnose && guides.diagnostics].filter(Boolean).join('\n')
+  return result(replyGuide?{replyGuide,...v}:v)
+ }
+ return (['watch','status','stop'] as const).map(action=>defineTool({
  name:'posttrain_assist_'+action,
  description:action==='watch'?'Observe an explicit remote training, deployment or evaluation task and subscribe to native status events in this ordinary conversation. Multiple tasks are supported. Project/task ids are locators; the current API account must be authorized. Never changes the conversation draft, scope or workbench association.':action==='status'?'Read an explicit remote task or this conversation’s watchId. No task selection or workbench association is changed. Specify a target when multiple tasks exist.':'Stop only this conversation’s selected task subscription. Keeps the cloud task, ordinary conversation and other task subscriptions running.',
  parameters:Type.Object({task:Type.Optional(targetSchema),watchId:Type.Optional(Type.String({pattern:'^[a-fA-F0-9-]{36}$'})),assistanceId:Type.Optional(Type.String({pattern:'^[a-fA-F0-9-]{36}$'})),locale:Type.Optional(Type.Union([Type.Literal('en'),Type.Literal('zh-CN')]))},{additionalProperties:false}),
@@ -19,9 +29,9 @@ export function assistanceTools(runtime:Runtime){return (['watch','status','stop
  async execute(input,c){
   const x=input as any;if([x.task,x.watchId,x.assistanceId].filter(v=>v!==undefined).length>1)throw Error('ASSIST_TARGET_AMBIGUOUS')
   const rt=await runtime()
-  if(x.assistanceId)return result(action==='watch'?await rt.assist.watch(c,c.wake,c.signal,x.assistanceId):action==='status'?await rt.assist.status(c,true,c.signal,x.assistanceId):await rt.assist.stopFromSession(c,x.assistanceId))
-  if(action==='watch'){if(!x.task)throw Error('ASSIST_TASK_REQUIRED');return result(await rt.monitor.watch(c,c.wake,c.signal,taskTarget(x.task),x.locale))}
-  return result(action==='status'?await rt.monitor.status(c,c.signal,x.watchId,x.task):rt.monitor.stop(c,x.watchId,x.task))
+  if(x.assistanceId)return report(action==='watch'?await rt.assist.watch(c,c.wake,c.signal,x.assistanceId):action==='status'?await rt.assist.status(c,true,c.signal,x.assistanceId):await rt.assist.stopFromSession(c,x.assistanceId))
+  if(action==='watch'){if(!x.task)throw Error('ASSIST_TASK_REQUIRED');return report(await rt.monitor.watch(c,c.wake,c.signal,taskTarget(x.task),x.locale))}
+  return report(action==='status'?await rt.monitor.status(c,c.signal,x.watchId,x.task):rt.monitor.stop(c,x.watchId,x.task))
  }
 }))}
 export function assistanceServices(runtime:Runtime):ServiceDef[]{return [

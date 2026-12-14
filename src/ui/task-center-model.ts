@@ -45,3 +45,9 @@ export function requestedRun(state:Row,project:string,runId:string){
  for(const area of ['training','data','models','evaluation','management','experiments'] as Area[]){const row=taskRows(state,project,area,[]).find(r=>r.runId===runId);if(row)return {area,row}}
  return undefined
 }
+
+/** Presentation pages are slices of loaded records, never claims about the cloud total. */
+export function listPage<T>(items:T[],requested:number,size:number){
+ const pages=Math.max(1,Math.ceil(items.length/size)),index=Math.max(1,Math.min(requested,pages)),offset=(index-1)*size
+ return {index,pages,start:items.length?offset+1:0,end:Math.min(offset+size,items.length),items:items.slice(offset,offset+size)}
+}

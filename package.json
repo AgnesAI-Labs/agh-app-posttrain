@@ -1,6 +1,6 @@
 {
   "name": "@agh/posttrain-plugin",
-  "version": "0.19.1",
+  "version": "0.20.10",
   "private": true,
   "type": "module",
   "license": "Apache-2.0",
@@ -59,7 +59,8 @@
           "tools",
           "services",
           "skills",
-          "profileRuntime"
+          "profileRuntime",
+          "hooks"
         ],
         "capabilities": {
           "ui": true,
@@ -76,14 +77,25 @@
               "scope": "profile",
               "inputSchema": {
                 "type": "object",
-                "required": ["taskRef", "locale"],
+                "required": [
+                  "taskRef",
+                  "locale"
+                ],
                 "properties": {
-                  "taskRef": { "type": "string", "pattern": "^[a-fA-F0-9-]{36}$" },
-                  "locale": { "type": "string", "maxLength": 32 }
+                  "taskRef": {
+                    "type": "string",
+                    "pattern": "^[a-fA-F0-9-]{36}$"
+                  },
+                  "locale": {
+                    "type": "string",
+                    "maxLength": 32
+                  }
                 },
                 "additionalProperties": false
               },
-              "outputSchema": { "type": "object" },
+              "outputSchema": {
+                "type": "object"
+              },
               "timeoutMs": 5000,
               "maxResultBytes": 4096
             },
@@ -100,15 +112,31 @@
               },
               "inputSchema": {
                 "type": "object",
-                "required": ["assistanceId", "loginEpoch"],
+                "required": [
+                  "assistanceId",
+                  "loginEpoch"
+                ],
                 "properties": {
-                  "assistanceId": { "type": "string", "pattern": "^[a-fA-F0-9-]{36}$" },
-                  "locale": { "enum": ["en", "zh-CN"] },
-                  "loginEpoch": { "type": "string", "pattern": "^[a-f0-9-]{36}$" }
+                  "assistanceId": {
+                    "type": "string",
+                    "pattern": "^[a-fA-F0-9-]{36}$"
+                  },
+                  "locale": {
+                    "enum": [
+                      "en",
+                      "zh-CN"
+                    ]
+                  },
+                  "loginEpoch": {
+                    "type": "string",
+                    "pattern": "^[a-f0-9-]{36}$"
+                  }
                 },
                 "additionalProperties": false
               },
-              "outputSchema": { "type": "object" },
+              "outputSchema": {
+                "type": "object"
+              },
               "timeoutMs": 30000,
               "maxResultBytes": 4096
             }
@@ -136,17 +164,20 @@
               "requires": []
             }
           ],
-          "tools.invoke": true
+          "tools.invoke": true,
+          "hooks": [
+            "context"
+          ]
         },
         "metadata": {
           "displayName": "AGH Post-training",
           "summary": "Approved training, evaluation and hosted deployment using project APIs.",
-          "description": "Public MCP 1.4.30 client with native-approved, session-isolated post-training workflows.",
+          "description": "Public MCP client with project-authorized compute catalogs and native-approved post-training workflows.",
           "locales": {
             "zh-CN": {
               "displayName": "AGH 后训练",
               "summary": "原生审批的训练、评测、部署与真实进度跟踪。",
-              "description": "直接接入平台公网 MCP，保留原生审批、任务恢复和统一工作台。训练选卡与计费待平台合同。"
+              "description": "平台授权选卡、资源池、统一任务与诊断；保留原生审批和任务恢复。"
             }
           }
         },
@@ -172,12 +203,12 @@
     "metadata": {
       "displayName": "AGH Post-training",
       "summary": "Approved training, evaluation and hosted deployment using project APIs.",
-      "description": "Public MCP 1.4.30 client with native-approved, session-isolated post-training workflows.",
+      "description": "Public MCP client with project-authorized compute catalogs and native-approved post-training workflows.",
       "locales": {
         "zh-CN": {
           "displayName": "AGH 后训练",
           "summary": "原生审批的训练、评测、部署与真实进度跟踪。",
-          "description": "直接接入平台公网 MCP，保留原生审批、任务恢复和统一工作台。训练选卡与计费待平台合同。"
+          "description": "平台授权选卡、资源池、统一任务与诊断；保留原生审批和任务恢复。"
         }
       },
       "samplePrompt": {

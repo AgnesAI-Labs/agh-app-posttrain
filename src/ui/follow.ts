@@ -1,3 +1,4 @@
+import {sameBinding} from './binding.js'
 export type Snapshot = { state: 'ready' | 'empty' | 'unavailable'; revision: string; controls?: any; view: { components: Record<string, any>[]; data: Record<string, any> } | null }
 type Readiness = { status: string; sessionId?: string; epoch?: number }
 export type ReadSource = {
@@ -11,7 +12,7 @@ export function followWorkbench(source: ReadSource, notify: (value: Snapshot | n
   const readiness = source.session.readiness.getSnapshot(), binding = source.availability.getSnapshot()
   let live = true, busy = false, timer: ReturnType<typeof setTimeout> | undefined
   const current = () => live && readiness.status === 'ready' && !!readiness.sessionId && binding?.availability === 'active'
-    && source.session.readiness.getSnapshot() === readiness && source.availability.getSnapshot() === binding
+    && source.session.readiness.getSnapshot() === readiness && sameBinding(source.availability.getSnapshot(),binding)
   const refresh = async () => {
     if (!current() || busy) return
     clearTimeout(timer); busy = true
@@ -30,16 +31,18 @@ export function followWorkbench(source: ReadSource, notify: (value: Snapshot | n
 }
 
 /** Independent domain polling. Neither the selected conversation nor its readiness is consulted. */
-export function followConsole(source:{availability:ReadSource['availability'];profile:{services:{query(name:string,input:Record<string,unknown>):Promise<unknown>}}},workspaceId:string,selectedTaskId:()=>string|undefined,notify:(value:Snapshot|null)=>void,delay=2000){
+export function followConsole(source:{availability:ReadSource['availability'];profile:{services:{query(name:string,input:Record<string,unknown>):Promise<unknown>}}},workspaceId:string,selectedTaskId:()=>string|undefined,notify:(value:Snapshot|null)=>void,delay=2000,visibility:Pick<Document,'hidden'|'addEventListener'|'removeEventListener'>|undefined=typeof document==='undefined'?undefined:document){
   const binding=source.availability.getSnapshot();let live=true,busy=false,timer:ReturnType<typeof setTimeout>|undefined
-  const current=()=>live&&binding?.availability==='active'&&source.availability.getSnapshot()===binding
+  const current=()=>live&&binding?.availability==='active'&&sameBinding(source.availability.getSnapshot(),binding)
   const refresh=async()=>{
-    if(!current()||busy)return;clearTimeout(timer);busy=true
+    if(!current()||busy)return;clearTimeout(timer);if(visibility?.hidden)return;busy=true
     try{const value=await source.profile.services.query('posttrain.console.read',{workspaceId,...(selectedTaskId()?{taskId:selectedTaskId()}: {})}) as Snapshot
       if(!current())return
       if(!value||!['ready','empty','unavailable'].includes(value.state)||typeof value.revision!=='string')throw Error('CONSOLE_READ_INVALID')
       notify(value)
-    }catch{if(current())notify(null)}finally{busy=false;if(current())timer=setTimeout(()=>void refresh(),delay)}
+    }catch{if(current())notify(null)}finally{busy=false;if(current()&&!visibility?.hidden)timer=setTimeout(()=>void refresh(),delay)}
   }
-  void refresh();return {refresh,stop(){live=false;clearTimeout(timer)}}
+  const wake=()=>{clearTimeout(timer);if(!visibility?.hidden)void refresh()}
+  visibility?.addEventListener('visibilitychange',wake)
+  void refresh();return {refresh,stop(){live=false;clearTimeout(timer);visibility?.removeEventListener('visibilitychange',wake)}}
 }

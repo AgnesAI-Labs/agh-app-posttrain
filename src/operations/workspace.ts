@@ -29,7 +29,7 @@ export function getTask(store: OwnedStore, scope: string, id: string) { return s
 export function workspaceState(context: StateContext) {
   const tasks = workspaceTasks(context), activeTaskId = context.store?.get(activeKey(keyFor(context))) ?? null
   const plan = context.store ? readPlan(context) : undefined
-  if(!tasks.length&&plan)tasks.push({id:plan.id,revision:0,tool:'posttrain_plan',args:{action:'update',expectedRevision:plan.revision,...plan.request,projectId:plan.projectId,modelId:plan.modelId,datasetId:plan.datasetId,...(plan.recipeId?{recipeId:plan.recipeId}:{}),...(plan.recipeSourceId!==undefined?{recipeSourceId:plan.recipeSourceId}:{}),...(plan.trainingOptions?{trainingOptions:plan.trainingOptions}:{})},title:'训练草案',updatedAt:plan.updatedAt,source:'conversation'})
+  if(!tasks.length&&plan)tasks.push({id:plan.id,revision:0,tool:'posttrain_plan',args:{action:'update',expectedRevision:plan.revision,...plan.request,projectId:plan.projectId,modelId:plan.modelId,datasetId:plan.datasetId,...Object.fromEntries(['site','gpuModel','gpuCount','preferredGpuModels'].filter(k=>(plan as any)[k]!=null).map(k=>[k,(plan as any)[k]])),...(plan.recipeId?{recipeId:plan.recipeId}:{}),...(plan.recipeSourceId!==undefined?{recipeSourceId:plan.recipeSourceId}:{}),...(plan.trainingOptions?{trainingOptions:plan.trainingOptions}:{})},title:'训练草案',updatedAt:plan.updatedAt,source:'conversation'})
   const selected = tasks.find(t => t.id === (context as any).workbenchTaskId) ?? tasks.find(t => t.id === activeTaskId) ?? tasks[0]
   return { revision: hashValue([tasks, plan?.revision]), activeTaskId, tasks: tasks.map(({args, ...task})=>({...task,operation:args.request?.operation??task.run?.operation??null})), selectedTask: selected ? {...selected,canExecute:!!selected.run && selected.preparedArgsDigest===hashValue(selected.args)} : null, planRevision: plan?.revision ?? null }
 }
@@ -60,6 +60,7 @@ export function saveDraft(context: OperationContext, input: { taskId: string; ex
           plan.request[field] = String(input.args[field] ?? '')
         for (const field of ['projectId', 'modelId', 'datasetId', 'recipeId', 'recipeSourceId', 'trainingOptions', 'modelPage', 'datasetPage'] as const)
           (plan as any)[field] = Object.hasOwn(input.args, field) ? clone(input.args[field]) : field === 'trainingOptions' ? {} : ['modelPage','datasetPage'].includes(field) ? 1 : null
+        for(const k of ['site','gpuModel','gpuCount','preferredGpuModels']){delete (plan as any)[k];if(input.args[k]!==undefined)(plan as any)[k]=clone(input.args[k])}
         if(!Object.hasOwn(input.args,'recipeSourceId'))delete plan.recipeSourceId
         plan.operation = randomUUID(); plan.revision++; plan.updatedAt = row.updatedAt; plan.confirmation = null
         plan.phase = 'draft-ready'; plan.executionReady = false; plan.blockers = ['草稿已修改，请刷新校验后重新确认训练规划']
@@ -94,7 +95,7 @@ export function observeOperation(context: OperationContext, tool: string, input:
     if (tool === 'posttrain_plan') {
       const plan = readPlan(context)
       if (plan) args = { action: 'update', expectedRevision: plan.revision, ...plan.request, projectId: plan.projectId, modelId: plan.modelId, datasetId: plan.datasetId,
-        ...(plan.recipeId ? { recipeId: plan.recipeId } : {}), ...(plan.recipeSourceId!==undefined?{recipeSourceId:plan.recipeSourceId}:{}), ...(plan.trainingOptions ? { trainingOptions: plan.trainingOptions } : {}) }
+        ...Object.fromEntries(['site','gpuModel','gpuCount','preferredGpuModels'].filter(k=>(plan as any)[k]!=null).map(k=>[k,(plan as any)[k]])),...(plan.recipeId ? { recipeId: plan.recipeId } : {}), ...(plan.recipeSourceId!==undefined?{recipeSourceId:plan.recipeSourceId}:{}), ...(plan.trainingOptions ? { trainingOptions: plan.trainingOptions } : {}) }
     } else if (tool.endsWith('_prepare')) args = input
     const row: WorkspaceTask = { ...previous, id, revision: (previous?.revision ?? 0) + (!previous || hashValue(previous.args) !== hashValue(args) ? 1 : 0), tool: previous?.tool ?? baseTool, args: clone(args),
       title: taskTitles[input.request?.operation ?? output.operation ?? baseTool] ?? '后训练操作', updatedAt: new Date().toISOString(), source: context.origin ?? 'conversation',

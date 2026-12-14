@@ -1,4 +1,5 @@
 import { useCopy } from './locale.js'
+import { PosttrainBrandIcon } from './brand-icon.js'
 import { createElement as h, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { Icon, type IconName } from '@agnes/web-ui'
 import type { ClientContext } from '@agnes/web-client'
@@ -62,7 +63,7 @@ export function LoginPage({ctx,status,refresh,failed}:{ctx:ClientContext;status?
   }
   const disabled=busy||!status||failed
   return h('main',{className:'pt-login',ref:stage,lang:ctx.locale.getSnapshot()},
-    h('header',{className:'pt-login-brand'},h('div',null,h('span',{className:'pt-login-logo'},h(Icon,{name:'route',size:20})),h('span',null,'AGH',h('span',{className:'pt-login-brand-divider'}),h('span',{className:'pt-login-brand-name'},t('后训练工作台')))),h('span',{className:'pt-login-access'},h(Icon,{name:'shield-check',size:16}),'TOKEN ACCESS')),
+    h('header',{className:'pt-login-brand'},h('div',null,h('span',{className:'pt-login-logo'},h(PosttrainBrandIcon,{size:20})),h('span',null,'AGH',h('span',{className:'pt-login-brand-divider'}),h('span',{className:'pt-login-brand-name'},t('后训练工作台')))),h('span',{className:'pt-login-access'},h(Icon,{name:'shield-check',size:16}),'TOKEN ACCESS')),
     h('div',{className:'pt-login-layout'},
       h('section',{className:'pt-login-story','aria-label':t('工作台能力')},
         h('div',{className:'pt-login-badge'},h(Icon,{name:'sparkles',size:16}),t('为模型的下一步而准备')),

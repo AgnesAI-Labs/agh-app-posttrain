@@ -1,3 +1,6 @@
+import {sameBinding} from './binding.js'
+import {assertTrainingDraft,assertPreparedTraining,type SubmissionState,type SubmissionPhase} from './training-submission.js'
+import {createReadPool} from './read-loading.js'
 import {canLaunchAssistance,handoffAcceptedTask,recoverAcceptedTask} from './assist.js'
 import {useLogin} from './login.js'
 import {operationMessage} from './operation-feedback.js'
@@ -14,10 +17,14 @@ type Recovery={taskId:string;ticketId:string;operationId:string;handoff?:boolean
 export function useVisualWorkspace({ctx,state,onSelect,refresh,workspaceId,onDirtyChange}: {ctx:ClientContext;state?:Row;workspaceId:string;onDirtyChange?(value:boolean):void;onSelect(id:string):void;refresh():void}) {
   const t=useCopy(ctx),connection=useLogin(ctx),assistAvailable=canLaunchAssistance(ctx)
   const [agentAssist,setAgentAssist]=useState(false),assistRef=useRef(false)
+  const [trainingSubmission,setTrainingSubmission]=useState<SubmissionState>(),trainingAttempt=useRef<{live:boolean;phase:SubmissionPhase;operationId?:string}>(),recipeRead=useRef<string>()
+  const trainingPhase=(phase:SubmissionPhase)=>{if(trainingAttempt.current?.live){trainingAttempt.current.phase=phase;setTrainingSubmission({phase,active:true})}}
   const workspaceFile=useRef(false)
   const pendingFile=useRef<File>(),[pickedFile,setPickedFile]=useState<File>()
   const [messageVars,setMessageVars]=useState<Record<string,string|number>>()
-  const setNotice=(source:string,vars?:Record<string,string|number>)=>{setMessage(source);setMessageVars(vars)}
+  const noticeOwner=useRef<string>(),[messageTaskId,setMessageTaskId]=useState<string>()
+  const [assistSession,setAssistSession]=useState<string>()
+  const setNotice=(source:string,vars?:Record<string,string|number>)=>{setAssistSession(undefined);setMessage(source);setMessageVars(vars);setMessageTaskId(source?noticeOwner.current:undefined)}
   const ready=workspaceId,loginEpoch=connection.status?.epoch,binding=ctx.availability.getSnapshot()
   const identity=useRef({ready,loginEpoch,failed:connection.failed});identity.current={ready,loginEpoch,failed:connection.failed}
   const [recoverable,setRecoverable]=useState<Recovery[]>([]),resolved=useRef(new Set<string>()),replayed=useRef(new Set<string>())
@@ -26,8 +33,16 @@ export function useVisualWorkspace({ctx,state,onSelect,refresh,workspaceId,onDir
   const live=useRef(true), edit=useRef({selected,tool,args,revision,dirty});edit.current={selected,tool,args,revision,dirty}
   const busyRef=useRef(false), saveTimer=useRef<ReturnType<typeof setTimeout>>()
   const mountedHere=()=>live.current&&identity.current.ready===ready&&identity.current.loginEpoch===loginEpoch
-  const valid=()=>mountedHere()&&!identity.current.failed&&binding?.availability==='active'&&ctx.availability.getSnapshot()===binding
-  useEffect(()=>{live.current=true;const sheet=new CSSStyleSheet();sheet.replaceSync(css);document.adoptedStyleSheets=[...document.adoptedStyleSheets,sheet];ctx.profile.services.query('posttrain.console.catalog',{}).then((v:any)=>{if(!valid())return;const result=unwrap(v);setCatalog(result.tools??[]);setCatalogStatus('ready')}).catch(()=>{if(valid()){setCatalogStatus('unavailable');setNotice('控制台操作服务暂不可用；已有记录仍可查看。')}});return()=>{live.current=false;clearTimeout(saveTimer.current);document.adoptedStyleSheets=document.adoptedStyleSheets.filter(s=>s!==sheet)}},[ctx,ready,connection.failed])
+  // A failed health read is not a revocation. Keep scoped in-flight receipts, but pause new dispatches.
+  const valid=()=>mountedHere()&&binding?.availability==='active'&&sameBinding(binding,ctx.availability.getSnapshot())
+  async function awaitConnection(){
+    const deadline=Date.now()+15000
+    while(valid()&&identity.current.failed&&Date.now()<deadline)await new Promise(resolve=>setTimeout(resolve,250))
+    if(!valid())throw Error('CONSOLE_WORKSPACE_CHANGED')
+    if(identity.current.failed)throw Error('连接暂时中断，已停止后续准备。请恢复连接后核对原请求。')
+  }
+  useEffect(()=>{live.current=true;const sheet=new CSSStyleSheet();sheet.replaceSync(css);document.adoptedStyleSheets=[...document.adoptedStyleSheets,sheet];return()=>{live.current=false;if(trainingAttempt.current)trainingAttempt.current.live=false;clearTimeout(saveTimer.current);document.adoptedStyleSheets=document.adoptedStyleSheets.filter(s=>s!==sheet)}},[ctx,ready])
+  useEffect(()=>{let current=true;if(connection.failed)return;ctx.profile.services.query('posttrain.console.catalog',{}).then((v:any)=>{if(!current||!valid())return;const result=unwrap(v);setCatalog(result.tools??[]);setCatalogStatus('ready')}).catch(()=>{if(current&&valid()){setCatalogStatus('unavailable');setNotice('控制台操作服务暂不可用；已有记录仍可查看。')}});return()=>{current=false}},[ctx,ready,connection.failed])
   useEffect(()=>{
     const incoming=state?.selectedTask
     if(!incoming||incoming.id!==edit.current.selected)return
@@ -35,7 +50,8 @@ export function useVisualWorkspace({ctx,state,onSelect,refresh,workspaceId,onDir
     if(!edit.current.dirty&&incoming.revision>edit.current.revision){setRevision(incoming.revision);edit.current={...edit.current,revision:incoming.revision}}
   },[state?.revision,state?.selectedTask?.id])
   useEffect(()=>{onDirtyChange?.(dirty||busy||!!conflict);return()=>onDirtyChange?.(false)},[dirty,busy,conflict])
-  async function localEffect(name:string,input:Row,options:{operationId:string}){
+  async function localEffect(name:string,input:Row,options:{operationId:string},guard:()=>boolean=valid){
+    await awaitConnection();if(!guard())throw Error('TRAINING_SUBMISSION_STOPPED')
     let receipt:any=await ctx.profile.services.effect(name,input,options)
     while(valid()&&receipt?.state==='running'){await new Promise(resolve=>setTimeout(resolve,250));receipt=await ctx.profile.services.readOperation(name,options.operationId)}
     if(!valid())throw Error('CONSOLE_WORKSPACE_CHANGED')
@@ -46,17 +62,27 @@ export function useVisualWorkspace({ctx,state,onSelect,refresh,workspaceId,onDir
     setRecoverable(rows=>keep?[...rows.filter(row=>row.operationId!==record.operationId),record]:rows.filter(row=>row.operationId!==record.operationId))
     if(!keep)resolved.current.add(record.operationId)
   }
-  async function finish(request:EffectRequest,initial:unknown,recovery?:Recovery,mode:'submit'|'background'|'manual'='submit'){
+  async function finish(request:EffectRequest,initial:unknown,recovery?:Recovery,mode:'submit'|'background'|'manual'='submit',readOnly=false){
     const background=mode==='background'
-    const receipt=await waitEffectReceipt(ctx,request,initial,{valid,replayed:replayed.current,resumeUnrecorded:mode==='manual',...(background?{maxReads:1}:{}),onWait:state=>{
+    const receipt=await waitEffectReceipt(ctx,request,initial,{valid,replayed:replayed.current,resumeUnrecorded:mode==='manual',...(background?{maxReads:1}:{}),onApproved:()=>{if(request.service===approvalService&&trainingAttempt.current?.live){setNativeApproval(false);trainingPhase('submitting');setNotice('正在提交训练任务…')}},onWait:state=>{
+      if(readOnly)return
       if(state==='approval-required'){form.current?.closest('dialog')?.close();setNativeApproval(true)}
       else setNativeApproval(false)
+      if(request.service===approvalService&&trainingAttempt.current?.live)trainingPhase(state==='approval-required'?'approval':'submitting')
       setNotice(state==='approval-required'?'等待原生审批；批准前不会执行。':'操作处理中…')
     }})
     if(!valid())throw Error('CONSOLE_WORKSPACE_CHANGED')
+    // Directory/observation reads cannot submit cloud work or create an Agent handoff.
+    // An unavailable read receipt belongs to the requesting section, never global write recovery.
+    if(readOnly){
+      if(receipt?.state!=='completed')throw Error('UI_READ_RECEIPT_UNAVAILABLE')
+      const output=unwrap(receipt)
+      if(output?.isError&&output?.error)throw Error(output.error)
+      return output
+    }
     // A failed read leaves the last observed approval visible above the business drawer.
     // Restore the drawer only after a scoped receipt confirms that approval has ended.
-    if(receipt)setNativeApproval(receipt.state==='approval-required'&&!approvalEnded(receipt))
+    if(receipt&&!readOnly)setNativeApproval(receipt.state==='approval-required'&&!approvalEnded(receipt))
     const resolve=()=>{if(recovery)retain(recovery,false)}
     if(receipt&&approvalEnded(receipt)){
       resolve()
@@ -85,13 +111,14 @@ export function useVisualWorkspace({ctx,state,onSelect,refresh,workspaceId,onDir
     }
     if(output?.isError&&output?.error){resolve();throw Error(output.error)}
     if(typeof output?.assistance?.id==='string'){
-      setNotice('任务已提交，正在为本任务创建 Agent 会话；请勿重复提交。')
+      trainingPhase('handoff');setNotice('任务已提交，正在为本任务创建 Agent 会话；请勿重复提交。')
       try{
         const handoff=await handoffAcceptedTask(ctx,workspaceId,output.assistance,valid,background?{maxReads:1}:{})
         if(!valid())throw Error('CONSOLE_WORKSPACE_CHANGED')
         if(handoff.state==='completed'){
           resolve()
           setNotice('任务已提交，Agent 会话已创建，可从 AGH 侧边栏进入。')
+          if('sessionId' in handoff&&typeof handoff.sessionId==='string')setAssistSession(handoff.sessionId)
         }else if(handoff.state==='refused'){
           resolve()
           setNotice('任务已提交，但未能启动 Agent 会话。请勿重复提交任务。')
@@ -109,10 +136,11 @@ export function useVisualWorkspace({ctx,state,onSelect,refresh,workspaceId,onDir
     }
     return output
   }
-  async function command(action:'save'|'invoke',name:string,input:Row,expected=edit.current.revision,target?:{taskId:string;revision:number}) {
-    if(!valid())throw Error('CONSOLE_WORKSPACE_CHANGED')
+  async function command(action:'save'|'invoke',name:string,input:Row,expected=edit.current.revision,target?:{taskId:string;revision:number},guard:()=>boolean=valid) {
+    await awaitConnection();if(!guard())throw Error('TRAINING_SUBMISSION_STOPPED')
     const current=edit.current, taskId=target?.taskId??(current.selected||crypto.randomUUID())
     if(!target&&!current.selected){setSelected(taskId);edit.current={...edit.current,selected:taskId}}
+    if(name!=='posttrain_project_read')noticeOwner.current=taskId
     const requiresApproval=action==='invoke'&&catalog.some(item=>item.name===name&&item.approval)
     const explicitlyReconciling=Boolean(target&&(name==='posttrain_training_reconcile'||name==='posttrain_cloud_execute'&&input.reconcile===true))
     if(requiresApproval)for(const row of pending){
@@ -125,26 +153,31 @@ export function useVisualWorkspace({ctx,state,onSelect,refresh,workspaceId,onDir
     }
     const operationId=crypto.randomUUID()
     const agentAssist=!explicitlyReconciling&&assistRef.current
-    const bound=unwrap(await localEffect('posttrain.console.bind',{workspaceId,operationId,taskId,expectedRevision:target?.revision??expected,tool:name,args:input,action,workspaceFile:workspaceFile.current,agentAssist,...(agentAssist&&ctx.profile.handoffs?{nativeHandoff:true}:{})},{operationId:crypto.randomUUID()}))
+    const bound=unwrap(await localEffect('posttrain.console.bind',{workspaceId,operationId,taskId,expectedRevision:target?.revision??expected,tool:name,args:input,action,workspaceFile:workspaceFile.current,agentAssist,...(agentAssist&&ctx.profile.handoffs?{nativeHandoff:true}:{})},{operationId:crypto.randomUUID()},guard))
     if(!valid())throw Error('CONSOLE_WORKSPACE_CHANGED')
+    if(!guard())throw Error('TRAINING_SUBMISSION_STOPPED')
     if(bound.error)throw Error(bound.error)
     const request={service:bound.service,input:{ticketId:bound.ticketId},operationId:bound.operationId}
+    if(action==='invoke' && name==='posttrain_project_read' && input.query==='list_training_recipes')recipeRead.current=operationId
+    if(action==='invoke' && trainingAttempt.current?.live && ['posttrain_plan','posttrain_training_prepare','posttrain_training_submit'].includes(name))trainingAttempt.current.operationId=operationId
     const recovery=request.service===approvalService?{taskId,ticketId:bound.ticketId,operationId:bound.operationId}:undefined
     if(recovery){
       retain(recovery,true)
       form.current?.closest('dialog')?.close()
       setNativeApproval(true)
     }
+    await awaitConnection();if(!guard())throw Error('TRAINING_SUBMISSION_STOPPED')
     const initial=await ctx.profile.services.effect(request.service,request.input,{operationId:request.operationId})
-    return await finish(request,initial,recovery)
+    return await finish(request,initial,recovery,'submit',name==='posttrain_project_read')
   }
   async function resume(recovery:Recovery,background=false){
     if(busyRef.current||!valid()||resolved.current.has(recovery.operationId))return
-    busyRef.current=true;setBusy(true)
+    busyRef.current=true;setBusy(true);noticeOwner.current=recovery.taskId
     try{
       const output=await finish({service:approvalService,input:{ticketId:recovery.ticketId},operationId:recovery.operationId},undefined,recovery,background?'background':'manual')
-      if(valid()&&!output?.assistancePending){setLastResult(output?.result??output);if(!output?.assistance)setNotice('原操作已完成。')}
+      if(valid()&&!output?.assistancePending){const result=output?.result??output,value=result?.structured??result;setLastResult(result);if(recovery.taskId===edit.current.selected&&edit.current.tool==='posttrain_training_prepare'&&(value?.remoteId||['accepted','pending','queued','running','starting','succeeded','completed'].includes(value?.phase)||output?.assistance?.id))setTrainingSubmission({phase:'submitting',active:false,outcome:'accepted'});if(!output?.assistance)setNotice('原操作已完成。')}
     }catch(error){
+      if(valid()&&recovery.taskId===edit.current.selected&&edit.current.tool==='posttrain_training_prepare'&&error instanceof Error&&(error.message.includes('被拒绝')||error.message==='原生审批已结束；未执行操作。'))setTrainingSubmission({phase:'approval',active:false,outcome:'stopped',reason:error.message})
       if(valid()&&error instanceof Error&&error.message==='UI_APPROVAL_STATE_UNAVAILABLE'&&!recovery.needsReview)retain({...recovery,needsReview:true},true)
       report(error)
     }finally{busyRef.current=false;if(mountedHere())setBusy(false);if(valid()&&!background)refresh()}
@@ -157,9 +190,9 @@ export function useVisualWorkspace({ctx,state,onSelect,refresh,workspaceId,onDir
     }
   }
   useEffect(()=>{
-    if(loginEpoch&&valid()&&!busyRef.current)void recheck.current?.()
+    if(loginEpoch&&!identity.current.failed&&valid()&&!busyRef.current)void recheck.current?.()
   },[ctx,ready,binding,connection.failed,loginEpoch,catalogStatus,state])
-  function report(error:any){if(valid())setNotice(error?.message==='UI_APPROVAL_STATE_UNAVAILABLE'?'审批状态暂时无法核对，已停止自动重试。请点击“继续核对原审批”查看原请求。':String(error?.message??error).includes('REVISION')?'请求状态已变化，请重新检查本次配置。':String(error?.message??'操作未完成，请核对原记录。'))}
+  function report(error:any){if(valid())setNotice(['POSTTRAIN_REVISION_CONFLICT','UI_REVISION_CONFLICT','TRAINING_CONFIGURATION_CHANGED'].includes(error?.message)?'草案记录已更新，当前输入已保留。请重新校验后提交；这不表示模型或配方不匹配。':error?.message==='UI_APPROVAL_STATE_UNAVAILABLE'?'审批状态暂时无法核对，已停止自动重试。请点击“继续核对原审批”查看原请求。':String(error?.message??error).includes('REVISION')?'请求状态已变化，请重新检查本次配置。':String(error?.message??'操作未完成，请核对原记录。'))}
   async function save() {
     if(busyRef.current||conflict||catalogStatus!=='ready')return false
     if(!edit.current.dirty)return true
@@ -171,12 +204,15 @@ export function useVisualWorkspace({ctx,state,onSelect,refresh,workspaceId,onDir
   }
   // No autosave: ordinary edits, navigation and refresh create no request or workflow record.
   function change(next:Row){
+    if(trainingAttempt.current?.live)return
+    setTrainingSubmission(undefined)
     const oldProject=edit.current.args.projectId??edit.current.args.request?.projectId, newProject=next.projectId??next.request?.projectId
-    if(oldProject!==newProject){const fields=next.request??next;for(const key of ['modelId','modelVersionId','datasetId','recipeId','recipeSourceId','deploymentRunId','benchmarkRunId','deploymentId','benchmarkVersionId','trainingRunId','leaseRunId','trainingObjective','updateMethod','method','trainingOptions'])delete fields[key]}
+    if(oldProject!==newProject){const fields=next.request??next;for(const key of ['site','gpuModel','gpuCount','preferredGpuModels','leaseId','modelId','modelVersionId','datasetId','recipeId','recipeSourceId','deploymentRunId','benchmarkRunId','deploymentId','benchmarkVersionId','trainingRunId','leaseRunId','trainingObjective','updateMethod','method','trainingOptions'])delete fields[key]}
     if(next.runId&&next.runId!==edit.current.args.runId){const ref=[...(state?.refs?.cloud??[]),...(state?.refs?.training??[]),...(state?.refs?.benchmarks??[])].find((r:Row)=>r.runId===next.runId);if(ref?.specDigest)next.specDigest=ref.specDigest;if(ref?.platformDefaults!==undefined)next.platformDefaults=ref.platformDefaults}
     edit.current={...edit.current,args:next,dirty:true};setArgs(next);setDirty(true);setNotice('')}
   function choose(name:string,operation?:string,initial?:Row){
     if(busyRef.current)return false
+    setTrainingSubmission(undefined)
     const id=crypto.randomUUID(), next=initial??(operation?{request:{operation}}:name==='posttrain_plan'?{action:'start'}:{})
     workspaceFile.current=false;assistRef.current=false;setAgentAssist(false)
     edit.current={selected:id,tool:name,args:next,revision:0,dirty:true}
@@ -185,6 +221,7 @@ export function useVisualWorkspace({ctx,state,onSelect,refresh,workspaceId,onDir
   async function start(name:string,operation?:string,initial?:Row){return choose(name,operation,initial)}
   async function loadTask(task:Row){
     if(busyRef.current)return false
+    setTrainingSubmission(undefined)
     if(task.id!==edit.current.selected){assistRef.current=false;setAgentAssist(false)}
     const next=clone(task.args)
     edit.current={selected:task.id,tool:task.tool,args:next,revision:task.revision,dirty:false}
@@ -196,11 +233,76 @@ export function useVisualWorkspace({ctx,state,onSelect,refresh,workspaceId,onDir
     if(pendingFile.current){const file=pendingFile.current;await materializeFile(file);if(pendingFile.current)return;input=edit.current.args}
     if(edit.current.dirty&&!await save())return
     busyRef.current=true;setBusy(true);setNotice('正在准备操作…')
-    try{if(name==='posttrain_plan'&&input.action!=='start'&&planRevision.current)input={...input,expectedRevision:planRevision.current};const output=await command('invoke',name,input);if(valid()){if(output.result?.structured?.revision&&name==='posttrain_plan')planRevision.current=output.result.structured.revision;setLastResult(output.result??output);if(!output.assistance&&!output.assistancePending)setNotice(operationMessage(name,output.result??output));return output.result??output}}catch(error){report(error)}finally{busyRef.current=false;if(mountedHere())setBusy(false);if(valid())refresh()}
+    try{if(name==='posttrain_plan'){const snapshot=unwrap(await ctx.profile.services.query('posttrain.console.read',{workspaceId,taskId:edit.current.selected}));if(!valid())throw Error('CONSOLE_WORKSPACE_CHANGED');const plan=snapshot.controls?.plan,row=snapshot.controls?.selectedTask;if(!row||row.id!==edit.current.selected||row.tool!==name)throw Error('TRAINING_CONFIGURATION_CHANGED');if(plan){assertTrainingDraft(plan,input);planRevision.current=plan.revision}edit.current={...edit.current,revision:row.revision};setRevision(row.revision);input={...input,action:plan?(input.action==='start'?'update':input.action):'start',...(plan?{expectedRevision:plan.revision}:{})}}const output=await command('invoke',name,input);if(valid()){if(output.result?.structured?.revision&&name==='posttrain_plan')planRevision.current=output.result.structured.revision;setLastResult(output.result??output);if(!output.assistance&&!output.assistancePending)setNotice(operationMessage(name,output.result??output));return output.result??output}}catch(error){report(error)}finally{busyRef.current=false;if(mountedHere())setBusy(false);if(valid())refresh()}
+  }
+  function cancelTraining(){
+    const attempt=trainingAttempt.current
+    if(attempt)attempt.live=false
+    setTrainingSubmission(previous=>previous?.active?{...previous,active:false,outcome:['approval','submitting','handoff'].includes(previous.phase)?'uncertain':'stopped'}:previous)
+  }
+  async function submitTraining(){
+    if(busyRef.current||conflict||catalogStatus!=='ready'||!valid()||!['posttrain_plan','posttrain_training_prepare'].includes(edit.current.tool))return
+    if(form.current?.querySelector(':invalid')){setNotice('字段格式不正确，请先修正。');return}
+    if(edit.current.tool==='posttrain_plan'&&['goal','successCriteria'].some(key=>!String(edit.current.args[key]??'').trim())){setNotice('请填写业务目标和验收条件');return}
+    const attempt={live:true,phase:'checking' as SubmissionPhase};trainingAttempt.current=attempt
+    const current=()=>attempt.live&&trainingAttempt.current===attempt&&valid(),check=()=>{if(!current())throw Error('TRAINING_SUBMISSION_STOPPED')}
+    const adopt=(row:Row)=>{check();edit.current={selected:row.id,tool:row.tool,args:clone(row.args),revision:row.revision,dirty:false};setSelected(row.id);setTool(row.tool);setArgs(clone(row.args));setRevision(row.revision);setDirty(false);onSelect(row.id)}
+    const task=async(id:string,expectedTool:string)=>{check();const snapshot=unwrap(await ctx.profile.services.query('posttrain.console.read',{workspaceId,taskId:id}));check();const row=snapshot.controls?.selectedTask;if(row?.id!==id||row.tool!==expectedTool||!Number.isSafeInteger(row.revision))throw Error('TRAINING_CONFIGURATION_CHANGED');return {row,plan:snapshot.controls?.plan}}
+    const call=async(name:string,input:Row,target:Row)=>{check();const output=await command('invoke',name,input,target.revision,{taskId:target.id,revision:target.revision},current);check();const result=output.result??output;setLastResult(result);if(result.isError)throw Error(result.structured?.code==='TRAINING_RECIPE_PENDING'?'TRAINING_RECIPE_PENDING':result.structured?.reason??'训练准备失败，请查看返回原因。');return {output,result,value:result.structured??result}}
+    busyRef.current=true;setBusy(true);setNotice('');trainingPhase('checking')
+    try{
+      let preparedTask:Row
+      if(edit.current.tool==='posttrain_plan'){
+        const {action:_action,expectedRevision:_revision,confirmation:_confirmation,...input}=clone(edit.current.args),id=edit.current.selected
+        if(edit.current.dirty){const saved=unwrap(await command('save','posttrain_plan',{...input,action:_action??'start'},edit.current.revision,{taskId:id,revision:edit.current.revision},current));check();if(!saved.task)throw Error('TRAINING_CONFIGURATION_CHANGED');adopt(saved.task);if(saved.planRevision)planRevision.current=saved.planRevision}
+        const authoritative=await task(id,'posttrain_plan')
+        if(authoritative.plan)assertTrainingDraft(authoritative.plan,input)
+        const action=authoritative.plan?'update':'start'
+        const reusable=authoritative.plan?.phase==='draft-ready'&&!authoritative.plan.blockers?.length&&!authoritative.plan.missing?.length
+        const checked=reusable?{value:authoritative.plan,result:{structured:authoritative.plan}}:await call('posttrain_plan',{...input,action,...(authoritative.plan?{expectedRevision:authoritative.plan.revision}:{})},authoritative.row)
+        if(Number.isSafeInteger(checked.value.revision))planRevision.current=checked.value.revision
+        if(checked.value.phase!=='draft-ready'||checked.value.blockers?.length||checked.value.missing?.length){
+          const checks=checked.value.checks??[]
+          const recipeUnavailable=checks.some(({failure}:Row)=>failure?.query==='list_training_recipes'&&failure.status===503&&failure.code==='recipe_observation_unavailable')
+          const unavailable=checks.some((check:Row)=>['identity','catalog','project'].includes(check.id)&&check.state==='error')
+          setTrainingSubmission({phase:'checking',active:false,outcome:'blocked',recipeUnavailable,unavailable})
+          setNotice(unavailable?'':operationMessage('posttrain_plan',checked.result));return
+        }
+        const verified=await task(id,'posttrain_plan');if(verified.plan?.id!==checked.value.id||verified.plan?.revision!==checked.value.revision)throw Error('TRAINING_CONFIGURATION_CHANGED');assertTrainingDraft(verified.plan,input)
+        const confirmed=await call('posttrain_plan',{...input,action:'confirm',expectedRevision:checked.value.revision,confirmation:'用户在独立工作台点击提交训练，请求按当前配置开始训练；云端提交仍需原生审批。'},verified.row)
+        if(confirmed.value.phase!=='confirmed-draft'||confirmed.value.blockers?.length||confirmed.value.missing?.length)throw Error('TRAINING_CONFIGURATION_CHANGED')
+        planRevision.current=confirmed.value.revision;trainingPhase('preparing')
+        const target={id:crypto.randomUUID(),tool:'posttrain_training_prepare',args:{},revision:0}
+        const saved=unwrap(await command('save',target.tool,{},0,{taskId:target.id,revision:0},current));check();if(!saved.task)throw Error('TRAINING_CONFIGURATION_CHANGED')
+        const prepared=await call('posttrain_training_prepare',{},saved.task)
+        assertPreparedTraining(prepared.value,input,confirmed.value.id)
+        const frozen=await task(target.id,target.tool);preparedTask=frozen.row
+        if(preparedTask.run?.runId!==prepared.value.id||preparedTask.run?.specDigest!==prepared.value.digest)throw Error('TRAINING_CONFIGURATION_CHANGED')
+      }else preparedTask=(await task(edit.current.selected,'posttrain_training_prepare')).row
+      check();if(!preparedTask.canExecute||preparedTask.run?.phase!=='prepared')throw Error('原操作尚待核对，请继续核对原记录，勿重复提交。')
+      adopt(preparedTask);trainingPhase('approval')
+      const run=preparedTask.run,submitted=await call('posttrain_training_submit',{runId:run.runId,specDigest:run.specDigest,platformDefaults:run.platformDefaults??true},preparedTask)
+      setTrainingSubmission({phase:attempt.phase,active:false,outcome:submitted.value.remoteId||['accepted','pending','queued','running','starting','succeeded','completed'].includes(submitted.value.phase)?'accepted':'uncertain'})
+      if(!submitted.output.assistance&&!submitted.output.assistancePending)setNotice(operationMessage('posttrain_training_submit',submitted.result))
+    }catch(error){if(mountedHere()){
+      const code=error instanceof Error?error.message:''
+      if(['TRAINING_SUBMISSION_STOPPED','CONSOLE_WORKSPACE_CHANGED'].includes(code))console.warn('[posttrain] submission interrupted',{phase:attempt.phase,connectionFailed:identity.current.failed,attemptLive:attempt.live,mounted:mountedHere(),bindingChanged:!sameBinding(binding,ctx.availability.getSnapshot())})
+      if(code==='TRAINING_RECIPE_PENDING'){
+        setTrainingSubmission({phase:attempt.phase,active:false,outcome:'blocked',recipeUnavailable:true})
+        setNotice('');return
+      }
+      const reason=['POSTTRAIN_REVISION_CONFLICT','UI_REVISION_CONFLICT','TRAINING_CONFIGURATION_CHANGED','TRAINING_PREPARATION_NOT_CONFIRMED'].includes(code)?'训练配置或请求状态已变化，请重新核对后提交。':['TRAINING_SUBMISSION_STOPPED','CONSOLE_WORKSPACE_CHANGED'].includes(code)?'工作台连接或运行身份已变化，已停止后续步骤。请恢复连接后核对原请求。':code||'操作未完成，请核对原记录。'
+      setTrainingSubmission({phase:attempt.phase,active:false,outcome:code.includes('被拒绝')||code==='原生审批已结束；未执行操作。'?'stopped':['approval','submitting','handoff'].includes(attempt.phase)?'uncertain':!attempt.live||code==='CONSOLE_WORKSPACE_CHANGED'?'stopped':'blocked',reason})
+      setNotice(reason)
+    }}finally{
+      attempt.live=false;busyRef.current=false
+      if(mountedHere()){setBusy(false);setTrainingSubmission(previous=>previous?.active?{...previous,active:false,outcome:['approval','submitting','handoff'].includes(attempt.phase)?'uncertain':'stopped'}:previous)}
+      if(valid())refresh()
+    }
   }
   async function refreshOptions(queries:string[],projectId?:string){
     if(busyRef.current||catalogStatus!=='ready')return;busyRef.current=true;setBusy(true)
-    try{for(const query of queries){await command('invoke','posttrain_project_read',{query,args:query==='list_projects'?{}:query==='list_base_models'?{availability:edit.current.tool==='posttrain_plan'?'prepared':'deployable'}:projectId?{projectId}:{}})}if(valid())setNotice('选项已刷新。')}catch(error){report(error)}finally{busyRef.current=false;if(valid())setBusy(false);refresh()}
+    try{const read=createReadPool(readQuery,valid);const results=await Promise.allSettled(queries.map(query=>read(query,query==='list_projects'?{}:query==='list_base_models'?{availability:edit.current.tool==='posttrain_plan'?'prepared':'deployable'}:projectId?{projectId}:{})));if(results.some(r=>r.status==='rejected'))throw Error('选项暂不可用，请刷新后重试。');if(valid())setNotice('选项已刷新。')}catch(error){report(error)}finally{busyRef.current=false;if(valid())setBusy(false);refresh()}
   }
   async function launch(name:string,input:Row){const assistance=assistRef.current;if(!await start(name,undefined,input))return;assistRef.current=assistance;setAgentAssist(assistance);if(!await save())return;await invoke(name,input)}
   async function recordAction(name:string,input:Row,runId:string){
@@ -243,6 +345,7 @@ export function useVisualWorkspace({ctx,state,onSelect,refresh,workspaceId,onDir
     pendingById.set(record.operationId,{...record,handoff:durable?.handoff??record.handoff})
   }
   const pending=[...pendingById.values()]
-  return {connectionFailed:connection.failed,reconnect:connection.refresh,assistAvailable,agentAssist,configureAssist,nativeApproval,pickedFile,readQuery,catalog,catalogStatus,selected,tool,args,revision,planRevision:planRevision.current,dirty,conflict,busy:busy||connection.failed,message:t(message,messageVars),lastResult,form,pending,
+  const retrying=(id?:string)=>!!id&&!!state?.pending?.some((row:Row)=>row.operationId===id&&row.retryingRecipe===true)
+  return {messageTaskId,assistSession,recipeReadRetrying:retrying(recipeRead.current),trainingSubmission:trainingSubmission?.active?{...trainingSubmission,paused:connection.failed,retryingRecipe:retrying(trainingAttempt.current?.operationId)}:trainingSubmission,submitTraining,cancelTraining,connectionFailed:connection.failed,reconnect:connection.refresh,assistAvailable,agentAssist,configureAssist,nativeApproval,pickedFile,readQuery,catalog,catalogStatus,selected,tool,args,revision,planRevision:planRevision.current,dirty,conflict,busy:busy||connection.failed,message:t(message,messageVars),lastResult,form,pending,
     change,save,invoke,start,loadTask,launch,refreshOptions,recordAction,fileSelected,clearFile,useWorkspaceFile:(value:boolean)=>{workspaceFile.current=value},resume,recover:()=>void recheck.current?.(),resolveConflict}
 }

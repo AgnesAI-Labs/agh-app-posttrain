@@ -14,7 +14,7 @@ export function createLoginMonitor(read:()=>Promise<unknown>,options:{delay?:num
   // The native read may still be completing after its UI deadline. Keep retries bounded.
   if(pending.size>=2){schedule(5000);return}
   const current=epoch,id=++sequence;latest=id
-  pending.set(id,set(()=>{if(listeners.size&&epoch===current&&latest===id)failed()},options.deadline??8000))
+  pending.set(id,set(()=>{if(listeners.size&&epoch===current&&latest===id)failed()},options.deadline??(snapshot.status?.authenticated&&!snapshot.failed?15000:8000)))
   try{
    const value=await read() as LoginStatus
    if(!listeners.size||epoch!==current||id!==latest)return

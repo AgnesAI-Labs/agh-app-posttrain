@@ -1,3 +1,4 @@
+import { replyContext } from './reply-context.js'
 import {assistanceServices,assistanceTools} from './assist/entry.js'
 import {experimentServices,experimentTools} from './experiments.js'
 import { loginServices } from './auth/services.js'
@@ -5,7 +6,7 @@ import { loginTool, loginService } from './auth/gate.js'
 import { type Context, defineAgnesPlugin, defineTool } from '@agnes/plugin-runtime'
 import { Type } from '@sinclair/typebox'
 import type {} from '@agnes/resource-control-runtime'
-import { frameworkStatus } from './providers.js'
+import { capabilityText, frameworkStatus } from './providers.js'
 import { taskRouteTool } from './workflow.js'
 import { createMcpSetupTool } from './mcp-setup.js'
 import { projectReadTool } from './project-tools.js'
@@ -25,6 +26,7 @@ export { planTool, planReadTool } from './planning/tool.js'
 export { mcpSetupTool } from './mcp-setup.js'
 export { mcpDefinitions } from './mcp-definitions.js'
 // Build-owned immutable skill text; runtime module locations are not package resource paths.
+declare const POSTTRAIN_WATCH_GUIDES: Readonly<Record<string, string>>
 declare const POSTTRAIN_SKILLS: readonly { name: string; description: string; body: string }[]
 const schema = { type: 'object', properties: {}, additionalProperties: false } as const
 export const statusTool = defineTool({
@@ -36,11 +38,12 @@ export const statusTool = defineTool({
   async execute(_input, context) {
     context.signal.throwIfAborted()
     const result = frameworkStatus()
-    return { content: [{ type: 'text', text: JSON.stringify(result) }], structured: result }
+    return { content: [{ type: 'text', text: capabilityText(result) }], structured: result }
   },
 })
 export const main = defineAgnesPlugin({
   apply(ctx: Context, config: { credentialDirectory?: string } = {}) {
+    ctx.hooks.register('context', replyContext)
     const resource = ctx.profileRuntime.register({
       id: 'posttrainworker', configSchema: schema, defaultConfig: {},
       start: init => startTrainingRuntime(init),
@@ -50,12 +53,12 @@ export const main = defineAgnesPlugin({
     ctx.tools.register(defineTool({...statusTool,async execute(input,context){
       const result=await statusTool.execute(input,context)
       const value={...(result.structured as Record<string,unknown>),login:(await getRuntime()).auth.status()}
-      return {structured:value,content:[{type:'text',text:JSON.stringify(value)}]}
+      return {structured:value,content:[{type:'text',text:capabilityText(value)}]}
     }}))
     ctx.tools.register(loginTool(taskRouteTool,getRuntime))
     ctx.tools.register(createMcpSetupTool())
     for(const service of assistanceServices(getRuntime))ctx.services.register(service.kind==='query'?service:loginService(service,getRuntime))
-    for (const tool of assistanceTools(getRuntime))ctx.tools.register(loginTool(tool,getRuntime))
+    for (const tool of assistanceTools(getRuntime, POSTTRAIN_WATCH_GUIDES))ctx.tools.register(loginTool(tool,getRuntime))
     for (const service of loginServices(getRuntime)) ctx.services.register(service)
     for (const service of experimentServices(getRuntime))ctx.services.register(loginService(service,getRuntime))
 
@@ -79,7 +82,7 @@ export const main = defineAgnesPlugin({
         const result = { workbench: ready ? 'ready' : 'unavailable', presentation: 'native-panel', browserAdmission: 'not-checked' }
         return { structured: result, content: [{ type: 'text', text: JSON.stringify(result) }] }
       } }),getRuntime))
-    const operationTools = [projectReadTool(getRuntime), createPlanTool(present), planReadTool, ...experimentTools(getRuntime),
+    const operationTools = [projectReadTool(getRuntime), createPlanTool(present, async () => (await getRuntime()).auth.require().epoch), planReadTool, ...experimentTools(getRuntime),
       ...evalBenchmarkTools(present), ...trainingTools(async () => (await getRuntime()).training, present), ...cloudTools(async () => (await getRuntime()).cloud, present)]
     for (const tool of operationTools) ctx.tools.register(loginTool(tool,getRuntime))
     ctx.tools.register(loginTool(defineOperation({ name: 'posttrain_workspace_read', description: 'Read this session/lane’s shared visual and conversational drafts, selected task and frozen operation references. The independent workbench has its own drafts. Query the authorized project directory for existing cloud tasks; do not associate or redirect the conversation to a workbench scope. Never executes actions.',

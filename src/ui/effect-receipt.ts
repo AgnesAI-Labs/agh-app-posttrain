@@ -2,7 +2,7 @@ import type {ClientContext} from '@agnes/web-client'
 
 export type EffectRequest={service:string;input:{ticketId:string};operationId:string}
 type Receipt={state:string;approvalStatus?:unknown;code?:string;output?:unknown}
-type Options={valid():boolean;onWait(state:string):void;delay?():Promise<void>;maxReads?:number;replayed?:Set<string>;resumeUnrecorded?:boolean}
+type Options={valid():boolean;onWait(state:string):void;onApproved?():void;delay?():Promise<void>;maxReads?:number;replayed?:Set<string>;resumeUnrecorded?:boolean}
 
 function isReceipt(value:unknown):value is Receipt{
  return Boolean(value&&typeof value==='object'&&'state' in value&&typeof value.state==='string'&&(!('code' in value)||value.code===undefined||typeof value.code==='string'))
@@ -45,6 +45,7 @@ export async function waitEffectReceipt(ctx:Pick<ClientContext,'profile'>,reques
      if(replayed||options.replayed?.has(operationId))throw Error('UI_APPROVAL_STATE_UNAVAILABLE')
      replayed=true
      options.replayed?.add(operationId)
+     options.onApproved?.()
      receipt=readReceipt(await ctx.profile.services.effect(service,input,{operationId}))
      projected=false
      continue

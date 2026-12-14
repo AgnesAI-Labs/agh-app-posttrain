@@ -5,7 +5,7 @@ import { Id, projection } from '../cloud/contracts.js'
 import { safeObject } from '../training/contracts.js'
 import type { GetJson } from '../adapters/public-api.js'
 import { workloadObservation } from '../training/observations.js'
-import { redact } from './failures.js'
+import { diagnosticEvidence, redact } from './failures.js'
 
 const offset = Type.Optional(Type.Integer({ minimum: 0, maximum: 100000 }))
 const limit = Type.Optional(Type.Integer({ minimum: 1, maximum: 200 }))
@@ -76,7 +76,7 @@ export async function workloadQuery(name:string, input:unknown, get:GetJson, sig
     const row = object(raw), item:Record<string,unknown> = scalars(row,name === 'read_evaluation_cases' ? ['caseId','responseText','reason','score','verdict','shardId','observedModel','finish_reason','latencyMs','responseId','traceRef','traceSource'] : ['timestamp','at','event','level','phase','stage','code','traceId','requestId','podUid','shardId','ordinal','message','text'])
     if (row.usage) item.usage = scalars(row.usage,['prompt_tokens','completion_tokens','total_tokens'])
     if(row.schedulingBlocker)item.schedulingBlocker=scalars(row.schedulingBlocker,['code','observedAt','site','servingProfile','source','nextCheckAt'])
-    if (row.diagnostic) item.diagnostic = scalars(row.diagnostic,['code','errorNumber','retryable','retryAction','retryAfterSeconds','causeCode','causeErrorNumber','stage','message','nextAction','evidenceState','exitCode','upstreamHttpStatus'])
+    if (row.diagnostic) item.diagnostic = diagnosticEvidence(scalars(row.diagnostic,['code','errorNumber','retryable','retryAction','retryAfterSeconds','causeCode','causeErrorNumber','stage','message','nextAction','evidenceState','exitCode','upstreamHttpStatus','failedStage','executorStage','errorType','attempts']))
     if (row.details) item.details = scalars(row.details,['bytes','total_bytes','speed_bps','duration_seconds','global_step','loss','epoch','source','unit'])
     return item
   }) }

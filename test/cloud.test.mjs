@@ -37,6 +37,7 @@ function fixture(route = () => undefined, owned = store()) {
     if (value !== undefined) return value
     if (path === '/v1/projects') return { items: [{ projectId: project, role: 'editor' }] }
     if (path.includes('/base-models?') || path.includes('/models?')) return { items: [{ id: model, ready_at: '2026-12-04T00:00:00Z' }] }
+    if(path.endsWith('/benchmark/resource-profiles'))return {items:[{resourceProfile:'cpu-small',supported:true,available:true}]}
     if (path.endsWith('/serving-profiles')) return { items: [{ site: 'synthetic', framework: 'vllm', resourceProfile: 'gpu-1x' }] }
     throw new Error('UNEXPECTED_ROUTE')
   }
@@ -158,8 +159,9 @@ test('retired operations disappear from tool input and remain readable without n
 })
 
 test('evaluation freezes backend template and exact deployed model; stop acknowledgement is not resource release', async () => {
-  let deleted = false, failDelete = true, wrongModel = false, wrongIdentity = false, wrongProject = false, changedTemplate = false, expired = false, wrongBenchmark = false, invalidTemplate = false
+  let deleted = false, failDelete = true, wrongModel = false, wrongIdentity = false, wrongProject = false, changedTemplate = false, expired = false, wrongBenchmark = false, invalidTemplate = false, leaseSelectable=true
   const f = fixture((path, init) => {
+    if(path.includes('/benchmark/leases?'))return {items:[{leaseId:revision,runId:job,profile:'cpu-small',selectable:leaseSelectable,expiresAt:'2999-01-01T00:00:00Z'}],nextOffset:null}
     if (path.endsWith(`/deployments/${deployment}`)) {
       if (init.method === 'DELETE') {
         if (failDelete) throw new RequestError('WRITE_OUTCOME_UNKNOWN', 'unknown')
@@ -200,6 +202,9 @@ test('evaluation freezes backend template and exact deployed model; stop acknowl
   assert.equal(direct.phase,'prepared');assert.equal(direct.request.body.target.deploymentId,deployment);assert.equal(direct.request.body.benchmarkVersionId,'bmv_synthetic')
   assert.deepEqual(direct.request.body.runnerSpec,{id:'synthetic-runner',revision:'fixed'})
   assert.equal(Object.hasOwn(direct.request.body,'resourceProfile'),false,'Omitted evaluation profile stays omitted; lease enums do not supply a default')
+  const withLease=await f.engine.prepare('A',{...directInput,leaseId:revision},signal(),null);assert.equal(withLease.request.body.leaseId,revision);assert.equal(withLease.request.body.runId,job)
+  leaseSelectable=false;await assert.rejects(f.engine.execute('A',withLease.id,withLease.digest,signal()),/EVALUATION_LEASE_UNAVAILABLE/);leaseSelectable=true
+
   assert.deepEqual(f.engine.list('B').map(r=>r.input.operation),['evaluation'],'Project resources need no manufactured local deployment or freeze records')
   assert.ok(f.calls.every(call=>!call.method||call.method==='GET'),'Preparing project evaluation performs no platform writes')
   deleted=true;await assert.rejects(f.engine.execute('B',direct.id,direct.digest,signal()),/DEPLOYMENT_NOT_READY/);deleted=false
@@ -501,7 +506,7 @@ test('new generation budgets and stops are policy-checked, frozen exactly and pr
  assert.equal(f.calls.some(c=>c.method==='POST'),false)
  assert.deepEqual(prepared.request.body,{name:base.name,catalogId:base.catalogId,maxCompletionTokens:8192,stopSequences:[]})
  for(const stops of [['END','END'],[''],['x'.repeat(65)],['1','2','3','4','5']])await assert.rejects(f.engine.prepare('A',{...base,stopSequences:stops},signal(),null),/CLOUD_INPUT_INVALID/)
- await assert.rejects(f.engine.prepare('A',{...base,maxCompletionTokens:8193},signal(),null),/CLOUD_INPUT_INVALID/)
+ await assert.rejects(f.engine.prepare('A',{...base,maxCompletionTokens:262145},signal(),null),/CLOUD_INPUT_INVALID/)
  supported=false
  await assert.rejects(f.engine.prepare('A',{...base,name:'Unsupported'},signal(),null),/STOP_SEQUENCES/)
  await assert.rejects(f.engine.execute('A',prepared.id,prepared.digest,signal()),/STOP_SEQUENCES/)
@@ -597,4 +602,23 @@ test('URL benchmarks preserve one import across unknown replies, readiness, sour
  const flatRun=await flat.engine.prepare('A',input,signal(),null),flatReady=await flat.engine.execute('A',flatRun.id,flatRun.digest,signal())
  assert.equal(flatReady.phase,'ready');assert.equal(flatReady.remoteId,bmv,'The 200 union may return a settled frozen version directly')
 
+})
+
+test('1.4.50 compute catalogs preserve null capacity, prices and server pagination',async()=>{
+ const price={site:'synthetic',gpuModel:'A100',gpuCount:1,currency:'CNY',perGpuHour:'1.2500',perHour:'1.2500'}
+ const pools=await invoke('research','list_resource_pools',{projectId:project},async()=>({projectId:project,items:[{poolId:'p',status:'observation_incomplete',freshness:'stale',capacity:{gpuTotal:4,gpuAvailable:null},queue:{queuedCount:0},prices:[price],hostname:'PRIVATE_HOST',nodeIp:'10.0.0.1'}]}))
+ assert.equal(pools.items[0].capacity.gpuAvailable,null);assert.equal(pools.items[0].queue.queuedCount,0);assert.equal(pools.items[0].prices[0].perGpuHour,'1.2500');assert.doesNotMatch(JSON.stringify(pools),/PRIVATE_HOST|10.0.0.1/)
+ const args={projectId:project,kind:'training',offset:10,limit:10}
+ const page=await invoke('research','list_workloads',args,async path=>{assert.match(path,/offset=10/);return {projectId:project,offset:10,nextOffset:20,summary:{total:35},items:[{workloadId:job,kind:'training',state:'queued',gpuIds:['GPU-synthetic'],price}]}})
+ assert.equal(page.summary.total,35);assert.equal(page.nextOffset,20);assert.deepEqual(page.items[0].gpuIds,['GPU-synthetic'])
+ await assert.rejects(invoke('research','list_workloads',args,async()=>({projectId:project,items:[],nextOffset:10})),/UPSTREAM_PAGE_INVALID/)
+ await assert.rejects(invoke('research','list_resource_pools',{projectId:project},async()=>({projectId:model,items:[]})),/UPSTREAM_PROJECT_MISMATCH/)
+ const lease=await mcpArguments(`/v1/projects/${project}/benchmark/leases?unboundOnly=true&offset=0&limit=10`);assert.equal(lease.args.query.unboundOnly,true);assert.equal(lease.name,'agh.listProjectLeases')
+})
+test('1.4.50 deployment selectors and independent stop overrides freeze correctly',async()=>{
+ const f=fixture((path)=>{if(path==='/v1/projects')return {items:[{projectId:project,role:'admin'}]};if(path.endsWith('/serving-profiles'))return {items:[{site:'synthetic',gpuModel:'NVIDIA A100',gpuCount:2,resourceProfile:'gpu-2x',maxTtlSec:1800}]};if(path.includes('/generation-defaults/'))return {maxCompletionTokens:262144,customStopSequencesSupported:true}})
+ const r=await f.engine.prepare('A',{operation:'deployment',projectId:project,modelVersionId:model,gpuModel:'A100',gpuCount:2},signal(),null);assert.equal(r.request.body.gpu_model,'A100');assert.equal(r.request.body.gpu_count,2)
+ for(const input of [{gpuCount:0,gpuModel:'A100'},{resourceProfile:'cpu-small',gpuModel:'A100'},{gpuCount:2,resourceProfile:'gpu-1x'}])await assert.rejects(f.engine.prepare('A',{operation:'deployment',projectId:project,modelVersionId:model,...input},signal(),null),/invalid_gpu_model|GPU_COUNT_PROFILE_CONFLICT/)
+ const stops=await f.engine.prepare('A',{operation:'benchmark-default',projectId:project,scorer:'exact-text-v1',stopSequences:[]},signal(),null);assert.deepEqual(stops.request.body,{stopSequences:[]})
+ const budget=await f.engine.prepare('A',{operation:'benchmark-default',projectId:project,scorer:'exact-text-v1',maxCompletionTokens:262144},signal(),null);assert.deepEqual(budget.request.body,{maxCompletionTokens:262144})
 })
