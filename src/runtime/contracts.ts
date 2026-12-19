@@ -1,7 +1,20 @@
 /** Planning types only. No in-memory pretend scheduler or authorization token. */
-export type Phase = 'draft' | 'awaiting-approval' | 'accepted' | 'running' | 'succeeded' | 'failed' | 'cancelled' | 'unknown'
+export type Phase =
+  | 'draft'
+  | 'awaiting-approval'
+  | 'accepted'
+  | 'running'
+  | 'succeeded'
+  | 'failed'
+  | 'cancelled'
+  | 'unknown'
 export interface RunRef {
-  runId: string; projectId: string; subject: string; provider: string; contractVersion: string; specRevision: string
+  runId: string
+  projectId: string
+  subject: string
+  provider: string
+  contractVersion: string
+  specRevision: string
 }
 export interface ResourceClosure {
   cancelRequested: boolean

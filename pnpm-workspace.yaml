@@ -1,0 +1,14 @@
+# Preview SDK packages and the host's React instance come from templates/link-local.mjs.
+# Keep installation paths out of the distributed manifest.
+packages:
+  - '.'
+overrides:
+  '@agnes/cordis': 'link:.sdk/node_modules/@agnes/cordis'
+  '@agnes/extension-api': 'link:.sdk/node_modules/@agnes/extension-api'
+  '@agnes/host': 'link:.sdk/node_modules/@agnes/host'
+  '@agnes/plugin-runtime': 'link:.sdk/node_modules/@agnes/plugin-runtime'
+  '@agnes/protocol': 'link:.sdk/node_modules/@agnes/protocol'
+  '@agnes/resource-control-runtime': 'link:.sdk/node_modules/@agnes/resource-control-runtime'
+  '@agnes/web-client': 'link:.sdk/node_modules/@agnes/web-client'
+  '@agnes/web-ui': 'link:.sdk/node_modules/@agnes/web-ui'
+  'react': 'link:.sdk/node_modules/react'

@@ -1,4 +1,6 @@
-import {Loading} from './loading.js'
+import { required } from '../contracts/required.js'
+import { useLatestEvent, useReadScope } from './effect-scope.js'
+import { Loading } from './loading.js'
 import * as React from 'react'
 import { statusLabel, type Row } from './visual-model.js'
 import type { Copy } from './messages.js'
@@ -12,7 +14,8 @@ export type Context = {
 }
 export const kinds: Record<string, string> = { training: '训练', deployment: '部署', evaluation: '评测' }
 export const numeric = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v) && v >= 0
-export const time = (v: string) => (v && Number.isFinite(Date.parse(v)) ? new Date(v).toLocaleString() : undefined)
+export const time = (v?: string) =>
+  v && Number.isFinite(Date.parse(v)) ? new Date(v).toLocaleString() : undefined
 export const labels: Record<string, string> = {
   available: '可用',
   busy: '繁忙',
@@ -27,9 +30,11 @@ export const labels: Record<string, string> = {
   terminal: '已结束',
   active: '使用中',
 }
-export function Badge({ value, t }: { value: string; t: Copy }) {
+export function Badge({ value = '', t }: { value?: string; t: Copy }) {
   if (!value) return null
-  const tone = ['available', 'running', 'succeeded', 'completed', 'ready', 'active', 'healthy'].includes(value)
+  const tone = ['available', 'running', 'succeeded', 'completed', 'ready', 'active', 'healthy'].includes(
+    value,
+  )
     ? 'good'
     : ['failed', 'unavailable', 'rejected'].includes(value)
       ? 'bad'
@@ -74,7 +79,7 @@ export function Select({
     </select>
   )
 }
-export function quote(p: Row | null, t: Copy) {
+export function quote(p: Row | undefined | null, t: Copy) {
   if (!p) return ''
   const valid = (v: unknown) => numeric(v) || (typeof v === 'string' && /^\d+(\.\d+)?$/.test(v))
   const parts = [
@@ -84,7 +89,9 @@ export function quote(p: Row | null, t: Copy) {
   return parts
     .map(
       ([key, label]) =>
-        t(label) + ' ' + (Number(p[key]) === 0 ? t('待定价') : [p[key], p.currency].filter(Boolean).join(' ')),
+        t(label) +
+        ' ' +
+        (Number(p[key]) === 0 ? t('待定价') : [p[key], p.currency].filter(Boolean).join(' ')),
     )
     .join(' · ')
 }
@@ -92,28 +99,36 @@ export function quote(p: Row | null, t: Copy) {
 // Only retain a previous result for an identical query. Pause background reads on hidden pages.
 export function usePage({ projectId, query, generation, auto }: Context, name: string, args: Row) {
   const scope = JSON.stringify({ projectId, ...args })
-  const reader = React.useRef(query)
-  reader.current = query
-  const [result, setResult] = React.useState<{ key: string; page?: Row; error?: boolean; busy?: boolean; manual?: boolean }>()
+  const reader = useLatestEvent(query)
+  const key = JSON.stringify([name, scope])
+  const [result, setResult] = React.useState<{
+    key: string
+    page?: Row
+    error?: boolean
+    busy?: boolean
+    manual?: boolean
+  }>()
   const [retry, refresh] = React.useReducer((n) => n + 1, 0)
+  const request = useReadScope(JSON.stringify([scope, name, generation, retry]))
   React.useEffect(() => {
     let live = true,
       timer: ReturnType<typeof setTimeout>
     const update = (values: Partial<NonNullable<typeof result>>) => {
-      if (live) setResult((old) => ({ ...(old?.key === scope ? old : { key: scope }), ...values }))
+      if (live && request.active) setResult((old) => ({ ...(old?.key === key ? old : { key }), ...values }))
     }
-    const load = async (manual=false) => {
+    const load = async (manual = false) => {
       update({ busy: true, manual, error: false })
       try {
-        const page = await reader.current(name, JSON.parse(scope))
+        const page = await reader(name, JSON.parse(scope))
         update({ page, busy: false })
       } catch {
         update({ busy: false, error: true })
       } finally {
-        if (live && auto) timer = setTimeout(check, 30000)
+        if (live && request.active && auto) timer = setTimeout(check, 30000)
       }
     }
     function check() {
+      if (!live || !request.active) return
       if (document.hidden) timer = setTimeout(check, 30000)
       else void load()
     }
@@ -122,11 +137,25 @@ export function usePage({ projectId, query, generation, auto }: Context, name: s
       live = false
       clearTimeout(timer)
     }
-  }, [scope, name, generation, retry, auto])
-  const current = result?.key === scope ? result : undefined
-  return { manual: current?.manual, page: current?.page, error: current?.error, busy: current?.busy ?? !current, refresh }
+  }, [scope, name, request, auto, key, reader])
+  const current = result?.key === key ? result : undefined
+  return {
+    manual: current?.manual,
+    page: current?.page,
+    error: current?.error,
+    busy: current?.busy ?? !current,
+    refresh,
+  }
 }
-export function Feedback({ state, t, shape='list' }: { shape?:'cards'|'list'; state: ReturnType<typeof usePage>; t: Copy }) {
+export function Feedback({
+  state,
+  t,
+  shape = 'list',
+}: {
+  shape?: 'cards' | 'list'
+  state: ReturnType<typeof usePage>
+  t: Copy
+}) {
   if (state.error)
     return (
       <div className="pt-task-notice is-warning" role="alert">
@@ -136,9 +165,8 @@ export function Feedback({ state, t, shape='list' }: { shape?:'cards'|'list'; st
         </button>
       </div>
     )
-  if (!state.page)
-    return <Loading t={t} shape={shape} />
-  if (state.busy && state.manual) return <Loading t={t}/>
+  if (!state.page) return <Loading t={t} shape={shape} />
+  if (state.busy && state.manual) return <Loading t={t} />
   if (state.page.items?.length === 0)
     return (
       <p className="rc-empty" role="status">
@@ -150,7 +178,7 @@ export function Feedback({ state, t, shape='list' }: { shape?:'cards'|'list'; st
 export function usePaging() {
   const [offsets, set] = React.useState([0]),
     [limit, size] = React.useState(10)
-  const offset = offsets.at(-1)!
+  const offset = required(offsets.at(-1), 'EMPTY_SEQUENCE')
   return {
     args: { offset, limit },
     reset: () => set([0]),
@@ -181,8 +209,10 @@ export function usePaging() {
           <button
             type="button"
             className="pt-task-btn"
-            disabled={state.busy || !Number.isSafeInteger(next) || next <= offset || next > 100000}
-            onClick={() => set([...offsets, next])}
+            disabled={
+              state.busy || next == null || !Number.isSafeInteger(next) || next <= offset || next > 100000
+            }
+            onClick={() => next != null && set([...offsets, next])}
           >
             {t('下一页')}
           </button>

@@ -1,3 +1,4 @@
+import { hostPath } from '../scripts/sdk.mjs'
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import React from 'react'
@@ -6,892 +7,3095 @@ import { pathToFileURL } from 'node:url'
 import { readFile } from 'node:fs/promises'
 import { AjvJsonSchemaValidator } from '@modelcontextprotocol/sdk/validation/ajv'
 import { apply, mountNativeWorkbench } from '../client/index.js'
-import {createLoginMonitor} from '../src/ui/login-state.ts'
-import {canLaunchAssistance,handoffAssistance,followAssistanceLaunches,handoffAcceptedTask} from '../src/ui/assist.ts'
-import { followWorkbench,followConsole } from '../src/ui/follow.ts'
+import { createLoginMonitor } from '../src/ui/login-state.ts'
+import {
+  canLaunchAssistance,
+  handoffAssistance,
+  followAssistanceLaunches,
+  handoffAcceptedTask,
+} from '../src/ui/assist.ts'
+import { followWorkbench, followConsole } from '../src/ui/follow.ts'
 import { workbenchReadService } from '../src/ui/read.ts'
 import { keyFor } from '../src/planning/state.ts'
 import { TrainingEngine } from '../src/training/engine.ts'
 import { publishWorkbench, readWorkbench } from '../src/workbench.ts'
 
-const require = createRequire(new URL('../../agnes-harness/packages/web-client/package.json', import.meta.url))
+const require = createRequire(hostPath('packages/web-client/package.json'))
 const { Window } = await import(pathToFileURL(require.resolve('happy-dom')).href)
-const fixture = () => ({ components: [
-  { id: 'state', kind: 'status', dataKey: 'state' }, { id: 'flow', kind: 'steps', dataKey: 'flow' },
-  { id: 'metrics', kind: 'detail-card', dataKey: 'metrics', fields: [{ key: 'loss', label: 'Loss' }, { key: 'step', label: 'Step' }] },
-  { id: 'curve', kind: 'chart', dataKey: 'curve', title: 'Loss', chartType: 'line', categoryKey: 'step', series: [{ key: 'loss', label: 'Loss' }] },
-  { id: 'progress', kind: 'progress', dataKey: 'progress' },
-], data: { state: '训练中', flow: [
-  { id: 'done', label: '<img src=x onerror=alert(1)>', state: 'done', status: 'completed', description: 'Uploaded', details: '<script>unsafe()</script>', checkedAt: '2026-12-07T03:00:00Z' },
-  { id: 'unknown', label: 'Submit', state: 'active', status: 'unknown', description: 'Awaiting receipt' },
-  { id: 'cancelled', label: 'constructor', state: 'done', status: 'cancelled' },
-], metrics: { loss: 0, step: 3 }, curve: [{ step: '1', loss: 0 }, { step: '2', loss: -0.5 }, { step: '6', loss: -1 }], progress: { label: '3 / 6 步', value: 3, total: 6 } } })
+const fixture = () => ({
+  components: [
+    { id: 'state', kind: 'status', dataKey: 'state' },
+    { id: 'flow', kind: 'steps', dataKey: 'flow' },
+    {
+      id: 'metrics',
+      kind: 'detail-card',
+      dataKey: 'metrics',
+      fields: [
+        { key: 'loss', label: 'Loss' },
+        { key: 'step', label: 'Step' },
+      ],
+    },
+    {
+      id: 'curve',
+      kind: 'chart',
+      dataKey: 'curve',
+      title: 'Loss',
+      chartType: 'line',
+      categoryKey: 'step',
+      series: [{ key: 'loss', label: 'Loss' }],
+    },
+    { id: 'progress', kind: 'progress', dataKey: 'progress' },
+  ],
+  data: {
+    state: '训练中',
+    flow: [
+      {
+        id: 'done',
+        label: '<img src=x onerror=alert(1)>',
+        state: 'done',
+        status: 'completed',
+        description: 'Uploaded',
+        details: '<script>unsafe()</script>',
+        checkedAt: '2026-12-07T03:00:00Z',
+      },
+      { id: 'unknown', label: 'Submit', state: 'active', status: 'unknown', description: 'Awaiting receipt' },
+      { id: 'cancelled', label: 'constructor', state: 'done', status: 'cancelled' },
+    ],
+    metrics: { loss: 0, step: 3 },
+    curve: [
+      { step: '1', loss: 0 },
+      { step: '2', loss: -0.5 },
+      { step: '6', loss: -1 },
+    ],
+    progress: { label: '3 / 6 步', value: 3, total: 6 },
+  },
+})
 
 test('native workbench renders supplied facts safely and preserves reading position, expanded details and focus on updates', async () => {
   // Exercise the public Host facade, not a permissive registration stub.
-  const {createClientPanelTestHost}=await import('@agnes/web-client/testkit')
-  const {homeEntries,workbenchPanels}=await import('@agnes/web-client')
-  const descriptor=JSON.parse(await readFile(new URL('../client/agnes.client.json',import.meta.url),'utf8')).client
-  const identity={packageId:'@agh/posttrain-plugin',rowId:'ext:agh-posttrain/main',revision:'test',publicConfig:{},services:descriptor.services,homeEntries:descriptor.homeEntries,binding:{owner:'ext:agh-posttrain/main',packageId:'@agh/posttrain-plugin',lifetime:'profile',availability:'active',integrity:'test',profileId:'test',activationId:'test'}}
-  for(const language of ['zh-CN','en']) {
-  const host=await createClientPanelTestHost({apply(ctx){
-    const previous=Object.getOwnPropertyDescriptor(globalThis,'CSSStyleSheet'),previousReact=Object.getOwnPropertyDescriptor(globalThis,'React')
-    Object.defineProperty(globalThis,'React',{value:React,configurable:true})
-    Object.defineProperty(globalThis,'CSSStyleSheet',{value:document.defaultView.CSSStyleSheet,configurable:true})
-    ctx.effect(()=>()=>{if(previousReact)Object.defineProperty(globalThis,'React',previousReact);else delete globalThis.React;if(previous)Object.defineProperty(globalThis,'CSSStyleSheet',previous);else delete globalThis.CSSStyleSheet})
-    return apply(ctx)
-  }},identity,async(_module,name)=>{if(name==='posttrain.auth.status')return {output:{state:'authenticated',authenticated:true,persistence:'memory',epoch:'synthetic'}};if(name==='posttrain.console.list')return {output:{workspaces:[{id:'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',title:'Synthetic workbench'}]}};if(name==='posttrain.console.open')return {state:'completed',output:{workspace:{id:'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'}}};if(name==='posttrain.console.read')return {output:{state:'empty',revision:'one',view:null,controls:{tasks:[{id:'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',tool:'posttrain_plan',title:'保留的表单输入',savedDraft:true}],refs:{}}}};if(name==='posttrain.console.catalog')return {output:{tools:[],queries:[]}};assert.fail('Unexpected service '+name)},language)
-  try{
-    assert.equal(homeEntries.get('posttrain-workbench')?.placement,'primary')
-    const right=workbenchPanels.get('posttrain-workbench');assert.equal(right?.edge,'right')
-    assert.equal(right.when({data:{session:{id:'synthetic'}}}),true);assert.equal(right.when({}),false)
-    await host.render('posttrain-workbench')
-    assert.match(host.container.textContent,language==='en'?/From data preparation to model delivery/:/从数据准备到模型交付/)
-    assert.match(host.container.textContent,language==='en'?/My training/:/我的训练/)
-    assert.doesNotMatch(host.container.textContent,/posttrain\.copy\.|新建任务|当前任务|草稿已保存|已保存的草稿/)
-  }finally{await host.dispose()}
-  assert.equal(homeEntries.get('posttrain-workbench'),undefined);assert.equal(workbenchPanels.get('posttrain-workbench'),undefined)
+  const { createClientPanelTestHost } = await import('@agnes/web-client/testkit')
+  const { homeEntries, workbenchPanels } = await import('@agnes/web-client')
+  const descriptor = JSON.parse(
+    await readFile(new URL('../client/agnes.client.json', import.meta.url), 'utf8'),
+  ).client
+  const identity = {
+    packageId: '@agh/posttrain-plugin',
+    rowId: 'ext:agh-posttrain/main',
+    revision: 'test',
+    publicConfig: {},
+    services: descriptor.services,
+    homeEntries: descriptor.homeEntries,
+    binding: {
+      owner: 'ext:agh-posttrain/main',
+      packageId: '@agh/posttrain-plugin',
+      lifetime: 'profile',
+      availability: 'active',
+      integrity: 'test',
+      profileId: 'test',
+      activationId: 'test',
+    },
   }
-  for (const theme of ['light', 'dark']) for (const locale of ['zh-CN', 'en']) {
-    const window = new Window(), mount = window.document.createElement('div')
-    window.document.body.append(mount)
-    const first = fixture(), before = JSON.stringify(first)
-    const controller = mountNativeWorkbench(mount, first, { readTheme: () => theme, readLocale: () => locale })
-    assert.equal(JSON.stringify(first), before)
-    assert.equal(mount.querySelector('.pt-state').textContent,locale==='en'?'Training':'训练中')
-    assert.match(mount.querySelector('.pt-progress').textContent,locale==='en'?/3 \/ 6 steps/:/3 \/ 6 步/)
-    assert.equal(mount.querySelector('img,script,iframe,form,a'), null)
-    assert.match(mount.textContent, /<img src=x onerror=alert\(1\)>/)
-    assert.equal(mount.querySelector('.pt-workbench').dataset.theme, theme)
-    assert.equal(mount.querySelectorAll('time').length, 1)
-    assert.equal(mount.querySelector('[data-step-id=unknown] .pt-icon').dataset.status, 'unknown')
-    assert.equal(mount.querySelector('[data-step-id=cancelled] .pt-icon').dataset.status, 'cancelled')
-    assert.equal(mount.querySelector('[data-step-id=cancelled] .pt-label').textContent, 'constructor')
-    const details = mount.querySelector('[data-step-id=done] details')
-    details.open = true; details.querySelector('summary').focus(); mount.scrollTop = 90
-    const next = fixture(); next.data.flow[0].details = 'Updated details'; next.data.metrics.step = 4
-    controller.update(next)
-    assert.equal(mount.querySelector('[data-step-id=done] details').open, true)
-    assert.equal(window.document.activeElement.dataset.key ?? window.document.activeElement.parentElement.dataset.key, 'flow/done')
-    assert.equal(mount.scrollTop, 90)
-    assert.match(mount.textContent, /Updated details/)
-    assert.equal(mount.querySelector('progress').value, 3)
-    assert.equal(mount.querySelector('progress').max, 6)
-    assert.deepEqual([...mount.querySelectorAll('.pt-chart tbody tr')].map(row => row.textContent), ['10', '2-0.5', '6-1'])
-    assert.equal(Number(mount.querySelectorAll('.pt-chart circle')[1].getAttribute('cx')), 136)
-    assert.doesNotMatch(mount.querySelector('polyline').getAttribute('points'), /NaN|Infinity/)
-    assert.equal(window.document.adoptedStyleSheets.length, 1)
-    controller.dispose(); assert.equal(window.document.adoptedStyleSheets.length, 0); assert.equal(mount.children.length, 0)
-    await window.happyDOM.close()
+  for (const language of ['zh-CN', 'en']) {
+    const host = await createClientPanelTestHost(
+      {
+        apply(ctx) {
+          const previous = Object.getOwnPropertyDescriptor(globalThis, 'CSSStyleSheet'),
+            previousReact = Object.getOwnPropertyDescriptor(globalThis, 'React')
+          Object.defineProperty(globalThis, 'React', { value: React, configurable: true })
+          Object.defineProperty(globalThis, 'CSSStyleSheet', {
+            value: document.defaultView.CSSStyleSheet,
+            configurable: true,
+          })
+          ctx.effect(() => () => {
+            if (previousReact) Object.defineProperty(globalThis, 'React', previousReact)
+            else delete globalThis.React
+            if (previous) Object.defineProperty(globalThis, 'CSSStyleSheet', previous)
+            else delete globalThis.CSSStyleSheet
+          })
+          return apply(ctx)
+        },
+      },
+      identity,
+      async (_module, name) => {
+        if (name === 'posttrain.auth.status')
+          return {
+            output: {
+              state: 'authenticated',
+              authenticated: true,
+              persistence: 'memory',
+              epoch: 'synthetic',
+            },
+          }
+        if (name === 'posttrain.console.list')
+          return {
+            output: {
+              workspaces: [{ id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', title: 'Synthetic workbench' }],
+            },
+          }
+        if (name === 'posttrain.console.open')
+          return { state: 'completed', output: { workspace: { id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa' } } }
+        if (name === 'posttrain.console.read')
+          return {
+            output: {
+              state: 'empty',
+              revision: 'one',
+              view: null,
+              controls: {
+                tasks: [
+                  {
+                    id: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
+                    tool: 'posttrain_plan',
+                    title: '保留的表单输入',
+                    savedDraft: true,
+                  },
+                ],
+                refs: {},
+              },
+            },
+          }
+        if (name === 'posttrain.console.catalog') return { output: { tools: [], queries: [] } }
+        assert.fail('Unexpected service ' + name)
+      },
+      language,
+    )
+    try {
+      assert.equal(homeEntries.get('posttrain-workbench')?.placement, 'primary')
+      const right = workbenchPanels.get('posttrain-workbench')
+      assert.equal(right?.edge, 'right')
+      assert.equal(right.when({ data: { session: { id: 'synthetic' } } }), true)
+      assert.equal(right.when({}), false)
+      await host.render('posttrain-workbench')
+      assert.match(
+        host.container.textContent,
+        language === 'en' ? /From data preparation to model delivery/ : /从数据准备到模型交付/,
+      )
+      assert.match(host.container.textContent, language === 'en' ? /My training/ : /我的训练/)
+      assert.doesNotMatch(
+        host.container.textContent,
+        /posttrain\.copy\.|新建任务|当前任务|草稿已保存|已保存的草稿/,
+      )
+    } finally {
+      await host.dispose()
+    }
+    assert.equal(homeEntries.get('posttrain-workbench'), undefined)
+    assert.equal(workbenchPanels.get('posttrain-workbench'), undefined)
   }
-  const metadata = JSON.parse(await readFile(new URL('../artifacts/frontend-build-meta.json', import.meta.url), 'utf8'))
-  assert.ok(Object.values(metadata.outputs).every(output => output.imports.every(item => item.external && ['react', '@agnes/web-client', '@agnes/web-ui'].includes(item.path))))
+  for (const theme of ['light', 'dark'])
+    for (const locale of ['zh-CN', 'en']) {
+      const window = new Window(),
+        mount = window.document.createElement('div')
+      window.document.body.append(mount)
+      const first = fixture(),
+        before = JSON.stringify(first)
+      const controller = mountNativeWorkbench(mount, first, {
+        readTheme: () => theme,
+        readLocale: () => locale,
+      })
+      assert.equal(JSON.stringify(first), before)
+      assert.equal(mount.querySelector('.pt-state').textContent, locale === 'en' ? 'Training' : '训练中')
+      assert.match(
+        mount.querySelector('.pt-progress').textContent,
+        locale === 'en' ? /3 \/ 6 steps/ : /3 \/ 6 步/,
+      )
+      assert.equal(mount.querySelector('img,script,iframe,form,a'), null)
+      assert.match(mount.textContent, /<img src=x onerror=alert\(1\)>/)
+      assert.equal(mount.querySelector('.pt-workbench').dataset.theme, theme)
+      assert.equal(mount.querySelectorAll('time').length, 1)
+      assert.equal(mount.querySelector('[data-step-id=unknown] .pt-icon').dataset.status, 'unknown')
+      assert.equal(mount.querySelector('[data-step-id=cancelled] .pt-icon').dataset.status, 'cancelled')
+      assert.equal(mount.querySelector('[data-step-id=cancelled] .pt-label').textContent, 'constructor')
+      const details = mount.querySelector('[data-step-id=done] details')
+      details.open = true
+      details.querySelector('summary').focus()
+      mount.scrollTop = 90
+      const next = fixture()
+      next.data.flow[0].details = 'Updated details'
+      next.data.metrics.step = 4
+      controller.update(next)
+      assert.equal(mount.querySelector('[data-step-id=done] details').open, true)
+      assert.equal(
+        window.document.activeElement.dataset.key ?? window.document.activeElement.parentElement.dataset.key,
+        'flow/done',
+      )
+      assert.equal(mount.scrollTop, 90)
+      assert.match(mount.textContent, /Updated details/)
+      assert.equal(mount.querySelector('progress').value, 3)
+      assert.equal(mount.querySelector('progress').max, 6)
+      assert.deepEqual(
+        [...mount.querySelectorAll('.pt-chart tbody tr')].map((row) => row.textContent),
+        ['10', '2-0.5', '6-1'],
+      )
+      assert.equal(Number(mount.querySelectorAll('.pt-chart circle')[1].getAttribute('cx')), 136)
+      assert.doesNotMatch(mount.querySelector('polyline').getAttribute('points'), /NaN|Infinity/)
+      assert.equal(window.document.adoptedStyleSheets.length, 1)
+      controller.dispose()
+      assert.equal(window.document.adoptedStyleSheets.length, 0)
+      assert.equal(mount.children.length, 0)
+      await window.happyDOM.close()
+    }
+  const metadata = JSON.parse(
+    await readFile(new URL('../artifacts/frontend-build-meta.json', import.meta.url), 'utf8'),
+  )
+  assert.ok(
+    Object.values(metadata.outputs).every((output) =>
+      output.imports.every(
+        (item) => item.external && ['react', '@agnes/web-client', '@agnes/web-ui'].includes(item.path),
+      ),
+    ),
+  )
 })
 
-const turn = () => new Promise(resolve => setImmediate(resolve))
+const turn = () => new Promise((resolve) => setImmediate(resolve))
 test('native read polling uses only current authorized session, refuses late responses and stops on teardown', async () => {
-  let readiness = { status: 'ready', sessionId: 'A', epoch: 1 }, binding = { availability: 'active' }
-  const pending = [], calls = [], received = []
-  const source = { session: { readiness: { getSnapshot: () => readiness } }, availability: { getSnapshot: () => binding },
-    profile: { services: { query(name, input, scope) { calls.push({ name, input, scope }); return new Promise(resolve => pending.push(resolve)) } } } }
-  const first = followWorkbench(source, value => received.push(value))
-  assert.deepEqual(calls[0], { name: 'posttrain.workbench.read', input: { sessionId: 'A' }, scope: { sessionReads: ['A'] } })
+  let readiness = { status: 'ready', sessionId: 'A', epoch: 1 },
+    binding = { availability: 'active' }
+  const pending = [],
+    calls = [],
+    received = []
+  const source = {
+    session: { readiness: { getSnapshot: () => readiness } },
+    availability: { getSnapshot: () => binding },
+    profile: {
+      services: {
+        query(name, input, scope) {
+          calls.push({ name, input, scope })
+          return new Promise((resolve) => pending.push(resolve))
+        },
+      },
+    },
+  }
+  const first = followWorkbench(source, (value) => received.push(value))
+  assert.deepEqual(calls[0], {
+    name: 'posttrain.workbench.read',
+    input: { sessionId: 'A' },
+    scope: { sessionReads: ['A'] },
+  })
   readiness = { status: 'ready', sessionId: 'B', epoch: 2 }
-  pending.shift()({ state: 'ready', revision: 'old-A', view: fixture() }); await turn()
+  pending.shift()({ state: 'ready', revision: 'old-A', view: fixture() })
+  await turn()
   assert.deepEqual(received, [])
   first.stop()
-  const second = followWorkbench(source, value => received.push(value))
-  binding={...binding};pending.shift()({ state: 'ready', revision: 'B', view: fixture() }); await turn()
+  const second = followWorkbench(source, (value) => received.push(value))
+  binding = { ...binding }
+  pending.shift()({ state: 'ready', revision: 'B', view: fixture() })
+  await turn()
   assert.equal(received.at(-1).revision, 'B')
   assert.equal(calls.at(-1).input.sessionId, 'B')
-  second.stop(); await second.refresh(); assert.equal(calls.length, 2)
+  second.stop()
+  await second.refresh()
+  assert.equal(calls.length, 2)
   readiness = { status: 'no-session', epoch: 3 }
-  const absent = followWorkbench(source, () => assert.fail('No session, no result')); assert.equal(calls.length, 2); absent.stop()
+  const absent = followWorkbench(source, () => assert.fail('No session, no result'))
+  assert.equal(calls.length, 2)
+  absent.stop()
   readiness = { status: 'ready', sessionId: 'B', epoch: 4 }
   const disabled = followWorkbench(source, () => assert.fail('Disabled module must discard its response'))
-  binding = { availability: 'inactive' }; pending.shift()({ state: 'empty', revision: 'empty', view: null }); await turn(); disabled.stop()
-  binding={availability:'active'};let listener
-  const visibility={hidden:true,addEventListener(_name,fn){listener=fn},removeEventListener(_name,fn){if(listener===fn)listener=undefined}}
-  const count=calls.length,independent=followConsole(source,'C',()=>undefined,value=>received.push(value),2000,visibility)
-  assert.equal(calls.length,count,'Hidden console projections do not poll')
-  visibility.hidden=false;listener();assert.equal(calls.length,count+1,'Returning to the page reads immediately')
-  visibility.hidden=true;listener();pending.shift()({state:'empty',revision:'C',view:null});await turn()
-  independent.stop();assert.equal(listener,undefined,'Visibility subscriptions are disposed')
-
+  binding = { availability: 'inactive' }
+  pending.shift()({ state: 'empty', revision: 'empty', view: null })
+  await turn()
+  disabled.stop()
+  binding = { availability: 'active' }
+  let listener
+  const visibility = {
+    hidden: true,
+    addEventListener(_name, fn) {
+      listener = fn
+    },
+    removeEventListener(_name, fn) {
+      if (listener === fn) listener = undefined
+    },
+  }
+  const count = calls.length,
+    independent = followConsole(
+      source,
+      'C',
+      () => undefined,
+      (value) => received.push(value),
+      2000,
+      visibility,
+    )
+  assert.equal(calls.length, count, 'Hidden console projections do not poll')
+  visibility.hidden = false
+  listener()
+  assert.equal(calls.length, count + 1, 'Returning to the page reads immediately')
+  visibility.hidden = true
+  listener()
+  pending.shift()({ state: 'empty', revision: 'C', view: null })
+  await turn()
+  independent.stop()
+  assert.equal(listener, undefined, 'Visibility subscriptions are disposed')
 })
 
 function store() {
   const rows = new Map()
-  return { get: key => structuredClone(rows.get(key)), set: (key, value) => rows.set(key, structuredClone(value)), delete: key => rows.delete(key), transaction: fn => fn(),
-    scan: ({ prefix }) => ({ rows: [...rows].filter(([key]) => key.startsWith(prefix)).map(([key, value]) => ({ key, value: structuredClone(value) })) }) }
+  return {
+    get: (key) => structuredClone(rows.get(key)),
+    set: (key, value) => rows.set(key, structuredClone(value)),
+    delete: (key) => rows.delete(key),
+    transaction: (fn) => fn(),
+    scan: ({ prefix }) => ({
+      rows: [...rows]
+        .filter(([key]) => key.startsWith(prefix))
+        .map(([key, value]) => ({ key, value: structuredClone(value) })),
+    }),
+  }
 }
 test('workbench read service requires session-owner scope before data access and never writes or leaks other sessions', async () => {
-  const owned = store(), signal = new AbortController().signal
-  const context = key => ({ store: owned, session: { key, lane: 'main' }, signal, tools: { invoke: async () => assert.fail('No generic UI render') } })
+  const owned = store(),
+    signal = new AbortController().signal
+  const context = (key) => ({
+    store: owned,
+    session: { key, lane: 'main' },
+    signal,
+    tools: { invoke: async () => assert.fail('No generic UI render') },
+  })
   const engine = new TrainingEngine(owned, async () => assert.fail('No platform API'), signal)
   for (const key of ['A', 'B']) {
-    const record = engine.prepare(keyFor(context(key)), { projectId: '11111111-1111-4111-8111-111111111111', modelId: '22222222-2222-4222-8222-222222222222', datasetId: '33333333-3333-4333-8333-333333333333', modelName: `Model ${key}`, datasetName: `Data ${key}`, goal: 'SFT' }, null)
+    const record = engine.prepare(
+      keyFor(context(key)),
+      {
+        projectId: '11111111-1111-4111-8111-111111111111',
+        modelId: '22222222-2222-4222-8222-222222222222',
+        datasetId: '33333333-3333-4333-8333-333333333333',
+        modelName: `Model ${key}`,
+        datasetName: `Data ${key}`,
+        goal: 'SFT',
+      },
+      null,
+    )
     assert.equal(await publishWorkbench(context(key), { executions: [record] }), true)
   }
-  let runtimeReads = 0, storeReads = 0
-  const readOnly = { ...owned, get(key) { storeReads++; return owned.get(key) }, scan(input) { storeReads++; return owned.scan(input) }, set() { assert.fail('Query cannot write') }, delete() { assert.fail('Query cannot delete') }, transaction() { assert.fail('Query cannot begin a write transaction') } }
-  const service = workbenchReadService(async () => { runtimeReads++; return { training: engine, cloud: { list: () => [] } } })
-  const query = { store: readOnly, signal, sessionAccess: { async requireRead(id) { if (id !== 'A') throw Error('CAPABILITY_DENIED') } } }
-  assert.equal(service.scope, 'profile'); assert.equal(service.kind, 'query')
-  assert.equal(new AjvJsonSchemaValidator().getValidator(service.inputSchema)({ sessionId: 'A', lane: 'other' }).valid, false)
+  let runtimeReads = 0,
+    storeReads = 0
+  const readOnly = {
+    ...owned,
+    get(key) {
+      storeReads++
+      return owned.get(key)
+    },
+    scan(input) {
+      storeReads++
+      return owned.scan(input)
+    },
+    set() {
+      assert.fail('Query cannot write')
+    },
+    delete() {
+      assert.fail('Query cannot delete')
+    },
+    transaction() {
+      assert.fail('Query cannot begin a write transaction')
+    },
+  }
+  const service = workbenchReadService(async () => {
+    runtimeReads++
+    return { training: engine, cloud: { list: () => [] } }
+  })
+  const query = {
+    store: readOnly,
+    signal,
+    sessionAccess: {
+      async requireRead(id) {
+        if (id !== 'A') throw Error('CAPABILITY_DENIED')
+      },
+    },
+  }
+  assert.equal(service.scope, 'profile')
+  assert.equal(service.kind, 'query')
+  assert.equal(
+    new AjvJsonSchemaValidator().getValidator(service.inputSchema)({ sessionId: 'A', lane: 'other' }).valid,
+    false,
+  )
   await assert.rejects(service.handler({ sessionId: 'B' }, query), /CAPABILITY_DENIED/)
-  assert.equal(runtimeReads, 0); assert.equal(storeReads, 0)
-  await assert.rejects(service.handler({ sessionId: 'A' }, { ...query, sessionAccess: undefined }), /WORKBENCH_READ_UNAVAILABLE/)
+  assert.equal(runtimeReads, 0)
+  assert.equal(storeReads, 0)
+  await assert.rejects(
+    service.handler({ sessionId: 'A' }, { ...query, sessionAccess: undefined }),
+    /WORKBENCH_READ_UNAVAILABLE/,
+  )
   const snapshot = await service.handler({ sessionId: 'A' }, query)
-  assert.equal(snapshot.state, 'ready'); assert.match(JSON.stringify(snapshot), /Model A/); assert.doesNotMatch(JSON.stringify(snapshot), /Model B/)
-  const current = engine.list(keyFor(context('A')))[0]; current.phase = 'running'; current.observation = { trainer_summary: { global_step: 4, last_loss: 0.1 } }; engine.save(current)
+  assert.equal(snapshot.state, 'ready')
+  assert.match(JSON.stringify(snapshot), /Model A/)
+  assert.doesNotMatch(JSON.stringify(snapshot), /Model B/)
+  const current = engine.list(keyFor(context('A')))[0]
+  current.phase = 'running'
+  current.observation = { trainer_summary: { global_step: 4, last_loss: 0.1 } }
+  engine.save(current)
   const updated = await service.handler({ sessionId: 'A' }, query)
-  const detail=await service.handler({sessionId:'A',runId:current.id},query)
-  assert.equal(detail.controls.detail.observation.trainer_summary.global_step,4)
-  const cross=engine.list(keyFor(context('B')))[0]
-  assert.equal((await service.handler({sessionId:'A',runId:cross.id},query)).controls.detail,null,'Detail cannot select another scope')
-  assert.doesNotMatch(JSON.stringify(detail.controls.detail),/Model B|wakeBinding|idempotencyKey/)
+  const detail = await service.handler({ sessionId: 'A', runId: current.id }, query)
+  assert.equal(detail.controls.detail.observation.trainer_summary.global_step, 4)
+  const cross = engine.list(keyFor(context('B')))[0]
+  assert.equal(
+    (await service.handler({ sessionId: 'A', runId: cross.id }, query)).controls.detail,
+    null,
+    'Detail cannot select another scope',
+  )
+  assert.doesNotMatch(JSON.stringify(detail.controls.detail), /Model B|wakeBinding|idempotencyKey/)
   assert.notEqual(updated.revision, snapshot.revision)
-  assert.ok(Object.values(updated.view.data).some(value => value?.step === 4 && value?.loss === 0.1))
-  const {saveDraft}=await import('../src/operations/workspace.ts')
-  for(const tool of ['posttrain_plan','posttrain_eval_prepare','posttrain_cloud_prepare'])saveDraft({...context('A'),origin:'visual'},{taskId:crypto.randomUUID(),expectedRevision:0,tool,args:tool==='posttrain_cloud_prepare'?{request:{operation:'deployment'}}:{modelId:'new-selection'}})
-  const afterEditing=await service.handler({sessionId:'A'},query)
-  assert.deepEqual(afterEditing.view,updated.view,'Tab changes and selects cannot replace the current execution or add draft steps')
-  assert.equal(afterEditing.controls.tasks.filter(t=>t.savedDraft).length,3,'Form recovery stays available outside workflow history')
-  const output='44444444-4444-4444-8444-444444444444'
-  current.result={versionId:output};engine.save(current)
-  assert.equal((await service.handler({sessionId:'A'},query)).controls.refs.training[0].outputModelId,undefined,'An unfinished training record cannot claim an output')
-  current.phase='succeeded';engine.save(current)
-  const successful=(await service.handler({sessionId:'A'},query)).controls.refs.training[0]
-  assert.equal(successful.outputModelId,output);assert.equal(successful.datasetId,current.spec.datasetId)
-  current.result={platform:{model_version_id:output}};engine.save(current)
-  assert.equal((await service.handler({sessionId:'A'},query)).controls.refs.training[0].outputModelId,output,'Both validated result contracts identify their output')
-  current.result={versionId:'invalid'};engine.save(current)
-  assert.equal((await service.handler({sessionId:'A'},query)).controls.refs.training[0].outputModelId,undefined)
+  assert.ok(Object.values(updated.view.data).some((value) => value?.step === 4 && value?.loss === 0.1))
+  const { saveDraft } = await import('../src/operations/workspace.ts')
+  for (const tool of ['posttrain_plan', 'posttrain_eval_prepare', 'posttrain_cloud_prepare'])
+    saveDraft(
+      { ...context('A'), origin: 'visual' },
+      {
+        taskId: crypto.randomUUID(),
+        expectedRevision: 0,
+        tool,
+        args:
+          tool === 'posttrain_cloud_prepare'
+            ? { request: { operation: 'deployment' } }
+            : { modelId: 'new-selection' },
+      },
+    )
+  const afterEditing = await service.handler({ sessionId: 'A' }, query)
+  assert.deepEqual(
+    afterEditing.view,
+    updated.view,
+    'Tab changes and selects cannot replace the current execution or add draft steps',
+  )
+  assert.equal(
+    afterEditing.controls.tasks.filter((t) => t.savedDraft).length,
+    3,
+    'Form recovery stays available outside workflow history',
+  )
+  const output = '44444444-4444-4444-8444-444444444444'
+  current.result = { versionId: output }
+  engine.save(current)
+  assert.equal(
+    (await service.handler({ sessionId: 'A' }, query)).controls.refs.training[0].outputModelId,
+    undefined,
+    'An unfinished training record cannot claim an output',
+  )
+  current.phase = 'succeeded'
+  engine.save(current)
+  const successful = (await service.handler({ sessionId: 'A' }, query)).controls.refs.training[0]
+  assert.equal(successful.outputModelId, output)
+  assert.equal(successful.datasetId, current.spec.datasetId)
+  current.result = { platform: { model_version_id: output } }
+  engine.save(current)
+  assert.equal(
+    (await service.handler({ sessionId: 'A' }, query)).controls.refs.training[0].outputModelId,
+    output,
+    'Both validated result contracts identify their output',
+  )
+  current.result = { versionId: 'invalid' }
+  engine.save(current)
+  assert.equal(
+    (await service.handler({ sessionId: 'A' }, query)).controls.refs.training[0].outputModelId,
+    undefined,
+  )
   const otherLane = { ...context('A'), session: { key: 'A', lane: 'other' } }
   assert.equal(readWorkbench(otherLane).state, 'empty')
 })
 
-
-test('shared visual drafts synchronize conversation changes, preserve conflicts, and isolate sessions and lanes', async()=>{
-  const {saveDraft,workspaceState}=await import('../src/operations/workspace.ts')
-  const {defineOperation}=await import('../src/operations/context.ts')
-  const {Type}=await import('@sinclair/typebox')
-  const owned=store(), signal=new AbortController().signal
-  const context=key=>({store:owned,session:{key,lane:'main',workspaceRoot:'/synthetic'},signal,fs:{},tools:{invoke:async()=>assert.fail('No remote calls')}})
-  const A=context('A'), B=context('B'), taskId='11111111-1111-4111-8111-111111111111'
-  const args={projectId:'22222222-2222-4222-8222-222222222222',path:'first.jsonl'}
-  saveDraft({...A,origin:'visual'},{taskId,expectedRevision:0,tool:'posttrain_upload_prepare',args})
-  assert.equal(workspaceState(A).selectedTask.args.path,'first.jsonl')
-  assert.equal(readWorkbench(A,{tasks:workspaceState(A).tasks}).state,'empty','Autosaved form inputs are not workflow operations')
-  const legacyKey=`workbench-entry:${keyFor(A)}:draft-${taskId}`
-  owned.set(legacyKey,{id:`draft-${taskId}`,group:`draft-${taskId}`,version:1,createdAt:'2026-12-08T00:00:00Z',updatedAt:'2026-12-08T00:00:00Z',phase:'draft',view:{...fixture(),title:'操作草稿',summary:'草稿已保存，尚未执行'}})
-  assert.equal(readWorkbench(A).state,'empty','Previously persisted draft steps are hidden too')
-  assert.ok(owned.get(legacyKey),'Read projection preserves historical storage and editable drafts')
-  assert.equal(workspaceState(B).tasks.length,0)
-  assert.equal(workspaceState({...A,session:{...A.session,lane:'other'}}).tasks.length,0)
-  const prepare=defineOperation({name:'posttrain_upload_prepare',description:'Synthetic shared prepare',parameters:Type.Object({projectId:Type.String(),path:Type.String()}),meta:{isReadOnly:false,isDestructive:false,isConcurrencySafe:false,isOpenWorld:false,replay:'idempotent',requiresApproval:'never'},async execute(input){return{content:[],structured:{runId:'33333333-3333-4333-8333-333333333333',specDigest:'a'.repeat(64),phase:'prepared',kind:'upload'}}}})
-  await prepare.execute({...args,path:'from-conversation.jsonl'},A)
-  const changed=workspaceState(A).selectedTask
-  assert.equal(changed.id,taskId);assert.equal(changed.source,'conversation');assert.equal(changed.args.path,'from-conversation.jsonl');assert.equal(changed.canExecute,true)
-  assert.throws(()=>saveDraft({...A,origin:'visual'},{taskId,expectedRevision:1,tool:prepare.name,args}),/REVISION_CONFLICT/)
-  saveDraft({...A,origin:'visual'},{taskId,expectedRevision:changed.revision,tool:prepare.name,args:{...args,path:'edited-after-prepare.jsonl'}})
-  assert.equal(workspaceState(A).selectedTask.canExecute,false,'Editing cannot execute a request prepared from old inputs')
-  const training=defineOperation({name:'posttrain_training_prepare',description:'Synthetic training preparation only',parameters:Type.Object({}),meta:{isReadOnly:false,isDestructive:false,isConcurrencySafe:false,isOpenWorld:false,replay:'idempotent',requiresApproval:'never'},async execute(){return{content:[],structured:{id:'44444444-4444-4444-8444-444444444444',digest:'b'.repeat(64),phase:'prepared',kind:'training',spec:{trainingOptions:{learning_rate:0.001}}}}}})
-  await training.execute({},A);assert.equal(workspaceState(A).selectedTask.run.specDigest,'b'.repeat(64));assert.equal(workspaceState(A).selectedTask.run.platformDefaults,false);assert.equal(workspaceState(A).selectedTask.canExecute,true)
-  let release;const gate=new Promise(resolve=>{release=resolve})
-  const delayed=defineOperation({name:'posttrain_training_prepare',description:'Synthetic delayed prepare',parameters:Type.Object({}),meta:{isReadOnly:false,isDestructive:false,isConcurrencySafe:false,isOpenWorld:false,replay:'idempotent',requiresApproval:'never'},async execute(){await gate;return{content:[],structured:{id:'55555555-5555-4555-8555-555555555555',digest:'c'.repeat(64),phase:'prepared',kind:'training',spec:{}}}}})
-  const original=workspaceState(A).selectedTask, pending=delayed.execute({},A)
-  saveDraft({...A,origin:'visual'},{taskId:original.id,expectedRevision:original.revision,tool:original.tool,args:{}})
-  release();await pending
-  assert.equal(workspaceState({...A,workbenchTaskId:original.id}).selectedTask.revision,original.revision+1,'Late prepare cannot overwrite a newer saved draft')
-  assert.notEqual(workspaceState(A).selectedTask.id,original.id,'Late prepare gets its own result task')
-  const before=workspaceState(A)
-  assert.equal(workspaceState(B).tasks.length,0);assert.deepEqual(workspaceState(A),before,'Readers never mutate drafts')
+test('shared visual drafts synchronize conversation changes, preserve conflicts, and isolate sessions and lanes', async () => {
+  const { saveDraft, workspaceState } = await import('../src/operations/workspace.ts')
+  const { defineOperation } = await import('../src/operations/context.ts')
+  const { Type } = await import('@sinclair/typebox')
+  const owned = store(),
+    signal = new AbortController().signal
+  const context = (key) => ({
+    store: owned,
+    session: { key, lane: 'main', workspaceRoot: '/synthetic' },
+    signal,
+    fs: {},
+    tools: { invoke: async () => assert.fail('No remote calls') },
+  })
+  const A = context('A'),
+    B = context('B'),
+    taskId = '11111111-1111-4111-8111-111111111111'
+  const args = { projectId: '22222222-2222-4222-8222-222222222222', path: 'first.jsonl' }
+  saveDraft(
+    { ...A, origin: 'visual' },
+    { taskId, expectedRevision: 0, tool: 'posttrain_upload_prepare', args },
+  )
+  assert.equal(workspaceState(A).selectedTask.args.path, 'first.jsonl')
+  assert.equal(
+    readWorkbench(A, { tasks: workspaceState(A).tasks }).state,
+    'empty',
+    'Autosaved form inputs are not workflow operations',
+  )
+  const legacyKey = `workbench-entry:${keyFor(A)}:draft-${taskId}`
+  owned.set(legacyKey, {
+    id: `draft-${taskId}`,
+    group: `draft-${taskId}`,
+    version: 1,
+    createdAt: '2026-12-08T00:00:00Z',
+    updatedAt: '2026-12-08T00:00:00Z',
+    phase: 'draft',
+    view: { ...fixture(), title: '操作草稿', summary: '草稿已保存，尚未执行' },
+  })
+  assert.equal(readWorkbench(A).state, 'empty', 'Previously persisted draft steps are hidden too')
+  assert.ok(owned.get(legacyKey), 'Read projection preserves historical storage and editable drafts')
+  assert.equal(workspaceState(B).tasks.length, 0)
+  assert.equal(workspaceState({ ...A, session: { ...A.session, lane: 'other' } }).tasks.length, 0)
+  const prepare = defineOperation({
+    name: 'posttrain_upload_prepare',
+    description: 'Synthetic shared prepare',
+    parameters: Type.Object({ projectId: Type.String(), path: Type.String() }),
+    meta: {
+      isReadOnly: false,
+      isDestructive: false,
+      isConcurrencySafe: false,
+      isOpenWorld: false,
+      replay: 'idempotent',
+      requiresApproval: 'never',
+    },
+    async execute() {
+      return {
+        content: [],
+        structured: {
+          runId: '33333333-3333-4333-8333-333333333333',
+          specDigest: 'a'.repeat(64),
+          phase: 'prepared',
+          kind: 'upload',
+        },
+      }
+    },
+  })
+  await prepare.execute({ ...args, path: 'from-conversation.jsonl' }, A)
+  const changed = workspaceState(A).selectedTask
+  assert.equal(changed.id, taskId)
+  assert.equal(changed.source, 'conversation')
+  assert.equal(changed.args.path, 'from-conversation.jsonl')
+  assert.equal(changed.canExecute, true)
+  assert.throws(
+    () => saveDraft({ ...A, origin: 'visual' }, { taskId, expectedRevision: 1, tool: prepare.name, args }),
+    /REVISION_CONFLICT/,
+  )
+  saveDraft(
+    { ...A, origin: 'visual' },
+    {
+      taskId,
+      expectedRevision: changed.revision,
+      tool: prepare.name,
+      args: { ...args, path: 'edited-after-prepare.jsonl' },
+    },
+  )
+  assert.equal(
+    workspaceState(A).selectedTask.canExecute,
+    false,
+    'Editing cannot execute a request prepared from old inputs',
+  )
+  const training = defineOperation({
+    name: 'posttrain_training_prepare',
+    description: 'Synthetic training preparation only',
+    parameters: Type.Object({}),
+    meta: {
+      isReadOnly: false,
+      isDestructive: false,
+      isConcurrencySafe: false,
+      isOpenWorld: false,
+      replay: 'idempotent',
+      requiresApproval: 'never',
+    },
+    async execute() {
+      return {
+        content: [],
+        structured: {
+          id: '44444444-4444-4444-8444-444444444444',
+          digest: 'b'.repeat(64),
+          phase: 'prepared',
+          kind: 'training',
+          spec: { trainingOptions: { learning_rate: 0.001 } },
+        },
+      }
+    },
+  })
+  await training.execute({}, A)
+  assert.equal(workspaceState(A).selectedTask.run.specDigest, 'b'.repeat(64))
+  assert.equal(workspaceState(A).selectedTask.run.platformDefaults, false)
+  assert.equal(workspaceState(A).selectedTask.canExecute, true)
+  let release
+  const gate = new Promise((resolve) => {
+    release = resolve
+  })
+  const delayed = defineOperation({
+    name: 'posttrain_training_prepare',
+    description: 'Synthetic delayed prepare',
+    parameters: Type.Object({}),
+    meta: {
+      isReadOnly: false,
+      isDestructive: false,
+      isConcurrencySafe: false,
+      isOpenWorld: false,
+      replay: 'idempotent',
+      requiresApproval: 'never',
+    },
+    async execute() {
+      await gate
+      return {
+        content: [],
+        structured: {
+          id: '55555555-5555-4555-8555-555555555555',
+          digest: 'c'.repeat(64),
+          phase: 'prepared',
+          kind: 'training',
+          spec: {},
+        },
+      }
+    },
+  })
+  const original = workspaceState(A).selectedTask,
+    pending = delayed.execute({}, A)
+  saveDraft(
+    { ...A, origin: 'visual' },
+    { taskId: original.id, expectedRevision: original.revision, tool: original.tool, args: {} },
+  )
+  release()
+  await pending
+  assert.equal(
+    workspaceState({ ...A, workbenchTaskId: original.id }).selectedTask.revision,
+    original.revision + 1,
+    'Late prepare cannot overwrite a newer saved draft',
+  )
+  assert.notEqual(workspaceState(A).selectedTask.id, original.id, 'Late prepare gets its own result task')
+  const before = workspaceState(A)
+  assert.equal(workspaceState(B).tasks.length, 0)
+  assert.deepEqual(workspaceState(A), before, 'Readers never mutate drafts')
 
   // A new training draft is a new intent, even when the eventual model/data are identical.
   // Never deduplicate it to a completed or unknown earlier submission.
-  const {begin,read:readPlan,save:savePlan}=await import('../src/planning/state.ts')
-  for(const phase of ['succeeded','unknown']){
-    const R=context('repeat-'+phase),scope=keyFor(R)
-    const {plan:oldPlan}=begin(R,{action:'start',projectId:args.projectId,modelId:taskId,datasetId:args.projectId,goal:'Original goal',successCriteria:'Review',method:'SFT'})
-    oldPlan.phase='confirmed-draft';oldPlan.confirmation={text:'Confirmed original configuration',at:new Date().toISOString()};oldPlan.executionReady=true;owned.set(scope,oldPlan)
-    const engine=new TrainingEngine(owned,async()=>assert.fail('Draft creation must not call the platform'),signal)
-    const spec={projectId:args.projectId,modelId:taskId,datasetId:args.projectId,projectName:'Synthetic project',modelName:'Synthetic model',datasetName:'Synthetic dataset',modelPage:1,datasetPage:1,goal:'Original goal',successCriteria:'Review',planId:oldPlan.id}
-    const prior=engine.prepare(scope,spec,null);prior.phase=phase;engine.save(prior)
-    await publishWorkbench(R,{plan:oldPlan,executions:[prior]})
-    const historical=readWorkbench(R).view,oldRecord=engine.get(scope,prior.id),newTask=crypto.randomUUID()
-    const first=saveDraft({...R,origin:'visual'},{taskId:newTask,expectedRevision:0,tool:'posttrain_plan',args:{action:'start',projectId:args.projectId}})
-    const next=readPlan(R)
-    assert.notEqual(next.id,oldPlan.id,'Explicitly starting a new draft must rotate the plan identity')
-    assert.equal(next.confirmation,null);assert.equal(next.executionReady,false)
-    assert.equal(next.modelId,null);assert.equal(next.datasetId,null);assert.equal(next.request.goal,'')
-    assert.ok(next.revision>oldPlan.revision,'Revision fences stay monotonic across new plans')
-    assert.throws(()=>begin(R,{action:'confirm',expectedRevision:oldPlan.revision,confirmation:'Old approval'}),/REVISION_CONFLICT/)
-    assert.throws(()=>savePlan(R,oldPlan),/OPERATION_SUPERSEDED/)
-    saveDraft({...R,origin:'visual'},{taskId:newTask,expectedRevision:first.revision,tool:'posttrain_plan',args:{action:'start',projectId:args.projectId,modelId:taskId,datasetId:args.projectId,goal:'Another goal'}})
-    assert.equal(readPlan(R).id,next.id,'Autosaves of the same new draft cannot create further plans')
-    assert.equal(readPlan(R).confirmation,null);assert.equal(readPlan(R).executionReady,false)
-    assert.deepEqual(readWorkbench(R).view,historical,'Starting a draft must preserve all earlier progress records')
-    const repeated=engine.prepare(scope,{...spec,planId:next.id},null)
-    assert.notEqual(repeated.id,prior.id);assert.notEqual(repeated.digest,prior.digest)
-    assert.equal(engine.prepare(scope,{...spec,planId:next.id},null).id,repeated.id,'Retrying this new intent is still idempotent')
-    assert.deepEqual(engine.get(scope,prior.id),oldRecord,'An old completed/unknown execution is never reset or replaced')
+  const { begin, read: readPlan, save: savePlan } = await import('../src/planning/state.ts')
+  for (const phase of ['succeeded', 'unknown']) {
+    const R = context('repeat-' + phase),
+      scope = keyFor(R)
+    const { plan: oldPlan } = begin(R, {
+      action: 'start',
+      projectId: args.projectId,
+      modelId: taskId,
+      datasetId: args.projectId,
+      goal: 'Original goal',
+      successCriteria: 'Review',
+      method: 'SFT',
+    })
+    oldPlan.phase = 'confirmed-draft'
+    oldPlan.confirmation = { text: 'Confirmed original configuration', at: new Date().toISOString() }
+    oldPlan.executionReady = true
+    owned.set(scope, oldPlan)
+    const engine = new TrainingEngine(
+      owned,
+      async () => assert.fail('Draft creation must not call the platform'),
+      signal,
+    )
+    const spec = {
+      projectId: args.projectId,
+      modelId: taskId,
+      datasetId: args.projectId,
+      projectName: 'Synthetic project',
+      modelName: 'Synthetic model',
+      datasetName: 'Synthetic dataset',
+      modelPage: 1,
+      datasetPage: 1,
+      goal: 'Original goal',
+      successCriteria: 'Review',
+      planId: oldPlan.id,
+    }
+    const prior = engine.prepare(scope, spec, null)
+    prior.phase = phase
+    engine.save(prior)
+    await publishWorkbench(R, { plan: oldPlan, executions: [prior] })
+    const historical = readWorkbench(R).view,
+      oldRecord = engine.get(scope, prior.id),
+      newTask = crypto.randomUUID()
+    const first = saveDraft(
+      { ...R, origin: 'visual' },
+      {
+        taskId: newTask,
+        expectedRevision: 0,
+        tool: 'posttrain_plan',
+        args: { action: 'start', projectId: args.projectId },
+      },
+    )
+    const next = readPlan(R)
+    assert.notEqual(next.id, oldPlan.id, 'Explicitly starting a new draft must rotate the plan identity')
+    assert.equal(next.confirmation, null)
+    assert.equal(next.executionReady, false)
+    assert.equal(next.modelId, null)
+    assert.equal(next.datasetId, null)
+    assert.equal(next.request.goal, '')
+    assert.ok(next.revision > oldPlan.revision, 'Revision fences stay monotonic across new plans')
+    assert.throws(
+      () => begin(R, { action: 'confirm', expectedRevision: oldPlan.revision, confirmation: 'Old approval' }),
+      /REVISION_CONFLICT/,
+    )
+    assert.throws(() => savePlan(R, oldPlan), /OPERATION_SUPERSEDED/)
+    saveDraft(
+      { ...R, origin: 'visual' },
+      {
+        taskId: newTask,
+        expectedRevision: first.revision,
+        tool: 'posttrain_plan',
+        args: {
+          action: 'start',
+          projectId: args.projectId,
+          modelId: taskId,
+          datasetId: args.projectId,
+          goal: 'Another goal',
+        },
+      },
+    )
+    assert.equal(readPlan(R).id, next.id, 'Autosaves of the same new draft cannot create further plans')
+    assert.equal(readPlan(R).confirmation, null)
+    assert.equal(readPlan(R).executionReady, false)
+    assert.deepEqual(
+      readWorkbench(R).view,
+      historical,
+      'Starting a draft must preserve all earlier progress records',
+    )
+    const repeated = engine.prepare(scope, { ...spec, planId: next.id }, null)
+    assert.notEqual(repeated.id, prior.id)
+    assert.notEqual(repeated.digest, prior.digest)
+    assert.equal(
+      engine.prepare(scope, { ...spec, planId: next.id }, null).id,
+      repeated.id,
+      'Retrying this new intent is still idempotent',
+    )
+    assert.deepEqual(
+      engine.get(scope, prior.id),
+      oldRecord,
+      'An old completed/unknown execution is never reset or replaced',
+    )
   }
 })
 
-test('UI requests bind authenticated session and actor, refuse stale drafts and never replace native approval with input flags',async()=>{
-  const {uiServices}=await import('../src/ui/actions.ts')
-  const {defineOperation}=await import('../src/operations/context.ts')
-  const {workspaceState,saveDraft}=await import('../src/operations/workspace.ts')
-  const {Type}=await import('@sinclair/typebox')
-  const {checkServiceDef}=await import('@agnes/extension-api')
-  const managed=store(),owned=store(),signal=new AbortController().signal
-  const actor={id:'synthetic-user',org:'local',role:'user',deptPath:[],attrs:{}}
-  let effects=0
-  const tool=defineOperation({name:'synthetic_effect',description:'Synthetic controlled effect',parameters:Type.Object({value:Type.String()},{additionalProperties:false}),meta:{isReadOnly:false,isDestructive:true,isConcurrencySafe:false,isOpenWorld:true,replay:'idempotent',requiresApproval:'always'},async execute(){effects++;return{content:[],structured:{done:true}}}})
-  const all=uiServices(async()=>({uiStore:managed}),[tool],(ticket,c)=>({store:c.store,session:ticket.session,signal:c.signal,fs:{},timeoutMs:1000,approval:c.admission?.approval,tools:{invoke:async()=>assert.fail('No side tools')},origin:'visual',workbenchTaskId:ticket.taskId}))
-  for(const service of all)assert.equal(checkServiceDef(service).ok,true,service.name)
-  const get=name=>all.find(s=>s.name===`posttrain.ui.${name}`)
-  const base={signal,source:'client-web',actor,session:{key:'A',lane:'main',workspaceRoot:'/synthetic',turn:0,step:0},store:owned}
-  const bind=(args,over={})=>get('bind').handler({operationId:crypto.randomUUID(),taskId:'11111111-1111-4111-8111-111111111111',expectedRevision:0,tool:tool.name,args,action:'invoke',...over},base)
-  assert.deepEqual(await bind({value:'x',approved:true}),{error:'UI_INPUT_INVALID'})
-  const request=await bind({value:'x'})
-  assert.equal(request.service,'posttrain.ui.execute')
-  await assert.rejects(get('execute').handler({ticketId:request.ticketId},base),/NATIVE_APPROVAL/)
-  assert.equal(effects,0)
-  await assert.rejects(get('execute').prepare({ticketId:request.ticketId},{...base,actor:{...actor,id:'other'}}),/DENIED/)
-  const prepared=await get('execute').prepare({ticketId:request.ticketId},base)
-  const proof={operationId:request.operationId,prepared,approval:{requestId:'synthetic-approval',subjectRevision:'fixed',answeredBy:actor}}
-  await get('execute').handler({ticketId:request.ticketId},{...base,admission:proof})
-  assert.equal(effects,1)
-  saveDraft({...base,origin:'visual'}, {taskId:'11111111-1111-4111-8111-111111111111',expectedRevision:0,tool:tool.name,args:{value:'latest'}})
-  const stale=await bind({value:'another'})
-  await assert.rejects(get('execute').prepare({ticketId:stale.ticketId},base),/REVISION_CONFLICT/)
-  assert.equal(effects,1);assert.equal(workspaceState({...base,session:{...base.session,key:'B'}}).tasks.length,0)
-})
-
-test('independent console publishes live recipe retries only to the originating login and clears them on recovery',async t=>{
-  const {consoleServices}=await import('../src/operations/console.ts')
-  const {uiServices}=await import('../src/ui/actions.ts')
-  const {projectReadTool}=await import('../src/project-tools.ts')
-  const {RequestError}=await import('../src/training/http.ts')
-  t.mock.timers.enable({apis:['setTimeout','Date'],now:10000})
-  const base={store:store(),signal:new AbortController().signal,actor:{id:'synthetic',org:'local',role:'user'},source:'client-web',admission:{operationId:crypto.randomUUID()}}
-  const {workspace}=await consoleServices().find(s=>s.name==='posttrain.console.open').handler({},base)
-  const workspaceId=workspace.id,operationId=crypto.randomUUID()
-  let cold=true,epoch='initial'
-  const runtime={uiStore:store(),auth:{require:()=>({epoch})},training:{list:()=>[]},cloud:{list:()=>[]},
-    async query(){if(cold)throw new RequestError('recipe_observation_unavailable','rejected',503);return {items:[{recipeId:'fresh'}]}}}
-  const defs=uiServices(async()=>runtime,[projectReadTool(async()=>runtime)],(ticket,c)=>({...c,operationScope:ticket.scope,origin:'visual',workbenchTaskId:ticket.taskId}))
-  const service=name=>defs.find(s=>s.name===name)
-  const status=workbenchReadService(async()=>runtime,true)
-  const pending=async()=> (await status.handler({workspaceId},base)).controls.pending.filter(row=>row.retryingRecipe)
-  const ticket=await service('posttrain.console.bind').handler({workspaceId,operationId,taskId:crypto.randomUUID(),expectedRevision:0,tool:'posttrain_project_read',args:{query:'list_training_recipes',args:{projectId:crypto.randomUUID()}},action:'invoke'},base)
-  const normalQuery=runtime.query
-  for(const [status,code,query='list_project_tokens',reason='PRIVATE_UPSTREAM_DETAILS'] of [
-    [403,'CREDENTIALS_FORBIDDEN'],[404,'CREDENTIALS_NOT_FOUND'],[503,'CREDENTIALS_UNAVAILABLE'],
-    [503,'PROJECT_READ_UNAVAILABLE','list_project_invitations'],[403,'PROJECT_READ_FORBIDDEN','list_project_members']
-  ]){
-    runtime.query=async()=>{throw new RequestError(reason,'rejected',status)}
-    const id=crypto.randomUUID()
-    const bound=await service('posttrain.console.bind').handler({workspaceId,operationId:id,taskId:crypto.randomUUID(),expectedRevision:0,tool:'posttrain_project_read',args:{query,args:query==='list_project_invitations'?{}:{projectId:crypto.randomUUID()}},action:'invoke'},base)
-    const output=await service(bound.service).handler({ticketId:bound.ticketId},{...base,admission:{operationId:id}})
-    assert.equal(output.error,code)
-    assert.doesNotMatch(JSON.stringify(output),/PRIVATE_UPSTREAM/)
+test('UI requests bind authenticated session and actor, refuse stale drafts and never replace native approval with input flags', async () => {
+  const { uiServices } = await import('../src/ui/actions.ts')
+  const { defineOperation } = await import('../src/operations/context.ts')
+  const { workspaceState, saveDraft } = await import('../src/operations/workspace.ts')
+  const { Type } = await import('@sinclair/typebox')
+  const { checkServiceDef } = await import('@agnes/extension-api')
+  const managed = store(),
+    owned = store(),
+    signal = new AbortController().signal
+  const actor = { id: 'synthetic-user', org: 'local', role: 'user', deptPath: [], attrs: {} }
+  let effects = 0
+  const tool = defineOperation({
+    name: 'synthetic_effect',
+    description: 'Synthetic controlled effect',
+    parameters: Type.Object({ value: Type.String() }, { additionalProperties: false }),
+    meta: {
+      isReadOnly: false,
+      isDestructive: true,
+      isConcurrencySafe: false,
+      isOpenWorld: true,
+      replay: 'idempotent',
+      requiresApproval: 'always',
+    },
+    async execute() {
+      effects++
+      return { content: [], structured: { done: true } }
+    },
+  })
+  const all = uiServices(
+    async () => ({ uiStore: managed }),
+    [tool],
+    (ticket, c) => ({
+      store: c.store,
+      session: ticket.session,
+      signal: c.signal,
+      fs: {},
+      timeoutMs: 1000,
+      approval: c.admission?.approval,
+      tools: { invoke: async () => assert.fail('No side tools') },
+      origin: 'visual',
+      workbenchTaskId: ticket.taskId,
+    }),
+  )
+  for (const service of all) assert.equal(checkServiceDef(service).ok, true, service.name)
+  const get = (name) => all.find((s) => s.name === `posttrain.ui.${name}`)
+  const base = {
+    signal,
+    source: 'client-web',
+    actor,
+    session: { key: 'A', lane: 'main', workspaceRoot: '/synthetic', turn: 0, step: 0 },
+    store: owned,
   }
-  runtime.query=normalQuery
-  const response=service(ticket.service).handler({ticketId:ticket.ticketId},{...base,admission:{operationId}})
-  await new Promise(resolve=>setImmediate(resolve))
-  assert.deepEqual((await pending()).map(row=>row.operationId),[operationId])
-  epoch='other';assert.deepEqual(await pending(),[])
-  epoch='initial';cold=false;t.mock.timers.tick(2000)
-  assert.equal((await response).result.structured.items[0].recipeId,'fresh')
-  assert.deepEqual(await pending(),[])
-})
-
-test('independent console owns tasks without sessions, ignores legacy links and retains isolation and native approval',async()=>{
-  const {consoleServices,requireConsole}=await import('../src/operations/console.ts')
-  const {uiServices}=await import('../src/ui/actions.ts')
-  const {defineOperation,invokeOperation}=await import('../src/operations/context.ts')
-  const {saveDraft,workspaceState}=await import('../src/operations/workspace.ts')
-  const {Type}=await import('@sinclair/typebox')
-  const {checkServiceDef}=await import('@agnes/extension-api')
-  const owned=store(),managed=store(),signal=new AbortController().signal,actor={id:'console-user',org:'local',role:'user',deptPath:[],attrs:{}}
-  const base={store:owned,signal,actor,source:'client-web',admission:{operationId:crypto.randomUUID()},fs:{stat:()=>assert.fail('No Host filesystem'),read:()=>assert.fail('No Host filesystem')}}
-  const services=consoleServices()
-  const service=name=>services.find(s=>s.name==='posttrain.console.'+name)
-  for(const def of services)assert.equal(checkServiceDef(def).ok,true,def.name)
-  const {workspace}=await service('create').handler({title:'Independent task'},base)
-  assert.equal('session' in workspace,false)
-  assert.equal((await service('open').handler({},base)).workspace.id,workspace.id,'Default console reuses the existing independent space')
-  assert.equal((await service('open').handler({},base)).workspace.id,workspace.id,'Reopening without a session is idempotent')
-  assert.equal((await service('list').handler({},base)).workspaces.length,1)
-  const other={...base,actor:{...actor,id:'another-user'}}
-  assert.equal((await service('list').handler({},other)).workspaces.length,0)
-  assert.throws(()=>requireConsole(other,workspace.id),/DENIED/)
-  let effects=0
-  const tool=defineOperation({name:'posttrain_upload_prepare',description:'Synthetic operation through the same domain executor',parameters:Type.Object({path:Type.String()}),meta:{isReadOnly:false,isDestructive:false,isConcurrencySafe:false,isOpenWorld:false,replay:'idempotent',requiresApproval:'never'},async execute(input,context){assert.equal((await context.fs.stat(input.path)).size,3);return {content:[],structured:{runId:'66666666-6666-4666-8666-666666666666',specDigest:'d'.repeat(64),phase:'prepared',kind:'upload'}}}})
-  const controlled=defineOperation({name:'synthetic_effect',description:'Synthetic native-approved operation',parameters:Type.Object({}),meta:{isReadOnly:false,isDestructive:true,isConcurrencySafe:false,isOpenWorld:true,replay:'idempotent',requiresApproval:'always'},async execute(){effects++;return {content:[],structured:{done:true}}}})
-  const defs=uiServices(async()=>({uiStore:managed}),[tool,controlled],(ticket,c)=>({store:c.store,operationScope:ticket.scope,session:ticket.session,signal:c.signal,fs:c.fs,timeoutMs:1000,approval:c.admission?.approval,tools:{invoke:async()=>assert.fail('No external API')},origin:'visual',workbenchTaskId:ticket.taskId}))
-  const ui=name=>defs.find(s=>s.name===name)
-  const fileId=crypto.randomUUID(),taskId=crypto.randomUUID()
-  const picked=await ui('posttrain.console.ingest').handler({workspaceId:workspace.id,fileId,name:'data.jsonl',size:3,sha256:'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad',offset:0,data:'YWJj'},base)
-  assert.equal(picked.localOnly,true)
-  assert.match(picked.path,/posttrain-file:/)
-  const bind=async(name,args,action='invoke',expectedRevision=0,context=base)=>ui('posttrain.console.bind').handler({workspaceId:workspace.id,operationId:crypto.randomUUID(),taskId,expectedRevision,tool:name,args,action},context)
-  const denied=await bind(tool.name,{path:picked.path},'invoke',0,other);assert.match(denied.error,/DENIED/)
-  assert.equal((await bind(tool.name,{path:'/arbitrary/secret'})).error,'CONSOLE_PICK_FILE_REQUIRED')
-  const largeContext={...base,fs:{stat:async path=>{assert.equal(path,'/synthetic/large.jsonl');return {kind:'file',size:4*1024*1024}},read:()=>assert.fail('Large workspace files are read later by the bounded upload owner')}}
-  const large=await ui('posttrain.console.bind').handler({workspaceId:workspace.id,workspaceFile:true,operationId:crypto.randomUUID(),taskId:crypto.randomUUID(),expectedRevision:0,tool:tool.name,args:{path:'/synthetic/large.jsonl'},action:'invoke'},largeContext)
-  assert.ok(large.ticketId,'Explicit workspace selection preserves the Host-authorized source without copying bytes into OwnedStore')
-  const deniedLarge=await ui('posttrain.console.bind').handler({workspaceId:workspace.id,workspaceFile:true,operationId:crypto.randomUUID(),taskId:crypto.randomUUID(),expectedRevision:0,tool:tool.name,args:{path:'/synthetic/large.jsonl'},action:'invoke'},{...largeContext,actor:other.actor})
-  assert.match(deniedLarge.error,/DENIED/)
-
-  const ticket=await bind(tool.name,{path:picked.path})
-  const prepared=await ui(ticket.service).handler({ticketId:ticket.ticketId},{...base,admission:{operationId:ticket.operationId}})
-  assert.equal(prepared.result.structured.phase,'prepared')
-  assert.equal(workspaceState({store:owned,operationScope:workspace.scope}).tasks.length,1)
-  const query=workbenchReadService(async()=>({training:{list:()=>[]},cloud:{list:()=>[]}}),true)
-  assert.equal((await query.handler({workspaceId:workspace.id},base)).controls.selectedTask.id,taskId)
-  await assert.rejects(query.handler({workspaceId:workspace.id},other),/DENIED/)
-  assert.equal(service('link'),undefined);assert.equal(service('connect'),undefined)
-  assert.equal((await query.handler({workspaceId:workspace.id},base)).controls.assistance,undefined)
-  const A={...base,session:{key:'A',lane:'main',workspaceRoot:'/synthetic'}}
-  const {bindingKey}=await import('../src/planning/state.ts')
-  owned.set(bindingKey('A'),{workspaceId:workspace.id,scope:workspace.scope})
-  assert.notEqual(keyFor(A),workspace.scope,'Legacy links cannot redirect ordinary chat operations')
-  assert.equal(workspaceState(A).tasks.length,0)
-  saveDraft({...A,origin:'conversation'},{taskId:crypto.randomUUID(),expectedRevision:0,tool:tool.name,args:{path:'conversation-edit'}})
-  assert.notEqual(workspaceState(A).selectedTask.id,taskId)
-  assert.equal(workspaceState({...A,session:{...A.session,key:'B'}}).tasks.length,0)
-  assert.equal(workspaceState({...A,session:{...A.session,lane:'other'}}).tasks.length,0)
-  assert.equal((await query.handler({workspaceId:workspace.id},base)).controls.selectedTask.args.path,picked.path)
-  const record=await bind(controlled.name,{},'invoke',workspaceState({store:owned,operationScope:workspace.scope}).selectedTask.revision)
-  const execute=ui('posttrain.ui.execute')
-  await assert.rejects(execute.handler({ticketId:record.ticketId},base),/NATIVE_APPROVAL/)
-  const frozen=await execute.prepare({ticketId:record.ticketId},base)
-  const native={operationId:record.operationId,prepared:frozen,approval:{requestId:'native-console',subjectRevision:'revision',answeredBy:actor}}
-  await execute.handler({ticketId:record.ticketId},{...base,admission:native});assert.equal(effects,1)
-  await execute.handler({ticketId:record.ticketId},{...base,admission:native});assert.equal(effects,1,'Receipt replays cannot repeat effects')
-  assert.equal((await service('open').handler({},base)).workspace.id,workspace.id,'Opening preserves existing independent history even if an old link exists')
-  assert.ok(owned.get('console-space:'+workspace.id),'Existing workbench records are preserved')
-
-})
-
-
-test('approval recovery reads only the original receipt and replays only an explicitly allowed request',async()=>{
-  const {approvalEnded,readOriginalReceipt,waitEffectReceipt}=await import('../src/ui/effect-receipt.ts')
-  const request={service:'posttrain.ui.execute',input:{ticketId:'synthetic-ticket'},operationId:'original-operation'}
-  const approval=approvalStatus=>({state:'approval-required',approvalStatus})
-  const complete={state:'completed',output:{assistance:{id:'accepted-task-ref'}}}
-  for(const {receipts,result,replay} of [
-    {receipts:[approval('pending'),approval('allowed'),complete],result:complete,replay:true},
-    {receipts:[complete],result:complete,replay:false},
-    {receipts:[{state:'unknown'}],result:{state:'unknown'},replay:false},
-    ...['rejected','expired','withdrawn'].map(status=>({receipts:[approval(status)],result:approval(status),replay:false})),
-  ]){
-    const calls=[]
-    const ctx={profile:{services:{async effect(service,input,options){
-      calls.push({service,input,operationId:options.operationId});return {state:'running'}
-    },async readOperation(service,id,options){
-      assert.equal(service,request.service);assert.equal(id,request.operationId)
-      assert.deepEqual(options,{includeApprovalStatus:true});return receipts.shift()
-    }}}}
-    assert.deepEqual(await waitEffectReceipt(ctx,request,approval(),{valid:()=>true,onWait:()=>{},delay:async()=>{}}),result)
-    assert.deepEqual(calls,replay?[request]:[])
+  const bind = (args, over = {}) =>
+    get('bind').handler(
+      {
+        operationId: crypto.randomUUID(),
+        taskId: '11111111-1111-4111-8111-111111111111',
+        expectedRevision: 0,
+        tool: tool.name,
+        args,
+        action: 'invoke',
+        ...over,
+      },
+      base,
+    )
+  assert.deepEqual(await bind({ value: 'x', approved: true }), { error: 'UI_INPUT_INVALID' })
+  const request = await bind({ value: 'x' })
+  assert.equal(request.service, 'posttrain.ui.execute')
+  await assert.rejects(get('execute').handler({ ticketId: request.ticketId }, base), /NATIVE_APPROVAL/)
+  assert.equal(effects, 0)
+  await assert.rejects(
+    get('execute').prepare({ ticketId: request.ticketId }, { ...base, actor: { ...actor, id: 'other' } }),
+    /DENIED/,
+  )
+  const prepared = await get('execute').prepare({ ticketId: request.ticketId }, base)
+  const proof = {
+    operationId: request.operationId,
+    prepared,
+    approval: { requestId: 'synthetic-approval', subjectRevision: 'fixed', answeredBy: actor },
   }
-  const ctx={profile:{services:{effect:async()=>assert.fail('Unverified approval must not dispatch'),readOperation:async()=>approval()}}}
-  await assert.rejects(waitEffectReceipt(ctx,request,approval(),{valid:()=>true,onWait:()=>{},delay:async()=>{}}),/UI_APPROVAL_STATE_UNAVAILABLE/)
-  ctx.profile.services.readOperation=async()=>approval('pending')
-  assert.deepEqual(await waitEffectReceipt(ctx,request,approval(),{valid:()=>true,onWait:()=>{},delay:async()=>{},maxReads:2}),approval('pending'))
-  const unavailable={state:'refused',code:'OPERATION_NOT_RECORDED'},startCalls=[]
-  ctx.profile.services.readOperation=async()=>unavailable
-  ctx.profile.services.effect=async(service,input,{operationId})=>{startCalls.push({service,input,operationId});return approval('pending')}
-  const readOnly={valid:()=>true,onWait:()=>{},delay:async()=>{},maxReads:1}
-  assert.deepEqual(await waitEffectReceipt(ctx,request,undefined,readOnly),unavailable)
-  assert.deepEqual(startCalls,[])
-  assert.deepEqual(await waitEffectReceipt(ctx,request,undefined,{...readOnly,resumeUnrecorded:true}),approval('pending'))
-  assert.deepEqual(startCalls,[request])
-  ctx.profile.services.readOperation=async()=>approval('rejected')
-  assert.equal(approvalEnded(await readOriginalReceipt(ctx,request.service,request.operationId)),true)
-  ctx.profile.services.readOperation=async()=>({state:'refused',code:'ACTIVATION_CHANGED'})
-  assert.equal(approvalEnded(await readOriginalReceipt(ctx,request.service,request.operationId)),false)
-  const replayed=new Set(),attempts=[]
-  ctx.profile.services.readOperation=async()=>approval('allowed')
-  ctx.profile.services.effect=async(service,input,{operationId})=>{attempts.push({service,input,operationId});throw Error('RESPONSE_LOST')}
-  const options={valid:()=>true,onWait:()=>{},maxReads:1,replayed}
-  await assert.rejects(waitEffectReceipt(ctx,request,undefined,options),/RESPONSE_LOST/)
-  await assert.rejects(waitEffectReceipt(ctx,request,undefined,options),/UI_APPROVAL_STATE_UNAVAILABLE/)
-  assert.deepEqual(attempts,[request])
+  await get('execute').handler({ ticketId: request.ticketId }, { ...base, admission: proof })
+  assert.equal(effects, 1)
+  saveDraft(
+    { ...base, origin: 'visual' },
+    {
+      taskId: '11111111-1111-4111-8111-111111111111',
+      expectedRevision: 0,
+      tool: tool.name,
+      args: { value: 'latest' },
+    },
+  )
+  const stale = await bind({ value: 'another' })
+  await assert.rejects(get('execute').prepare({ ticketId: stale.ticketId }, base), /REVISION_CONFLICT/)
+  assert.equal(effects, 1)
+  assert.equal(workspaceState({ ...base, session: { ...base.session, key: 'B' } }).tasks.length, 0)
 })
 
-test('accepted additive assistance addresses the same host handoff across refresh and never replays an uncertain start',async()=>{
-  const taskRef=crypto.randomUUID()
-  const row={id:taskRef,launchProtocol:'host-v1'},calls=[]
-  let receipt={state:'refused',code:'HANDOFF_NOT_FOUND'},nextReceipt
-  const ctx={profile:{handoffs:{async readOperation(action,operationId){
-    assert.equal(action,'assist');assert.equal(operationId,taskRef)
-    const current=receipt;if(nextReceipt){receipt=nextReceipt;nextReceipt=undefined}return current
-  },async start(action,input,options){
-    calls.push({action,input,options});return receipt={state:'completed',sessionId:'native-chat'}
-  }}}}
-  assert.equal(canLaunchAssistance(ctx),true)
-  assert.deepEqual(await handoffAcceptedTask(ctx,'workbench',row,()=>true),{state:'completed',sessionId:'native-chat'})
-  assert.deepEqual(await handoffAcceptedTask(ctx,'workbench',row,()=>true),{state:'completed',sessionId:'native-chat'})
-  receipt={state:'queued'};nextReceipt={state:'pending',code:'HANDOFF_RETRY_START'}
-  assert.deepEqual(await handoffAcceptedTask(ctx,'workbench',row,()=>true,{delay:async()=>{}}),{state:'completed',sessionId:'native-chat'})
-  receipt={state:'unknown'}
-  assert.deepEqual(await handoffAcceptedTask(ctx,'workbench',row,()=>true),{state:'unknown'})
-  receipt={state:'refused',code:'HANDOFF_ACCESS_DENIED'}
-  assert.deepEqual(await handoffAcceptedTask(ctx,'workbench',row,()=>true),receipt)
-  const original={action:'assist',input:{taskRef},options:{operationId:taskRef}}
-  assert.deepEqual(calls,[original,original])
+test('independent console publishes live recipe retries only to the originating login and clears them on recovery', async (t) => {
+  const { consoleServices } = await import('../src/operations/console.ts')
+  const { uiServices } = await import('../src/ui/actions.ts')
+  const { projectReadTool } = await import('../src/project-tools.ts')
+  const { RequestError } = await import('../src/training/http.ts')
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: 10000 })
+  const base = {
+    store: store(),
+    signal: new AbortController().signal,
+    actor: { id: 'synthetic', org: 'local', role: 'user' },
+    source: 'client-web',
+    admission: { operationId: crypto.randomUUID() },
+  }
+  const { workspace } = await consoleServices()
+    .find((s) => s.name === 'posttrain.console.open')
+    .handler({}, base)
+  const workspaceId = workspace.id,
+    operationId = crypto.randomUUID()
+  let cold = true,
+    epoch = 'initial'
+  const runtime = {
+    uiStore: store(),
+    auth: { require: () => ({ epoch }) },
+    training: { list: () => [] },
+    cloud: { list: () => [] },
+    async query() {
+      if (cold) throw new RequestError('recipe_observation_unavailable', 'rejected', 503)
+      return { items: [{ recipeId: 'fresh' }] }
+    },
+  }
+  const defs = uiServices(
+    async () => runtime,
+    [projectReadTool(async () => runtime)],
+    (ticket, c) => ({ ...c, operationScope: ticket.scope, origin: 'visual', workbenchTaskId: ticket.taskId }),
+  )
+  const service = (name) => defs.find((s) => s.name === name)
+  const status = workbenchReadService(async () => runtime, true)
+  const pending = async () =>
+    (await status.handler({ workspaceId }, base)).controls.pending.filter((row) => row.retryingRecipe)
+  const ticket = await service('posttrain.console.bind').handler(
+    {
+      workspaceId,
+      operationId,
+      taskId: crypto.randomUUID(),
+      expectedRevision: 0,
+      tool: 'posttrain_project_read',
+      args: { query: 'list_training_recipes', args: { projectId: crypto.randomUUID() } },
+      action: 'invoke',
+    },
+    base,
+  )
+  const normalQuery = runtime.query
+  for (const [status, code, query = 'list_project_tokens', reason = 'PRIVATE_UPSTREAM_DETAILS'] of [
+    [403, 'CREDENTIALS_FORBIDDEN'],
+    [404, 'CREDENTIALS_NOT_FOUND'],
+    [503, 'CREDENTIALS_UNAVAILABLE'],
+    [503, 'PROJECT_READ_UNAVAILABLE', 'list_project_invitations'],
+    [403, 'PROJECT_READ_FORBIDDEN', 'list_project_members'],
+  ]) {
+    runtime.query = async () => {
+      throw new RequestError(reason, 'rejected', status)
+    }
+    const id = crypto.randomUUID()
+    const bound = await service('posttrain.console.bind').handler(
+      {
+        workspaceId,
+        operationId: id,
+        taskId: crypto.randomUUID(),
+        expectedRevision: 0,
+        tool: 'posttrain_project_read',
+        args: { query, args: query === 'list_project_invitations' ? {} : { projectId: crypto.randomUUID() } },
+        action: 'invoke',
+      },
+      base,
+    )
+    const output = await service(bound.service).handler(
+      { ticketId: bound.ticketId },
+      { ...base, admission: { operationId: id } },
+    )
+    assert.equal(output.error, code)
+    assert.doesNotMatch(JSON.stringify(output), /PRIVATE_UPSTREAM/)
+  }
+  runtime.query = normalQuery
+  const response = service(ticket.service).handler(
+    { ticketId: ticket.ticketId },
+    { ...base, admission: { operationId } },
+  )
+  await new Promise((resolve) => setImmediate(resolve))
+  assert.deepEqual(
+    (await pending()).map((row) => row.operationId),
+    [operationId],
+  )
+  epoch = 'other'
+  assert.deepEqual(await pending(), [])
+  epoch = 'initial'
+  cold = false
+  t.mock.timers.tick(2000)
+  assert.equal((await response).result.structured.items[0].recipeId, 'fresh')
+  assert.deepEqual(await pending(), [])
 })
 
-test('recipe selectors use advertised settings and project inputs without static fallback',async()=>{
- const {assetOptions,trainingSelection,changeReference,referenceField}=await import('../src/ui/visual-model.ts')
- const state={catalogs:[{query:'list_training_recipes',args:{projectId:'p'},value:{items:[{recipeId:'sft-lora-v1',trainingObjective:'sft',updateMethod:'lora'},{recipeId:'sft-full-v1',trainingObjective:'sft',updateMethod:'full'}]}},{query:'read_training_inputs',args:{projectId:'p'},value:{models:['result-model'],datasets:['train']}},{query:'list_project_models',args:{projectId:'p'},value:{items:[{id:'result-model',name:'Prior output',ready_at:'2026-12-08'},{id:'unavailable',name:'Unavailable',ready_at:'2026-12-08'}]}}]}
- const t=s=>s, args={projectId:'p',recipeId:'sft-lora-v1',trainingOptions:{lora_rank:16}}
- assert.equal(trainingSelection(state,args).updateMethod,'lora')
- assert.deepEqual(assetOptions('recipeId',state,args,t).map(o=>o.value),['sft-lora-v1','sft-full-v1'])
- assert.deepEqual(assetOptions('recipeId',state,{projectId:'other'},t),[])
- assert.deepEqual(assetOptions('modelId',state,args,t).map(o=>o.value),['result-model'])
- state.catalogs.push({query:'list_base_models',args:{availability:'prepared'},value:{items:[{id:'base-one',name:'Base model',ready_at:'2026-12-08',trainable:true},{id:'unavailable',name:'Not trainable',ready_at:'2026-12-08',trainable:false}]}})
- state.catalogs.find(c=>c.query==='read_training_inputs').value.models.push('base-one','unavailable','result-two')
- state.catalogs.find(c=>c.query==='list_project_models').value.items.push({id:'base-one',name:'Base model',ready_at:'2026-12-08'},{id:'result-two',name:'Prior output',ready_at:'2026-12-08'})
- assert.deepEqual(assetOptions('modelId',state,args,t,'base').map(o=>o.value),['base-one'],'Base source excludes historical outputs and non-trainable catalog entries')
- const projectOptions=assetOptions('modelId',state,args,t,'project')
- assert.equal(projectOptions.filter(o=>o.label.startsWith('Prior output')).length,2,'Same-name versions keep separate identities')
- assert.equal(new Set(projectOptions.filter(o=>o.label.startsWith('Prior output')).map(o=>o.label)).size,2)
- assert.deepEqual(assetOptions('modelId',{catalogs:state.catalogs.filter(c=>c.query!=='list_base_models')},args,t,'base'),[],'Missing base catalog cannot silently expand to all project models')
+test('independent console owns tasks without sessions, ignores legacy links and retains isolation and native approval', async () => {
+  const { consoleServices, requireConsole } = await import('../src/operations/console.ts')
+  const { uiServices } = await import('../src/ui/actions.ts')
+  const { defineOperation } = await import('../src/operations/context.ts')
+  const { saveDraft, workspaceState } = await import('../src/operations/workspace.ts')
+  const { Type } = await import('@sinclair/typebox')
+  const { checkServiceDef } = await import('@agnes/extension-api')
+  const owned = store(),
+    managed = store(),
+    signal = new AbortController().signal,
+    actor = { id: 'console-user', org: 'local', role: 'user', deptPath: [], attrs: {} }
+  const base = {
+    store: owned,
+    signal,
+    actor,
+    source: 'client-web',
+    admission: { operationId: crypto.randomUUID() },
+    fs: { stat: () => assert.fail('No Host filesystem'), read: () => assert.fail('No Host filesystem') },
+  }
+  const services = consoleServices()
+  const service = (name) => services.find((s) => s.name === 'posttrain.console.' + name)
+  for (const def of services) assert.equal(checkServiceDef(def).ok, true, def.name)
+  const { workspace } = await service('create').handler({ title: 'Independent task' }, base)
+  assert.equal('session' in workspace, false)
+  assert.equal(
+    (await service('open').handler({}, base)).workspace.id,
+    workspace.id,
+    'Default console reuses the existing independent space',
+  )
+  assert.equal(
+    (await service('open').handler({}, base)).workspace.id,
+    workspace.id,
+    'Reopening without a session is idempotent',
+  )
+  assert.equal((await service('list').handler({}, base)).workspaces.length, 1)
+  const other = { ...base, actor: { ...actor, id: 'another-user' } }
+  assert.equal((await service('list').handler({}, other)).workspaces.length, 0)
+  assert.throws(() => requireConsole(other, workspace.id), /DENIED/)
+  let effects = 0
+  const tool = defineOperation({
+    name: 'posttrain_upload_prepare',
+    description: 'Synthetic operation through the same domain executor',
+    parameters: Type.Object({ path: Type.String() }),
+    meta: {
+      isReadOnly: false,
+      isDestructive: false,
+      isConcurrencySafe: false,
+      isOpenWorld: false,
+      replay: 'idempotent',
+      requiresApproval: 'never',
+    },
+    async execute(input, context) {
+      assert.equal((await context.fs.stat(input.path)).size, 3)
+      return {
+        content: [],
+        structured: {
+          runId: '66666666-6666-4666-8666-666666666666',
+          specDigest: 'd'.repeat(64),
+          phase: 'prepared',
+          kind: 'upload',
+        },
+      }
+    },
+  })
+  const controlled = defineOperation({
+    name: 'synthetic_effect',
+    description: 'Synthetic native-approved operation',
+    parameters: Type.Object({}),
+    meta: {
+      isReadOnly: false,
+      isDestructive: true,
+      isConcurrencySafe: false,
+      isOpenWorld: true,
+      replay: 'idempotent',
+      requiresApproval: 'always',
+    },
+    async execute() {
+      effects++
+      return { content: [], structured: { done: true } }
+    },
+  })
+  const defs = uiServices(
+    async () => ({ uiStore: managed }),
+    [tool, controlled],
+    (ticket, c) => ({
+      store: c.store,
+      operationScope: ticket.scope,
+      session: ticket.session,
+      signal: c.signal,
+      fs: c.fs,
+      timeoutMs: 1000,
+      approval: c.admission?.approval,
+      tools: { invoke: async () => assert.fail('No external API') },
+      origin: 'visual',
+      workbenchTaskId: ticket.taskId,
+    }),
+  )
+  const ui = (name) => defs.find((s) => s.name === name)
+  const fileId = crypto.randomUUID(),
+    taskId = crypto.randomUUID()
+  const picked = await ui('posttrain.console.ingest').handler(
+    {
+      workspaceId: workspace.id,
+      fileId,
+      name: 'data.jsonl',
+      size: 3,
+      sha256: 'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad',
+      offset: 0,
+      data: 'YWJj',
+    },
+    base,
+  )
+  assert.equal(picked.localOnly, true)
+  assert.match(picked.path, /posttrain-file:/)
+  const bind = async (name, args, action = 'invoke', expectedRevision = 0, context = base) =>
+    ui('posttrain.console.bind').handler(
+      {
+        workspaceId: workspace.id,
+        operationId: crypto.randomUUID(),
+        taskId,
+        expectedRevision,
+        tool: name,
+        args,
+        action,
+      },
+      context,
+    )
+  const denied = await bind(tool.name, { path: picked.path }, 'invoke', 0, other)
+  assert.match(denied.error, /DENIED/)
+  assert.equal((await bind(tool.name, { path: '/arbitrary/secret' })).error, 'CONSOLE_PICK_FILE_REQUIRED')
+  const largeContext = {
+    ...base,
+    fs: {
+      stat: async (path) => {
+        assert.equal(path, '/synthetic/large.jsonl')
+        return { kind: 'file', size: 4 * 1024 * 1024 }
+      },
+      read: () => assert.fail('Large workspace files are read later by the bounded upload owner'),
+    },
+  }
+  const large = await ui('posttrain.console.bind').handler(
+    {
+      workspaceId: workspace.id,
+      workspaceFile: true,
+      operationId: crypto.randomUUID(),
+      taskId: crypto.randomUUID(),
+      expectedRevision: 0,
+      tool: tool.name,
+      args: { path: '/synthetic/large.jsonl' },
+      action: 'invoke',
+    },
+    largeContext,
+  )
+  assert.ok(
+    large.ticketId,
+    'Explicit workspace selection preserves the Host-authorized source without copying bytes into OwnedStore',
+  )
+  const deniedLarge = await ui('posttrain.console.bind').handler(
+    {
+      workspaceId: workspace.id,
+      workspaceFile: true,
+      operationId: crypto.randomUUID(),
+      taskId: crypto.randomUUID(),
+      expectedRevision: 0,
+      tool: tool.name,
+      args: { path: '/synthetic/large.jsonl' },
+      action: 'invoke',
+    },
+    { ...largeContext, actor: other.actor },
+  )
+  assert.match(deniedLarge.error, /DENIED/)
 
- state.catalogs.push({query:'list_deployments',args:{projectId:'p'},value:{items:[{deploymentId:'ready',state:'ready',expiresAt:'2999-01-01T00:00:00Z'},{deploymentId:'stopped',state:'deleted'},{deploymentId:'expired',state:'ready',expiresAt:'2000-01-01T00:00:00Z'}]}},{query:'list_project_benchmarks',args:{projectId:'p'},value:{items:[{benchmarkVersionId:'version-one',name:'Existing benchmark',caseCount:50}]}})
- assert.deepEqual(assetOptions('deploymentId',state,args,t).filter(o=>!o.disabled).map(o=>o.value),['ready'],'Project services do not require local execution records; stopped/expired services are disabled')
- assert.deepEqual(assetOptions('benchmarkVersionId',state,args,t).map(o=>o.value),['version-one'],'Use the immutable version identifier from the project directory')
- assert.deepEqual(assetOptions('benchmarkVersionId',state,{projectId:'other'},t),[],'Other projects cannot supply candidates')
- state.catalogs.find(c=>c.query==='list_deployments').value.items.push({deploymentId:'starting',state:'starting'},{deploymentId:'queued',state:'queued'})
- assert.deepEqual(assetOptions('deploymentId',state,{request:{projectId:'p',operation:'stop-deployment'}},t).filter(o=>!o.disabled).map(o=>o.value),['ready','starting','queued'])
- assert.equal(referenceField({deploymentRunId:'local'},'deploymentId','deploymentRunId'),'deploymentRunId')
- assert.deepEqual(changeReference({deploymentRunId:'local',projectId:'p'},'deploymentId','remote'),{deploymentId:'remote',projectId:'p'})
- assert.deepEqual(changeReference({deploymentId:'remote'},'deploymentRunId','local'),{deploymentRunId:'local'})
- const {deploymentModels}=await import('../src/ui/model-identity.ts')
- const first='12345678-1111-4111-8111-111111111111',second='12345678-2222-4222-8222-222222222222'
- const versions={catalogs:[{query:'list_project_models',args:{projectId:'p'},value:{items:[{id:first,name:'Identical output',ready_at:'2026-12-08T10:00:00Z'},{id:second,name:'Identical output',ready_at:'2026-12-09T10:00:00Z'},{id:'not-ready',name:'Waiting',ready_at:null},{id:'no-time',name:'Unknown time'}]}},{query:'list_base_models',args:{availability:'deployable'},value:{items:[{id:first,name:'Catalog alias',ready_at:'2026-12-08T10:00:00Z'}]}}],refs:{training:[{kind:'training',runId:'local',projectId:'p',phase:'succeeded',outputModelId:second,datasetName:'Verified dataset'},{kind:'training',runId:'other',projectId:'other',phase:'succeeded',outputModelId:first},{kind:'training',runId:'pending',projectId:'p',phase:'running',outputModelId:first}]}}
- const versionOptions=assetOptions('modelVersionId',versions,{request:{projectId:'p'}},t)
- assert.equal(versionOptions.length,4,'Repeated immutable IDs deduplicate without hiding same-name versions')
- assert.equal(versionOptions[0].value,second,'Latest observed readiness sorts first, without auto-selection')
- assert.equal(new Set(versionOptions.map(o=>o.label.split(' · ')[0])).size,4,'Short prefix collisions must extend until unique')
- assert.match(versionOptions[0].label,/2026-12-09 \d{2}:\d{2}:\d{2}.*本工作台训练产物/)
- assert.match(versionOptions[1].label,/平台基础模型.*Identical output/)
- assert.equal(versionOptions.find(o=>o.value==='not-ready').disabled,true)
- assert.match(versionOptions.find(o=>o.value==='no-time').label,/就绪时间未提供/)
- assert.equal(deploymentModels(versions,'p').find(r=>r.id===first).training,undefined,'Other projects and unfinished runs cannot claim provenance')
- assert.equal(deploymentModels(versions,'p')[0].training.datasetName,'Verified dataset')
- const {modelShortId,trainingOutputId}=await import('../src/ui/model-identity.ts')
- assert.equal(modelShortId(second,versions,'p'),deploymentModels(versions,'p')[0].shortId,'Training list and deployment selector use identical short IDs, including prefix collisions')
- assert.equal(trainingOutputId({kind:'training',phase:'succeeded',outputModelId:second}),second)
- assert.equal(trainingOutputId({kind:'training',phase:'running',outputModelId:second}),undefined)
- assert.equal(trainingOutputId({kind:'training',phase:'succeeded',modelId:first,remoteId:second}),undefined,'A task or input model ID cannot stand in for an output version')
- const mergedTraining=(await import('../src/ui/task-center-model.ts')).taskRows({refs:{training:[{kind:'training',phase:'succeeded',projectId:'p',runId:'run',remoteId:'job',outputModelId:second}]}},'p','training',[{kind:'training',phase:'succeeded',projectId:'p',id:'job',remoteId:'job',datasetName:'Verified dataset'}])
- assert.equal(mergedTraining.length,1);assert.equal(trainingOutputId(mergedTraining[0]),second)
+  const ticket = await bind(tool.name, { path: picked.path })
+  const prepared = await ui(ticket.service).handler(
+    { ticketId: ticket.ticketId },
+    { ...base, admission: { operationId: ticket.operationId } },
+  )
+  assert.equal(prepared.result.structured.phase, 'prepared')
+  assert.equal(workspaceState({ store: owned, operationScope: workspace.scope }).tasks.length, 1)
+  const query = workbenchReadService(
+    async () => ({ training: { list: () => [] }, cloud: { list: () => [] } }),
+    true,
+  )
+  assert.equal((await query.handler({ workspaceId: workspace.id }, base)).controls.selectedTask.id, taskId)
+  await assert.rejects(query.handler({ workspaceId: workspace.id }, other), /DENIED/)
+  assert.equal(service('link'), undefined)
+  assert.equal(service('connect'), undefined)
+  assert.equal((await query.handler({ workspaceId: workspace.id }, base)).controls.assistance, undefined)
+  const A = { ...base, session: { key: 'A', lane: 'main', workspaceRoot: '/synthetic' } }
+  const { bindingKey } = await import('../src/planning/state.ts')
+  owned.set(bindingKey('A'), { workspaceId: workspace.id, scope: workspace.scope })
+  assert.notEqual(keyFor(A), workspace.scope, 'Legacy links cannot redirect ordinary chat operations')
+  assert.equal(workspaceState(A).tasks.length, 0)
+  saveDraft(
+    { ...A, origin: 'conversation' },
+    {
+      taskId: crypto.randomUUID(),
+      expectedRevision: 0,
+      tool: tool.name,
+      args: { path: 'conversation-edit' },
+    },
+  )
+  assert.notEqual(workspaceState(A).selectedTask.id, taskId)
+  assert.equal(workspaceState({ ...A, session: { ...A.session, key: 'B' } }).tasks.length, 0)
+  assert.equal(workspaceState({ ...A, session: { ...A.session, lane: 'other' } }).tasks.length, 0)
+  assert.equal(
+    (await query.handler({ workspaceId: workspace.id }, base)).controls.selectedTask.args.path,
+    picked.path,
+  )
+  const record = await bind(
+    controlled.name,
+    {},
+    'invoke',
+    workspaceState({ store: owned, operationScope: workspace.scope }).selectedTask.revision,
+  )
+  const execute = ui('posttrain.ui.execute')
+  await assert.rejects(execute.handler({ ticketId: record.ticketId }, base), /NATIVE_APPROVAL/)
+  const frozen = await execute.prepare({ ticketId: record.ticketId }, base)
+  const native = {
+    operationId: record.operationId,
+    prepared: frozen,
+    approval: { requestId: 'native-console', subjectRevision: 'revision', answeredBy: actor },
+  }
+  await execute.handler({ ticketId: record.ticketId }, { ...base, admission: native })
+  assert.equal(effects, 1)
+  await execute.handler({ ticketId: record.ticketId }, { ...base, admission: native })
+  assert.equal(effects, 1, 'Receipt replays cannot repeat effects')
+  assert.equal(
+    (await service('open').handler({}, base)).workspace.id,
+    workspace.id,
+    'Opening preserves existing independent history even if an old link exists',
+  )
+  assert.ok(owned.get('console-space:' + workspace.id), 'Existing workbench records are preserved')
+})
 
- assert.deepEqual(assetOptions('modelVersionId',versions,{projectId:'other'},t).map(o=>o.value),[first],'Only the public base catalog survives a project switch')
- state.catalogs.push({query:'read_serving_profiles',args:{projectId:'p'},value:{items:[{site:'site-a',resourceProfile:'gpu-2x'}]}})
- assert.deepEqual(assetOptions('resourceProfile',state,{request:{projectId:'p',operation:'deployment'}},t).map(o=>o.value),['gpu-2x'])
- assert.deepEqual(assetOptions('resourceProfile',state,{request:{projectId:'p',operation:'evaluation'}},t),[],'Serving and lease profile catalogs must not supply evaluation candidates')
- const {Field}=await import('../src/ui/visual.ts')
- const {renderToStaticMarkup}=createRequire(new URL('../../agnes-harness/packages/web/package.json',import.meta.url))('react-dom/server')
- const markup=renderToStaticMarkup(React.createElement(Field,{name:'resourceProfile',schema:{type:'string'},state,args:{request:{projectId:'p',operation:'evaluation'}},onChange(){},t}))
- assert.match(markup,/<select/);assert.doesNotMatch(markup,/cpu-small|gpu-2x/)
- const {selectTrainingRecipe,recipeDefaults,recipeIsCustom}=await import('../src/ui/training-recipe.ts')
- const configured={recipeId:'team/sft-adapter-v2',trainingObjective:'sft',updateMethod:'lora',options:{learning_rate:{type:'number',default:0.0002},max_steps:{type:'integer',minimum:1},lora_rank:{type:'integer',default:16}}}
- const selected=selectTrainingRecipe({...args,trainingOptions:{max_steps:50},method:'LoRA'},configured)
- assert.deepEqual(selected.trainingOptions,{learning_rate:0.0002,lora_rank:16},'Only advertised defaults are loaded; old overrides never cross a recipe switch')
- assert.equal(selected.recipeId,'team/sft-adapter-v2');assert.equal(selected.trainingObjective,'sft');assert.equal(selected.updateMethod,'lora');assert.equal(selected.method,'')
- assert.equal(recipeIsCustom(selected,configured),false)
- assert.equal(recipeIsCustom({...selected,trainingOptions:{lora_rank:32,learning_rate:0.0002}},configured),true)
- assert.equal(recipeIsCustom({...selected,trainingOptions:{lora_rank:16,learning_rate:0.0002}},configured),false,'Restoring values restores the recipe label independent of key order')
- assert.equal(recipeIsCustom({...selected,trainingOptions:{...selected.trainingOptions,max_steps:50}},configured),true)
- assert.deepEqual(recipeDefaults({options:{learning_rate:{default:NaN}}}),{})
- assert.equal(selectTrainingRecipe(selected,undefined).recipeId,null)
- const {changeTrainingAxis,selectExecutionRecipe}=await import('../src/ui/training-recipe.ts')
- const full={recipeId:'team/sft-full-v2',trainingObjective:'sft',updateMethod:'full',options:{learning_rate:{type:'number',default:0.0001}}}
- const dpo={recipeId:'team/dpo-lora-v2',trainingObjective:'dpo',updateMethod:'lora',options:{learning_rate:{type:'number',default:0.0002}}}
- const recipes=[configured,full,dpo]
- const customFull=changeTrainingAxis(selected,recipes,'updateMethod','full')
- assert.equal(customFull.recipeId,full.recipeId);assert.equal(customFull.recipeSourceId,configured.recipeId);assert.equal(recipeIsCustom(customFull,full),true)
- assert.equal(Object.hasOwn(customFull.trainingOptions,'lora_rank'),false)
- const restored=changeTrainingAxis(customFull,recipes,'updateMethod','lora')
- assert.equal(restored.recipeId,configured.recipeId);assert.equal(recipeIsCustom(restored,configured),false)
- const customDpo=changeTrainingAxis(selected,recipes,'trainingObjective','dpo')
- assert.equal(customDpo.recipeId,dpo.recipeId);assert.equal(customDpo.recipeSourceId,configured.recipeId)
- const unavailable=changeTrainingAxis(selected,recipes,'updateMethod','not-advertised')
- assert.equal(unavailable.recipeId,null,'Unsupported combinations never reuse an incompatible base ID')
- const ambiguous=changeTrainingAxis(selected,[...recipes,{...full,recipeId:'other/full'}],'updateMethod','full')
- assert.equal(ambiguous.recipeId,null,'Several matching recipes require an explicit choice')
- assert.equal(selectExecutionRecipe(ambiguous,full).recipeSourceId,configured.recipeId)
- const {trainingDatasetOptions}=await import('../src/ui/training-datasets.ts')
- const rows=[{id:'ready',name:'Ready',state:'ready',can_train:true,format:'alpaca-sft-v1'},{id:'other',name:'Pairwise',state:'ready',can_train:true,format:'alpaca-pairwise-v1'},{id:'unknown-format',name:'Missing format',state:'ready',can_train:true},{id:'not-ready',state:'invalid',can_train:true,format:'alpaca-sft-v1'}]
- const inputs={datasets:rows.map(r=>r.id)},dataChoices=trainingDatasetOptions(rows,inputs,'alpaca-sft-v1',t)
- assert.deepEqual(dataChoices.map(o=>o.value),rows.map(r=>r.id),'Incompatible and incomplete metadata remain visible, never an empty-project claim')
- const sameNames=trainingDatasetOptions([{...rows[0],id:'aaaaaaaa-1',name:'Same'},{...rows[0],id:'bbbbbbbb-2',name:'Same'}],{datasets:['aaaaaaaa-1','bbbbbbbb-2']},'alpaca-sft-v1',t)
- assert.notEqual(sameNames[0].label,sameNames[1].label);assert.match(sameNames[0].label,/aaaaaaaa/)
- assert.equal(dataChoices[0].disabled,false);assert.match(dataChoices[1].label,/格式不匹配/);assert.equal(dataChoices[1].disabled,true)
- assert.match(dataChoices[2].label,/待核验/);assert.equal(dataChoices[3].disabled,true)
- assert.ok(trainingDatasetOptions(rows,inputs,'alpaca-sft-v1',t,'unavailable').every(o=>o.disabled),'A failed current eligibility read cannot use stale authorization as availability')
- assert.ok(trainingDatasetOptions(rows,undefined,'alpaca-sft-v1',t).every(o=>o.disabled))
+test('approval recovery reads only the original receipt and replays only an explicitly allowed request', async () => {
+  const { approvalEnded, readOriginalReceipt, waitEffectReceipt } = await import(
+    '../src/ui/effect-receipt.ts'
+  )
+  const request = {
+    service: 'posttrain.ui.execute',
+    input: { ticketId: 'synthetic-ticket' },
+    operationId: 'original-operation',
+  }
+  const approval = (approvalStatus) => ({ state: 'approval-required', approvalStatus })
+  const complete = { state: 'completed', output: { assistance: { id: 'accepted-task-ref' } } }
+  for (const { receipts, result, replay } of [
+    { receipts: [approval('pending'), approval('allowed'), complete], result: complete, replay: true },
+    { receipts: [complete], result: complete, replay: false },
+    { receipts: [{ state: 'unknown' }], result: { state: 'unknown' }, replay: false },
+    ...['rejected', 'expired', 'withdrawn'].map((status) => ({
+      receipts: [approval(status)],
+      result: approval(status),
+      replay: false,
+    })),
+  ]) {
+    const calls = []
+    const ctx = {
+      profile: {
+        services: {
+          async effect(service, input, options) {
+            calls.push({ service, input, operationId: options.operationId })
+            return { state: 'running' }
+          },
+          async readOperation(service, id, options) {
+            assert.equal(service, request.service)
+            assert.equal(id, request.operationId)
+            assert.deepEqual(options, { includeApprovalStatus: true })
+            return receipts.shift()
+          },
+        },
+      },
+    }
+    assert.deepEqual(
+      await waitEffectReceipt(ctx, request, approval(), {
+        valid: () => true,
+        onWait: () => {},
+        delay: async () => {},
+      }),
+      result,
+    )
+    assert.deepEqual(calls, replay ? [request] : [])
+  }
+  const ctx = {
+    profile: {
+      services: {
+        effect: async () => assert.fail('Unverified approval must not dispatch'),
+        readOperation: async () => approval(),
+      },
+    },
+  }
+  await assert.rejects(
+    waitEffectReceipt(ctx, request, approval(), {
+      valid: () => true,
+      onWait: () => {},
+      delay: async () => {},
+    }),
+    /UI_APPROVAL_STATE_UNAVAILABLE/,
+  )
+  ctx.profile.services.readOperation = async () => approval('pending')
+  assert.deepEqual(
+    await waitEffectReceipt(ctx, request, approval(), {
+      valid: () => true,
+      onWait: () => {},
+      delay: async () => {},
+      maxReads: 2,
+    }),
+    approval('pending'),
+  )
+  const unavailable = { state: 'refused', code: 'OPERATION_NOT_RECORDED' },
+    startCalls = []
+  ctx.profile.services.readOperation = async () => unavailable
+  ctx.profile.services.effect = async (service, input, { operationId }) => {
+    startCalls.push({ service, input, operationId })
+    return approval('pending')
+  }
+  const readOnly = { valid: () => true, onWait: () => {}, delay: async () => {}, maxReads: 1 }
+  assert.deepEqual(await waitEffectReceipt(ctx, request, undefined, readOnly), unavailable)
+  assert.deepEqual(startCalls, [])
+  assert.deepEqual(
+    await waitEffectReceipt(ctx, request, undefined, { ...readOnly, resumeUnrecorded: true }),
+    approval('pending'),
+  )
+  assert.deepEqual(startCalls, [request])
+  ctx.profile.services.readOperation = async () => approval('rejected')
+  assert.equal(approvalEnded(await readOriginalReceipt(ctx, request.service, request.operationId)), true)
+  ctx.profile.services.readOperation = async () => ({ state: 'refused', code: 'ACTIVATION_CHANGED' })
+  assert.equal(approvalEnded(await readOriginalReceipt(ctx, request.service, request.operationId)), false)
+  const replayed = new Set(),
+    attempts = []
+  ctx.profile.services.readOperation = async () => approval('allowed')
+  ctx.profile.services.effect = async (service, input, { operationId }) => {
+    attempts.push({ service, input, operationId })
+    throw Error('RESPONSE_LOST')
+  }
+  const options = { valid: () => true, onWait: () => {}, maxReads: 1, replayed }
+  await assert.rejects(waitEffectReceipt(ctx, request, undefined, options), /RESPONSE_LOST/)
+  await assert.rejects(waitEffectReceipt(ctx, request, undefined, options), /UI_APPROVAL_STATE_UNAVAILABLE/)
+  assert.deepEqual(attempts, [request])
+})
 
+test('accepted additive assistance addresses the same host handoff across refresh and never replays an uncertain start', async () => {
+  const taskRef = crypto.randomUUID()
+  const row = { id: taskRef, launchProtocol: 'host-v1' },
+    calls = []
+  let receipt = { state: 'refused', code: 'HANDOFF_NOT_FOUND' },
+    nextReceipt
+  const ctx = {
+    profile: {
+      handoffs: {
+        async readOperation(action, operationId) {
+          assert.equal(action, 'assist')
+          assert.equal(operationId, taskRef)
+          const current = receipt
+          if (nextReceipt) {
+            receipt = nextReceipt
+            nextReceipt = undefined
+          }
+          return current
+        },
+        async start(action, input, options) {
+          calls.push({ action, input, options })
+          receipt = { state: 'completed', sessionId: 'native-chat' }
+          return receipt
+        },
+      },
+    },
+  }
+  assert.equal(canLaunchAssistance(ctx), true)
+  assert.deepEqual(await handoffAcceptedTask(ctx, 'workbench', row, () => true), {
+    state: 'completed',
+    sessionId: 'native-chat',
+  })
+  assert.deepEqual(await handoffAcceptedTask(ctx, 'workbench', row, () => true), {
+    state: 'completed',
+    sessionId: 'native-chat',
+  })
+  receipt = { state: 'queued' }
+  nextReceipt = { state: 'pending', code: 'HANDOFF_RETRY_START' }
+  assert.deepEqual(await handoffAcceptedTask(ctx, 'workbench', row, () => true, { delay: async () => {} }), {
+    state: 'completed',
+    sessionId: 'native-chat',
+  })
+  receipt = { state: 'unknown' }
+  assert.deepEqual(await handoffAcceptedTask(ctx, 'workbench', row, () => true), { state: 'unknown' })
+  receipt = { state: 'refused', code: 'HANDOFF_ACCESS_DENIED' }
+  assert.deepEqual(await handoffAcceptedTask(ctx, 'workbench', row, () => true), receipt)
+  const original = { action: 'assist', input: { taskRef }, options: { operationId: taskRef } }
+  assert.deepEqual(calls, [original, original])
+})
+
+test('recipe selectors use advertised settings and project inputs without static fallback', async () => {
+  const { assetOptions, trainingSelection, changeReference, referenceField } = await import(
+    '../src/ui/visual-model.ts'
+  )
+  const state = {
+    catalogs: [
+      {
+        query: 'list_training_recipes',
+        args: { projectId: 'p' },
+        value: {
+          items: [
+            { recipeId: 'sft-lora-v1', trainingObjective: 'sft', updateMethod: 'lora' },
+            { recipeId: 'sft-full-v1', trainingObjective: 'sft', updateMethod: 'full' },
+          ],
+        },
+      },
+      {
+        query: 'read_training_inputs',
+        args: { projectId: 'p' },
+        value: { models: ['result-model'], datasets: ['train'] },
+      },
+      {
+        query: 'list_project_models',
+        args: { projectId: 'p' },
+        value: {
+          items: [
+            { id: 'result-model', name: 'Prior output', ready_at: '2026-12-08' },
+            { id: 'unavailable', name: 'Unavailable', ready_at: '2026-12-08' },
+          ],
+        },
+      },
+    ],
+  }
+  const t = (s) => s,
+    args = { projectId: 'p', recipeId: 'sft-lora-v1', trainingOptions: { lora_rank: 16 } }
+  assert.equal(trainingSelection(state, args).updateMethod, 'lora')
+  assert.deepEqual(
+    assetOptions('recipeId', state, args, t).map((o) => o.value),
+    ['sft-lora-v1', 'sft-full-v1'],
+  )
+  assert.deepEqual(assetOptions('recipeId', state, { projectId: 'other' }, t), [])
+  assert.deepEqual(
+    assetOptions('modelId', state, args, t).map((o) => o.value),
+    ['result-model'],
+  )
+  state.catalogs.push({
+    query: 'list_base_models',
+    args: { availability: 'prepared' },
+    value: {
+      items: [
+        { id: 'base-one', name: 'Base model', ready_at: '2026-12-08', trainable: true },
+        { id: 'unavailable', name: 'Not trainable', ready_at: '2026-12-08', trainable: false },
+      ],
+    },
+  })
+  state.catalogs
+    .find((c) => c.query === 'read_training_inputs')
+    .value.models.push('base-one', 'unavailable', 'result-two')
+  state.catalogs
+    .find((c) => c.query === 'list_project_models')
+    .value.items.push(
+      { id: 'base-one', name: 'Base model', ready_at: '2026-12-08' },
+      { id: 'result-two', name: 'Prior output', ready_at: '2026-12-08' },
+    )
+  assert.deepEqual(
+    assetOptions('modelId', state, args, t, 'base').map((o) => o.value),
+    ['base-one'],
+    'Base source excludes historical outputs and non-trainable catalog entries',
+  )
+  const projectOptions = assetOptions('modelId', state, args, t, 'project')
+  assert.equal(
+    projectOptions.filter((o) => o.label.startsWith('Prior output')).length,
+    2,
+    'Same-name versions keep separate identities',
+  )
+  assert.equal(
+    new Set(projectOptions.filter((o) => o.label.startsWith('Prior output')).map((o) => o.label)).size,
+    2,
+  )
+  assert.deepEqual(
+    assetOptions(
+      'modelId',
+      { catalogs: state.catalogs.filter((c) => c.query !== 'list_base_models') },
+      args,
+      t,
+      'base',
+    ),
+    [],
+    'Missing base catalog cannot silently expand to all project models',
+  )
+
+  state.catalogs.push(
+    {
+      query: 'list_deployments',
+      args: { projectId: 'p' },
+      value: {
+        items: [
+          { deploymentId: 'ready', state: 'ready', expiresAt: '2999-01-01T00:00:00Z' },
+          { deploymentId: 'stopped', state: 'deleted' },
+          { deploymentId: 'expired', state: 'ready', expiresAt: '2000-01-01T00:00:00Z' },
+        ],
+      },
+    },
+    {
+      query: 'list_project_benchmarks',
+      args: { projectId: 'p' },
+      value: { items: [{ benchmarkVersionId: 'version-one', name: 'Existing benchmark', caseCount: 50 }] },
+    },
+  )
+  assert.deepEqual(
+    assetOptions('deploymentId', state, args, t)
+      .filter((o) => !o.disabled)
+      .map((o) => o.value),
+    ['ready'],
+    'Project services do not require local execution records; stopped/expired services are disabled',
+  )
+  assert.deepEqual(
+    assetOptions('benchmarkVersionId', state, args, t).map((o) => o.value),
+    ['version-one'],
+    'Use the immutable version identifier from the project directory',
+  )
+  assert.deepEqual(
+    assetOptions('benchmarkVersionId', state, { projectId: 'other' }, t),
+    [],
+    'Other projects cannot supply candidates',
+  )
+  state.catalogs
+    .find((c) => c.query === 'list_deployments')
+    .value.items.push(
+      { deploymentId: 'starting', state: 'starting' },
+      { deploymentId: 'queued', state: 'queued' },
+    )
+  assert.deepEqual(
+    assetOptions('deploymentId', state, { request: { projectId: 'p', operation: 'stop-deployment' } }, t)
+      .filter((o) => !o.disabled)
+      .map((o) => o.value),
+    ['ready', 'starting', 'queued'],
+  )
+  assert.equal(
+    referenceField({ deploymentRunId: 'local' }, 'deploymentId', 'deploymentRunId'),
+    'deploymentRunId',
+  )
+  assert.deepEqual(changeReference({ deploymentRunId: 'local', projectId: 'p' }, 'deploymentId', 'remote'), {
+    deploymentId: 'remote',
+    projectId: 'p',
+  })
+  assert.deepEqual(changeReference({ deploymentId: 'remote' }, 'deploymentRunId', 'local'), {
+    deploymentRunId: 'local',
+  })
+  const { deploymentModels } = await import('../src/ui/model-identity.ts')
+  const first = '12345678-1111-4111-8111-111111111111',
+    second = '12345678-2222-4222-8222-222222222222'
+  const versions = {
+    catalogs: [
+      {
+        query: 'list_project_models',
+        args: { projectId: 'p' },
+        value: {
+          items: [
+            { id: first, name: 'Identical output', ready_at: '2026-12-08T10:00:00Z' },
+            { id: second, name: 'Identical output', ready_at: '2026-12-09T10:00:00Z' },
+            { id: 'not-ready', name: 'Waiting', ready_at: null },
+            { id: 'no-time', name: 'Unknown time' },
+          ],
+        },
+      },
+      {
+        query: 'list_base_models',
+        args: { availability: 'deployable' },
+        value: { items: [{ id: first, name: 'Catalog alias', ready_at: '2026-12-08T10:00:00Z' }] },
+      },
+    ],
+    refs: {
+      training: [
+        {
+          kind: 'training',
+          runId: 'local',
+          projectId: 'p',
+          phase: 'succeeded',
+          outputModelId: second,
+          datasetName: 'Verified dataset',
+        },
+        { kind: 'training', runId: 'other', projectId: 'other', phase: 'succeeded', outputModelId: first },
+        { kind: 'training', runId: 'pending', projectId: 'p', phase: 'running', outputModelId: first },
+      ],
+    },
+  }
+  const versionOptions = assetOptions('modelVersionId', versions, { request: { projectId: 'p' } }, t)
+  assert.equal(
+    versionOptions.length,
+    4,
+    'Repeated immutable IDs deduplicate without hiding same-name versions',
+  )
+  assert.equal(
+    versionOptions[0].value,
+    second,
+    'Latest observed readiness sorts first, without auto-selection',
+  )
+  assert.equal(
+    new Set(versionOptions.map((o) => o.label.split(' · ')[0])).size,
+    4,
+    'Short prefix collisions must extend until unique',
+  )
+  assert.match(versionOptions[0].label, /2026-12-09 \d{2}:\d{2}:\d{2}.*本工作台训练产物/)
+  assert.match(versionOptions[1].label, /平台基础模型.*Identical output/)
+  assert.equal(versionOptions.find((o) => o.value === 'not-ready').disabled, true)
+  assert.match(versionOptions.find((o) => o.value === 'no-time').label, /就绪时间未提供/)
+  assert.equal(
+    deploymentModels(versions, 'p').find((r) => r.id === first).training,
+    undefined,
+    'Other projects and unfinished runs cannot claim provenance',
+  )
+  assert.equal(deploymentModels(versions, 'p')[0].training.datasetName, 'Verified dataset')
+  const { modelShortId, trainingOutputId } = await import('../src/ui/model-identity.ts')
+  assert.equal(
+    modelShortId(second, versions, 'p'),
+    deploymentModels(versions, 'p')[0].shortId,
+    'Training list and deployment selector use identical short IDs, including prefix collisions',
+  )
+  assert.equal(trainingOutputId({ kind: 'training', phase: 'succeeded', outputModelId: second }), second)
+  assert.equal(trainingOutputId({ kind: 'training', phase: 'running', outputModelId: second }), undefined)
+  assert.equal(
+    trainingOutputId({ kind: 'training', phase: 'succeeded', modelId: first, remoteId: second }),
+    undefined,
+    'A task or input model ID cannot stand in for an output version',
+  )
+  const mergedTraining = (await import('../src/ui/task-center-model.ts')).taskRows(
+    {
+      refs: {
+        training: [
+          {
+            kind: 'training',
+            phase: 'succeeded',
+            projectId: 'p',
+            runId: 'run',
+            remoteId: 'job',
+            outputModelId: second,
+          },
+        ],
+      },
+    },
+    'p',
+    'training',
+    [
+      {
+        kind: 'training',
+        phase: 'succeeded',
+        projectId: 'p',
+        id: 'job',
+        remoteId: 'job',
+        datasetName: 'Verified dataset',
+      },
+    ],
+  )
+  assert.equal(mergedTraining.length, 1)
+  assert.equal(trainingOutputId(mergedTraining[0]), second)
+
+  assert.deepEqual(
+    assetOptions('modelVersionId', versions, { projectId: 'other' }, t).map((o) => o.value),
+    [first],
+    'Only the public base catalog survives a project switch',
+  )
+  state.catalogs.push({
+    query: 'read_serving_profiles',
+    args: { projectId: 'p' },
+    value: { items: [{ site: 'site-a', resourceProfile: 'gpu-2x' }] },
+  })
+  assert.deepEqual(
+    assetOptions('resourceProfile', state, { request: { projectId: 'p', operation: 'deployment' } }, t).map(
+      (o) => o.value,
+    ),
+    ['gpu-2x'],
+  )
+  assert.deepEqual(
+    assetOptions('resourceProfile', state, { request: { projectId: 'p', operation: 'evaluation' } }, t),
+    [],
+    'Serving and lease profile catalogs must not supply evaluation candidates',
+  )
+  const { Field } = await import('../src/ui/visual.ts')
+  const { renderToStaticMarkup } = createRequire(hostPath('packages/web/package.json'))('react-dom/server')
+  const markup = renderToStaticMarkup(
+    React.createElement(Field, {
+      name: 'resourceProfile',
+      schema: { type: 'string' },
+      state,
+      args: { request: { projectId: 'p', operation: 'evaluation' } },
+      onChange() {},
+      t,
+    }),
+  )
+  assert.match(markup, /<select/)
+  assert.doesNotMatch(markup, /cpu-small|gpu-2x/)
+  const { selectTrainingRecipe, recipeDefaults, recipeIsCustom } = await import(
+    '../src/ui/training-recipe.ts'
+  )
+  const configured = {
+    recipeId: 'team/sft-adapter-v2',
+    trainingObjective: 'sft',
+    updateMethod: 'lora',
+    options: {
+      learning_rate: { type: 'number', default: 0.0002 },
+      max_steps: { type: 'integer', minimum: 1 },
+      lora_rank: { type: 'integer', default: 16 },
+    },
+  }
+  const selected = selectTrainingRecipe(
+    { ...args, trainingOptions: { max_steps: 50 }, method: 'LoRA' },
+    configured,
+  )
+  assert.deepEqual(
+    selected.trainingOptions,
+    { learning_rate: 0.0002, lora_rank: 16 },
+    'Only advertised defaults are loaded; old overrides never cross a recipe switch',
+  )
+  assert.equal(selected.recipeId, 'team/sft-adapter-v2')
+  assert.equal(selected.trainingObjective, 'sft')
+  assert.equal(selected.updateMethod, 'lora')
+  assert.equal(selected.method, '')
+  assert.equal(recipeIsCustom(selected, configured), false)
+  assert.equal(
+    recipeIsCustom({ ...selected, trainingOptions: { lora_rank: 32, learning_rate: 0.0002 } }, configured),
+    true,
+  )
+  assert.equal(
+    recipeIsCustom({ ...selected, trainingOptions: { lora_rank: 16, learning_rate: 0.0002 } }, configured),
+    false,
+    'Restoring values restores the recipe label independent of key order',
+  )
+  assert.equal(
+    recipeIsCustom(
+      { ...selected, trainingOptions: { ...selected.trainingOptions, max_steps: 50 } },
+      configured,
+    ),
+    true,
+  )
+  assert.deepEqual(recipeDefaults({ options: { learning_rate: { default: NaN } } }), {})
+  assert.equal(selectTrainingRecipe(selected, undefined).recipeId, null)
+  const { changeTrainingAxis, selectExecutionRecipe } = await import('../src/ui/training-recipe.ts')
+  const full = {
+    recipeId: 'team/sft-full-v2',
+    trainingObjective: 'sft',
+    updateMethod: 'full',
+    options: { learning_rate: { type: 'number', default: 0.0001 } },
+  }
+  const dpo = {
+    recipeId: 'team/dpo-lora-v2',
+    trainingObjective: 'dpo',
+    updateMethod: 'lora',
+    options: { learning_rate: { type: 'number', default: 0.0002 } },
+  }
+  const recipes = [configured, full, dpo]
+  const customFull = changeTrainingAxis(selected, recipes, 'updateMethod', 'full')
+  assert.equal(customFull.recipeId, full.recipeId)
+  assert.equal(customFull.recipeSourceId, configured.recipeId)
+  assert.equal(recipeIsCustom(customFull, full), true)
+  assert.equal(Object.hasOwn(customFull.trainingOptions, 'lora_rank'), false)
+  const restored = changeTrainingAxis(customFull, recipes, 'updateMethod', 'lora')
+  assert.equal(restored.recipeId, configured.recipeId)
+  assert.equal(recipeIsCustom(restored, configured), false)
+  const customDpo = changeTrainingAxis(selected, recipes, 'trainingObjective', 'dpo')
+  assert.equal(customDpo.recipeId, dpo.recipeId)
+  assert.equal(customDpo.recipeSourceId, configured.recipeId)
+  const unavailable = changeTrainingAxis(selected, recipes, 'updateMethod', 'not-advertised')
+  assert.equal(unavailable.recipeId, null, 'Unsupported combinations never reuse an incompatible base ID')
+  const ambiguous = changeTrainingAxis(
+    selected,
+    [...recipes, { ...full, recipeId: 'other/full' }],
+    'updateMethod',
+    'full',
+  )
+  assert.equal(ambiguous.recipeId, null, 'Several matching recipes require an explicit choice')
+  assert.equal(selectExecutionRecipe(ambiguous, full).recipeSourceId, configured.recipeId)
+  const { trainingDatasetOptions } = await import('../src/ui/training-datasets.ts')
+  const rows = [
+    { id: 'ready', name: 'Ready', state: 'ready', can_train: true, format: 'alpaca-sft-v1' },
+    { id: 'other', name: 'Pairwise', state: 'ready', can_train: true, format: 'alpaca-pairwise-v1' },
+    { id: 'unknown-format', name: 'Missing format', state: 'ready', can_train: true },
+    { id: 'not-ready', state: 'invalid', can_train: true, format: 'alpaca-sft-v1' },
+  ]
+  const inputs = { datasets: rows.map((r) => r.id) },
+    dataChoices = trainingDatasetOptions(rows, inputs, 'alpaca-sft-v1', t)
+  assert.deepEqual(
+    dataChoices.map((o) => o.value),
+    rows.map((r) => r.id),
+    'Incompatible and incomplete metadata remain visible, never an empty-project claim',
+  )
+  const sameNames = trainingDatasetOptions(
+    [
+      { ...rows[0], id: 'aaaaaaaa-1', name: 'Same' },
+      { ...rows[0], id: 'bbbbbbbb-2', name: 'Same' },
+    ],
+    { datasets: ['aaaaaaaa-1', 'bbbbbbbb-2'] },
+    'alpaca-sft-v1',
+    t,
+  )
+  assert.notEqual(sameNames[0].label, sameNames[1].label)
+  assert.match(sameNames[0].label, /aaaaaaaa/)
+  assert.equal(dataChoices[0].disabled, false)
+  assert.match(dataChoices[1].label, /格式不匹配/)
+  assert.equal(dataChoices[1].disabled, true)
+  assert.match(dataChoices[2].label, /待核验/)
+  assert.equal(dataChoices[3].disabled, true)
+  assert.ok(
+    trainingDatasetOptions(rows, inputs, 'alpaca-sft-v1', t, 'unavailable').every((o) => o.disabled),
+    'A failed current eligibility read cannot use stale authorization as availability',
+  )
+  assert.ok(trainingDatasetOptions(rows, undefined, 'alpaca-sft-v1', t).every((o) => o.disabled))
 })
 
 // Shared presentation contract: do not turn absent observations into artificial progress.
-test('task center uses only measured progress and scoped asset identities',async()=>{
- const {category,rowSummary,showProgress,observedProgress,taskRows,deploymentLifetime,requestedRun,listPage}=await import('../src/ui/task-center-model.ts')
- const loaded=Array.from({length:33},(_,id)=>({id}))
- assert.deepEqual(listPage(loaded,1,10).items,loaded.slice(0,10),'Cloud page size does not dictate rendered row count')
- assert.deepEqual(listPage(loaded,4,10),{index:4,pages:4,start:31,end:33,items:loaded.slice(30)})
- assert.equal(listPage(loaded,4,20).index,2,'Changing count or page size clamps to a real display page')
- assert.deepEqual(listPage([],4,10),{index:1,pages:1,start:0,end:0,items:[]})
- const {consoleRecord}=await import('../src/ui/records.ts')
- const {managementReceipt}=await import('../src/ui/visual-model.ts')
- const invite={projectId:'p',operation:'member-invite',observation:{accepted:false}}
- assert.deepEqual(managementReceipt('p',invite,undefined),invite.observation)
- assert.equal(managementReceipt('other',invite,undefined),undefined)
- for(const operation of ['stop-deployment','token-issue','token-revoke']){
-  assert.equal(managementReceipt('p',{projectId:'p',operation,observation:{receiptRef:'scoped'}},undefined),undefined)
- }
- assert.equal(managementReceipt('other',undefined,{projectId:'p',observation:invite.observation}),undefined,'A late receipt stays bound to its original project')
- assert.deepEqual(managementReceipt('p',{operation:'project-create',observation:{projectId:'p'}},undefined),{projectId:'p'})
- const {operationMessage,trainingReview}=await import('../src/ui/operation-feedback.ts')
- assert.match(operationMessage('posttrain_training_submit',{phase:'unknown',lastError:'internal_error'}),/待核对/)
- assert.match(operationMessage('posttrain_cloud_execute',{phase:'failed'}),/未完成/)
- const now=Date.parse('2026-12-08T12:00:00Z');assert.equal(deploymentLifetime({queue:{requestExpiresAt:'2026-12-08T12:10:00Z',estimatedWaitSeconds:1142}},now).atRisk,true);assert.equal(deploymentLifetime({},now).remaining,null)
- const linked={refs:{cloud:[{operation:'deployment',runId:'new-service',projectId:'p',phase:'ready'},{operation:'evaluation',runId:'new-evaluation',projectId:'p',phase:'prepared'}]}}
- assert.equal(requestedRun(linked,'p','new-service').area,'models');assert.equal(requestedRun(linked,'p','new-evaluation').area,'evaluation');assert.equal(requestedRun(linked,'other','new-service'),undefined)
- const assets=[{kind:'dataset',projectId:'p',id:'dataset',remoteId:'dataset',phase:'ready',samples:16,format:'alpaca-sft-v1'}]
- assert.equal(category('data',{kind:'upload',format:'benchmark-cases-v1'}),'benchmark')
- assert.equal(category('data',{kind:'upload',purpose:'evaluation'}),'benchmark')
- assert.equal(category('data',{operation:'freeze-benchmark'}),'cloud')
- assert.equal(category('models',{operation:'artifact-download'}),'imports')
- assert.match(rowSummary({kind:'model',sourceJobId:'06e97c8c-test'},s=>s),/06e97c8c/)
- assert.match(rowSummary({operation:'evaluation',score:0,completedCases:0,totalCases:10},s=>s),/0 \/ 10/)
- const invalid=taskRows({refs:{training:[{kind:'upload',projectId:'p',runId:'local',datasetId:'dataset',phase:'ready'}]}},'p','data',assets.map(a=>({...a,phase:'invalid'})))
- assert.equal(invalid[0].phase,'invalid')
- const merged=taskRows({refs:{training:[{kind:'upload',projectId:'p',runId:'local',remoteId:'upload-job',datasetId:'dataset',phase:'ready'}]}},'p','data',assets)
- assert.equal(merged.length,1);assert.equal(merged[0].samples,16);assert.equal(merged[0].runId,'local');assert.equal(merged[0].remoteId,'upload-job')
- assert.equal(taskRows({refs:{training:[{kind:'upload',projectId:'p',runId:'direct',remoteId:null,datasetId:'dataset',phase:'ready'}]}},'p','data',assets).length,1,'Direct uploads merge by their confirmed dataset even without an upload job')
- assert.equal(taskRows({refs:{training:[{kind:'upload',projectId:'p',runId:'unknown',phase:'unknown',name:'same'}]}},'p','data',assets).length,2)
- const blocked={revision:3,phase:'blocked',blockers:['Model unavailable'],missing:[],checks:[]}
- assert.match(operationMessage('posttrain_plan',{structured:blocked}),/未通过/)
- assert.doesNotMatch(operationMessage('posttrain_plan',{structured:blocked}),/操作已完成|进度跟踪/)
- const workspace={tool:'posttrain_plan',dirty:false,planRevision:3,lastResult:{structured:blocked}}
- assert.equal(trainingReview({plan:blocked},workspace).phase,'blocked')
- assert.equal(trainingReview({plan:blocked},workspace).canConfirm,false)
- const passed={...blocked,revision:4,phase:'draft-ready',blockers:[]}
- workspace.planRevision=4;workspace.lastResult={structured:passed}
- assert.equal(trainingReview({plan:passed},workspace).canConfirm,true)
- assert.equal(trainingReview({plan:blocked},workspace).phase,'syncing')
- assert.equal(trainingReview({plan:{...passed,revision:5}},workspace).canConfirm,false)
- assert.equal(trainingReview({plan:passed},{...workspace,dirty:true}).phase,'changed')
- const {activeStates,heartbeatActive}=await import('../src/ui/task-center-model.ts')
- const {mergeTrainingObservation}=await import('../src/training/live-observation.ts')
- assert.equal(activeStates.has('pending'),true,'Pending is an observed, polling state')
- for(const state of ['pending','queued','accepted','waiting_resources'])assert.equal(heartbeatActive(state),false,'Waiting states keep polling without a heartbeat')
- assert.equal(heartbeatActive('running','waiting_resources'),false)
- assert.equal(heartbeatActive('running','training'),true)
- assert.equal(heartbeatActive('succeeded','ready'),false)
- let observation={id:'job',round_id:'round',attempt_id:'attempt',state:'running',progress:{global_step:2,total_steps:50},trainer_summary:{global_step:2,last_loss:1.5,trend:[{step:1,loss:2},{step:2,loss:1.5}]},aggregate:{progress:{completed:null,total:50,percent:null}}}
- observation=mergeTrainingObservation(undefined,observation)
- assert.equal(observedProgress({kind:'training',observation}).percent,4,'Null aggregate values cannot hide real detailed counters')
- observation=mergeTrainingObservation(observation,{...observation,trainer_summary:{global_step:3,last_loss:0,trend:[{step:3,loss:0}]},progress:{global_step:3,total_steps:50}})
- assert.equal(observation.trainer_summary.trend.length,3,'Rolling API windows accumulate actual history')
- assert.equal(observation.trainer_summary.last_loss,0,'A real zero loss is not missing')
- observation=mergeTrainingObservation(observation,{...observation,trainer_summary:null,progress:{global_step:null,total_steps:50}},{jobId:'job',roundId:'round',attemptId:'attempt',telemetry:{phases:{trainer_step_observed:{timestamp:'2026-12-08T08:00:01Z',details:{global_step:4,loss:0.8,epoch:0.08}}}}})
- assert.equal(observedProgress({kind:'training',observation}).percent,8)
- assert.equal(observation.trainer_summary.trend.length,4)
- const metrics=mergeTrainingObservation(undefined,{id:'job',state:'running',phase:'training',round_id:null,attempt_id:null,trainer_summary:{global_step:7,epoch:0.14,trend:[]},progress:{global_step:null,total_steps:null},aggregate:{workloadId:'job',kind:'training',progress:{completed:null,total:null},metrics:[{name:'train/loss',value:0.75,step:7,observedAt:null},{name:'gpu.utilization',value:80,step:90}]},telemetry:{phases:{trainer_plan_observed:{details:{total_steps:50}}}}})
- assert.ok(Math.abs(metrics.progress.percent-14)<1e-9,'A real aggregate Trainer sample and planned total yield live progress')
- assert.deepEqual(metrics.trainer_summary.trend,[{step:7,loss:0.75}]);assert.equal(metrics.trainer_summary.epoch,0.14,'An aggregate Loss at the same step must preserve the detailed Trainer epoch')
- const native=mergeTrainingObservation(undefined,{id:'job',aggregate:{workloadId:'job',kind:'training',progress:{completed:2,total:50},lossSeries:[{step:1,value:1.2,observedAt:'2026-12-10T00:00:01Z',source:'native_workflow_logs'},{step:2,value:0,observedAt:'2026-12-10T00:00:02Z',source:'native_workflow_logs'}]}})
- assert.deepEqual(native.trainer_summary.trend.map(p=>[p.step,p.loss]),[[1,1.2],[2,0]],'Native rolling Loss must render before final Trainer summaries')
- const growing=mergeTrainingObservation(native,{id:'job',aggregate:{workloadId:'job',kind:'training',lossSeries:[{step:3,value:0.8,observedAt:'2026-12-10T00:00:03Z',source:'native_workflow_logs'}]}})
- assert.deepEqual(growing.trainer_summary.trend.map(p=>p.step),[1,2,3]);assert.equal(growing.trainer_summary.last_loss,.8)
- assert.equal(growing.trainer_summary.log_updated_at,'2026-12-10T00:00:03Z')
- const selectedAttempt=mergeTrainingObservation(undefined,{id:'job',round_id:'old',attempt_id:'old',aggregateCurrent:false,aggregate:growing.aggregate})
- assert.equal(selectedAttempt.trainer_summary,null,'Current native samples never appear in a selected historical attempt')
- const differentJob=mergeTrainingObservation(growing,{id:'other',aggregate:{workloadId:'job',kind:'training',lossSeries:growing.aggregate.lossSeries}})
- assert.equal(differentJob.trainer_summary,null)
- const cases=observedProgress({operation:'evaluation',observation:{completedCases:3,totalCases:10,aggregate:{progress:{completed:1,total:10,percent:10}}}})
- assert.equal(cases.completed,3);assert.equal(cases.percent,30,'Verified Runner progress can advance ahead of a stale aggregate')
- assert.equal(observedProgress({operation:'evaluation',observation:{completedCases:2,totalCases:10,aggregate:{progress:{completed:4,total:10}}}}).completed,4,'A lagging detail cannot hide newer verified aggregate progress')
- assert.equal(observedProgress({operation:'evaluation',observation:{state:'completed',completedCases:3,totalCases:10,aggregate:{progress:{completed:4,total:10}}}}).completed,3,'A final native receipt remains authoritative')
+test('task center uses only measured progress and scoped asset identities', async () => {
+  const {
+    category,
+    rowSummary,
+    showProgress,
+    observedProgress,
+    taskRows,
+    deploymentLifetime,
+    requestedRun,
+    listPage,
+  } = await import('../src/ui/task-center-model.ts')
+  const loaded = Array.from({ length: 33 }, (_, id) => ({ id }))
+  assert.deepEqual(
+    listPage(loaded, 1, 10).items,
+    loaded.slice(0, 10),
+    'Cloud page size does not dictate rendered row count',
+  )
+  assert.deepEqual(listPage(loaded, 4, 10), {
+    index: 4,
+    pages: 4,
+    start: 31,
+    end: 33,
+    items: loaded.slice(30),
+  })
+  assert.equal(listPage(loaded, 4, 20).index, 2, 'Changing count or page size clamps to a real display page')
+  assert.deepEqual(listPage([], 4, 10), { index: 1, pages: 1, start: 0, end: 0, items: [] })
+  const { consoleRecord } = await import('../src/ui/records.ts')
+  const { managementReceipt } = await import('../src/ui/visual-model.ts')
+  const invite = { projectId: 'p', operation: 'member-invite', observation: { accepted: false } }
+  assert.deepEqual(managementReceipt('p', invite, undefined), invite.observation)
+  assert.equal(managementReceipt('other', invite, undefined), undefined)
+  for (const operation of ['stop-deployment', 'token-issue', 'token-revoke']) {
+    assert.equal(
+      managementReceipt('p', { projectId: 'p', operation, observation: { receiptRef: 'scoped' } }, undefined),
+      undefined,
+    )
+  }
+  assert.equal(
+    managementReceipt('other', undefined, { projectId: 'p', observation: invite.observation }),
+    undefined,
+    'A late receipt stays bound to its original project',
+  )
+  assert.deepEqual(
+    managementReceipt('p', { operation: 'project-create', observation: { projectId: 'p' } }, undefined),
+    { projectId: 'p' },
+  )
+  const { operationMessage, trainingReview } = await import('../src/ui/operation-feedback.ts')
+  assert.match(
+    operationMessage('posttrain_training_submit', { phase: 'unknown', lastError: 'internal_error' }),
+    /待核对/,
+  )
+  assert.match(operationMessage('posttrain_cloud_execute', { phase: 'failed' }), /未完成/)
+  const now = Date.parse('2026-12-08T12:00:00Z')
+  assert.equal(
+    deploymentLifetime(
+      { queue: { requestExpiresAt: '2026-12-08T12:10:00Z', estimatedWaitSeconds: 1142 } },
+      now,
+    ).atRisk,
+    true,
+  )
+  assert.equal(deploymentLifetime({}, now).remaining, null)
+  const linked = {
+    refs: {
+      cloud: [
+        { operation: 'deployment', runId: 'new-service', projectId: 'p', phase: 'ready' },
+        { operation: 'evaluation', runId: 'new-evaluation', projectId: 'p', phase: 'prepared' },
+      ],
+    },
+  }
+  assert.equal(requestedRun(linked, 'p', 'new-service').area, 'models')
+  assert.equal(requestedRun(linked, 'p', 'new-evaluation').area, 'evaluation')
+  assert.equal(requestedRun(linked, 'other', 'new-service'), undefined)
+  const assets = [
+    {
+      kind: 'dataset',
+      projectId: 'p',
+      id: 'dataset',
+      remoteId: 'dataset',
+      phase: 'ready',
+      samples: 16,
+      format: 'alpaca-sft-v1',
+    },
+  ]
+  assert.equal(category('data', { kind: 'upload', format: 'benchmark-cases-v1' }), 'benchmark')
+  assert.equal(category('data', { kind: 'upload', purpose: 'evaluation' }), 'benchmark')
+  assert.equal(category('data', { operation: 'freeze-benchmark' }), 'cloud')
+  assert.equal(category('models', { operation: 'artifact-download' }), 'imports')
+  assert.match(
+    rowSummary({ kind: 'model', sourceJobId: '06e97c8c-test' }, (s) => s),
+    /06e97c8c/,
+  )
+  assert.match(
+    rowSummary({ operation: 'evaluation', score: 0, completedCases: 0, totalCases: 10 }, (s) => s),
+    /0 \/ 10/,
+  )
+  const invalid = taskRows(
+    {
+      refs: {
+        training: [{ kind: 'upload', projectId: 'p', runId: 'local', datasetId: 'dataset', phase: 'ready' }],
+      },
+    },
+    'p',
+    'data',
+    assets.map((a) => ({ ...a, phase: 'invalid' })),
+  )
+  assert.equal(invalid[0].phase, 'invalid')
+  const merged = taskRows(
+    {
+      refs: {
+        training: [
+          {
+            kind: 'upload',
+            projectId: 'p',
+            runId: 'local',
+            remoteId: 'upload-job',
+            datasetId: 'dataset',
+            phase: 'ready',
+          },
+        ],
+      },
+    },
+    'p',
+    'data',
+    assets,
+  )
+  assert.equal(merged.length, 1)
+  assert.equal(merged[0].samples, 16)
+  assert.equal(merged[0].runId, 'local')
+  assert.equal(merged[0].remoteId, 'upload-job')
+  assert.equal(
+    taskRows(
+      {
+        refs: {
+          training: [
+            {
+              kind: 'upload',
+              projectId: 'p',
+              runId: 'direct',
+              remoteId: null,
+              datasetId: 'dataset',
+              phase: 'ready',
+            },
+          ],
+        },
+      },
+      'p',
+      'data',
+      assets,
+    ).length,
+    1,
+    'Direct uploads merge by their confirmed dataset even without an upload job',
+  )
+  assert.equal(
+    taskRows(
+      {
+        refs: {
+          training: [{ kind: 'upload', projectId: 'p', runId: 'unknown', phase: 'unknown', name: 'same' }],
+        },
+      },
+      'p',
+      'data',
+      assets,
+    ).length,
+    2,
+  )
+  const blocked = { revision: 3, phase: 'blocked', blockers: ['Model unavailable'], missing: [], checks: [] }
+  assert.match(operationMessage('posttrain_plan', { structured: blocked }), /未通过/)
+  assert.doesNotMatch(operationMessage('posttrain_plan', { structured: blocked }), /操作已完成|进度跟踪/)
+  const workspace = {
+    tool: 'posttrain_plan',
+    dirty: false,
+    planRevision: 3,
+    lastResult: { structured: blocked },
+  }
+  assert.equal(trainingReview({ plan: blocked }, workspace).phase, 'blocked')
+  assert.equal(trainingReview({ plan: blocked }, workspace).canConfirm, false)
+  const passed = { ...blocked, revision: 4, phase: 'draft-ready', blockers: [] }
+  workspace.planRevision = 4
+  workspace.lastResult = { structured: passed }
+  assert.equal(trainingReview({ plan: passed }, workspace).canConfirm, true)
+  assert.equal(trainingReview({ plan: blocked }, workspace).phase, 'syncing')
+  assert.equal(trainingReview({ plan: { ...passed, revision: 5 } }, workspace).canConfirm, false)
+  assert.equal(trainingReview({ plan: passed }, { ...workspace, dirty: true }).phase, 'changed')
+  const { activeStates, heartbeatActive } = await import('../src/ui/task-center-model.ts')
+  const { mergeTrainingObservation } = await import('../src/training/live-observation.ts')
+  assert.equal(activeStates.has('pending'), true, 'Pending is an observed, polling state')
+  for (const state of ['pending', 'queued', 'accepted', 'waiting_resources'])
+    assert.equal(heartbeatActive(state), false, 'Waiting states keep polling without a heartbeat')
+  assert.equal(heartbeatActive('running', 'waiting_resources'), false)
+  assert.equal(heartbeatActive('running', 'training'), true)
+  assert.equal(heartbeatActive('succeeded', 'ready'), false)
+  let observation = {
+    id: 'job',
+    round_id: 'round',
+    attempt_id: 'attempt',
+    state: 'running',
+    progress: { global_step: 2, total_steps: 50 },
+    trainer_summary: {
+      global_step: 2,
+      last_loss: 1.5,
+      trend: [
+        { step: 1, loss: 2 },
+        { step: 2, loss: 1.5 },
+      ],
+    },
+    aggregate: { progress: { completed: null, total: 50, percent: null } },
+  }
+  observation = mergeTrainingObservation(undefined, observation)
+  assert.equal(
+    observedProgress({ kind: 'training', observation }).percent,
+    4,
+    'Null aggregate values cannot hide real detailed counters',
+  )
+  observation = mergeTrainingObservation(observation, {
+    ...observation,
+    trainer_summary: { global_step: 3, last_loss: 0, trend: [{ step: 3, loss: 0 }] },
+    progress: { global_step: 3, total_steps: 50 },
+  })
+  assert.equal(observation.trainer_summary.trend.length, 3, 'Rolling API windows accumulate actual history')
+  assert.equal(observation.trainer_summary.last_loss, 0, 'A real zero loss is not missing')
+  observation = mergeTrainingObservation(
+    observation,
+    { ...observation, trainer_summary: null, progress: { global_step: null, total_steps: 50 } },
+    {
+      jobId: 'job',
+      roundId: 'round',
+      attemptId: 'attempt',
+      telemetry: {
+        phases: {
+          trainer_step_observed: {
+            timestamp: '2026-12-08T08:00:01Z',
+            details: { global_step: 4, loss: 0.8, epoch: 0.08 },
+          },
+        },
+      },
+    },
+  )
+  assert.equal(observedProgress({ kind: 'training', observation }).percent, 8)
+  assert.equal(observation.trainer_summary.trend.length, 4)
+  const metrics = mergeTrainingObservation(undefined, {
+    id: 'job',
+    state: 'running',
+    phase: 'training',
+    round_id: null,
+    attempt_id: null,
+    trainer_summary: { global_step: 7, epoch: 0.14, trend: [] },
+    progress: { global_step: null, total_steps: null },
+    aggregate: {
+      workloadId: 'job',
+      kind: 'training',
+      progress: { completed: null, total: null },
+      metrics: [
+        { name: 'train/loss', value: 0.75, step: 7, observedAt: null },
+        { name: 'gpu.utilization', value: 80, step: 90 },
+      ],
+    },
+    telemetry: { phases: { trainer_plan_observed: { details: { total_steps: 50 } } } },
+  })
+  assert.ok(
+    Math.abs(metrics.progress.percent - 14) < 1e-9,
+    'A real aggregate Trainer sample and planned total yield live progress',
+  )
+  assert.deepEqual(metrics.trainer_summary.trend, [{ step: 7, loss: 0.75 }])
+  assert.equal(
+    metrics.trainer_summary.epoch,
+    0.14,
+    'An aggregate Loss at the same step must preserve the detailed Trainer epoch',
+  )
+  const native = mergeTrainingObservation(undefined, {
+    id: 'job',
+    aggregate: {
+      workloadId: 'job',
+      kind: 'training',
+      progress: { completed: 2, total: 50 },
+      lossSeries: [
+        { step: 1, value: 1.2, observedAt: '2026-12-10T00:00:01Z', source: 'native_workflow_logs' },
+        { step: 2, value: 0, observedAt: '2026-12-10T00:00:02Z', source: 'native_workflow_logs' },
+      ],
+    },
+  })
+  assert.deepEqual(
+    native.trainer_summary.trend.map((p) => [p.step, p.loss]),
+    [
+      [1, 1.2],
+      [2, 0],
+    ],
+    'Native rolling Loss must render before final Trainer summaries',
+  )
+  const growing = mergeTrainingObservation(native, {
+    id: 'job',
+    aggregate: {
+      workloadId: 'job',
+      kind: 'training',
+      lossSeries: [
+        { step: 3, value: 0.8, observedAt: '2026-12-10T00:00:03Z', source: 'native_workflow_logs' },
+      ],
+    },
+  })
+  assert.deepEqual(
+    growing.trainer_summary.trend.map((p) => p.step),
+    [1, 2, 3],
+  )
+  assert.equal(growing.trainer_summary.last_loss, 0.8)
+  assert.equal(growing.trainer_summary.log_updated_at, '2026-12-10T00:00:03Z')
+  const selectedAttempt = mergeTrainingObservation(undefined, {
+    id: 'job',
+    round_id: 'old',
+    attempt_id: 'old',
+    aggregateCurrent: false,
+    aggregate: growing.aggregate,
+  })
+  assert.equal(
+    selectedAttempt.trainer_summary,
+    null,
+    'Current native samples never appear in a selected historical attempt',
+  )
+  const differentJob = mergeTrainingObservation(growing, {
+    id: 'other',
+    aggregate: { workloadId: 'job', kind: 'training', lossSeries: growing.aggregate.lossSeries },
+  })
+  assert.equal(differentJob.trainer_summary, null)
+  const cases = observedProgress({
+    operation: 'evaluation',
+    observation: {
+      completedCases: 3,
+      totalCases: 10,
+      aggregate: { progress: { completed: 1, total: 10, percent: 10 } },
+    },
+  })
+  assert.equal(cases.completed, 3)
+  assert.equal(cases.percent, 30, 'Verified Runner progress can advance ahead of a stale aggregate')
+  assert.equal(
+    observedProgress({
+      operation: 'evaluation',
+      observation: {
+        completedCases: 2,
+        totalCases: 10,
+        aggregate: { progress: { completed: 4, total: 10 } },
+      },
+    }).completed,
+    4,
+    'A lagging detail cannot hide newer verified aggregate progress',
+  )
+  assert.equal(
+    observedProgress({
+      operation: 'evaluation',
+      observation: {
+        state: 'completed',
+        completedCases: 3,
+        totalCases: 10,
+        aggregate: { progress: { completed: 4, total: 10 } },
+      },
+    }).completed,
+    3,
+    'A final native receipt remains authoritative',
+  )
 
- const ahead=mergeTrainingObservation(metrics,{...metrics,aggregate:{workloadId:'job',kind:'training',progress:{completed:9,total:50,unit:'steps'}}})
- assert.equal(ahead.progress.global_step,9,'Fresh aggregate counters must advance even while the detailed Trainer snapshot lags')
- assert.equal(ahead.trainer_summary.last_loss,0.75,'Advancing a counter must not fabricate a new Loss sample')
- const countOnly=mergeTrainingObservation(undefined,{id:'job',telemetry:{phases:{trainer_step_observed:{details:{global_step:50,total_steps:50}}}}})
- assert.equal(countOnly.samples_retained,false,'No Loss sample must not be labelled as retained Loss')
- assert.equal(countOnly.trainer_summary.trend.length,0)
- const noStep=mergeTrainingObservation(undefined,{id:'job',aggregate:{metrics:[{name:'train/loss',value:0.8}]}})
- assert.equal(noStep.trainer_summary,null,'A Loss without a step is not assigned an invented chart position')
- const wrong=mergeTrainingObservation(undefined,{id:'job',round_id:'round',attempt_id:'attempt',attempts:[{},{}]},{jobId:'other',items:[{step:8,details:{loss:0.1}}]})
- assert.equal(wrong.trainer_summary,null,'Another job cannot supply metrics')
- const lagged=mergeTrainingObservation(observation,{...observation,trainer_summary:null,phase:'training',progress:{global_step:0,total_steps:50}},{jobId:'job',roundId:'round',attemptId:'attempt',items:[{step:5,timestamp:'2026-12-08T08:00:02Z',details:{loss:0.7}}]})
- assert.equal(lagged.progress.global_step,5,'An initialized counter cannot hide a newer measured log step')
- assert.equal(lagged.trainer_summary.trend.length,5,'A lagging counter does not clear same-attempt history')
- const staleSummary=mergeTrainingObservation(observation,{...observation,phase:'training',progress:{global_step:2,total_steps:50},trainer_summary:{global_step:2,last_loss:1.5,trend:[{step:2,loss:1.5}]}})
- assert.equal(staleSummary.progress.global_step,4);assert.equal(staleSummary.trainer_summary.last_loss,0.8,'A lagging summary cannot replace a newer measured Loss')
- const wrongAttempt=mergeTrainingObservation(undefined,{id:'job',round_id:'round',attempt_id:'attempt',attempts:[{attempt_id:'attempt'}]},{jobId:'job',roundId:'round',attemptId:'other',items:[{step:9,details:{loss:0.1}}]})
- assert.equal(wrongAttempt.trainer_summary,null,'A mismatched log attempt cannot supply metrics')
- const counterOnly=mergeTrainingObservation(observation,{...observation,trainer_summary:null},{jobId:'job',roundId:'round',attemptId:'attempt',items:[{step:6,timestamp:'2026-12-08T08:00:03Z',details:{}}]})
- assert.equal(counterOnly.trainer_summary.log_updated_at,'2026-12-08T08:00:01Z','A step-only observation must not make an older Loss sample look fresh')
- const ambiguous=mergeTrainingObservation(undefined,{id:'job',round_id:'round',attempt_id:null,attempts:[{},{}]},{jobId:'job',roundId:'round',items:[{step:9,details:{loss:0.1}}]})
- assert.equal(ambiguous.trainer_summary,null,'Unscoped logs cannot join multiple attempts')
- const wrongSummary=mergeTrainingObservation(undefined,{id:'job',attempt_id:'attempt',attempts:[{attempt_id:'other',trainer_summary:{global_step:3,last_loss:0.1}}]})
- assert.equal(wrongSummary.trainer_summary,null,'A sole mismatched attempt summary is not current evidence')
- const next=mergeTrainingObservation(observation,{id:'job',round_id:'new-round',attempt_id:'new-attempt',progress:{global_step:1,total_steps:10},trainer_summary:{global_step:1,last_loss:2,trend:[{step:1,loss:2}]}})
- assert.equal(next.trainer_summary.trend.length,1,'Separate attempts never share a Loss curve')
- const retained=mergeTrainingObservation(observation,{...observation,trainer_summary:null,progress:{global_step:null,total_steps:50}})
- assert.equal(retained.samples_retained,true);assert.equal(retained.trainer_summary.trend.length,4)
- assert.equal(observedProgress({kind:'training',phase:'running'}).percent,null)
- for(const state of ['ready','expired','succeeded','failed','cancelled','unknown'])assert.equal(showProgress(state,false,{percent:null}),false)
- assert.equal(showProgress('running',false,{percent:null}),true)
- assert.equal(showProgress('running',true,{percent:null}),false)
- assert.equal(showProgress('succeeded',true,{percent:100}),true)
- assert.equal(showProgress('expired',true,{percent:40}),false)
- assert.equal(observedProgress({observation:{progress:{completed:0,total:80}}}).percent,0)
- assert.equal(observedProgress({observation:{progress:{completed:4,total:0}}}).percent,null)
- const rows=taskRows({refs:{training:[{kind:'training',runId:'local',remoteId:'remote',projectId:'A'}]}},'A','training',[{kind:'training',id:'remote'}])
- assert.equal(rows.length,1)
- assert.equal(taskRows({refs:{training:[{kind:'training',runId:'other',projectId:'B'}]}},'A','training',[]).length,0)
- const record=consoleRecord({id:'synthetic',kind:'upload',phase:'uploading',spec:{size:128,path:'/private/file',projectId:'A'},transferredBytes:0,observation:{token:'private',signedUrl:'https://private'}})
- assert.equal(record.progress.percent,0)
- assert.doesNotMatch(JSON.stringify(record),/private|signedUrl|token/)
+  const ahead = mergeTrainingObservation(metrics, {
+    ...metrics,
+    aggregate: { workloadId: 'job', kind: 'training', progress: { completed: 9, total: 50, unit: 'steps' } },
+  })
+  assert.equal(
+    ahead.progress.global_step,
+    9,
+    'Fresh aggregate counters must advance even while the detailed Trainer snapshot lags',
+  )
+  assert.equal(
+    ahead.trainer_summary.last_loss,
+    0.75,
+    'Advancing a counter must not fabricate a new Loss sample',
+  )
+  const countOnly = mergeTrainingObservation(undefined, {
+    id: 'job',
+    telemetry: { phases: { trainer_step_observed: { details: { global_step: 50, total_steps: 50 } } } },
+  })
+  assert.equal(countOnly.samples_retained, false, 'No Loss sample must not be labelled as retained Loss')
+  assert.equal(countOnly.trainer_summary.trend.length, 0)
+  const noStep = mergeTrainingObservation(undefined, {
+    id: 'job',
+    aggregate: { metrics: [{ name: 'train/loss', value: 0.8 }] },
+  })
+  assert.equal(
+    noStep.trainer_summary,
+    null,
+    'A Loss without a step is not assigned an invented chart position',
+  )
+  const wrong = mergeTrainingObservation(
+    undefined,
+    { id: 'job', round_id: 'round', attempt_id: 'attempt', attempts: [{}, {}] },
+    { jobId: 'other', items: [{ step: 8, details: { loss: 0.1 } }] },
+  )
+  assert.equal(wrong.trainer_summary, null, 'Another job cannot supply metrics')
+  const lagged = mergeTrainingObservation(
+    observation,
+    {
+      ...observation,
+      trainer_summary: null,
+      phase: 'training',
+      progress: { global_step: 0, total_steps: 50 },
+    },
+    {
+      jobId: 'job',
+      roundId: 'round',
+      attemptId: 'attempt',
+      items: [{ step: 5, timestamp: '2026-12-08T08:00:02Z', details: { loss: 0.7 } }],
+    },
+  )
+  assert.equal(lagged.progress.global_step, 5, 'An initialized counter cannot hide a newer measured log step')
+  assert.equal(
+    lagged.trainer_summary.trend.length,
+    5,
+    'A lagging counter does not clear same-attempt history',
+  )
+  const staleSummary = mergeTrainingObservation(observation, {
+    ...observation,
+    phase: 'training',
+    progress: { global_step: 2, total_steps: 50 },
+    trainer_summary: { global_step: 2, last_loss: 1.5, trend: [{ step: 2, loss: 1.5 }] },
+  })
+  assert.equal(staleSummary.progress.global_step, 4)
+  assert.equal(
+    staleSummary.trainer_summary.last_loss,
+    0.8,
+    'A lagging summary cannot replace a newer measured Loss',
+  )
+  const wrongAttempt = mergeTrainingObservation(
+    undefined,
+    { id: 'job', round_id: 'round', attempt_id: 'attempt', attempts: [{ attempt_id: 'attempt' }] },
+    { jobId: 'job', roundId: 'round', attemptId: 'other', items: [{ step: 9, details: { loss: 0.1 } }] },
+  )
+  assert.equal(wrongAttempt.trainer_summary, null, 'A mismatched log attempt cannot supply metrics')
+  const counterOnly = mergeTrainingObservation(
+    observation,
+    { ...observation, trainer_summary: null },
+    {
+      jobId: 'job',
+      roundId: 'round',
+      attemptId: 'attempt',
+      items: [{ step: 6, timestamp: '2026-12-08T08:00:03Z', details: {} }],
+    },
+  )
+  assert.equal(
+    counterOnly.trainer_summary.log_updated_at,
+    '2026-12-08T08:00:01Z',
+    'A step-only observation must not make an older Loss sample look fresh',
+  )
+  const ambiguous = mergeTrainingObservation(
+    undefined,
+    { id: 'job', round_id: 'round', attempt_id: null, attempts: [{}, {}] },
+    { jobId: 'job', roundId: 'round', items: [{ step: 9, details: { loss: 0.1 } }] },
+  )
+  assert.equal(ambiguous.trainer_summary, null, 'Unscoped logs cannot join multiple attempts')
+  const wrongSummary = mergeTrainingObservation(undefined, {
+    id: 'job',
+    attempt_id: 'attempt',
+    attempts: [{ attempt_id: 'other', trainer_summary: { global_step: 3, last_loss: 0.1 } }],
+  })
+  assert.equal(
+    wrongSummary.trainer_summary,
+    null,
+    'A sole mismatched attempt summary is not current evidence',
+  )
+  const next = mergeTrainingObservation(observation, {
+    id: 'job',
+    round_id: 'new-round',
+    attempt_id: 'new-attempt',
+    progress: { global_step: 1, total_steps: 10 },
+    trainer_summary: { global_step: 1, last_loss: 2, trend: [{ step: 1, loss: 2 }] },
+  })
+  assert.equal(next.trainer_summary.trend.length, 1, 'Separate attempts never share a Loss curve')
+  const retained = mergeTrainingObservation(observation, {
+    ...observation,
+    trainer_summary: null,
+    progress: { global_step: null, total_steps: 50 },
+  })
+  assert.equal(retained.samples_retained, true)
+  assert.equal(retained.trainer_summary.trend.length, 4)
+  assert.equal(observedProgress({ kind: 'training', phase: 'running' }).percent, null)
+  for (const state of ['ready', 'expired', 'succeeded', 'failed', 'cancelled', 'unknown'])
+    assert.equal(showProgress(state, false, { percent: null }), false)
+  assert.equal(showProgress('running', false, { percent: null }), true)
+  assert.equal(showProgress('running', true, { percent: null }), false)
+  assert.equal(showProgress('succeeded', true, { percent: 100 }), true)
+  assert.equal(showProgress('expired', true, { percent: 40 }), false)
+  assert.equal(observedProgress({ observation: { progress: { completed: 0, total: 80 } } }).percent, 0)
+  assert.equal(observedProgress({ observation: { progress: { completed: 4, total: 0 } } }).percent, null)
+  const rows = taskRows(
+    { refs: { training: [{ kind: 'training', runId: 'local', remoteId: 'remote', projectId: 'A' }] } },
+    'A',
+    'training',
+    [{ kind: 'training', id: 'remote' }],
+  )
+  assert.equal(rows.length, 1)
+  assert.equal(
+    taskRows(
+      { refs: { training: [{ kind: 'training', runId: 'other', projectId: 'B' }] } },
+      'A',
+      'training',
+      [],
+    ).length,
+    0,
+  )
+  const record = consoleRecord({
+    id: 'synthetic',
+    kind: 'upload',
+    phase: 'uploading',
+    spec: { size: 128, path: '/private/file', projectId: 'A' },
+    transferredBytes: 0,
+    observation: { token: 'private', signedUrl: 'https://private' },
+  })
+  assert.equal(record.progress.percent, 0)
+  assert.doesNotMatch(JSON.stringify(record), /private|signedUrl|token/)
 })
 
-
-test('platform historical training outputs resolve without local records and reject stale or mismatched results',async()=>{
- const {collectTrainingOutputs,resultOutputId}=await import('../src/ui/training-result-link.ts')
- const {deploymentModels}=await import('../src/ui/model-identity.ts')
- const project='11111111-1111-4111-8111-111111111111',model='22222222-2222-4222-8222-222222222222',job='33333333-3333-4333-8333-333333333333',other='44444444-4444-4444-8444-444444444444'
- const receipt={kind:'manifest-receipt',versionId:model}
- assert.equal(resultOutputId(receipt,job),model)
- assert.equal(resultOutputId({kind:'training-result',jobId:job,platform:{model_version_id:model}},job),model)
- assert.throws(()=>resultOutputId({kind:'training-result',jobId:other,platform:{model_version_id:model}},job),/UPSTREAM_JOB_MISMATCH/)
- assert.throws(()=>resultOutputId({kind:'manifest-receipt',versionId:job.slice(0,8)},job),/TRAINING_OUTPUT_UNAVAILABLE/)
- const row={projectId:project,kind:'training',phase:'succeeded',remoteId:job,name:'Same name',datasetName:'Same data'},outputs=[],cache=new Map()
- await collectTrainingOutputs([row,{...row,runId:'duplicate-local'},{...row,projectId:other},{...row,remoteId:other,phase:'running'}],project,async(name,args)=>{assert.equal(name,'read_training_result');assert.deepEqual(args,{projectId:project,jobId:job});return receipt},cache,()=>true,r=>outputs.push(r))
- assert.equal(outputs.length,1);assert.equal(outputs[0].outputModelId,model)
- const state={refs:{training:[]},trainingOutputs:outputs,catalogs:[{query:'list_project_models',args:{projectId:project},value:{items:[{id:model,name:'Unrelated display name',ready_at:'2026-12-09'}]}}]}
- assert.equal(deploymentModels(state,project)[0].source,'平台训练产物')
- assert.equal(deploymentModels(state,project)[0].training.remoteId,job,'Provenance follows the result ID, never the model name')
- assert.equal(deploymentModels({...state,trainingOutputs:outputs.map(r=>({...r,projectId:other}))},project)[0].training,undefined)
- let now=1000,failed=true;const missing=[],negative=new Map()
- const query=async()=>{if(failed)throw Error('not published');return receipt}
- await collectTrainingOutputs([row],project,query,negative,()=>true,r=>missing.push(r),()=>now)
- assert.equal(missing.at(-1).outputState,'unavailable');failed=false
- await collectTrainingOutputs([row],project,query,negative,()=>true,r=>missing.push(r),()=>now)
- assert.equal(missing.at(-1).outputModelId,undefined,'Negative results observe a retry delay')
- now+=30000;await collectTrainingOutputs([row],project,query,negative,()=>true,r=>missing.push(r),()=>now)
- assert.equal(missing.at(-1).outputModelId,model)
- let valid=true;const releases=[],dispatched=[],stale=[]
- const jobs=Array.from({length:5},(_,i)=>({...row,remoteId:`00000000-0000-4000-8000-${String(i+1).padStart(12,'0')}`}))
- const pending=collectTrainingOutputs(jobs,project,async(_name,args)=>{dispatched.push(args.jobId);return new Promise(resolve=>releases.push(()=>resolve(receipt)))},new Map(),()=>valid,r=>stale.push(r))
- assert.equal(releases.length,3,'At most three historical result reads run concurrently')
- valid=false;releases.forEach(release=>release());await pending
- assert.equal(stale.length,0,'A context change rejects completed old reads');assert.equal(dispatched.length,3,'A context change stops dispatch of queued jobs')
+test('platform historical training outputs resolve without local records and reject stale or mismatched results', async () => {
+  const { collectTrainingOutputs, resultOutputId } = await import('../src/ui/training-result-link.ts')
+  const { deploymentModels } = await import('../src/ui/model-identity.ts')
+  const project = '11111111-1111-4111-8111-111111111111',
+    model = '22222222-2222-4222-8222-222222222222',
+    job = '33333333-3333-4333-8333-333333333333',
+    other = '44444444-4444-4444-8444-444444444444'
+  const receipt = { kind: 'manifest-receipt', versionId: model }
+  assert.equal(resultOutputId(receipt, job), model)
+  assert.equal(
+    resultOutputId({ kind: 'training-result', jobId: job, platform: { model_version_id: model } }, job),
+    model,
+  )
+  assert.throws(
+    () =>
+      resultOutputId({ kind: 'training-result', jobId: other, platform: { model_version_id: model } }, job),
+    /UPSTREAM_JOB_MISMATCH/,
+  )
+  assert.throws(
+    () => resultOutputId({ kind: 'manifest-receipt', versionId: job.slice(0, 8) }, job),
+    /TRAINING_OUTPUT_UNAVAILABLE/,
+  )
+  const row = {
+      projectId: project,
+      kind: 'training',
+      phase: 'succeeded',
+      remoteId: job,
+      name: 'Same name',
+      datasetName: 'Same data',
+    },
+    outputs = [],
+    cache = new Map()
+  await collectTrainingOutputs(
+    [
+      row,
+      { ...row, runId: 'duplicate-local' },
+      { ...row, projectId: other },
+      { ...row, remoteId: other, phase: 'running' },
+    ],
+    project,
+    async (name, args) => {
+      assert.equal(name, 'read_training_result')
+      assert.deepEqual(args, { projectId: project, jobId: job })
+      return receipt
+    },
+    cache,
+    () => true,
+    (r) => outputs.push(r),
+  )
+  assert.equal(outputs.length, 1)
+  assert.equal(outputs[0].outputModelId, model)
+  const state = {
+    refs: { training: [] },
+    trainingOutputs: outputs,
+    catalogs: [
+      {
+        query: 'list_project_models',
+        args: { projectId: project },
+        value: { items: [{ id: model, name: 'Unrelated display name', ready_at: '2026-12-09' }] },
+      },
+    ],
+  }
+  assert.equal(deploymentModels(state, project)[0].source, '平台训练产物')
+  assert.equal(
+    deploymentModels(state, project)[0].training.remoteId,
+    job,
+    'Provenance follows the result ID, never the model name',
+  )
+  assert.equal(
+    deploymentModels(
+      { ...state, trainingOutputs: outputs.map((r) => ({ ...r, projectId: other })) },
+      project,
+    )[0].training,
+    undefined,
+  )
+  let now = 1000,
+    failed = true
+  const missing = [],
+    negative = new Map()
+  const query = async () => {
+    if (failed) throw Error('not published')
+    return receipt
+  }
+  await collectTrainingOutputs(
+    [row],
+    project,
+    query,
+    negative,
+    () => true,
+    (r) => missing.push(r),
+    () => now,
+  )
+  assert.equal(missing.at(-1).outputState, 'unavailable')
+  failed = false
+  await collectTrainingOutputs(
+    [row],
+    project,
+    query,
+    negative,
+    () => true,
+    (r) => missing.push(r),
+    () => now,
+  )
+  assert.equal(missing.at(-1).outputModelId, undefined, 'Negative results observe a retry delay')
+  now += 30000
+  await collectTrainingOutputs(
+    [row],
+    project,
+    query,
+    negative,
+    () => true,
+    (r) => missing.push(r),
+    () => now,
+  )
+  assert.equal(missing.at(-1).outputModelId, model)
+  let valid = true
+  const releases = [],
+    dispatched = [],
+    stale = []
+  const jobs = Array.from({ length: 5 }, (_, i) => ({
+    ...row,
+    remoteId: `00000000-0000-4000-8000-${String(i + 1).padStart(12, '0')}`,
+  }))
+  const pending = collectTrainingOutputs(
+    jobs,
+    project,
+    async (_name, args) => {
+      dispatched.push(args.jobId)
+      return new Promise((resolve) => releases.push(() => resolve(receipt)))
+    },
+    new Map(),
+    () => valid,
+    (r) => stale.push(r),
+  )
+  assert.equal(releases.length, 3, 'At most three historical result reads run concurrently')
+  valid = false
+  for (const release of releases) release()
+  await pending
+  assert.equal(stale.length, 0, 'A context change rejects completed old reads')
+  assert.equal(dispatched.length, 3, 'A context change stops dispatch of queued jobs')
 })
 
-test('transient login reads retain verified status, bound retries and discard late or disposed responses',async()=>{
- const requests=[],timers=new Map();let next=0
- const monitor=createLoginMonitor(()=>new Promise((resolve,reject)=>requests.push({resolve,reject})),{setTimer:(fn,delay)=>{const id=++next;timers.set(id,{fn,delay});return id},clearTimer:id=>timers.delete(id)})
- const run=delay=>{const found=[...timers].find(([,timer])=>timer.delay===delay);assert.ok(found,`Missing timer ${delay}`);timers.delete(found[0]);found[1].fn()}
- const off=monitor.subscribe(()=>{}),offSecond=monitor.subscribe(()=>{})
- assert.equal(requests.length,1,'Both mounted views share one status read')
- const loggedIn={state:'authenticated',authenticated:true,epoch:'verified-login'}
- requests[0].resolve(loggedIn);await turn();assert.equal(monitor.getSnapshot().status.authenticated,true)
- monitor.refresh();assert.ok([...timers.values()].some(timer=>timer.delay===15000),'Allow a slow status read during an authenticated operation');requests[1].reject(Error('connection lost'));await turn()
- assert.equal(monitor.getSnapshot().failed,true);assert.equal(monitor.getSnapshot().status.epoch,'verified-login')
- monitor.refresh();run(8000);assert.equal(monitor.getSnapshot().failed,true)
- monitor.refresh();const count=requests.length;monitor.refresh();assert.equal(requests.length,count,'At most two native reads remain outstanding')
- requests[3].resolve(loggedIn);await turn();assert.equal(monitor.getSnapshot().failed,false)
- requests[2].resolve({state:'logged-out',authenticated:false});await turn();assert.equal(monitor.getSnapshot().status.authenticated,true,'An older delayed reply cannot overwrite a successful retry')
- monitor.refresh();requests[4].resolve({state:'logged-out',authenticated:false});await turn();assert.equal(monitor.getSnapshot().status.authenticated,false,'A current authoritative logout still revokes the UI login')
- monitor.refresh();monitor.accept({...loggedIn,epoch:'next-login'})
- requests[5].resolve(loggedIn);await turn();assert.equal(monitor.getSnapshot().status.epoch,'next-login')
- monitor.refresh();off();offSecond();requests[6].resolve(loggedIn);await turn();assert.equal(monitor.getSnapshot().status,undefined);assert.equal(timers.size,0)
+test('transient login reads retain verified status, bound retries and discard late or disposed responses', async () => {
+  const requests = [],
+    timers = new Map()
+  let next = 0
+  const monitor = createLoginMonitor(
+    () => new Promise((resolve, reject) => requests.push({ resolve, reject })),
+    {
+      setTimer: (fn, delay) => {
+        const id = ++next
+        timers.set(id, { fn, delay })
+        return id
+      },
+      clearTimer: (id) => timers.delete(id),
+    },
+  )
+  const run = (delay) => {
+    const found = [...timers].find(([, timer]) => timer.delay === delay)
+    assert.ok(found, `Missing timer ${delay}`)
+    timers.delete(found[0])
+    found[1].fn()
+  }
+  const off = monitor.subscribe(() => {}),
+    offSecond = monitor.subscribe(() => {})
+  assert.equal(requests.length, 1, 'Both mounted views share one status read')
+  const loggedIn = { state: 'authenticated', authenticated: true, epoch: 'verified-login' }
+  requests[0].resolve(loggedIn)
+  await turn()
+  assert.equal(monitor.getSnapshot().status.authenticated, true)
+  monitor.refresh()
+  assert.ok(
+    [...timers.values()].some((timer) => timer.delay === 15000),
+    'Allow a slow status read during an authenticated operation',
+  )
+  requests[1].reject(Error('connection lost'))
+  await turn()
+  assert.equal(monitor.getSnapshot().failed, true)
+  assert.equal(monitor.getSnapshot().status.epoch, 'verified-login')
+  monitor.refresh()
+  run(8000)
+  assert.equal(monitor.getSnapshot().failed, true)
+  monitor.refresh()
+  const count = requests.length
+  monitor.refresh()
+  assert.equal(requests.length, count, 'At most two native reads remain outstanding')
+  requests[3].resolve(loggedIn)
+  await turn()
+  assert.equal(monitor.getSnapshot().failed, false)
+  requests[2].resolve({ state: 'logged-out', authenticated: false })
+  await turn()
+  assert.equal(
+    monitor.getSnapshot().status.authenticated,
+    true,
+    'An older delayed reply cannot overwrite a successful retry',
+  )
+  monitor.refresh()
+  requests[4].resolve({ state: 'logged-out', authenticated: false })
+  await turn()
+  assert.equal(
+    monitor.getSnapshot().status.authenticated,
+    false,
+    'A current authoritative logout still revokes the UI login',
+  )
+  monitor.refresh()
+  monitor.accept({ ...loggedIn, epoch: 'next-login' })
+  requests[5].resolve(loggedIn)
+  await turn()
+  assert.equal(monitor.getSnapshot().status.epoch, 'next-login')
+  monitor.refresh()
+  off()
+  offSecond()
+  requests[6].resolve(loggedIn)
+  await turn()
+  assert.equal(monitor.getSnapshot().status, undefined)
+  assert.equal(timers.size, 0)
 })
 
-
-test('launch recovery ignores legacy receipts and resumes only opted-in system launches',async()=>{
- const previous=Object.getOwnPropertyDescriptor(globalThis,'window');Object.defineProperty(globalThis,'window',{value:{location:{href:'http://synthetic.test/'}},configurable:true});
- try{for(const launchProtocol of [undefined,'system-v1'])for(const state of ['completed','stopped','archived','awaiting-session']){
-  const calls=[],row={id:'historical-assist',workspaceId:'C',state,launchProtocol,launchPending:true,unread:false};
-  const ctx={availability:{getSnapshot:()=>({availability:'active'})},locale:{getSnapshot:()=> 'zh-CN'},
-   agnes:{workspace:{list:async()=>({items:[{available:true,name:'Post-training',path:'/synthetic'}]}),ensure:async()=>assert.fail('Existing project must be reused')},session:{list:async()=>({items:[{sessionId:'synthetic-chat'}]}),rename:async()=>{}},createSession:async options=>{calls.push(options);return {id:options.sessionKey,followUp:async()=>{}}}},
-   profile:{services:{query:async name=>name==='posttrain.assist.inbox'?{items:[row]}:{authenticated:true,epoch:'fixture'},effect:async()=>({state:'completed',output:{sessionId:'synthetic-chat',title:'Training · fixture',cwd:'/synthetic',agent:'@agh/posttrain-plugin#task-assistant'}})}}};
-  const stop=followAssistanceLaunches(ctx);
-  try{await new Promise(resolve=>setImmediate(resolve));assert.equal(calls.length,launchProtocol==='system-v1'&&!['stopped','archived'].includes(state)?1:0,state+' must not revive a legacy automatic launch')}
-  finally{stop()}
- }}finally{if(previous)Object.defineProperty(globalThis,'window',previous);else delete globalThis.window}
+test('launch recovery ignores legacy receipts and resumes only opted-in system launches', async () => {
+  const previous = Object.getOwnPropertyDescriptor(globalThis, 'window')
+  Object.defineProperty(globalThis, 'window', {
+    value: { location: { href: 'http://synthetic.test/' } },
+    configurable: true,
+  })
+  try {
+    for (const launchProtocol of [undefined, 'system-v1'])
+      for (const state of ['completed', 'stopped', 'archived', 'awaiting-session']) {
+        const calls = [],
+          row = {
+            id: 'historical-assist',
+            workspaceId: 'C',
+            state,
+            launchProtocol,
+            launchPending: true,
+            unread: false,
+          }
+        const ctx = {
+          availability: { getSnapshot: () => ({ availability: 'active' }) },
+          locale: { getSnapshot: () => 'zh-CN' },
+          agnes: {
+            workspace: {
+              list: async () => ({ items: [{ available: true, name: 'Post-training', path: '/synthetic' }] }),
+              ensure: async () => assert.fail('Existing project must be reused'),
+            },
+            session: {
+              list: async () => ({ items: [{ sessionId: 'synthetic-chat' }] }),
+              rename: async () => {},
+            },
+            createSession: async (options) => {
+              calls.push(options)
+              return { id: options.sessionKey, followUp: async () => {} }
+            },
+          },
+          profile: {
+            services: {
+              query: async (name) =>
+                name === 'posttrain.assist.inbox'
+                  ? { items: [row] }
+                  : { authenticated: true, epoch: 'fixture' },
+              effect: async () => ({
+                state: 'completed',
+                output: {
+                  sessionId: 'synthetic-chat',
+                  title: 'Training · fixture',
+                  cwd: '/synthetic',
+                  agent: '@agh/posttrain-plugin#task-assistant',
+                },
+              }),
+            },
+          },
+        }
+        const stop = followAssistanceLaunches(ctx)
+        try {
+          await new Promise((resolve) => setImmediate(resolve))
+          assert.equal(
+            calls.length,
+            launchProtocol === 'system-v1' && !['stopped', 'archived'].includes(state) ? 1 : 0,
+            state + ' must not revive a legacy automatic launch',
+          )
+        } finally {
+          stop()
+        }
+      }
+  } finally {
+    if (previous) Object.defineProperty(globalThis, 'window', previous)
+    else delete globalThis.window
+  }
 })
 
-
-test('terminal GPU checks recover delayed data, preserve history, stop at a finite budget and ignore disposed reads',async()=>{
- const {monitorTrainingGpu}=await import('../src/ui/training-gpu-state.ts')
- const flush=()=>new Promise(resolve=>setImmediate(resolve))
- const fake=()=>{let now=0,id=0,visible=true;const tasks=new Map();return {clock:{now:()=>now,visible:()=>visible,later:(fn,ms)=>{tasks.set(++id,{fn,at:now+ms});return id},cancel:key=>tasks.delete(key)},hide:()=>visible=false,show:()=>visible=true,async advance(ms){now+=ms;const due=[...tasks].filter(([,v])=>v.at<=now);for(const [id,v]of due){tasks.delete(id);v.fn()}await flush()}}}
- const samples={status:'ok',quality:'historical',source:'synthetic',latestSampleAt:'2026-01-01T00:00:00Z',devices:[{deviceRef:'gpu',metrics:{util_percent:[{at:'2026-01-01T00:00:00Z',value:0}]}}]}
- const empty={status:'unavailable',reasonCodes:['gpu_observation_pending'],devices:[]}
- let f=fake(),states=[],ready=false
- let stop=monitorTrainingGpu({terminal:true,budget:{reads:0},clock:f.clock,request:async()=>ready?samples:empty,publish:s=>states.push(s)})
- await flush();assert.equal(states.at(-1).retrying,true);ready=true;await f.advance(15000)
- assert.equal(states.at(-1).value.devices[0].metrics.util_percent[0].value,0,'A real zero sample is displayed after terminal recovery')
- assert.equal(states.at(-1).retrying,false);stop()
- f=fake();states=[];let budget={reads:0}
- stop=monitorTrainingGpu({terminal:true,budget,clock:f.clock,request:async()=>empty,publish:s=>states.push(s)})
- await flush();for(let i=0;i<21;i++)await f.advance(15000)
- assert.equal(budget.reads,20,'The terminal read budget is a bounded public behavior')
- assert.equal(states.at(-1).exhausted,true);stop()
- // Reopening a panel cannot silently reset the same stream budget.
- stop=monitorTrainingGpu({terminal:true,budget,clock:f.clock,request:async()=>assert.fail('Exhausted automatic budget must not issue another request'),publish:s=>states.push(s)})
- await flush();assert.equal(states.at(-1).exhausted,true);stop()
- f=fake();states=[];f.hide();budget={reads:0}
- stop=monitorTrainingGpu({terminal:true,budget,clock:f.clock,request:async()=>empty,publish:s=>states.push(s)})
- await f.advance(300001);assert.equal(budget.reads,0);assert.equal(states.at(-1).exhausted,true);stop()
- f=fake();states=[]
- stop=monitorTrainingGpu({terminal:true,budget:{reads:0},clock:f.clock,initial:samples,request:async()=>empty,publish:s=>states.push(s)})
- await flush();assert.equal(states.at(-1).value.retained,true);assert.equal(states.at(-1).value.latestSampleAt,samples.latestSampleAt);assert.equal(states.at(-1).value.devices[0].deviceRef,'gpu');stop()
- let release;states=[]
- stop=monitorTrainingGpu({terminal:false,budget:{reads:0},clock:f.clock,request:()=>new Promise(resolve=>release=resolve),publish:s=>states.push(s)})
- stop();release(samples);await flush();assert.equal(states.length,1);assert.equal(states[0].value,undefined,'A disposed request cannot publish into another task or panel')
+test('terminal GPU checks recover delayed data, preserve history, stop at a finite budget and ignore disposed reads', async () => {
+  const { monitorTrainingGpu } = await import('../src/ui/training-gpu-state.ts')
+  const flush = () => new Promise((resolve) => setImmediate(resolve))
+  const fake = () => {
+    let now = 0,
+      id = 0,
+      visible = true
+    const tasks = new Map()
+    return {
+      clock: {
+        now: () => now,
+        visible: () => visible,
+        later: (fn, ms) => {
+          tasks.set(++id, { fn, at: now + ms })
+          return id
+        },
+        cancel: (key) => tasks.delete(key),
+      },
+      hide: () => (visible = false),
+      show: () => (visible = true),
+      async advance(ms) {
+        now += ms
+        const due = [...tasks].filter(([, v]) => v.at <= now)
+        for (const [id, v] of due) {
+          tasks.delete(id)
+          v.fn()
+        }
+        await flush()
+      },
+    }
+  }
+  const samples = {
+    status: 'ok',
+    quality: 'historical',
+    source: 'synthetic',
+    latestSampleAt: '2026-01-01T00:00:00Z',
+    devices: [{ deviceRef: 'gpu', metrics: { util_percent: [{ at: '2026-01-01T00:00:00Z', value: 0 }] } }],
+  }
+  const empty = { status: 'unavailable', reasonCodes: ['gpu_observation_pending'], devices: [] }
+  let f = fake(),
+    states = [],
+    ready = false
+  let stop = monitorTrainingGpu({
+    terminal: true,
+    budget: { reads: 0 },
+    clock: f.clock,
+    request: async () => (ready ? samples : empty),
+    publish: (s) => states.push(s),
+  })
+  await flush()
+  assert.equal(states.at(-1).retrying, true)
+  ready = true
+  await f.advance(15000)
+  assert.equal(
+    states.at(-1).value.devices[0].metrics.util_percent[0].value,
+    0,
+    'A real zero sample is displayed after terminal recovery',
+  )
+  assert.equal(states.at(-1).retrying, false)
+  stop()
+  f = fake()
+  states = []
+  let budget = { reads: 0 }
+  stop = monitorTrainingGpu({
+    terminal: true,
+    budget,
+    clock: f.clock,
+    request: async () => empty,
+    publish: (s) => states.push(s),
+  })
+  await flush()
+  for (let i = 0; i < 21; i++) await f.advance(15000)
+  assert.equal(budget.reads, 20, 'The terminal read budget is a bounded public behavior')
+  assert.equal(states.at(-1).exhausted, true)
+  stop()
+  // Reopening a panel cannot silently reset the same stream budget.
+  stop = monitorTrainingGpu({
+    terminal: true,
+    budget,
+    clock: f.clock,
+    request: async () => assert.fail('Exhausted automatic budget must not issue another request'),
+    publish: (s) => states.push(s),
+  })
+  await flush()
+  assert.equal(states.at(-1).exhausted, true)
+  stop()
+  f = fake()
+  states = []
+  f.hide()
+  budget = { reads: 0 }
+  stop = monitorTrainingGpu({
+    terminal: true,
+    budget,
+    clock: f.clock,
+    request: async () => empty,
+    publish: (s) => states.push(s),
+  })
+  await f.advance(300001)
+  assert.equal(budget.reads, 0)
+  assert.equal(states.at(-1).exhausted, true)
+  stop()
+  f = fake()
+  states = []
+  stop = monitorTrainingGpu({
+    terminal: true,
+    budget: { reads: 0 },
+    clock: f.clock,
+    initial: samples,
+    request: async () => empty,
+    publish: (s) => states.push(s),
+  })
+  await flush()
+  assert.equal(states.at(-1).value.retained, true)
+  assert.equal(states.at(-1).value.latestSampleAt, samples.latestSampleAt)
+  assert.equal(states.at(-1).value.devices[0].deviceRef, 'gpu')
+  stop()
+  let release
+  states = []
+  stop = monitorTrainingGpu({
+    terminal: false,
+    budget: { reads: 0 },
+    clock: f.clock,
+    request: () => new Promise((resolve) => (release = resolve)),
+    publish: (s) => states.push(s),
+  })
+  stop()
+  release(samples)
+  await flush()
+  assert.equal(states.length, 1)
+  assert.equal(states[0].value, undefined, 'A disposed request cannot publish into another task or panel')
 })
 
-
-test('training receipt groups readable configuration and results without nesting definition lists',async()=>{
- const {TrainingReceipt}=await import('../src/ui/receipt-details.ts')
- const {renderToStaticMarkup}=createRequire(new URL('../../agnes-harness/packages/web/package.json',import.meta.url))('react-dom/server')
- const t=(v,vars={})=>v.replace(/\{(.*?)\}/g,(_,key)=>String(vars[key]))
- const {consoleRecord}=await import('../src/ui/records.ts')
- const record=consoleRecord({id:'synthetic',kind:'training',phase:'succeeded',spec:{projectId:'project',modelName:'<script>unsafe()</script>',trainingObjective:'sft',updateMethod:'lora',trainingOptions:{learning_rate:0,max_steps:50}},result:{versionId:'22222222-2222-4222-8222-222222222222',resourceReleased:false,receiptRef:'private-receipt'},observation:{trainer_summary:{effective_options:{max_steps:42}},telemetry:{source:'technical-event'}}})
- assert.equal(record.configuration.trainingObjective,'sft');assert.equal(record.configuration.updateMethod,'lora')
- const markup=renderToStaticMarkup(React.createElement(TrainingReceipt,{...record,t,locale:'zh-CN'}))
- const window=new Window();window.document.body.innerHTML=markup
- const root=window.document.querySelector('.pt-receipt')
- assert.equal(root.open,false)
- assert.match(root.textContent,/训练配置|结果回执/)
- assert.equal(root.querySelectorAll('dd dl').length,0,'Object groups never become a value column of another object')
- assert.match(root.textContent,/学习率0/,'A reported zero stays zero')
- assert.match(root.textContent,/实际生效参数最大训练步数42/,'Effective options remain separate from submitted options')
- assert.match(root.textContent,/资源已释放否/,'False release evidence is retained')
- assert.equal(root.querySelectorAll('script').length,0,'Business values render as text')
- assert.match(root.textContent,/<script>unsafe/)
- assert.equal(root.querySelector('button').getAttribute('aria-label'),'复制 项目 ID')
- assert.doesNotMatch(root.textContent,/private-receipt|technical-event/,'Receipt references stay hidden and technical data is collapsed')
- const empty=renderToStaticMarkup(React.createElement(TrainingReceipt,{configuration:{},result:null,observation:{},t,locale:'en'}))
- assert.match(empty,/尚未提供结果回执/);assert.doesNotMatch(empty,/已完成/)
- window.happyDOM.abort()
+test('training receipt groups readable configuration and results without nesting definition lists', async () => {
+  const { TrainingReceipt } = await import('../src/ui/receipt-details.ts')
+  const { renderToStaticMarkup } = createRequire(hostPath('packages/web/package.json'))('react-dom/server')
+  const t = (v, vars = {}) => v.replace(/\{(.*?)\}/g, (_, key) => String(vars[key]))
+  const { consoleRecord } = await import('../src/ui/records.ts')
+  const record = consoleRecord({
+    id: 'synthetic',
+    kind: 'training',
+    phase: 'succeeded',
+    spec: {
+      projectId: 'project',
+      modelName: '<script>unsafe()</script>',
+      trainingObjective: 'sft',
+      updateMethod: 'lora',
+      trainingOptions: { learning_rate: 0, max_steps: 50 },
+    },
+    result: {
+      versionId: '22222222-2222-4222-8222-222222222222',
+      resourceReleased: false,
+      receiptRef: 'private-receipt',
+    },
+    observation: {
+      trainer_summary: { effective_options: { max_steps: 42 } },
+      telemetry: { source: 'technical-event' },
+    },
+  })
+  assert.equal(record.configuration.trainingObjective, 'sft')
+  assert.equal(record.configuration.updateMethod, 'lora')
+  const markup = renderToStaticMarkup(React.createElement(TrainingReceipt, { ...record, t, locale: 'zh-CN' }))
+  const window = new Window()
+  window.document.body.innerHTML = markup
+  const root = window.document.querySelector('.pt-receipt')
+  assert.equal(root.open, false)
+  assert.match(root.textContent, /训练配置|结果回执/)
+  assert.equal(
+    root.querySelectorAll('dd dl').length,
+    0,
+    'Object groups never become a value column of another object',
+  )
+  assert.match(root.textContent, /学习率0/, 'A reported zero stays zero')
+  assert.match(
+    root.textContent,
+    /实际生效参数最大训练步数42/,
+    'Effective options remain separate from submitted options',
+  )
+  assert.match(root.textContent, /资源已释放否/, 'False release evidence is retained')
+  assert.equal(root.querySelectorAll('script').length, 0, 'Business values render as text')
+  assert.match(root.textContent, /<script>unsafe/)
+  assert.equal(root.querySelector('button').getAttribute('aria-label'), '复制 项目 ID')
+  assert.doesNotMatch(
+    root.textContent,
+    /private-receipt|technical-event/,
+    'Receipt references stay hidden and technical data is collapsed',
+  )
+  const empty = renderToStaticMarkup(
+    React.createElement(TrainingReceipt, {
+      configuration: {},
+      result: null,
+      observation: {},
+      t,
+      locale: 'en',
+    }),
+  )
+  assert.match(empty, /尚未提供结果回执/)
+  assert.doesNotMatch(empty, /已完成/)
+  window.happyDOM.abort()
 })
 
-
-test('assistance chat titles persist independently, survive lost replies and preserve existing names',async()=>{
- const metadata=new Map(),records=new Map(),starts=[],renamed=[]
- let loseRename=false,denyRename=false,wrongSession=false
- const make=()=>({availability:{getSnapshot:()=>({availability:'active'})},locale:{getSnapshot:()=> 'en'},
-  agnes:{workspace:{list:async()=>({items:[{available:true,name:'Post-training',path:'/synthetic'}]}),ensure:async()=>assert.fail('Existing project must be reused')},
-   createSession:async options=>{if(!metadata.has(options.sessionKey))metadata.set(options.sessionKey,{sessionId:options.sessionKey});return {id:wrongSession?'wrong':options.sessionKey}},
-   session:{list:async({q})=>({items:[...metadata.values()].filter(r=>r.sessionId===q.text).map(r=>({...r}))}),rename:async(id,title)=>{if(denyRename)throw Error('CAPABILITY_DENIED');metadata.set(id,{sessionId:id,title,titleSource:'user'});renamed.push(id);if(loseRename){loseRename=false;throw Error('REPLY_LOST')}return metadata.get(id)}},
-   services:{effect:async(_name,_input,{sessionId})=>{assert.ok(metadata.get(sessionId)?.title,'Name must be durable before the first system turn');starts.push(sessionId);return {queued:true}}}},
-  profile:{services:{query:async()=>({authenticated:true,epoch:'fixture'}),effect:async(_name,input)=>{let row=records.get(input.assistanceId);if(!row){row={sessionId:input.assistanceId+'-chat',title:input.assistanceId,created:false,queued:false};records.set(input.assistanceId,row)}if(input.stage==='created')row.created=true;if(input.stage==='submitted')row.queued=true;return {state:'completed',output:{...row,cwd:'/synthetic',agent:'@agh/posttrain-plugin#task-assistant',alreadyQueued:row.queued}}}}}})
- const restricted={agnes:{services:{}},profile:{services:{query:()=>assert.fail('A restricted client must not read pending launch commands')}}}
- assert.equal(canLaunchAssistance(restricted),false)
- followAssistanceLaunches(restricted)()
- await assert.rejects(handoffAssistance(restricted,'C',{id:'blocked'}),/ASSIST_CLIENT_UNAVAILABLE/)
- const ctx=make();assert.equal(canLaunchAssistance(ctx),true)
- await handoffAssistance(ctx,'C',{id:'Training · aaaaaaaa'})
- await handoffAssistance(ctx,'C',{id:'Deployment · bbbbbbbb'})
- assert.deepEqual([...metadata.values()].map(r=>r.title),['Training · aaaaaaaa','Deployment · bbbbbbbb'],'Creating B never erases A')
- loseRename=true
- await assert.rejects(handoffAssistance(ctx,'C',{id:'Evaluation · cccccccc'}),/REPLY_LOST/)
- const id='Evaluation · cccccccc-chat';assert.ok(metadata.get(id).title);assert.equal(starts.includes(id),false)
- await handoffAssistance(make(),'C',{id:'Evaluation · cccccccc'})
- assert.equal(renamed.filter(r=>r===id).length,1,'Recovery reads saved metadata after a lost rename response')
- const manual='Training · manual-chat';metadata.set(manual,{sessionId:manual,title:'My chosen title',titleSource:'user'})
- await handoffAssistance(make(),'C',{id:'Training · manual'})
- assert.equal(metadata.get(manual).title,'My chosen title')
- denyRename=true
- await assert.rejects(handoffAssistance(make(),'C',{id:'refused'}),/CAPABILITY_DENIED/)
- assert.equal(records.get('refused').created,false);assert.equal(starts.includes('refused-chat'),false)
- denyRename=false;wrongSession=true
- await assert.rejects(handoffAssistance(make(),'C',{id:'wrong'}),/CONFLICT/)
- assert.equal(renamed.includes('wrong'),false)
+test('assistance chat titles persist independently, survive lost replies and preserve existing names', async () => {
+  const metadata = new Map(),
+    records = new Map(),
+    starts = [],
+    renamed = []
+  let loseRename = false,
+    denyRename = false,
+    wrongSession = false
+  const make = () => ({
+    availability: { getSnapshot: () => ({ availability: 'active' }) },
+    locale: { getSnapshot: () => 'en' },
+    agnes: {
+      workspace: {
+        list: async () => ({ items: [{ available: true, name: 'Post-training', path: '/synthetic' }] }),
+        ensure: async () => assert.fail('Existing project must be reused'),
+      },
+      createSession: async (options) => {
+        if (!metadata.has(options.sessionKey))
+          metadata.set(options.sessionKey, { sessionId: options.sessionKey })
+        return { id: wrongSession ? 'wrong' : options.sessionKey }
+      },
+      session: {
+        list: async ({ q }) => ({
+          items: [...metadata.values()].filter((r) => r.sessionId === q.text).map((r) => ({ ...r })),
+        }),
+        rename: async (id, title) => {
+          if (denyRename) throw Error('CAPABILITY_DENIED')
+          metadata.set(id, { sessionId: id, title, titleSource: 'user' })
+          renamed.push(id)
+          if (loseRename) {
+            loseRename = false
+            throw Error('REPLY_LOST')
+          }
+          return metadata.get(id)
+        },
+      },
+      services: {
+        effect: async (_name, _input, { sessionId }) => {
+          assert.ok(metadata.get(sessionId)?.title, 'Name must be durable before the first system turn')
+          starts.push(sessionId)
+          return { queued: true }
+        },
+      },
+    },
+    profile: {
+      services: {
+        query: async () => ({ authenticated: true, epoch: 'fixture' }),
+        effect: async (_name, input) => {
+          let row = records.get(input.assistanceId)
+          if (!row) {
+            row = {
+              sessionId: input.assistanceId + '-chat',
+              title: input.assistanceId,
+              created: false,
+              queued: false,
+            }
+            records.set(input.assistanceId, row)
+          }
+          if (input.stage === 'created') row.created = true
+          if (input.stage === 'submitted') row.queued = true
+          return {
+            state: 'completed',
+            output: {
+              ...row,
+              cwd: '/synthetic',
+              agent: '@agh/posttrain-plugin#task-assistant',
+              alreadyQueued: row.queued,
+            },
+          }
+        },
+      },
+    },
+  })
+  const restricted = {
+    agnes: { services: {} },
+    profile: {
+      services: { query: () => assert.fail('A restricted client must not read pending launch commands') },
+    },
+  }
+  assert.equal(canLaunchAssistance(restricted), false)
+  followAssistanceLaunches(restricted)()
+  await assert.rejects(handoffAssistance(restricted, 'C', { id: 'blocked' }), /ASSIST_CLIENT_UNAVAILABLE/)
+  const ctx = make()
+  assert.equal(canLaunchAssistance(ctx), true)
+  await handoffAssistance(ctx, 'C', { id: 'Training · aaaaaaaa' })
+  await handoffAssistance(ctx, 'C', { id: 'Deployment · bbbbbbbb' })
+  assert.deepEqual(
+    [...metadata.values()].map((r) => r.title),
+    ['Training · aaaaaaaa', 'Deployment · bbbbbbbb'],
+    'Creating B never erases A',
+  )
+  loseRename = true
+  await assert.rejects(handoffAssistance(ctx, 'C', { id: 'Evaluation · cccccccc' }), /REPLY_LOST/)
+  const id = 'Evaluation · cccccccc-chat'
+  assert.ok(metadata.get(id).title)
+  assert.equal(starts.includes(id), false)
+  await handoffAssistance(make(), 'C', { id: 'Evaluation · cccccccc' })
+  assert.equal(
+    renamed.filter((r) => r === id).length,
+    1,
+    'Recovery reads saved metadata after a lost rename response',
+  )
+  const manual = 'Training · manual-chat'
+  metadata.set(manual, { sessionId: manual, title: 'My chosen title', titleSource: 'user' })
+  await handoffAssistance(make(), 'C', { id: 'Training · manual' })
+  assert.equal(metadata.get(manual).title, 'My chosen title')
+  denyRename = true
+  await assert.rejects(handoffAssistance(make(), 'C', { id: 'refused' }), /CAPABILITY_DENIED/)
+  assert.equal(records.get('refused').created, false)
+  assert.equal(starts.includes('refused-chat'), false)
+  denyRename = false
+  wrongSession = true
+  await assert.rejects(handoffAssistance(make(), 'C', { id: 'wrong' }), /CONFLICT/)
+  assert.equal(renamed.includes('wrong'), false)
 })
 
-
-test('locale copy renders through the shared t surface without requiring bind',async()=>{
- const {createClientPanelTestHost}=await import('@agnes/web-client/testkit')
- const {useCopy}=await import('../src/ui/locale.ts')
- const {catalog}=await import('../src/ui/messages.ts')
- function Probe({ctx}){const t=useCopy(ctx);return React.createElement('p',null,t('复制 {field}',{field:'Task ID'}),' / ',t('Business label'))}
- for(const language of ['en','zh-CN'])for(const scoped of [false,true]){
-  const identity={packageId:'@agh/posttrain-plugin',rowId:'web:locale-fixture',revision:'fixture',homeEntries:[{id:'locale-probe',placement:'primary'}],binding:{owner:'web:locale-fixture',packageId:'@agh/posttrain-plugin',lifetime:'profile',availability:'active',integrity:'fixture',profileId:'test',activationId:'test'}}
-  const host=await createClientPanelTestHost({apply(ctx){
-   ctx.effect(()=>ctx.locale.register('@agh/posttrain-plugin',catalog))
-   const locale=scoped?{getSnapshot:ctx.locale.getSnapshot,subscribe:ctx.locale.subscribe,t(key,vars){assert.equal(this,locale);return ctx.locale.t(key,vars)}}:ctx.locale
-   if(scoped)assert.equal(locale.bind,undefined,'The native additive locale facade has no bind method')
-   ctx.homeEntries.register({id:'locale-probe',order:0,placement:'primary',icon:'file',titleKey:'posttrain.copy.复制',component:()=>React.createElement(Probe,{ctx:{...ctx,locale}})})
-  }},identity,async()=>assert.fail('No backend or credentials are needed for locale rendering'),language)
-  try{await host.render('locale-probe');assert.equal(host.container.textContent,(language==='en'?'Copy Task ID':'复制 Task ID')+' / Business label')}
-  finally{await host.dispose()}
- }
+test('locale copy renders through the shared t surface without requiring bind', async () => {
+  const { createClientPanelTestHost } = await import('@agnes/web-client/testkit')
+  const { useCopy } = await import('../src/ui/locale.ts')
+  const { catalog } = await import('../src/ui/messages.ts')
+  function Probe({ ctx }) {
+    const t = useCopy(ctx)
+    return React.createElement('p', null, t('复制 {field}', { field: 'Task ID' }), ' / ', t('Business label'))
+  }
+  for (const language of ['en', 'zh-CN'])
+    for (const scoped of [false, true]) {
+      const identity = {
+        packageId: '@agh/posttrain-plugin',
+        rowId: 'web:locale-fixture',
+        revision: 'fixture',
+        homeEntries: [{ id: 'locale-probe', placement: 'primary' }],
+        binding: {
+          owner: 'web:locale-fixture',
+          packageId: '@agh/posttrain-plugin',
+          lifetime: 'profile',
+          availability: 'active',
+          integrity: 'fixture',
+          profileId: 'test',
+          activationId: 'test',
+        },
+      }
+      const host = await createClientPanelTestHost(
+        {
+          apply(ctx) {
+            ctx.effect(() => ctx.locale.register('@agh/posttrain-plugin', catalog))
+            const locale = scoped
+              ? {
+                  getSnapshot: ctx.locale.getSnapshot,
+                  subscribe: ctx.locale.subscribe,
+                  t(key, vars) {
+                    assert.equal(this, locale)
+                    return ctx.locale.t(key, vars)
+                  },
+                }
+              : ctx.locale
+            if (scoped)
+              assert.equal(locale.bind, undefined, 'The native additive locale facade has no bind method')
+            ctx.homeEntries.register({
+              id: 'locale-probe',
+              order: 0,
+              placement: 'primary',
+              icon: 'file',
+              titleKey: 'posttrain.copy.复制',
+              component: () => React.createElement(Probe, { ctx: { ...ctx, locale } }),
+            })
+          },
+        },
+        identity,
+        async () => assert.fail('No backend or credentials are needed for locale rendering'),
+        language,
+      )
+      try {
+        await host.render('locale-probe')
+        assert.equal(
+          host.container.textContent,
+          (language === 'en' ? 'Copy Task ID' : '复制 Task ID') + ' / Business label',
+        )
+      } finally {
+        await host.dispose()
+      }
+    }
 })
 
-
-test('console reads share pending requests, bound parallel work and discard expired scopes',async()=>{
- const {createReadPool,refreshDirectory,appendDirectory}=await import('../src/ui/read-loading.ts')
- let valid=true;const releases=[],started=[]
- const read=createReadPool((name,args)=>{started.push([name,args]);return new Promise((resolve,reject)=>releases.push({resolve,reject}))},()=>valid,2)
- const first=read('models',{projectId:'A',page:1}),same=read('models',{page:1,projectId:'A'})
- const other=read('services',{projectId:'A'}),queued=read('models',{projectId:'B'})
- assert.equal(first,same,'Identical in-flight reads share one result regardless of argument order')
- assert.deepEqual(started.map(r=>r[0]),['models','services'],'Independent sources start together within the bound')
- releases[1].reject(Error('upstream'));await assert.rejects(other,/upstream/)
- await new Promise(resolve=>setImmediate(resolve));assert.equal(started.length,3,'One source failure does not block other reads')
- releases[0].resolve({items:['A']});assert.deepEqual(await first,{items:['A']})
- releases[2].resolve({items:['B']});await queued
- const retry=read('models',{projectId:'A',page:1});assert.equal(started.length,4,'Settled values are not a fact cache; refresh reads the source again')
- const pending=read('services',{projectId:'A'}),expired=read('unused',{projectId:'A'})
- valid=false;releases[3].resolve({});releases[4].resolve({})
- await assert.rejects(retry,/READ_SCOPE_CHANGED/);await assert.rejects(pending,/READ_SCOPE_CHANGED/);await assert.rejects(expired,/READ_SCOPE_CHANGED/)
- assert.equal(started.length,5,'Queued reads from an expired scope never dispatch')
- const appended=appendDirectory({items:[{id:'A'},{id:'B',state:'running'}],next_page:2},{items:[{id:'B',state:'succeeded'},{id:'C'}],next_page:null})
- assert.deepEqual(appended.items,[{id:'A'},{id:'B',state:'succeeded'},{id:'C'}],'Overlapping cloud pages update the same ID without duplicating display rows')
- assert.equal(appended.next_page,null);assert.equal(appended.firstPageSize,2);assert.equal(appended.expanded,true)
- const previous={items:[{id:'A',name:'same'},{id:'B',name:'same'},{id:'C'}],firstPageSize:1,expanded:true,next_page:3}
- const refreshed=refreshDirectory(previous,{items:[{id:'B',state:'ready'}],next_page:2})
- assert.deepEqual(refreshed.items,[{id:'B',state:'ready'},{id:'C'}]);assert.equal(refreshed.next_page,3,'A background refresh retains the explicit next-page cursor')
- assert.deepEqual(refreshDirectory({...previous,expanded:false},{items:[{id:'D'}],next_page:2}).items,[{id:'D'}],'An explicit refresh resets accumulated pages')
-
+test('console reads share pending requests, bound parallel work and discard expired scopes', async () => {
+  const { createReadPool, refreshDirectory, appendDirectory } = await import('../src/ui/read-loading.ts')
+  let valid = true
+  const releases = [],
+    started = []
+  const read = createReadPool(
+    (name, args) => {
+      started.push([name, args])
+      return new Promise((resolve, reject) => releases.push({ resolve, reject }))
+    },
+    () => valid,
+    2,
+  )
+  const first = read('models', { projectId: 'A', page: 1 }),
+    same = read('models', { page: 1, projectId: 'A' })
+  const other = read('services', { projectId: 'A' }),
+    queued = read('models', { projectId: 'B' })
+  assert.equal(first, same, 'Identical in-flight reads share one result regardless of argument order')
+  assert.deepEqual(
+    started.map((r) => r[0]),
+    ['models', 'services'],
+    'Independent sources start together within the bound',
+  )
+  releases[1].reject(Error('upstream'))
+  await assert.rejects(other, /upstream/)
+  await new Promise((resolve) => setImmediate(resolve))
+  assert.equal(started.length, 3, 'One source failure does not block other reads')
+  releases[0].resolve({ items: ['A'] })
+  assert.deepEqual(await first, { items: ['A'] })
+  releases[2].resolve({ items: ['B'] })
+  await queued
+  const retry = read('models', { projectId: 'A', page: 1 })
+  assert.equal(started.length, 4, 'Settled values are not a fact cache; refresh reads the source again')
+  const pending = read('services', { projectId: 'A' }),
+    expired = read('unused', { projectId: 'A' })
+  valid = false
+  releases[3].resolve({})
+  releases[4].resolve({})
+  await assert.rejects(retry, /READ_SCOPE_CHANGED/)
+  await assert.rejects(pending, /READ_SCOPE_CHANGED/)
+  await assert.rejects(expired, /READ_SCOPE_CHANGED/)
+  assert.equal(started.length, 5, 'Queued reads from an expired scope never dispatch')
+  const appended = appendDirectory(
+    { items: [{ id: 'A' }, { id: 'B', state: 'running' }], next_page: 2 },
+    { items: [{ id: 'B', state: 'succeeded' }, { id: 'C' }], next_page: null },
+  )
+  assert.deepEqual(
+    appended.items,
+    [{ id: 'A' }, { id: 'B', state: 'succeeded' }, { id: 'C' }],
+    'Overlapping cloud pages update the same ID without duplicating display rows',
+  )
+  assert.equal(appended.next_page, null)
+  assert.equal(appended.firstPageSize, 2)
+  assert.equal(appended.expanded, true)
+  const previous = {
+    items: [{ id: 'A', name: 'same' }, { id: 'B', name: 'same' }, { id: 'C' }],
+    firstPageSize: 1,
+    expanded: true,
+    next_page: 3,
+  }
+  const refreshed = refreshDirectory(previous, { items: [{ id: 'B', state: 'ready' }], next_page: 2 })
+  assert.deepEqual(refreshed.items, [{ id: 'B', state: 'ready' }, { id: 'C' }])
+  assert.equal(refreshed.next_page, 3, 'A background refresh retains the explicit next-page cursor')
+  assert.deepEqual(
+    refreshDirectory({ ...previous, expanded: false }, { items: [{ id: 'D' }], next_page: 2 }).items,
+    [{ id: 'D' }],
+    'An explicit refresh resets accumulated pages',
+  )
 })
 
-
-test('training submission checks the prepared configuration against the clicked intent before requesting approval',async()=>{
- const {sameBinding}=await import('../src/ui/binding.ts')
- const binding={lifetime:'profile',owner:'plugin',packageId:'package',integrity:'hash',profileId:'profile',activationId:'activation',availability:'active'}
- assert.equal(sameBinding(binding,{...binding}),true)
- for(const key of Object.keys(binding))assert.equal(sameBinding(binding,{...binding,[key]:'changed'}),false,`A changed ${key} must invalidate the old scope`)
- assert.equal(sameBinding(binding,undefined),false)
- const {assertTrainingDraft,assertPreparedTraining}=await import('../src/ui/training-submission.ts')
- const input={projectId:'project',modelId:'model',datasetId:'data',recipeId:'recipe',trainingOptions:{max_steps:50,learning_rate:0},goal:'quality',successCriteria:'evaluate'}
- const result={kind:'training',phase:'prepared',id:'run',digest:'digest',spec:{...input,planId:'plan'}}
- const draft={id:'plan',revision:8,args:input};assert.doesNotThrow(()=>assertTrainingDraft(draft,input));assert.doesNotThrow(()=>assertTrainingDraft({...draft,revision:11},input))
- for(const key of ['modelId','datasetId','recipeId','goal','successCriteria'])assert.throws(()=>assertTrainingDraft({...draft,args:{...input,[key]:'changed'}},input),/TRAINING_CONFIGURATION_CHANGED/)
- assert.throws(()=>assertTrainingDraft({...draft,args:{...input,trainingOptions:{max_steps:100}}},input),/TRAINING_CONFIGURATION_CHANGED/)
- assert.doesNotThrow(()=>assertPreparedTraining(result,input,'plan'))
- for(const key of ['site','gpuModel','gpuCount','preferredGpuModels','projectId','modelId','datasetId','recipeId','goal','successCriteria','planId']){
-  assert.throws(()=>assertPreparedTraining({...result,spec:{...result.spec,[key]:'changed'}},input,'plan'),/TRAINING_CONFIGURATION_CHANGED/)
- }
- assert.throws(()=>assertPreparedTraining({...result,spec:{...result.spec,trainingOptions:{max_steps:100}}},input,'plan'),/TRAINING_CONFIGURATION_CHANGED/)
- assert.throws(()=>assertPreparedTraining({...result,phase:'unknown'},input,'plan'),/TRAINING_PREPARATION_NOT_CONFIRMED/)
- assert.throws(()=>assertPreparedTraining({...result,spec:undefined},input,'plan'),/TRAINING_PREPARATION_NOT_CONFIRMED/)
+test('training submission checks the prepared configuration against the clicked intent before requesting approval', async () => {
+  const { sameBinding } = await import('../src/ui/binding.ts')
+  const binding = {
+    lifetime: 'profile',
+    owner: 'plugin',
+    packageId: 'package',
+    integrity: 'hash',
+    profileId: 'profile',
+    activationId: 'activation',
+    availability: 'active',
+  }
+  assert.equal(sameBinding(binding, { ...binding }), true)
+  for (const key of Object.keys(binding))
+    assert.equal(
+      sameBinding(binding, { ...binding, [key]: 'changed' }),
+      false,
+      `A changed ${key} must invalidate the old scope`,
+    )
+  assert.equal(sameBinding(binding, undefined), false)
+  const { assertTrainingDraft, assertPreparedTraining } = await import('../src/ui/training-submission.ts')
+  const input = {
+    projectId: 'project',
+    modelId: 'model',
+    datasetId: 'data',
+    recipeId: 'recipe',
+    trainingOptions: { max_steps: 50, learning_rate: 0 },
+    goal: 'quality',
+    successCriteria: 'evaluate',
+  }
+  const result = {
+    kind: 'training',
+    phase: 'prepared',
+    id: 'run',
+    digest: 'digest',
+    spec: { ...input, planId: 'plan' },
+  }
+  const draft = { id: 'plan', revision: 8, args: input }
+  assert.doesNotThrow(() => assertTrainingDraft(draft, input))
+  assert.doesNotThrow(() => assertTrainingDraft({ ...draft, revision: 11 }, input))
+  for (const key of ['modelId', 'datasetId', 'recipeId', 'goal', 'successCriteria'])
+    assert.throws(
+      () => assertTrainingDraft({ ...draft, args: { ...input, [key]: 'changed' } }, input),
+      /TRAINING_CONFIGURATION_CHANGED/,
+    )
+  assert.throws(
+    () => assertTrainingDraft({ ...draft, args: { ...input, trainingOptions: { max_steps: 100 } } }, input),
+    /TRAINING_CONFIGURATION_CHANGED/,
+  )
+  assert.doesNotThrow(() => assertPreparedTraining(result, input, 'plan'))
+  for (const key of [
+    'site',
+    'gpuModel',
+    'gpuCount',
+    'preferredGpuModels',
+    'projectId',
+    'modelId',
+    'datasetId',
+    'recipeId',
+    'goal',
+    'successCriteria',
+    'planId',
+  ]) {
+    assert.throws(
+      () => assertPreparedTraining({ ...result, spec: { ...result.spec, [key]: 'changed' } }, input, 'plan'),
+      /TRAINING_CONFIGURATION_CHANGED/,
+    )
+  }
+  assert.throws(
+    () =>
+      assertPreparedTraining(
+        { ...result, spec: { ...result.spec, trainingOptions: { max_steps: 100 } } },
+        input,
+        'plan',
+      ),
+    /TRAINING_CONFIGURATION_CHANGED/,
+  )
+  assert.throws(
+    () => assertPreparedTraining({ ...result, phase: 'unknown' }, input, 'plan'),
+    /TRAINING_PREPARATION_NOT_CONFIRMED/,
+  )
+  assert.throws(
+    () => assertPreparedTraining({ ...result, spec: undefined }, input, 'plan'),
+    /TRAINING_PREPARATION_NOT_CONFIRMED/,
+  )
 })

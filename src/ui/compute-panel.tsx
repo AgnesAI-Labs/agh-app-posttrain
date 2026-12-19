@@ -18,7 +18,13 @@ import {
 } from './compute-shared.js'
 import { Catalog, Pools } from './compute-pools.js'
 
-const states = { active: '活跃任务', queued: '排队中', running: '运行中', terminal: '已结束', failed: '执行失败' }
+const states = {
+  active: '活跃任务',
+  queued: '排队中',
+  running: '运行中',
+  terminal: '已结束',
+  failed: '执行失败',
+}
 const sources: Record<string, string> = {
   training: 'list_training_jobs',
   deployment: 'list_deployments',
@@ -27,10 +33,11 @@ const sources: Record<string, string> = {
 const empty = { site: '', from: '', to: '' }
 type Filters = typeof empty
 type Props = Omit<Context, 'auto'> & { detail: (r: Row, back: () => void) => React.ReactNode }
-function description(v: any) {
+function description(raw: unknown) {
+  const v = raw as { message?: string; code?: string }
   return typeof v === 'string' ? v : [v?.message, v?.code].filter((a) => typeof a === 'string').join(' · ')
 }
-function wait(v: number) {
+function wait(v?: number) {
   return numeric(v) ? v + ' s' : null
 }
 function allocation(r: Row) {
@@ -60,13 +67,14 @@ export function WorkloadSnapshot({ row: r, t, aggregate }: { row: Row; t: Copy; 
   return (
     <details className="rc-snapshot">
       <summary>
-        {t('任务列表快照')} · {[allocation(r), time(r.observedAt) ?? r.workloadId].filter(Boolean).join(' · ')}
+        {t('任务列表快照')} ·{' '}
+        {[allocation(r), time(r.observedAt) ?? r.workloadId].filter(Boolean).join(' · ')}
       </summary>
       <Info
         t={t}
         items={[
           ['任务 ID', r.workloadId],
-          ['任务类型', t(kinds[r.workloadKind])],
+          ['任务类型', t(kinds[r.workloadKind ?? ''])],
           ['创建时间', time(r.createdAt)],
           ['观测时间', time(r.observedAt)],
           ['GPU ID', r.gpuIds?.join(' · ')],
@@ -119,7 +127,11 @@ function Range({ value, apply, t }: { value: Filters; apply: (v: Filters) => voi
       </label>
       <label>
         {t('创建时间至')}
-        <input type="datetime-local" value={draft.to} onChange={(e) => set({ ...draft, to: e.target.value })} />
+        <input
+          type="datetime-local"
+          value={draft.to}
+          onChange={(e) => set({ ...draft, to: e.target.value })}
+        />
       </label>
       <button type="submit" disabled={!!invalid} className="pt-task-btn is-primary">
         {t('应用筛选')}
@@ -149,7 +161,7 @@ function TaskList({
 }) {
   const { t } = ctx,
     [expand, toggle] = React.useState(false),
-    [previous, remember] = React.useState<{kind:string,status:string,filters:Filters}>()
+    [previous, remember] = React.useState<{ kind: string; status: string; filters: Filters }>()
   const state = usePage(ctx, 'list_workloads', {
     ...paging.args,
     ...(kind ? { kind } : {}),
@@ -172,7 +184,7 @@ function TaskList({
   const focus = React.useRef<HTMLButtonElement>(null),
     restored = React.useRef(false)
   React.useEffect(() => {
-    if (focus.current && !restored.current) {
+    if (page && focus.current && !restored.current) {
       focus.current.focus()
       restored.current = true
     }
@@ -212,10 +224,10 @@ function TaskList({
           </button>
         )}
         {summary && (
-          <div className="rc-metrics" role="group" aria-label={t('平台统计')}>
+          <section className="rc-metrics" aria-label={t('平台统计')}>
             {metrics.map(([k, label]) => (
               <span key={k}>
-                {t(label)} <b>{summary[k]}</b>
+                {t(label)} <b>{numeric(summary[k]) && summary[k]}</b>
               </span>
             ))}
             {Object.entries(kinds).map(([k, label]) =>
@@ -230,7 +242,7 @@ function TaskList({
                 {t('观测时间')} {time(page?.observedAt)}
               </small>
             )}
-          </div>
+          </section>
         )}
       </div>
       {expand && (
@@ -243,26 +255,40 @@ function TaskList({
           t={t}
         />
       )}
-      {filters.site && <div className="pt-observation-note">
-        {t('站点筛选只显示已关联该站点的任务。尚未分配站点的任务可能只出现在跨站点列表中。')}
-        <button type="button" className="pt-task-link" onClick={()=>{
-          remember({kind,status,filters})
-          change(kind,'queued',{...filters,site:''})
-        }}>{t('查看跨站点排队任务')}</button>
-      </div>}
-      {previous && !filters.site && <button type="button" className="pt-task-link" onClick={()=>{
-        change(previous.kind,previous.status,previous.filters)
-        remember(undefined)
-      }}>{t('恢复站点筛选')}</button>}
+      {filters.site && (
+        <div className="pt-observation-note">
+          {t('站点筛选只显示已关联该站点的任务。尚未分配站点的任务可能只出现在跨站点列表中。')}
+          <button
+            type="button"
+            className="pt-task-link"
+            onClick={() => {
+              remember({ kind, status, filters })
+              change(kind, 'queued', { ...filters, site: '' })
+            }}
+          >
+            {t('查看跨站点排队任务')}
+          </button>
+        </div>
+      )}
+      {previous && !filters.site && (
+        <button
+          type="button"
+          className="pt-task-link"
+          onClick={() => {
+            change(previous.kind, previous.status, previous.filters)
+            remember(undefined)
+          }}
+        >
+          {t('恢复站点筛选')}
+        </button>
+      )}
       <Feedback state={state} t={t} />
       {(!!items.length || paging.args.offset > 0) && (
         <div className="pt-task-list" aria-busy={state.busy}>
           {!!items.length && (
-            <div
+            <section
               className="pt-task-table-scroll"
-              role="region"
               aria-label={t('全部任务')}
-              tabIndex={0}
               key={JSON.stringify([kind, status, filters, paging.args])}
             >
               <table>
@@ -277,12 +303,12 @@ function TaskList({
                 </thead>
                 <tbody>
                   {items.map((r) => (
-                    <tr key={r.kind + r.workloadId}>
+                    <tr key={(r.kind ?? '') + (r.workloadId ?? '')}>
                       <td>
                         <b>{r.name || r.workloadId}</b>
                         <small title={r.workloadId}>
-                          {t(kinds[r.kind])}
-                          {r.name ? ' · ' + r.workloadId.slice(0, 8) : ''}
+                          {t(kinds[r.kind ?? ''])}
+                          {r.name ? ' · ' + r.workloadId?.slice(0, 8) : ''}
                         </small>
                       </td>
                       <td>
@@ -297,7 +323,7 @@ function TaskList({
                         <td>
                           {allocation(r)}
                           <small>{quote(r.price, t)}</small>
-                          {r.gpuIds?.length > 0 && (
+                          {!!r.gpuIds?.length && (
                             <details>
                               <summary>GPU ID</summary>
                               {r.gpuIds.join(' · ')}
@@ -309,7 +335,7 @@ function TaskList({
                       <td>
                         <button
                           type="button"
-                          ref={focusId === r.kind + r.workloadId ? focus : null}
+                          ref={focusId === (r.kind ?? '') + (r.workloadId ?? '') ? focus : null}
                           className="pt-task-link"
                           onClick={() => inspect(r)}
                         >
@@ -320,7 +346,7 @@ function TaskList({
                   ))}
                 </tbody>
               </table>
-            </div>
+            </section>
           )}
           {paging.footer(state, t)}
         </div>
@@ -351,12 +377,12 @@ export function ComputePanel(props: Props) {
   }
   function inspect(r: Row) {
     const row = remoteRows(
-      sources[r.kind],
+      sources[r.kind ?? ''],
       { items: [{ ...r, id: r.workloadId, workloadKind: r.kind, name: r.name || r.workloadId }] },
       projectId,
     )[0]
     if (row) {
-      focusId.current = r.kind + r.workloadId
+      focusId.current = (r.kind ?? '') + (r.workloadId ?? '')
       select(row)
     }
   }
@@ -370,11 +396,13 @@ export function ComputePanel(props: Props) {
       <header className="rc-head">
         <h2>{t('资源与任务')}</h2>
         <div className="rc-nav">
-          {Object.entries({ pools: '算力资源池', tasks: '全部任务', catalog: '规格与租约' }).map(([v, label]) => (
-            <button key={v} type="button" aria-pressed={v === view} onClick={() => setView(v)}>
-              {t(label)}
-            </button>
-          ))}
+          {Object.entries({ pools: '算力资源池', tasks: '全部任务', catalog: '规格与租约' }).map(
+            ([v, label]) => (
+              <button key={v} type="button" aria-pressed={v === view} onClick={() => setView(v)}>
+                {t(label)}
+              </button>
+            ),
+          )}
         </div>
 
         <label>
@@ -388,12 +416,16 @@ export function ComputePanel(props: Props) {
           purpose={purpose}
           setPurpose={setPurpose}
           onTasks={(r) => {
-            change(kinds[r.purpose] ? r.purpose : '', '', { ...empty, site: r.site })
+            change(kinds[r.purpose ?? ''] ? (r.purpose ?? '') : '', '', { ...empty, site: r.site ?? '' })
             setView('tasks')
           }}
         />
       ) : view === 'tasks' ? (
-        <TaskList ctx={ctx} {...{ kind, status, filters, change, inspect, paging }} focusId={focusId.current} />
+        <TaskList
+          ctx={ctx}
+          {...{ kind, status, filters, change, inspect, paging }}
+          focusId={focusId.current}
+        />
       ) : (
         <Catalog key={source} ctx={ctx} source={source} setSource={setSource} />
       )}

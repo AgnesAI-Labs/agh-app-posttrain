@@ -1,3 +1,5 @@
+import { required } from '../contracts/required.js'
+import { useLatestEvent, useReadScope } from './effect-scope.js'
 import { serviceMetrics } from './observation-board.js'
 import { archivePending } from '../contracts/benchmark-import.js'
 import { monitorTrainingGpu, type GpuBudget, type GpuSnapshot } from './training-gpu-state.js'
@@ -5,9 +7,9 @@ import { mergeTrainingObservation, trainingStreamKey } from '../training/live-ob
 import { useEffect, useRef, useState } from 'react'
 import type { ClientContext } from '@agnes/web-client'
 import { pollDelay, pendingEvidence } from '../contracts/evidence.js'
-import { type Row } from './visual-model.js'
+import type { Row } from './visual-model.js'
 import { activeStates, observedProgress } from './task-center-model.js'
-const unwrap = (v: any) => v?.output ?? v
+import { unwrap } from './view-data.js'
 type ObservationOptions = {
   ctx: ClientContext
   row: Row
@@ -44,14 +46,37 @@ export function useTaskObservation({
   const [evidence, setEvidence] = useState<Row>(),
     [extra, setExtra] = useState<Row>(),
     [failed, setFailed] = useState(false)
-  const read = useRef(readQuery)
-  read.current = readQuery
+  const read = useLatestEvent(readQuery)
   const history = useRef(new Map<string, Row>()),
     lastObservation = useRef<Row>()
   const gpuCache = useRef(new Map<string, { budget: GpuBudget; snapshot: GpuSnapshot }>()),
     [gpuSnapshot, setGpuSnapshot] = useState<{ key: string; state: GpuSnapshot }>(),
     [gpuReload, setGpuReload] = useState(0)
+  // Parent renders can rebuild the display row. Restart only when the read target or input changes.
+  const snapshotRow = useLatestEvent(() => row)
+  const scope = useReadScope(
+    JSON.stringify([
+      workspaceId,
+      generation,
+      reload,
+      row.key,
+      row.phase,
+      row.local,
+      row.retired,
+      row.kind,
+      row.operation,
+      row.runId,
+      row.remoteId,
+      row.projectId,
+      row.modelVersionId,
+      row.projectName,
+      row.datasetName,
+      row.modelName,
+      row.model_name,
+    ]),
+  )
   useEffect(() => {
+    const row = snapshotRow()
     let live = true,
       timer: ReturnType<typeof setTimeout>,
       logsPending = false,
@@ -64,17 +89,16 @@ export function useTaskObservation({
     )
     setFailed(false)
     // A slow optional log read must not hold back state, counters or Trainer samples.
-    const enrichLogs = (target: Row) => {
+    const enrichLogs = (target: Row & { key: string }) => {
       if (logsPending) return
       logsPending = true
-      void read
-        .current('read_training_logs', {
-          projectId: target.projectId,
-          jobId: target.id,
-          ...(target.round ? { round_id: target.round } : {}),
-        })
+      void read('read_training_logs', {
+        projectId: target.projectId,
+        jobId: target.id,
+        ...(target.round ? { round_id: target.round } : {}),
+      })
         .then((logs: Row) => {
-          if (!live) return
+          if (!(live && scope.active)) return
           if (tab === 'logs') setExtra(logs)
           const latest = lastObservation.current
           if (!latest || trainingStreamKey(latest) !== target.key) return
@@ -84,7 +108,7 @@ export function useTaskObservation({
           setEvidence((previous) => (previous ? { ...previous, observation: merged } : previous))
         })
         .catch(() => {
-          if (live && tab === 'logs') setExtra({ unavailable: true })
+          if (live && scope.active && tab === 'logs') setExtra({ unavailable: true })
         })
         .finally(() => {
           logsPending = false
@@ -104,7 +128,7 @@ export function useTaskObservation({
         trainingTimers.add(handle)
       }
       const poll = async (source: 'aggregate' | 'trainer') => {
-        if (!live) return
+        if (!(live && scope.active)) return
         if (document.hidden) {
           schedule(source, 2000)
           return
@@ -112,13 +136,13 @@ export function useTaskObservation({
         const started = Date.now(),
           startedStream = observed ? trainingStreamKey(observed) : undefined
         try {
-          const value = await read.current(
+          const value = await read(
             source === 'aggregate' ? 'read_workload_observation' : 'read_training_observations',
             source === 'aggregate'
               ? { projectId, kind: 'training', workloadId: id }
               : { projectId, jobId: id, ...(round ? { round_id: round } : {}) },
           )
-          if (!live) return
+          if (!(live && scope.active)) return
           if (source === 'aggregate') {
             if (startedStream && observed && startedStream !== trainingStreamKey(observed)) return
             aggregate = value
@@ -141,7 +165,8 @@ export function useTaskObservation({
           const observation = mergeTrainingObservation(history.current.get(key) ?? retained, incoming)
           lastObservation.current = observation
           history.current.set(key, observation)
-          if (history.current.size > 8) history.current.delete(history.current.keys().next().value!)
+          if (history.current.size > 8)
+            history.current.delete(required(history.current.keys().next().value, 'MISSING_RECORD'))
           setPendingDetail(false)
           setEvidence({
             ...initial,
@@ -152,16 +177,17 @@ export function useTaskObservation({
           setFailed(false)
           enrichLogs({ id, projectId, key, round: incoming.round_id ?? round })
         } catch {
-          if (live) {
+          if (live && scope.active) {
             failures.add(source)
             setFailed(failures.size === 2)
           }
         } finally {
-          if (live) {
+          if (live && scope.active) {
             const phase = aggregate?.state ?? observed?.state ?? initial.phase,
-              terminal = aggregate?.terminal === true || !activeStates.has(phase)
+              terminal = aggregate?.terminal === true || !activeStates.has(phase ?? '')
             // The final aggregate Loss can precede the full Trainer window; allow bounded follow-up reads.
-            const needsFinal = terminal && !observed?.trainer_summary?.trend?.length && finalReads[source]++ < 3
+            const needsFinal =
+              terminal && !observed?.trainer_summary?.trend?.length && finalReads[source]++ < 3
             if (!terminal || needsFinal || pendingEvidence(aggregate)) {
               const interval = pollDelay(source === 'aggregate' ? aggregate : observed)
               schedule(source, Math.max(0, interval - (Date.now() - started)))
@@ -178,19 +204,19 @@ export function useTaskObservation({
       const failures = new Set<string>(),
         finalReads = { aggregate: 0, detail: 0 }
       const poll = async (source: 'aggregate' | 'detail') => {
-        if (!live) return
+        if (!(live && scope.active)) return
         if (document.hidden) {
           schedule(source, 2000)
           return
         }
         try {
-          const value = await read.current(
+          const value = await read(
             source === 'aggregate' ? 'read_workload_observation' : 'read_evaluation',
             source === 'aggregate'
               ? { projectId, kind: 'evaluation', workloadId: id }
               : { projectId, cloudJobId: id },
           )
-          if (!live) return
+          if (!(live && scope.active)) return
           if (source === 'aggregate') aggregate = value
           else detail = value
           failures.delete(source)
@@ -198,8 +224,8 @@ export function useTaskObservation({
             ...initial.observation,
             ...detail,
             aggregate,
-            evaluationState: ['completed', 'failed', 'cancelled', 'canceled'].includes(detail?.state)
-              ? detail!.state
+            evaluationState: ['completed', 'failed', 'cancelled', 'canceled'].includes(detail?.state ?? '')
+              ? detail?.state
               : aggregate?.terminal
                 ? aggregate.state
                 : (detail?.state ?? aggregate?.state),
@@ -209,19 +235,19 @@ export function useTaskObservation({
           setEvidence({ ...initial, observation, receivedAt: new Date().toISOString() })
           setFailed(false)
         } catch {
-          if (live) {
+          if (live && scope.active) {
             failures.add(source)
             setFailed(failures.size === 2)
           }
         } finally {
-          if (live) {
+          if (live && scope.active) {
             const terminal =
               aggregate?.terminal === true ||
-              (detail && ['completed', 'failed', 'cancelled', 'canceled'].includes(detail.state))
+              (detail && ['completed', 'failed', 'cancelled', 'canceled'].includes(detail.state ?? ''))
             if (
               !terminal ||
               (source === 'detail' &&
-                !['completed', 'failed', 'cancelled', 'canceled'].includes(detail?.state) &&
+                !['completed', 'failed', 'cancelled', 'canceled'].includes(detail?.state ?? '') &&
                 finalReads.detail++ < 3) ||
               pendingEvidence(aggregate)
             )
@@ -252,7 +278,7 @@ export function useTaskObservation({
         ...(tab === 'cases' ? ['cases'] : []),
       ]
       const poll = async (source: string) => {
-        if (!live) return
+        if (!(live && scope.active)) return
         const schedule = (delay: number) => {
           const handle = setTimeout(() => {
             trainingTimers.delete(handle)
@@ -296,8 +322,8 @@ export function useTaskObservation({
                 }
               : {}),
           }
-          const value = await read.current(query, args)
-          if (!live) return
+          const value = await read(query, args)
+          if (!(live && scope.active)) return
           failures.delete(source)
           if (source === 'aggregate') aggregate = value
           if (source === 'detail') detail = value
@@ -317,17 +343,17 @@ export function useTaskObservation({
             }))
           setFailed(failures.has('aggregate') && (tab !== 'overview' || failures.has('detail')))
         } catch {
-          if (live) {
+          if (live && scope.active) {
             failures.add(source)
             if (['logs', 'metrics', 'cases'].includes(source))
               setExtra((previous) => ({ ...previous, refreshing: false, unavailable: true }))
             else setFailed(failures.has('aggregate') && (tab !== 'overview' || failures.has('detail')))
           }
         } finally {
-          if (live) {
+          if (live && scope.active) {
             const phase = aggregate?.state ?? detail?.state ?? initial.phase
             if (
-              (activeStates.has(phase) && aggregate?.terminal !== true) ||
+              (activeStates.has(phase ?? '') && aggregate?.terminal !== true) ||
               pendingEvidence(aggregate) ||
               pendingEvidence(detail)
             )
@@ -338,7 +364,7 @@ export function useTaskObservation({
       for (const source of sources) void poll(source)
     }
     const load = async () => {
-      if (!live) return
+      if (!(live && scope.active)) return
       if (document.hidden) {
         timer = setTimeout(load, 2000)
         return
@@ -363,10 +389,10 @@ export function useTaskObservation({
             },
             observation: row,
           }
-        if (!live) return
+        if (!(live && scope.active)) return
         setEvidence((previous) => previous ?? data)
-        const id = data!.remoteId ?? row.remoteId,
-          projectId = data!.projectId ?? row.projectId,
+        const id = data.remoteId ?? row.remoteId,
+          projectId = data.projectId ?? row.projectId,
           kind =
             row.kind === 'training'
               ? 'training'
@@ -377,46 +403,46 @@ export function useTaskObservation({
                   : undefined
         if (id && projectId && kind) {
           if (kind === 'evaluation' && tab === 'overview') {
-            watchEvaluation(data!, id, projectId)
+            watchEvaluation(data, id, projectId)
             return
           }
           if (kind === 'training') {
-            watchTraining(data!, id, projectId)
+            watchTraining(data, id, projectId)
             return
           }
-          watchRemote(data!, id, projectId, kind)
+          watchRemote(data, id, projectId, kind)
           return
-        } else if (data!.benchmarkImportId && projectId) {
-          const value = await read.current('read_benchmark_import', {
+        } else if (data.benchmarkImportId && projectId) {
+          const value = await read('read_benchmark_import', {
             projectId,
-            importId: data!.benchmarkImportId,
+            importId: data.benchmarkImportId,
           })
-          data!.observation = value
-          data!.phase =
+          data.observation = value
+          data.phase =
             row.operation === 'benchmark-archive-retry'
-              ? value.archive.state === 'archived'
+              ? value.archive?.state === 'archived'
                 ? 'succeeded'
-                : value.archive.state === 'failed'
+                : value.archive?.state === 'failed'
                   ? 'failed'
                   : 'running'
               : value.state
-        } else if (id && projectId && ['model-import', 'model-download'].includes(row.operation)) {
-          data!.observation = await read.current('read_model_import', { projectId, importId: id })
+        } else if (id && projectId && ['model-import', 'model-download'].includes(row.operation ?? '')) {
+          data.observation = await read('read_model_import', { projectId, importId: id })
         }
-        if (live) {
+        if (live && scope.active) {
           setPendingDetail(false)
-          data!.receivedAt = new Date().toISOString()
+          data.receivedAt = new Date().toISOString()
           setEvidence(data)
           setFailed(false)
         }
       } catch {
-        if (live) setFailed(true)
+        if (live && scope.active) setFailed(true)
       } finally {
-        if (live && !trainingPolling && !row.retired && !data?.retired) {
+        if (live && scope.active && !trainingPolling && !row.retired && !data?.retired) {
           const aggregate = data?.observation?.aggregate,
             phase = aggregate?.state ?? data?.phase ?? row.phase
           if (
-            (activeStates.has(phase) && aggregate?.terminal !== true) ||
+            (activeStates.has(phase ?? '') && aggregate?.terminal !== true) ||
             archivePending(data?.observation) ||
             pendingEvidence(aggregate) ||
             pendingEvidence(data?.observation)
@@ -432,24 +458,27 @@ export function useTaskObservation({
       for (const handle of trainingTimers) clearTimeout(handle)
     }
   }, [
-    row.key,
-    row.phase,
+    scope,
+    snapshotRow,
+    read,
+    ctx,
     workspaceId,
     tab,
     offset,
     round,
     attempt,
-    reload,
     windowMinutes,
     stepSeconds,
     metricFilter,
-    generation,
   ])
   const detail = evidence ?? row,
     observation = detail.observation ?? {},
     aggregate = observation.aggregate ?? {},
     progress = observedProgress(detail),
-    phase = row.phase === 'invalid' ? 'invalid' : (observation.evaluationState ?? aggregate.state ?? detail.phase),
+    phase =
+      row.phase === 'invalid'
+        ? 'invalid'
+        : (observation.evaluationState ?? aggregate.state ?? detail.phase ?? ''),
     lastAt =
       row.kind === 'dataset' || row.kind === 'model' || row.kind === 'benchmark'
         ? (row.createdAt ?? row.updatedAt)
@@ -459,8 +488,9 @@ export function useTaskObservation({
           detail.observedAt ??
           row.observedAt ??
           detail.receivedAt),
-    stale = failed || (!!lastAt && Date.now() - Date.parse(lastAt) > 120000 && activeStates.has(phase)),
-    reason = aggregate.reason ?? observation.reason,
+    stale = failed || (!!lastAt && Date.now() - Date.parse(lastAt) > 120000 && activeStates.has(phase ?? '')),
+    rawReason = aggregate.reason ?? observation.reason,
+    reason = typeof rawReason === 'string' ? { message: rawReason } : rawReason,
     trainer = observation.trainer_summary ?? {}
   const terminal =
       aggregate.terminal === true ||
@@ -480,13 +510,15 @@ export function useTaskObservation({
     gpuProject = detail.projectId ?? row.projectId,
     gpuKey = JSON.stringify([gpuProject, gpuJob, round, attempt]),
     gpuEnabled = row.kind === 'training' && tab === 'monitor' && !!gpuJob && !!gpuProject
+  const gpuScope = useReadScope(JSON.stringify([gpuKey, gpuReload]))
   useEffect(() => {
     if (!gpuEnabled) return
     let entry = gpuCache.current.get(gpuKey)
     if (!entry) {
       entry = { budget: { reads: 0 }, snapshot: { loading: false, retrying: false, exhausted: false } }
       gpuCache.current.set(gpuKey, entry)
-      if (gpuCache.current.size > 8) gpuCache.current.delete(gpuCache.current.keys().next().value!)
+      if (gpuCache.current.size > 8)
+        gpuCache.current.delete(required(gpuCache.current.keys().next().value, 'MISSING_RECORD'))
     }
     const current = entry
     return monitorTrainingGpu({
@@ -494,18 +526,19 @@ export function useTaskObservation({
       budget: current.budget,
       initial: current.snapshot.value,
       request: () =>
-        read.current('read_training_gpu_metrics', {
+        read('read_training_gpu_metrics', {
           projectId: gpuProject,
           jobId: gpuJob,
           ...(round ? { round_id: round } : {}),
           ...(attempt ? { attempt_id: attempt } : {}),
         }),
       publish: (state) => {
+        if (!gpuScope.active) return
         current.snapshot = state
         setGpuSnapshot({ key: gpuKey, state })
       },
     })
-  }, [gpuEnabled, gpuKey, terminal, gpuReload])
+  }, [read, gpuEnabled, gpuKey, terminal, gpuScope, gpuJob, gpuProject, round, attempt])
   const gpuState = gpuSnapshot?.key === gpuKey ? gpuSnapshot.state : undefined
   const refreshGpu = () => {
     const entry = gpuCache.current.get(gpuKey)

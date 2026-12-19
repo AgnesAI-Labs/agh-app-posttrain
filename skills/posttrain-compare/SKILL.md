@@ -13,7 +13,7 @@ description: 对照多次评测或训练轮次，核验可比性、逐题得失�
 
 必须有真实项目 ID。缺少时先询问，严禁使用占位值或全零 ID。
 
-用户要求查询实际实验时，`posttrain_experiment_read` 传 projectId 查本空间实验，指定实验再传 experimentId。用 baselineJobId 和 candidateJobId 提供两次原生评测 ID，不能用插件 runId 代替。用户只要求对比时不新建训练或评测。用户要求查证且有真实评测标识时，按 `posttrain-evaluate` 查已有记录。只比较时不保存决策。
+用户要求查询实际实验时，`posttrain_experiment_read` 传 projectId 查本空间实验，列表仅含摘要。需要下一页时将 nextCursor 原样传入 cursor，直到返回 null。指定实验传 experimentId 读取轮次和历史。只改标题或备注时省略 decision，主动撤销选型才传 undecided。用 baselineJobId 和 candidateJobId 提供两次原生评测 ID，不能用插件 runId 代替。用户只要求对比时不新建训练或评测。用户要求查证且有真实评测标识时，按 `posttrain-evaluate` 查已有记录。只比较时不保存决策。
 
 核对两次评测均完成、冻结题集与范围相同、caseId 完全对齐。collecting 时继续有界读取，分页 offset 沿 nextOffset 前进。statistics 汇总全量对齐的题目，筛选只影响逐题列表。用 caseFilter 选择 improved、regressed、unchanged 或 unscored，caseSearch 按用例 ID 搜索。比较 summaryMetrics、逐题 score、verdict、finish_reason、延迟及用量。延迟和 Token 分别报告成对样本数，有缺分时不推断全量均分。零分有效。comparable=false 时指出不一致处，结果不完整或配置不同不能据此断言提升。
 

@@ -42,8 +42,8 @@ function Capacity({ pool: p, t }: { pool: Row; t: Copy }) {
           )}
         </div>
         <div className="rc-hardware">
-          {p.gpuModels?.length > 0 && <b>{p.gpuModels.join(' · ')}</b>}
-          {p.supportedGpuCounts?.length > 0 && (
+          {!!p.gpuModels?.length && <b>{p.gpuModels.join(' · ')}</b>}
+          {!!p.supportedGpuCounts?.length && (
             <span>{t('支持 {n} 卡', { n: p.supportedGpuCounts.join(' / ') })}</span>
           )}
           {!showFree && (
@@ -72,14 +72,16 @@ function Capacity({ pool: p, t }: { pool: Row; t: Copy }) {
           ['本项目运行中', numeric(q.projectRunningCount) && q.projectRunningCount],
         ]}
       />
-      {p.unavailableReason && <p className="rc-reason">{t(labels[p.unavailableReason] ?? p.unavailableReason)}</p>}
+      {p.unavailableReason && (
+        <p className="rc-reason">{t(labels[p.unavailableReason] ?? p.unavailableReason)}</p>
+      )}
       {prices.length > 0 && (
         <details>
           <summary>
             {t('平台报价')} · {prices.length}
           </summary>
-          {prices.map((v: Row, i: number) => (
-            <p key={i}>
+          {prices.map((v: Row) => (
+            <p key={JSON.stringify([v.site, v.gpuModel, v.gpuCount, v.currency, v.updatedAt, quote(v, t)])}>
               {[v.gpuModel, numeric(v.gpuCount) ? v.gpuCount + ' GPU' : null, quote(v, t), time(v.updatedAt)]
                 .filter(Boolean)
                 .join(' · ')}
@@ -126,7 +128,7 @@ export function Pools({
         {page && items.length > 0 && (
           <div className="rc-counts">
             {['', ...groups].map((v) => (
-              <button type="button" key={v} aria-pressed={status === v} onClick={() => filter(v)}>
+              <button type="button" key={v} aria-pressed={status === v} onClick={() => filter(v ?? '')}>
                 {t(v ? (labels[v] ?? v) : '全部资源池')}{' '}
                 <b>{v ? items.filter((p) => p.status === v).length : items.length}</b>
               </button>
@@ -163,7 +165,7 @@ export function Pools({
                 <h3>{p.site || p.poolId}</h3>
                 <small>
                   {[
-                    t(kinds[p.purpose] ?? p.purpose ?? ''),
+                    t(kinds[p.purpose ?? ''] ?? p.purpose ?? ''),
                     p.engineType,
                     p.healthStatus && t(labels[p.healthStatus] ?? p.healthStatus),
                   ]
@@ -200,9 +202,10 @@ function EvaluationEvidence({ ctx, leaseId }: { ctx: Context; leaseId?: string }
 }
 function EvaluationRead({ ctx, leaseId }: { ctx: Context; leaseId?: string }) {
   const state = usePage(ctx, leaseId ? 'read_lease' : 'read_capacity', leaseId ? { leaseId } : {})
-  const { page: r } = state,
+  type Resources = { cpu?: number; memoryGb?: number; gpu?: number }
+  const r = state.page as (Row & { allocated?: Resources; available?: Resources }) | undefined,
     { t } = ctx
-  const memory = (n: number) => numeric(n) && n + ' ' + (r?.memoryUnit || 'GiB')
+  const memory = (n?: number) => numeric(n) && n + ' ' + (r?.memoryUnit || 'GiB')
   return (
     <>
       <Feedback shape="cards" state={state} t={t} />
@@ -216,7 +219,10 @@ function EvaluationRead({ ctx, leaseId }: { ctx: Context; leaseId?: string }) {
                   ['状态', r.status && t(statusLabel(r.status))],
                   ['授予时间', time(r.grantedAt)],
                   ['到期时间', time(r.expiresAt)],
-                  ['已申请释放', typeof r.releaseRequested === 'boolean' && t(r.releaseRequested ? '是' : '否')],
+                  [
+                    '已申请释放',
+                    typeof r.releaseRequested === 'boolean' && t(r.releaseRequested ? '是' : '否'),
+                  ],
                   ['资源释放时间', time(r.resourceReleasedAt)],
                   ['租约释放时间', time(r.releasedAt)],
                   ['评测 ID', r.cloudJobId],
@@ -259,7 +265,9 @@ export function Catalog({
   const state = usePage(
     ctx,
     source,
-    leases ? { ...paging.args, ...(status ? { status } : {}), ...(unbound ? { unboundOnly: true } : {}) } : {},
+    leases
+      ? { ...paging.args, ...(status ? { status } : {}), ...(unbound ? { unboundOnly: true } : {}) }
+      : {},
   )
   const page = state.page
   return (
@@ -287,7 +295,7 @@ export function Catalog({
               options={{ '': '全部状态', active: '使用中', released: '已释放' }}
               value={status}
               onChange={(v) => {
-                filter(v)
+                filter(v ?? '')
                 paging.reset()
               }}
             />
@@ -322,7 +330,7 @@ export function Catalog({
       )}
       {!training && !leases && <EvaluationEvidence ctx={ctx} />}
       <div className="rc-grid" aria-busy={state.busy}>
-        {page?.items.map((r: Row, i: number) => (
+        {page?.items?.map((r: Row, i: number) => (
           <article key={r.leaseId ?? i}>
             <header>
               <h3>
@@ -347,7 +355,7 @@ export function Catalog({
                 ['默认规格', r.isDefault === true && t('是')],
                 ['CPU', r.cpu],
                 ['内存', numeric(r.memoryGb) && r.memoryGb + ' ' + (r.memoryUnit ?? 'GiB')],
-                ['GPU', r.gpu],
+                ['GPU', numeric(r.gpu) && r.gpu],
                 ['卡型', r.gpuModels?.join(' · ')],
                 ['最多可分配分片', r.maxAllocatableShards],
                 ['租约 ID', r.leaseId],
@@ -363,7 +371,7 @@ export function Catalog({
             {leases && r.leaseId && <EvaluationEvidence ctx={ctx} leaseId={r.leaseId} />}
             {quote(r.price, t) && (
               <p>
-                {quote(r.price, t)} <small>{time(r.price.updatedAt)}</small>
+                {quote(r.price, t)} <small>{time(r.price?.updatedAt)}</small>
               </p>
             )}
           </article>

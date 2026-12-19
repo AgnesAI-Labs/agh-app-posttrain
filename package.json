@@ -1,6 +1,6 @@
 {
   "name": "@agh/posttrain-plugin",
-  "version": "0.23.3",
+  "version": "0.23.5",
   "private": true,
   "type": "module",
   "license": "Apache-2.0",
@@ -23,11 +23,19 @@
     "THIRD-PARTY-NOTICES.md"
   ],
   "scripts": {
-    "build": "node scripts/build.mjs",
+    "build": "pnpm run lint && node scripts/build.mjs",
     "typecheck": "tsc --noEmit && tsc -p tsconfig.client.json --noEmit",
     "test": "node --import tsx --test test/adapters.test.mjs test/tools.test.mjs test/plugin.test.mjs test/planning.test.mjs test/training.test.mjs test/cloud.test.mjs test/workbench-renderer.test.mjs test/contract-completion.test.mjs test/assistance.test.mjs",
     "test:e2e": "node --import tsx --test test/*.e2e.test.mjs",
-    "test:browser": "node scripts/check-workbench-browser.mjs"
+    "test:browser": "node scripts/check-workbench-browser.mjs",
+    "lint": "biome lint --error-on-warnings src scripts test client/task-card/renderer.mjs",
+    "format": "biome format --write src scripts test client/task-card/renderer.mjs",
+    "format:check": "biome format src scripts test client/task-card/renderer.mjs",
+    "sdk:check": "node scripts/sdk.mjs",
+    "check:package": "node --import tsx scripts/check-package.mjs",
+    "verify:release": "node scripts/verify-release.mjs",
+    "check:compatibility": "node scripts/check-compatibility.mjs",
+    "check:activation": "node --import tsx scripts/check-activation.mjs"
   },
   "dependencies": {
     "@agnes/plugin-runtime": "0.0.0",
@@ -46,7 +54,9 @@
     "react": "18.3.1",
     "@modelcontextprotocol/sdk": "1.25.2",
     "@agnes/extension-api": "5.32.0",
-    "@agnes/web-ui": "0.0.0"
+    "@agnes/web-ui": "0.0.0",
+    "@agnes/cordis": "0.0.0",
+    "@biomejs/biome": "2.5.12"
   },
   "agnes": {
     "plugins": [
@@ -176,12 +186,12 @@
         "metadata": {
           "displayName": "AGH Post-training",
           "summary": "Approved training, evaluation and hosted deployment using project APIs.",
-          "description": "Public MCP client with project-authorized compute catalogs and native-approved post-training workflows.",
+          "description": "Fine-tune models on your data, deploy them for inference, and compare evaluation results. Ask an agent to track jobs and analyze logs.",
           "locales": {
             "zh-CN": {
               "displayName": "AGH 后训练",
               "summary": "原生审批的训练、评测、部署与真实进度跟踪。",
-              "description": "平台授权选卡、资源池、统一任务与诊断；保留原生审批和任务恢复。"
+              "description": "用自己的数据微调模型，部署推理服务并对比评测结果。你也可以让 Agent 跟踪任务进度、分析日志。"
             }
           }
         },
@@ -215,12 +225,12 @@
     "metadata": {
       "displayName": "AGH Post-training",
       "summary": "Approved training, evaluation and hosted deployment using project APIs.",
-      "description": "Public MCP client with project-authorized compute catalogs and native-approved post-training workflows.",
+      "description": "Fine-tune models on your data, deploy them for inference, and compare evaluation results. Ask an agent to track jobs and analyze logs.",
       "locales": {
         "zh-CN": {
           "displayName": "AGH 后训练",
           "summary": "原生审批的训练、评测、部署与真实进度跟踪。",
-          "description": "平台授权选卡、资源池、统一任务与诊断；保留原生审批和任务恢复。"
+          "description": "用自己的数据微调模型，部署推理服务并对比评测结果。你也可以让 Agent 跟踪任务进度、分析日志。"
         }
       },
       "samplePrompt": {
@@ -320,7 +330,7 @@
     ]
   },
   "agnesDocs": {
-    "en": "README.md",
-    "zh-CN": "README.md"
+    "en": "docs/plugin.md",
+    "zh-CN": "docs/plugin.md"
   }
 }

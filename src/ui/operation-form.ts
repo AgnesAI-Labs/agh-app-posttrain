@@ -1,223 +1,1513 @@
-import {Loading,Spinner} from './loading.js'
-import {localTime} from './insights.js'
+import { Loading, Spinner } from './loading.js'
+import { evaluationOptions } from './evaluation-options.js'
+import { sourceQuery } from './directory-sources.js'
 import { sampleMessage } from '../contracts/file-check.js'
-import {validRepository} from '../contracts/model-url.js'
-import {PlacementSelector} from './placement-selector.js'
-import {TrainingModelPicker} from './training-model-picker.js'
-import {SubmissionProgress,submissionTitles} from './training-submission.js'
-import {ModelSelection} from './model-selection.js'
+import { validRepository } from '../contracts/model-url.js'
+import { PlacementSelector } from './placement-selector.js'
+import { TrainingModelPicker } from './training-model-picker.js'
+import { SubmissionProgress, submissionTitles } from './training-submission.js'
+import { ModelSelection } from './model-selection.js'
 import { createElement as h, useEffect, useRef, useState } from 'react'
 import { Icon } from '@agnes/web-ui'
 import type { ClientContext } from '@agnes/web-client'
-import { BenchmarkFormat, useBenchmarkCheck, SourcePicker, ScoringNote, scorerLabel, benchmarkFields, benchmarkHint } from './data-workflow.js'
+import {
+  BenchmarkFormat,
+  useBenchmarkCheck,
+  SourcePicker,
+  ScoringNote,
+  scorerLabel,
+  benchmarkFields,
+  benchmarkHint,
+} from './data-workflow.js'
 import { Field } from './visual.js'
-import {RecipeSelector} from './recipe-selector.js'
-import {recipeDefaults,selectTrainingRecipe,changeTrainingAxis,selectExecutionRecipe,trainingOptionKeys} from './training-recipe.js'
-import { workflows, businessSchema, assetOptions, cached, trainingSelection, changeReference, referenceField, type Row } from './visual-model.js'
-import {Facts,ReceiptReveal} from './facts.js'
-import {trainingReview} from './operation-feedback.js'
+import { RecipeSelector } from './recipe-selector.js'
+import {
+  recipeDefaults,
+  selectTrainingRecipe,
+  changeTrainingAxis,
+  selectExecutionRecipe,
+  trainingOptionKeys,
+} from './training-recipe.js'
+import {
+  workflows,
+  businessSchema,
+  assetOptions,
+  cached,
+  trainingSelection,
+  changeReference,
+  type Row,
+} from './visual-model.js'
+import { Facts, ReceiptReveal } from './facts.js'
+import { trainingReview } from './operation-feedback.js'
 import { useCopy } from './locale.js'
 
-function LocalPreview({file,t}:{file:File;t:import('./messages.js').Copy}){
- const [preview,setPreview]=useState<{file:File;text:string}>()
- return h('details',{onToggle:(event:any)=>{
-  if(event.currentTarget.open)void file.slice(0,2048).text().then(text=>setPreview({file,text:text.slice(0,600)})).catch(()=>setPreview({file,text:t('无法预览此文件。')}))
- }},h('summary',null,t('预览文件开头（仅本机）'),' · ',file.size,' B'),
- h('pre',{className:'pt-local-preview'},preview?.file===file?preview.text:'…'))
+function LocalPreview({ file, t }: { file: File; t: import('./messages.js').Copy }) {
+  const [preview, setPreview] = useState<{ file: File; text: string }>()
+  return h(
+    'details',
+    {
+      onToggle: (event: React.SyntheticEvent<HTMLDetailsElement>) => {
+        if (event.currentTarget.open)
+          void file
+            .slice(0, 2048)
+            .text()
+            .then((text) => setPreview({ file, text: text.slice(0, 600) }))
+            .catch(() => setPreview({ file, text: t('无法预览此文件。') }))
+      },
+    },
+    h('summary', null, t('预览文件开头（仅本机）'), ' · ', file.size, ' B'),
+    h('pre', { className: 'pt-local-preview' }, preview?.file === file ? preview.text : '…'),
+  )
 }
 
-export function OperationForm({ctx,w,state,workflow,onClose,onViewRun,onOptions,dataSource,onSource}:{dataSource?:string;onSource?(source:string,initial?:Row):void;ctx:ClientContext;w:any;state:Row;workflow:string;onClose():void;onViewRun?(runId:string):void;onOptions?(query:string,append?:boolean):void}){
- const t=useCopy(ctx),dialog=useRef<HTMLDialogElement>(null),spec=workflows[workflow],payload=w.tool==='posttrain_cloud_prepare'?w.args.request??{}:w.args,schema=businessSchema(w.catalog,w.tool,w.args)
- const trainingFlow=['posttrain_plan','posttrain_training_prepare'].includes(w.tool)&&['training','trainRequest'].includes(workflow)
- const yieldsToApproval=trainingFlow&&(w.trainingSubmission?.outcome==='accepted'||w.trainingSubmission?.active&&['approval','submitting','handoff'].includes(w.trainingSubmission.phase))
- useEffect(()=>{const el=dialog.current;if(!el)return;if(w.nativeApproval||yieldsToApproval){el.close();return}if(!el.open)el.showModal();return()=>el.close()},[w.nativeApproval,yieldsToApproval])
- const [fileSource,setFileSource]=useState(payload.path&&!String(payload.path).startsWith('posttrain-file://')?'workspace':'browser'),[chatMode,setChatMode]=useState(payload.messages?'messages':'prompt')
- const evaluationFile=workflow==='upload'&&payload.purpose==='evaluation'
- const [pendingUpload,setPendingUpload]=useState<Row>()
- const [settings,setSettings]=useState<Row>({})
- const defaultName=String(w.pickedFile?.name||payload.path?.split(/[\\/]/).pop()||'').replace(/\.jsonl?$/i,'').slice(0,128)
- const draft={name:defaultName,...settings}
- const draftField=(name:string)=>evaluationFile&&benchmarkFields.includes(name)
- const freezeSchema=evaluationFile?businessSchema(w.catalog,'posttrain_cloud_prepare',{request:{operation:'freeze-benchmark'}}):schema
- const benchmarkFlow=evaluationFile||workflow==='benchmark'||workflow==='freeze'
- const benchmarkSource=workflow!=='freeze'?'file':dataSource==='uploaded'?'dataset':dataSource??(payload.sourceUrl||payload.sourceFormat?'url':payload.catalogId?'catalog':payload.datasetVersionId||payload.datasetRunId?'dataset':'local')
- const projectId=payload.projectId
- const selectedCatalog=payload.catalogId&&cached(state,'list_benchmark_catalog',projectId)?.items?.find((r:Row)=>r.catalogId===payload.catalogId)
- const selectedBenchmark=payload.benchmarkVersionId&&cached(state,'list_project_benchmarks',projectId)?.items?.find((r:Row)=>r.benchmarkVersionId===payload.benchmarkVersionId)
- const mounted=useRef(true)
- useEffect(()=>{mounted.current=true;return()=>{mounted.current=false}},[])
- useEffect(()=>{w.useWorkspaceFile?.(fileSource==='workspace')},[fileSource])
- const change=(name:string,value:any)=>{
-  if(draftField(name)){
-   setSettings(old=>{const next={...old};if(name==='name')next.name=value??'';else if(value===undefined)delete next[name];else next[name]=value;return next})
-   return
+export function OperationForm({
+  ctx,
+  w,
+  state,
+  workflow,
+  onClose,
+  onViewRun,
+  onOptions,
+  dataSource,
+  onSource,
+}: {
+  dataSource?: string
+  onSource?(source: string, initial?: Row): void
+  ctx: ClientContext
+  w: ReturnType<typeof import('./visual-controller.js').useVisualWorkspace>
+  state: Row
+  workflow: string
+  onClose(): void
+  onViewRun?(runId: string): void
+  onOptions?(query: string, append?: boolean): void
+}) {
+  const t = useCopy(ctx),
+    dialog = useRef<HTMLDialogElement>(null),
+    spec = workflows[workflow],
+    payload = w.tool === 'posttrain_cloud_prepare' ? (w.args.request ?? {}) : w.args,
+    schema = businessSchema(w.catalog, w.tool, w.args)
+  const trainingFlow =
+    ['posttrain_plan', 'posttrain_training_prepare'].includes(w.tool) &&
+    ['training', 'trainRequest'].includes(workflow)
+  const yieldsToApproval =
+    trainingFlow &&
+    (w.trainingSubmission?.outcome === 'accepted' ||
+      (w.trainingSubmission?.active &&
+        ['approval', 'submitting', 'handoff'].includes(w.trainingSubmission.phase ?? '')))
+  useEffect(() => {
+    const el = dialog.current
+    if (!el) return
+    if (w.nativeApproval || yieldsToApproval) {
+      el.close()
+      return
+    }
+    if (!el.open) el.showModal()
+    return () => el.close()
+  }, [w.nativeApproval, yieldsToApproval])
+  const [fileSource, setFileSource] = useState(
+      payload.path && !String(payload.path).startsWith('posttrain-file://') ? 'workspace' : 'browser',
+    ),
+    [chatMode, setChatMode] = useState(payload.messages ? 'messages' : 'prompt')
+  const evaluationFile = workflow === 'upload' && payload.purpose === 'evaluation'
+  const [pendingUpload, setPendingUpload] = useState<Row>()
+  const [settings, setSettings] = useState<Row>({})
+  const defaultName = String(w.pickedFile?.name || payload.path?.split(/[\\/]/).pop() || '')
+    .replace(/\.jsonl?$/i, '')
+    .slice(0, 128)
+  const draft = { name: defaultName, ...settings }
+  const draftField = (name: string) => evaluationFile && benchmarkFields.includes(name)
+  const freezeSchema = evaluationFile
+    ? businessSchema(w.catalog, 'posttrain_cloud_prepare', { request: { operation: 'freeze-benchmark' } })
+    : schema
+  const benchmarkFlow = evaluationFile || workflow === 'benchmark' || workflow === 'freeze'
+  const benchmarkSource =
+    workflow !== 'freeze'
+      ? 'file'
+      : dataSource === 'uploaded'
+        ? 'dataset'
+        : (dataSource ??
+          (payload.sourceUrl || payload.sourceFormat
+            ? 'url'
+            : payload.catalogId
+              ? 'catalog'
+              : payload.datasetVersionId || payload.datasetRunId
+                ? 'dataset'
+                : 'local'))
+  const projectId = payload.projectId
+  const selectedCatalog = payload.catalogId
+    ? cached(state, 'list_benchmark_catalog', projectId)?.items?.find(
+        (r: Row) => r.catalogId === payload.catalogId,
+      )
+    : undefined
+  const selectedBenchmark = payload.benchmarkVersionId
+    ? cached(state, 'list_project_benchmarks', projectId)?.items?.find(
+        (r: Row) => r.benchmarkVersionId === payload.benchmarkVersionId,
+      )
+    : undefined
+  const mounted = useRef(true)
+  useEffect(() => {
+    mounted.current = true
+    return () => {
+      mounted.current = false
+    }
+  }, [])
+  useEffect(() => {
+    w.setWorkspaceFileMode?.(fileSource === 'workspace')
+  }, [fileSource, w.setWorkspaceFileMode])
+  const change = (name: string, value: unknown) => {
+    if (draftField(name)) {
+      setSettings((old) => {
+        const next = { ...old }
+        if (name === 'name') next.name = String(value ?? '')
+        else if (value === undefined) delete next[name]
+        else next[name] = value
+        return next
+      })
+      return
+    }
+    if (workflow === 'training') {
+      if (name === 'recipeId') {
+        w.change(
+          selectTrainingRecipe(
+            payload,
+            trainingSelection(state, payload).recipes.find((r: Row) => r.recipeId === value),
+          ),
+        )
+        return
+      }
+      if (name === 'trainingObjective' || name === 'updateMethod') {
+        w.change(
+          changeTrainingAxis(
+            payload,
+            trainingSelection(state, payload).recipes,
+            name,
+            typeof value === 'string' ? value : undefined,
+          ),
+        )
+        return
+      }
+    }
+    const next = changeReference(payload, name, value)
+    if (
+      ['site', 'framework', 'startupProfile', 'resourceProfile'].includes(name) &&
+      workflow === 'deployment'
+    ) {
+      const profiles = cached(state, 'read_serving_profiles', payload.projectId)?.items ?? []
+      for (const k of ['site', 'framework', 'startupProfile', 'resourceProfile'])
+        if (k !== name && next[k] && !profiles.some((p: Row) => p[name] === value && p[k] === next[k]))
+          delete next[k]
+    }
+    if (name === 'purpose') {
+      if (value === 'training') delete next.inputFormat
+      else next.inputFormat = 'benchmark-cases-v1'
+    }
+    if (name === 'benchmarkVersionId' && next.caseLimit && next.caseLimit > 0) {
+      const n = cached(state, 'list_project_benchmarks', payload.projectId)?.items?.find(
+        (r: Row) => r.benchmarkVersionId === value,
+      )?.caseCount
+      if (n) next.caseLimit = Math.min(next.caseLimit, n)
+    }
+    if (value === undefined) delete next[name]
+    else next[name] = value
+    w.change(w.tool === 'posttrain_cloud_prepare' ? { ...w.args, request: next } : next)
   }
-  if(workflow==='training'){if(name==='recipeId'){w.change(selectTrainingRecipe(payload,trainingSelection(state,payload).recipes.find((r:Row)=>r.recipeId===value)));return}if(name==='trainingObjective'||name==='updateMethod'){w.change(changeTrainingAxis(payload,trainingSelection(state,payload).recipes,name,value));return}}const next=changeReference(payload,name,value);if(['site','framework','startupProfile','resourceProfile'].includes(name)&&workflow==='deployment'){const profiles=cached(state,'read_serving_profiles',payload.projectId)?.items??[];for(const k of ['site','framework','startupProfile','resourceProfile'])if(k!==name&&next[k]&&!profiles.some((p:Row)=>p[name]===value&&p[k]===next[k]))delete next[k]}if(name==='purpose'){if(value==='training')delete next.inputFormat;else next.inputFormat='benchmark-cases-v1'}if(name==='benchmarkVersionId'&&next.caseLimit>0){const n=cached(state,'list_project_benchmarks',payload.projectId)?.items?.find((r:Row)=>r.benchmarkVersionId===value)?.caseCount;if(n)next.caseLimit=Math.min(next.caseLimit,n)}if(value===undefined)delete next[name];else next[name]=value;w.change(w.tool==='posttrain_cloud_prepare'?{...w.args,request:next}:next)}
- const serviceField=referenceField(payload,'deploymentId','deploymentRunId'),evaluationFields=workflow==='evaluation'?[serviceField,referenceField(payload,'benchmarkVersionId','benchmarkRunId')]:[]
- const sourceQuery=(name:string)=>({trainingObjective:'list_training_recipes',updateMethod:'list_training_recipes',recipeId:'list_training_recipes',deploymentId:'list_deployments',benchmarkVersionId:'list_project_benchmarks',modelVersionId:'list_project_models',datasetId:'list_datasets',datasetVersionId:'list_datasets',resourceProfile:'list_benchmark_resource_profiles',leaseId:'list_benchmark_leases',profile:'list_benchmark_resource_profiles',catalogId:'list_benchmark_catalog',scorer:'list_benchmark_catalog',sourceRef:'list_model_import_sources'} as Row)[name]
- const profile=(cached(state,'read_serving_profiles',payload.projectId)?.items??[]).find((p:Row)=>['site','framework','startupProfile','resourceProfile'].every(k=>!payload[k]||payload[k]==='auto'||p[k]===payload[k]))
- const fieldSchema=(name:string)=>{const base=(draftField(name)?freezeSchema:schema).properties?.[name]??{},limits=profile?.startupParameters?.context_length;if(workflow==='deployment'){if(name==='contextLength'&&limits)return {...base,minimum:limits.minimum,maximum:limits.maximum};if(name==='ttlSec'&&profile?.maxTtlSec)return {...base,maximum:profile.maxTtlSec};if(name==='maxCompletionTokens'&&profile?.maxCompletionTokens)return {...base,maximum:Math.min(profile.maxCompletionTokens,payload.contextLength??Infinity)}}const capacity=cached(state,'read_capacity',payload.projectId)?.available;if(workflow==='resources'&&capacity&&['cpu','memoryGb','gpu'].includes(name))return {...base,maximum:capacity[name]};return base}
- const [stopMode,setStopMode]=useState(payload.stopSequences===null||payload.stopSequences===undefined?'default':payload.stopSequences.length?'custom':'none')
- const chatDraft=useRef<Row>({})
- const field=(name:string)=>{
-  const values:Row=draftField(name)?draft:payload
-  if(name==='messages'&&workflow==='chat'){
-   const turns:Row[]=Array.isArray(payload.messages)?payload.messages:[]
-   const update=(index:number,patch:Row)=>change('messages',turns.map((v,i)=>i===index?{...v,...patch}:v))
-   return h('section',{key:name,className:'pt-task-form-section'},...turns.map((turn,i)=>h('div',{key:i,className:'pt-studio-field'},
-    h('label',null,t('第 {n} 条消息',{n:i+1}),h('select',{disabled:w.busy,value:turn.role,onChange:(e:any)=>update(i,{role:e.target.value})},
-     ...[['user','用户'],['assistant','助手'],['system','系统']].map(([role,label])=>h('option',{key:role,value:role},t(label))))),
-    h('textarea',{'aria-label':t('消息内容 {n}',{n:i+1}),disabled:w.busy,rows:2,maxLength:16000,value:turn.content,onChange:(e:any)=>update(i,{content:e.target.value})}),
-    h('button',{type:'button',className:'pt-task-link',disabled:w.busy||turns.length===1,onClick:()=>change(name,turns.filter((_,j)=>j!==i))},t('移除消息')))),
-    h('button',{type:'button',className:'pt-task-link',disabled:w.busy||turns.length>=32,onClick:()=>change(name,[...turns,{role:turns.at(-1)?.role==='user'?'assistant':'user',content:''}])},t('添加消息')))
+  const {
+    scale,
+    profilePage,
+    preferred,
+    selectedProfile,
+    capacityReason,
+    expires,
+    noService,
+    evaluationBlocked,
+    serviceField,
+    evaluationFields,
+  } = evaluationOptions(workflow, payload, state, w.args, t, ctx.locale.getSnapshot())
+  const profile = (cached(state, 'read_serving_profiles', payload.projectId)?.items ?? []).find((p: Row) =>
+    ['site', 'framework', 'startupProfile', 'resourceProfile'].every(
+      (k) => !payload[k] || payload[k] === 'auto' || p[k] === payload[k],
+    ),
+  )
+  const fieldSchema = (name: string) => {
+    const base = (draftField(name) ? freezeSchema : schema).properties?.[name] ?? {},
+      limits = profile?.startupParameters?.context_length
+    if (workflow === 'deployment') {
+      if (name === 'contextLength' && limits)
+        return { ...base, minimum: limits.minimum, maximum: limits.maximum }
+      if (name === 'ttlSec' && profile?.maxTtlSec) return { ...base, maximum: profile.maxTtlSec }
+      if (name === 'maxCompletionTokens' && profile?.maxCompletionTokens)
+        return { ...base, maximum: Math.min(profile.maxCompletionTokens, payload.contextLength ?? Infinity) }
+    }
+    const capacity = cached(state, 'read_capacity', payload.projectId)?.available
+    if (workflow === 'resources' && capacity && ['cpu', 'memoryGb', 'gpu'].includes(name))
+      return { ...base, maximum: (capacity as Record<string, number>)[name] }
+    return base
   }
-  if(name==='stopSequences')return h('div',{key:name,className:'pt-studio-field'},h('label',null,t('停止条件'),h('select',{'aria-label':t('停止条件模式'),value:stopMode,disabled:w.busy,onChange:(e:any)=>{setStopMode(e.target.value);change('stopSequences',e.target.value==='none'?[]:e.target.value==='default'?(workflow==='benchmark-default'?null:undefined):undefined)}},h('option',{value:'default'},t('使用平台默认')),h('option',{value:'none'},t('不使用自定义停止词')),h('option',{value:'custom'},t('自定义停止词')))),stopMode==='custom'?h(Field,{t,name,value:values[name],schema:fieldSchema(name),state,args:w.args,disabled:w.busy,onChange:(v:any)=>change(name,v)}):null)
-  if(name==='modelId'&&workflow==='training')return h(TrainingModelPicker,{key:name,state,args:payload,busy:w.busy,onChange:(value:string|undefined)=>change(name,value),onOptions,t})
-  const query=name==='resourceProfile'&&workflow==='deployment'?'read_serving_profiles':sourceQuery(name),status=query?state.evaluationOptions?.[query]:undefined,source=query?cached(state,query,payload.projectId):undefined
-  if ((['member-role','member-remove'].includes(workflow)&&name==='subject')||
-      (workflow==='invitation-answer'&&name==='accept')) {
-   return h('div',{key:name,className:'pm-target'},h('strong',null,t(name==='subject'?'成员身份摘要':'处理邀请')),
-    h('code',null,name==='accept'?t(payload.accept?'接受邀请':'拒绝邀请'):payload[name]))
+  const [stopMode, setStopMode] = useState(
+    payload.stopSequences === null || payload.stopSequences === undefined
+      ? 'default'
+      : payload.stopSequences.length
+        ? 'custom'
+        : 'none',
+  )
+  const chatDraft = useRef<Row>({})
+  const field = (name: string) => {
+    const values: Row = draftField(name) ? draft : payload
+    if (name === 'messages' && workflow === 'chat') {
+      const turns: Row[] = Array.isArray(payload.messages) ? payload.messages : []
+      const update = (index: number, patch: Row) =>
+        change(
+          'messages',
+          turns.map((v, i) => (i === index ? { ...v, ...patch } : v)),
+        )
+      return h(
+        'section',
+        { key: name, className: 'pt-task-form-section' },
+        ...turns.map((turn, i) =>
+          h(
+            'div',
+            { key: i, className: 'pt-studio-field' },
+            h(
+              'label',
+              null,
+              t('第 {n} 条消息', { n: i + 1 }),
+              h(
+                'select',
+                {
+                  disabled: w.busy,
+                  value: turn.role,
+                  onChange: (
+                    e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>,
+                  ) => update(i, { role: e.target.value }),
+                },
+                ...[
+                  ['user', '用户'],
+                  ['assistant', '助手'],
+                  ['system', '系统'],
+                ].map(([role, label]) => h('option', { key: role, value: role }, t(label))),
+              ),
+            ),
+            h('textarea', {
+              'aria-label': t('消息内容 {n}', { n: i + 1 }),
+              disabled: w.busy,
+              rows: 2,
+              maxLength: 16000,
+              value: turn.content,
+              onChange: (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) =>
+                update(i, { content: e.target.value }),
+            }),
+            h(
+              'button',
+              {
+                type: 'button',
+                className: 'pt-task-link',
+                disabled: w.busy || turns.length === 1,
+                onClick: () =>
+                  change(
+                    name,
+                    turns.filter((_, j) => j !== i),
+                  ),
+              },
+              t('移除消息'),
+            ),
+          ),
+        ),
+        h(
+          'button',
+          {
+            type: 'button',
+            className: 'pt-task-link',
+            disabled: w.busy || turns.length >= 32,
+            onClick: () =>
+              change(name, [
+                ...turns,
+                { role: turns.at(-1)?.role === 'user' ? 'assistant' : 'user', content: '' },
+              ]),
+          },
+          t('添加消息'),
+        ),
+      )
+    }
+    if (name === 'stopSequences')
+      return h(
+        'div',
+        { key: name, className: 'pt-studio-field' },
+        h(
+          'label',
+          null,
+          t('停止条件'),
+          h(
+            'select',
+            {
+              'aria-label': t('停止条件模式'),
+              value: stopMode,
+              disabled: w.busy,
+              onChange: (
+                e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>,
+              ) => {
+                setStopMode(e.target.value)
+                change(
+                  'stopSequences',
+                  e.target.value === 'none'
+                    ? []
+                    : e.target.value === 'default'
+                      ? workflow === 'benchmark-default'
+                        ? null
+                        : undefined
+                      : undefined,
+                )
+              },
+            },
+            h('option', { value: 'default' }, t('使用平台默认')),
+            h('option', { value: 'none' }, t('不使用自定义停止词')),
+            h('option', { value: 'custom' }, t('自定义停止词')),
+          ),
+        ),
+        stopMode === 'custom'
+          ? h(Field, {
+              t,
+              name,
+              value: values[name],
+              schema: fieldSchema(name),
+              state,
+              args: w.args,
+              disabled: w.busy,
+              onChange: (v: unknown) => change(name, v),
+            })
+          : null,
+      )
+    if (name === 'modelId' && workflow === 'training')
+      return h(TrainingModelPicker, {
+        key: name,
+        state,
+        args: payload,
+        busy: w.busy,
+        onChange: (value: string | undefined) => change(name, value),
+        onOptions,
+        t,
+      })
+    const query =
+        name === 'resourceProfile' && workflow === 'deployment' ? 'read_serving_profiles' : sourceQuery(name),
+      status = query ? state.evaluationOptions?.[query] : undefined,
+      source = query ? cached(state, query, payload.projectId) : undefined
+    if (
+      (['member-role', 'member-remove'].includes(workflow) && name === 'subject') ||
+      (workflow === 'invitation-answer' && name === 'accept')
+    ) {
+      return h(
+        'div',
+        { key: name, className: 'pm-target' },
+        h('strong', null, t(name === 'subject' ? '成员身份摘要' : '处理邀请')),
+        h('code', null, name === 'accept' ? t(payload.accept ? '接受邀请' : '拒绝邀请') : payload[name]),
+      )
+    }
+    return h(
+      'div',
+      { key: name },
+      h(Field, {
+        t,
+        name,
+        loading: status === 'loading',
+        required: workflow === 'training' && ['goal', 'successCriteria'].includes(name),
+        labelOverride: name === 'name' && workflow === 'project-create' ? t('项目名称') : undefined,
+        value: values[name],
+        schema: fieldSchema(name),
+        state,
+        args: w.args,
+        disabled:
+          w.busy ||
+          (status === 'loading' && !(name === 'modelVersionId' && workflow === 'deployment')) ||
+          (!!pendingUpload && name === 'path'),
+        emptyLabel: !query
+          ? undefined
+          : status === 'loading'
+            ? '正在读取项目资源…'
+            : status === 'unavailable'
+              ? '读取失败，请重试'
+              : name === 'deploymentId'
+                ? '当前项目尚无模型服务'
+                : name === 'benchmarkVersionId'
+                  ? '当前项目尚无云端题集'
+                  : name === 'datasetId' || name === 'datasetVersionId'
+                    ? '当前页没有数据，请刷新或加载更多'
+                    : name === 'modelId' || name === 'modelVersionId'
+                      ? '当前项目尚无可用模型'
+                      : '暂无可选项，请刷新或先准备资产',
+        onChange: (value: unknown) => change(name, value),
+      }),
+      name === 'datasetId'
+        ? h('small', null, t('不可选的数据会标注原因；请核对配方格式、就绪状态与平台训练资格。'))
+        : null,
+      name === 'modelVersionId' && workflow === 'deployment'
+        ? h(ModelSelection, {
+            state,
+            loading: status === 'loading' || (!source && !status),
+            projectId: payload.projectId,
+            modelVersionId: payload.modelVersionId,
+            t,
+          })
+        : null,
+      query
+        ? h(
+            'div',
+            { className: 'pt-task-actions' },
+            status === 'loading' || ((workflow === 'freeze' || evaluationFile) && status === 'ready')
+              ? null
+              : h(
+                  'span',
+                  { role: 'status' },
+                  t(
+                    status === 'unavailable'
+                      ? '资源读取失败，请重试。'
+                      : name === 'deploymentId'
+                        ? workflow === 'stop'
+                          ? '可停止排队中、启动中或已就绪的服务。'
+                          : '仅可使用已就绪且未到期的模型服务。'
+                        : name === 'benchmarkVersionId'
+                          ? '选择已冻结的云端题集版本。'
+                          : '选项来自当前授权目录。',
+                  ),
+                ),
+            h(
+              'button',
+              {
+                type: 'button',
+                className: 'pt-task-link',
+                disabled: w.busy || status === 'loading',
+                onClick: () => {
+                  if (name === 'datasetId') onOptions?.('read_training_inputs')
+                  onOptions?.(query)
+                },
+              },
+              t(
+                name === 'scorer'
+                  ? '刷新评分器'
+                  : name === 'deploymentId'
+                    ? '刷新模型服务'
+                    : name === 'benchmarkVersionId'
+                      ? '刷新评测题集'
+                      : '刷新选项',
+              ),
+            ),
+            source?.next_page != null
+              ? h(
+                  'button',
+                  {
+                    type: 'button',
+                    className: 'pt-task-link',
+                    disabled: w.busy || status === 'loading',
+                    onClick: () => onOptions?.(query, true),
+                  },
+                  t(
+                    name === 'deploymentId'
+                      ? '加载更多服务'
+                      : name === 'benchmarkVersionId'
+                        ? '加载更多题集'
+                        : '加载更多选项',
+                  ),
+                )
+              : null,
+          )
+        : null,
+    )
   }
-  return h('div',{key:name},h(Field,{t,name,loading:status==='loading',required:workflow==='training'&&['goal','successCriteria'].includes(name),labelOverride:name==='name'&&workflow==='project-create'?t('项目名称'):undefined,value:values[name],schema:fieldSchema(name),state,args:w.args,disabled:w.busy||(status==='loading'&&!(name==='modelVersionId'&&workflow==='deployment'))||!!pendingUpload&&name==='path',emptyLabel:!query?undefined:status==='loading'?'正在读取项目资源…':status==='unavailable'?'读取失败，请重试':name==='deploymentId'?'当前项目尚无模型服务':name==='benchmarkVersionId'?'当前项目尚无云端题集':name==='datasetId'||name==='datasetVersionId'?'当前页没有数据，请刷新或加载更多':name==='modelId'||name==='modelVersionId'?'当前项目尚无可用模型':'暂无可选项，请刷新或先准备资产',onChange:(value:any)=>change(name,value)}),name==='datasetId'?h('small',null,t('不可选的数据会标注原因；请核对配方格式、就绪状态与平台训练资格。')):null,name==='modelVersionId'&&workflow==='deployment'?h(ModelSelection,{state,loading:status==='loading'||(!source&&!status),projectId:payload.projectId,modelVersionId:payload.modelVersionId,t}):null,query?h('div',{className:'pt-task-actions'},status==='loading'||(workflow==='freeze'||evaluationFile)&&status==='ready'?null:h('span',{role:'status'},t(status==='unavailable'?'资源读取失败，请重试。':name==='deploymentId'?(workflow==='stop'?'可停止排队中、启动中或已就绪的服务。':'仅可使用已就绪且未到期的模型服务。'):name==='benchmarkVersionId'?'选择已冻结的云端题集版本。':'选项来自当前授权目录。')),h('button',{type:'button',className:'pt-task-link',disabled:w.busy||status==='loading',onClick:()=>{if(name==='datasetId')onOptions?.('read_training_inputs');onOptions?.(query)}},t(name==='scorer'?'刷新评分器':name==='deploymentId'?'刷新模型服务':name==='benchmarkVersionId'?'刷新评测题集':'刷新选项')),source?.next_page!=null?h('button',{type:'button',className:'pt-task-link',disabled:w.busy||status==='loading',onClick:()=>onOptions?.(query,true)},t(name==='deploymentId'?'加载更多服务':name==='benchmarkVersionId'?'加载更多题集':'加载更多选项')):null):null)
- }
- const scale=workflow==='evaluation-scale'&&payload.cloudJobId&&state.scaleInfo?.jobId===payload.cloudJobId&&state.scaleInfo?.projectId===payload.projectId?state.scaleInfo:undefined
- const profilePage=workflow==='evaluation'?cached(state,'list_benchmark_resource_profiles',payload.projectId):undefined
- const preferred=profilePage?.defaultProfile??profilePage?.items?.find((r:Row)=>r.isDefault)?.resourceProfile
- const selectedProfile=profilePage?.items?.find((r:Row)=>r.resourceProfile===(payload.resourceProfile??preferred))
- const capacityReason=selectedProfile?.unavailableReason??profilePage?.capacityReason
- const serviceId=payload.deploymentId??(payload.deploymentRunId?state.refs?.cloud?.find((r:Row)=>r.projectId===payload.projectId&&r.runId===payload.deploymentRunId)?.remoteId:undefined)
- const service=serviceId?cached(state,'list_deployments',payload.projectId)?.items?.find((r:Row)=>r.deploymentId===serviceId):undefined
- const expires=localTime(service?.expiresAt,ctx.locale.getSnapshot())
- const noService=workflow==='evaluation'&&serviceField==='deploymentId'&&state.evaluationOptions?.list_deployments==='ready'&&!assetOptions(serviceField,state,w.args,t).some(o=>!o.disabled)
- const evaluationBlocked=workflow==='evaluation'&&evaluationFields.some((name:string)=>{const query=sourceQuery(name);return query&&state.evaluationOptions?.[query]!=='ready'||!assetOptions(name,state,w.args,t).some(o=>o.value===payload[name]&&!o.disabled)})
+  const button = (text: string, fn: () => void, primary = false, blocked = false) =>
+    h(
+      'button',
+      {
+        type: 'button',
+        className: `pt-task-btn${primary ? ' is-primary' : ''}`,
+        'aria-busy': primary && w.busy && !w.connectionFailed,
+        disabled:
+          text === '关闭' && (w.trainingSubmission?.active || (spec.file && !run))
+            ? false
+            : w.busy || w.trainingSubmission?.active || blocked,
+        onClick: fn,
+      },
+      primary &&
+        w.busy &&
+        !w.connectionFailed &&
+        !w.nativeApproval &&
+        w.trainingSubmission?.phase !== 'approval'
+        ? h(Spinner)
+        : null,
+      t(
+        primary && w.busy && !w.connectionFailed
+          ? w.trainingSubmission?.active
+            ? submissionTitles[w.trainingSubmission.phase as keyof typeof submissionTitles]
+            : '正在处理，请稍候…'
+          : text,
+      ),
+    )
+  const task = state.selectedTask?.id === w.selected ? state.selectedTask : null,
+    run = w.dirty ? null : task?.run
+  const benchmarkFile = evaluationFile || workflow === 'benchmark'
+  const check = useBenchmarkCheck(
+    benchmarkFile && fileSource === 'browser' && !run ? w.pickedFile : undefined,
+  )
+  const issue = check && 'error' in check ? check.error : undefined
+  const formatError = typeof issue === 'string' ? issue : issue && sampleMessage(issue, t)
+  const fileHint =
+    !spec.file || run
+      ? ''
+      : check && 'pending' in check
+        ? '正在校验评测文件…'
+        : formatError ||
+          (fileSource === 'workspace'
+            ? !String(payload.path ?? '').trim() || String(payload.path).startsWith('posttrain-file://')
+              ? '请填写工作区文件路径。'
+              : ''
+            : w.pickedFile
+              ? ''
+              : '请先选择本地文件。')
+  const managementHint =
+    workflow === 'project-create'
+      ? !payload.name?.trim() || payload.name.length > 80
+        ? '名称需填写 1 至 80 个字符。'
+        : ''
+      : workflow === 'member-invite' || workflow === 'member-role'
+        ? !/^[a-f0-9]{64}$/.test(payload.subject ?? '')
+          ? '请填写成员的 64 位小写十六进制身份摘要，不要填写邮箱或 Token。'
+          : !payload.role
+            ? '请选择项目角色。'
+            : ''
+        : ''
+  const formHint =
+    managementHint ||
+    (evaluationFile
+      ? benchmarkHint(draft, stopMode === 'custom') ||
+        (state.evaluationOptions?.list_benchmark_catalog !== 'ready' ||
+        !assetOptions('scorer', state, w.args, t).some((o) => o.value === settings.scorer)
+          ? '请刷新并选择可用的评分器。'
+          : '')
+      : workflow === 'freeze'
+        ? ![
+            payload.localBenchmarkRunId,
+            payload.catalogId,
+            payload.datasetVersionId,
+            payload.datasetRunId,
+            payload.cases,
+            payload.sourceUrl?.trim(),
+          ].some(Boolean)
+          ? benchmarkSource === 'local' && !assetOptions('localBenchmarkRunId', state, w.args, t).length
+            ? '请先导入本地题集，或切换题集来源。'
+            : '请选择题集或填写来源网址。'
+          : benchmarkSource === 'url' && !/^https:\/\/[^\s@/?#]+\.[^\s@/?#]+\//i.test(payload.sourceUrl ?? '')
+            ? '请输入有效的公共 HTTPS 网址。'
+            : !payload.name?.trim()
+              ? '请填写题集名称。'
+              : !payload.catalogId && !payload.scorer
+                ? '请选择评分器。'
+                : ''
+        : workflow === 'download' && !validRepository(payload.url ?? '')
+          ? '请输入 Hugging Face 或 ModelScope 的 HTTPS 模型仓库地址，不含参数。'
+          : workflow === 'chat' && !payload[serviceField]
+            ? '请选择模型服务。'
+            : workflow === 'chat' &&
+                (chatMode === 'prompt'
+                  ? !payload.prompt?.trim()
+                  : !Array.isArray(payload.messages) ||
+                    !payload.messages.length ||
+                    payload.messages.some((m: Row) => !m.content?.trim()))
+              ? '请填写消息内容。'
+              : '')
+  const completion =
+    w.tool === 'posttrain_training_prepare'
+      ? 'posttrain_training_submit'
+      : w.tool === 'posttrain_upload_prepare'
+        ? 'posttrain_upload_execute'
+        : w.tool === 'posttrain_eval_prepare'
+          ? 'posttrain_eval_import'
+          : w.tool === 'posttrain_cloud_prepare'
+            ? 'posttrain_cloud_execute'
+            : undefined
+  const review = trainingReview(state, w)
+  const recipesUnavailable = ['loading', 'unavailable', 'cold'].includes(
+    state.evaluationOptions?.list_training_recipes ?? '',
+  )
+  const recipe = trainingSelection(state, payload).recipe,
+    options = recipesUnavailable ? {} : (recipe?.options ?? {}),
+    defaults = recipeDefaults(recipe)
+  const status = w.lastResult?.structured ?? w.lastResult
+  const missingRequirements =
+    workflow === 'training' && w.tool === 'posttrain_plan'
+      ? ['goal', 'successCriteria'].filter((key) => !String(payload[key] ?? '').trim())
+      : []
+  const canSubmitTraining =
+    w.trainingSubmission?.outcome === 'accepted' || w.trainingSubmission?.outcome === 'uncertain'
+      ? false
+      : w.tool === 'posttrain_plan'
+        ? !missingRequirements.length &&
+          !recipesUnavailable &&
+          !!recipe &&
+          !!payload.modelId &&
+          !!payload.datasetId
+        : run?.phase === 'prepared' && task?.canExecute === true
+  const formRef = w.form
+  const submissionActive = w.trainingSubmission?.active === true
+  useEffect(() => {
+    if (
+      trainingFlow &&
+      !submissionActive &&
+      ['blocked', 'waiting-input'].includes(review?.phase ?? '') &&
+      formRef.current
+    )
+      formRef.current.scrollTop = 0
+  }, [trainingFlow, submissionActive, review?.phase, formRef])
+  async function createFromFile() {
+    if (fileHint || formHint || w.busy) return
+    const output = await w.invoke(w.tool, w.args)
+    const upload = output?.structured ?? output
+    if (
+      !mounted.current ||
+      output?.isError ||
+      !upload?.id ||
+      !upload.digest ||
+      upload.kind !== 'upload' ||
+      upload.spec?.purpose !== 'evaluation' ||
+      upload.spec.projectId !== projectId ||
+      upload.spec.conversion?.inputFormat !== payload.inputFormat
+    )
+      return
+    if (upload.phase === 'prepared') await confirmPrepared({ runId: upload.id, specDigest: upload.digest })
+    else if (upload.phase === 'ready' || upload.phase === 'verifying')
+      await continueUpload(upload, true, upload.id)
+  }
+  async function confirmPrepared(ref: Row | null | undefined = run) {
+    if (!ref) return
+    const output = await w.invoke(completion, { runId: ref.runId, specDigest: ref.specDigest })
+    if (!mounted.current || !evaluationFile || !output || output.isError) return
+    await continueUpload(output.structured ?? output, true, ref.runId)
+  }
+  async function continueUpload(receipt: Row, watch: boolean, runId = run?.runId) {
+    if (
+      !mounted.current ||
+      !runId ||
+      receipt.id !== runId ||
+      receipt.kind !== 'upload' ||
+      receipt.spec?.projectId !== projectId ||
+      receipt.spec?.purpose !== 'evaluation'
+    )
+      return
+    setPendingUpload(receipt.phase === 'verifying' ? receipt : undefined)
+    if (receipt.phase === 'verifying' && watch) {
+      const refreshed = await w.invoke('posttrain_execution_status', { runId: receipt.id, watchSeconds: 8 })
+      if (refreshed && !refreshed.isError)
+        await continueUpload(refreshed.structured ?? refreshed, false, runId)
+      return
+    }
+    if (
+      receipt.phase === 'ready' &&
+      receipt.dataset?.format === 'benchmark-cases-v1' &&
+      receipt.dataset?.id
+    ) {
+      const datasetVersionId = receipt.dataset.id
+      if (formHint) onSource?.('dataset', { datasetVersionId, ...draft })
+      else onSource?.('uploaded', { datasetVersionId, ...draft, name: draft.name.trim() })
+    }
+  }
+  return h(
+    'dialog',
+    {
+      className: 'pt-task-drawer',
+      'data-training': trainingFlow ? 'true' : undefined,
+      ref: dialog,
+      'aria-labelledby': 'pt-operation-title',
+      onCancel: (event: React.SyntheticEvent<HTMLDialogElement>) => {
+        event.preventDefault()
+        onClose()
+      },
+    },
+    h(
+      'header',
+      null,
+      h(
+        'div',
+        null,
+        h(
+          'h2',
+          { id: 'pt-operation-title' },
+          t(
+            benchmarkFlow
+              ? '创建评测题集'
+              : w.tool === 'posttrain_training_prepare'
+                ? '提交训练请求'
+                : spec.title,
+          ),
+        ),
+        h(
+          'p',
+          null,
+          t(
+            w.nativeApproval
+              ? '等待原生审批；批准前不会执行。'
+              : trainingFlow
+                ? '点击提交后自动校验和准备，仅需一次原生审批。'
+                : evaluationFile
+                  ? '一次填写题集配置。上传文件和创建题集分别需要审批。'
+                  : workflow === 'freeze' && dataSource === 'uploaded'
+                    ? '文件已上传。创建题集时将使用以下配置，无需再次上传。'
+                    : workflow === 'freeze'
+                      ? '选择题目和评分规则。创建后可在「模型评测」中使用。'
+                      : workflow === 'benchmark'
+                        ? '导入本地题库后，可随时创建云端题集。'
+                        : '检查本次配置，再单独确认操作。',
+          ),
+        ),
+      ),
+      h(
+        'button',
+        { type: 'button', className: 'pt-task-icon', 'aria-label': t('关闭操作面板'), onClick: onClose },
+        h(Icon, { name: 'x', size: 18 }),
+      ),
+    ),
+    trainingFlow && w.trainingSubmission
+      ? h(
+          'div',
+          { className: 'pt-task-submit-status' },
+          h(SubmissionProgress, { state: w.trainingSubmission, t }),
+        )
+      : null,
+    h(
+      'div',
+      {
+        className: evaluationFile ? 'pt-task-form pt-benchmark-upload' : 'pt-task-form',
+        ref: w.form,
+        'aria-busy': w.busy && !w.connectionFailed,
+      },
+      ['member-role', 'member-invite', 'member-remove', 'invitation-answer'].includes(workflow) &&
+        payload.projectId
+        ? h('small', { className: 'pm-scope' }, t('项目 ID'), ' · ', payload.projectId)
+        : null,
+      !trainingFlow && w.busy && !w.connectionFailed && !w.nativeApproval && spec.file
+        ? h(Loading, { t, shape: 'transfer', label: t('正在处理，请稍候…') })
+        : null,
+      review && !submissionActive
+        ? h(
+            'section',
+            {
+              className: `pt-training-review is-${review.phase}`,
+              'aria-label': t('训练配置校验结果'),
+              role: review.phase === 'blocked' ? 'alert' : 'status',
+            },
+            h(
+              'h3',
+              null,
+              h(Icon, {
+                name: review.phase === 'draft-ready' || review.phase === 'confirmed-draft' ? 'check' : 'info',
+                size: 18,
+              }),
+              t(
+                review.unavailable
+                  ? '未能完成训练校验'
+                  : ((
+                      {
+                        blocked: '训练配置校验未通过',
+                        'waiting-input': '请补全训练配置',
+                        'draft-ready': '训练配置校验通过',
+                        'confirmed-draft': '训练配置已确认',
+                        changed: '配置已修改，请重新校验',
+                        stale: '校验结果已过期，请重新校验',
+                        syncing: '正在同步校验结果…',
+                      } as Record<string, string>
+                    )[review.phase ?? ''] ?? '已收到校验回执，正在核对结果。'),
+              ),
+            ),
+            w.trainingSubmission?.recipeUnavailable
+              ? null
+              : h(
+                  'p',
+                  null,
+                  t(
+                    review.unavailable
+                      ? '未能读取校验所需数据，输入已保留；请根据查询原因重试或检查权限。'
+                      : review.phase === 'draft-ready'
+                        ? '配置校验通过。点击“提交训练”后自动准备请求，原生审批通过后才会提交。'
+                        : review.phase === 'confirmed-draft'
+                          ? '配置已确认。点击“提交训练”后继续准备并申请原生审批。'
+                          : review.phase === 'blocked'
+                            ? '请按以下原因修正后重新校验；当前不会提交训练。'
+                            : review.phase === 'waiting-input'
+                              ? '请补全以下内容后重新校验。'
+                              : '当前不能继续确认，请等待同步或重新校验。',
+                  ),
+                ),
+            ['blocked', 'waiting-input'].includes(review.phase ?? '')
+              ? h(
+                  'ul',
+                  null,
+                  ...review.blockers.map((v: string, i: number) => h('li', { key: 'b' + i }, t(v))),
+                  ...review.checks
+                    .filter((check: Row) => check.failure)
+                    .map((check: Row) =>
+                      h(
+                        'li',
+                        { key: check.id },
+                        t(
+                          (
+                            {
+                              check_connection: '连接项目平台',
+                              list_projects: '项目目录',
+                              list_project_models: '项目模型',
+                              list_base_models: '平台基础模型',
+                              read_training_inputs: '训练输入',
+                              list_training_recipes: '训练配方',
+                              list_datasets: '训练数据',
+                            } as Record<string, string>
+                          )[check.failure?.query ?? ''] ??
+                            check.label ??
+                            '',
+                        ),
+                        ' · ',
+                        h('code', null, check.failure?.code),
+                        check.failure?.status ? ' · HTTP ' + check.failure?.status : null,
+                      ),
+                    ),
+                  ...review.missing.map((v: string, i: number) =>
+                    h(
+                      'li',
+                      { key: 'm' + i },
+                      t('缺少：{field}', { field: t(v === '训练目标' ? '业务目标' : v) }),
+                    ),
+                  ),
+                )
+              : null,
+            ['draft-ready', 'confirmed-draft', 'blocked', 'waiting-input'].includes(review.phase ?? '') &&
+              review.checks.length
+              ? h(
+                  'dl',
+                  null,
+                  ...review.checks.map((c: Row) =>
+                    h(
+                      'div',
+                      { key: c.id },
+                      h('dt', null, t(c.label ?? '')),
+                      h(
+                        'dd',
+                        null,
+                        t(
+                          c.state === 'done'
+                            ? '已通过'
+                            : c.state === 'error'
+                              ? c.id === 'validate'
+                                ? '未通过'
+                                : '读取失败'
+                              : '未完成',
+                        ),
+                      ),
+                    ),
+                  ),
+                )
+              : null,
+          )
+        : null,
 
- const button=(text:string,fn:()=>void,primary=false,blocked=false)=>h('button',{type:'button',className:`pt-task-btn${primary?' is-primary':''}`,'aria-busy':primary&&w.busy&&!w.connectionFailed,disabled:text==='关闭'&&(w.trainingSubmission?.active||spec.file&&!run)?false:w.busy||w.trainingSubmission?.active||blocked,onClick:fn},primary&&w.busy&&!w.connectionFailed&&!w.nativeApproval&&w.trainingSubmission?.phase!=='approval'?h(Spinner):null,t(primary&&w.busy&&!w.connectionFailed?(w.trainingSubmission?.active?submissionTitles[w.trainingSubmission.phase as keyof typeof submissionTitles]:'正在处理，请稍候…'):text))
- const task=state.selectedTask?.id===w.selected?state.selectedTask:null,run=w.dirty?null:task?.run
- const benchmarkFile=evaluationFile||workflow==='benchmark'
- const check=useBenchmarkCheck(benchmarkFile&&fileSource==='browser'&&!run?w.pickedFile:undefined)
- const issue=check&&'error' in check?check.error:undefined
- const formatError=typeof issue==='string'?issue:issue&&sampleMessage(issue,t)
- const fileHint=!spec.file||run?'':check&&'pending' in check?'正在校验评测文件…':formatError|| (fileSource==='workspace'
-  ?(!String(payload.path??'').trim()||String(payload.path).startsWith('posttrain-file://')?'请填写工作区文件路径。':'')
-  :w.pickedFile?'':'请先选择本地文件。')
- const managementHint = workflow==='project-create'
-  ? !payload.name?.trim()||payload.name.length>80?'名称需填写 1 至 80 个字符。':''
-  : workflow==='member-invite'||workflow==='member-role'
-  ? !/^[a-f0-9]{64}$/.test(payload.subject??'')?'请填写成员的 64 位小写十六进制身份摘要，不要填写邮箱或 Token。'
-   : !payload.role?'请选择项目角色。':''
-  : ''
- const formHint=managementHint||(evaluationFile
-  ? benchmarkHint(draft,stopMode==='custom')||
-    (state.evaluationOptions?.list_benchmark_catalog!=='ready'||!assetOptions('scorer',state,w.args,t).some(o=>o.value===settings.scorer)?'请刷新并选择可用的评分器。':'')
-  :workflow==='freeze'
-  ? ![payload.localBenchmarkRunId,payload.catalogId,payload.datasetVersionId,payload.datasetRunId,payload.cases,payload.sourceUrl?.trim()].some(Boolean)
-   ? benchmarkSource==='local'&&!assetOptions('localBenchmarkRunId',state,w.args,t).length?'请先导入本地题集，或切换题集来源。':'请选择题集或填写来源网址。'
-   : benchmarkSource==='url'&&!/^https:\/\/[^\s@/?#]+\.[^\s@/?#]+\//i.test(payload.sourceUrl??'')?'请输入有效的公共 HTTPS 网址。'
-   : !payload.name?.trim()?'请填写题集名称。':!payload.catalogId&&!payload.scorer?'请选择评分器。':''
-  : workflow==='download'&&!validRepository(payload.url??'')?'请输入 Hugging Face 或 ModelScope 的 HTTPS 模型仓库地址，不含参数。'
-  : workflow==='chat'&&!payload[serviceField]?'请选择模型服务。'
-  : workflow==='chat'&&(chatMode==='prompt'?!payload.prompt?.trim():!Array.isArray(payload.messages)||!payload.messages.length||payload.messages.some((m:Row)=>!m.content?.trim()))?'请填写消息内容。':'')
- const completion=w.tool==='posttrain_training_prepare'?'posttrain_training_submit':w.tool==='posttrain_upload_prepare'?'posttrain_upload_execute':w.tool==='posttrain_eval_prepare'?'posttrain_eval_import':w.tool==='posttrain_cloud_prepare'?'posttrain_cloud_execute':undefined
- const review=trainingReview(state,w)
- const recipesUnavailable=['loading','unavailable','cold'].includes(state.evaluationOptions?.list_training_recipes)
- const recipe=trainingSelection(state,payload).recipe,options=recipesUnavailable?{}:recipe?.options??{},defaults=recipeDefaults(recipe)
- const status=w.lastResult?.structured??w.lastResult
- const missingRequirements=workflow==='training'&&w.tool==='posttrain_plan'?['goal','successCriteria'].filter(key=>!String(payload[key]??'').trim()):[]
- const canSubmitTraining=w.trainingSubmission?.outcome==='accepted'||w.trainingSubmission?.outcome==='uncertain'?false:w.tool==='posttrain_plan'?!missingRequirements.length&&!recipesUnavailable&&!!recipe&&!!payload.modelId&&!!payload.datasetId:run?.phase==='prepared'&&task?.canExecute===true
- const submissionActive=w.trainingSubmission?.active===true
- useEffect(()=>{if(trainingFlow&&!submissionActive&&['blocked','waiting-input'].includes(review?.phase)&&w.form.current)w.form.current.scrollTop=0},[trainingFlow,submissionActive,review?.phase])
- async function createFromFile(){
-  if(fileHint||formHint||w.busy)return
-  const output=await w.invoke(w.tool,w.args)
-  const upload=output?.structured??output
-  if(!mounted.current||output?.isError||!upload?.id||!upload.digest||
-    upload.kind!=='upload'||upload.spec?.purpose!=='evaluation'||upload.spec.projectId!==projectId||
-    upload.spec.conversion?.inputFormat!==payload.inputFormat)return
-  if(upload.phase==='prepared')await confirmPrepared({runId:upload.id,specDigest:upload.digest})
-  else if(upload.phase==='ready'||upload.phase==='verifying')await continueUpload(upload,true,upload.id)
- }
- async function confirmPrepared(ref=run){
-  const output=await w.invoke(completion,{runId:ref.runId,specDigest:ref.specDigest})
-  if(!mounted.current||!evaluationFile||!output||output.isError)return
-  await continueUpload(output.structured??output,true,ref.runId)
- }
- async function continueUpload(receipt:Row,watch:boolean,runId=run?.runId){
-  if(!mounted.current||!runId||receipt.id!==runId||receipt.kind!=='upload'||receipt.spec?.projectId!==projectId||receipt.spec.purpose!=='evaluation')return
-  setPendingUpload(receipt.phase==='verifying'?receipt:undefined)
-  if(receipt.phase==='verifying'&&watch){
-   const refreshed=await w.invoke('posttrain_execution_status',{runId:receipt.id,watchSeconds:8})
-   if(refreshed&&!refreshed.isError)await continueUpload(refreshed.structured??refreshed,false,runId)
-   return
-  }
-  if(receipt.phase==='ready'&&receipt.dataset?.format==='benchmark-cases-v1'&&receipt.dataset?.id){
-    const datasetVersionId=receipt.dataset.id
-    if(formHint)onSource?.('dataset',{datasetVersionId,...draft})
-    else onSource?.('uploaded',{datasetVersionId,...draft,name:draft.name.trim()})
-  }
- }
- return h('dialog',{className:'pt-task-drawer','data-training':trainingFlow?'true':undefined,ref:dialog,'aria-labelledby':'pt-operation-title',onCancel:(event:any)=>{event.preventDefault();onClose()}},h('header',null,h('div',null,h('h2',{id:'pt-operation-title'},t(benchmarkFlow?'创建评测题集':w.tool==='posttrain_training_prepare'?'提交训练请求':spec.title)),h('p',null,t(w.nativeApproval?'等待原生审批；批准前不会执行。':trainingFlow?'点击提交后自动校验和准备，仅需一次原生审批。':evaluationFile?'一次填写题集配置。上传文件和创建题集分别需要审批。':workflow==='freeze'&&dataSource==='uploaded'?'文件已上传。创建题集时将使用以下配置，无需再次上传。':workflow==='freeze'?'选择题目和评分规则。创建后可在「模型评测」中使用。':workflow==='benchmark'?'导入本地题库后，可随时创建云端题集。':'检查本次配置，再单独确认操作。'))),h('button',{type:'button',className:'pt-task-icon','aria-label':t('关闭操作面板'),onClick:onClose},h(Icon,{name:'x',size:18}))),
-  trainingFlow&&w.trainingSubmission?h('div',{className:'pt-task-submit-status'},h(SubmissionProgress,{state:w.trainingSubmission,t})):null,
-  h('div',{className:evaluationFile?'pt-task-form pt-benchmark-upload':'pt-task-form',ref:w.form,'aria-busy':w.busy&&!w.connectionFailed},
-   ['member-role','member-invite','member-remove','invitation-answer'].includes(workflow)&&payload.projectId?h('small',{className:'pm-scope'},t('项目 ID'),' · ',payload.projectId):null,
-   !trainingFlow&&w.busy&&!w.connectionFailed&&!w.nativeApproval&&spec.file?h(Loading,{t,shape:'transfer',label:t('正在处理，请稍候…')}):null,
-   review&&!submissionActive?h('section',{className:`pt-training-review is-${review.phase}`,'aria-label':t('训练配置校验结果'),role:review.phase==='blocked'?'alert':'status'},h('h3',null,h(Icon,{name:review.phase==='draft-ready'||review.phase==='confirmed-draft'?'check':'info',size:18}),t(review.unavailable?'未能完成训练校验':({blocked:'训练配置校验未通过','waiting-input':'请补全训练配置','draft-ready':'训练配置校验通过','confirmed-draft':'训练配置已确认',changed:'配置已修改，请重新校验',stale:'校验结果已过期，请重新校验',syncing:'正在同步校验结果…'} as Row)[review.phase]??'已收到校验回执，正在核对结果。')),
-    w.trainingSubmission?.recipeUnavailable?null:h('p',null,t(review.unavailable?'未能读取校验所需数据，输入已保留；请根据查询原因重试或检查权限。':review.phase==='draft-ready'?'配置校验通过。点击“提交训练”后自动准备请求，原生审批通过后才会提交。':review.phase==='confirmed-draft'?'配置已确认。点击“提交训练”后继续准备并申请原生审批。':review.phase==='blocked'?'请按以下原因修正后重新校验；当前不会提交训练。':review.phase==='waiting-input'?'请补全以下内容后重新校验。':'当前不能继续确认，请等待同步或重新校验。')),
-    ['blocked','waiting-input'].includes(review.phase)?h('ul',null,...review.blockers.map((v:string,i:number)=>h('li',{key:'b'+i},t(v))),...review.checks.filter((check:Row)=>check.failure).map((check:Row)=>h('li',{key:check.id},t(({check_connection:'连接项目平台',list_projects:'项目目录',list_project_models:'项目模型',list_base_models:'平台基础模型',read_training_inputs:'训练输入',list_training_recipes:'训练配方',list_datasets:'训练数据'} as Row)[check.failure.query]??check.label),' · ',h('code',null,check.failure.code),check.failure.status?' · HTTP '+check.failure.status:null)),...review.missing.map((v:string,i:number)=>h('li',{key:'m'+i},t('缺少：{field}',{field:t(v==='训练目标'?'业务目标':v)})))):null,
-    ['draft-ready','confirmed-draft','blocked','waiting-input'].includes(review.phase)&&review.checks.length?h('dl',null,...review.checks.map((c:Row)=>h('div',{key:c.id},h('dt',null,t(c.label)),h('dd',null,t(c.state==='done'?'已通过':c.state==='error'?(c.id==='validate'?'未通过':'读取失败'):'未完成'))))):null):null,
-
-   benchmarkFlow&&onSource?h(SourcePicker,{value:benchmarkSource,localOnly:workflow==='benchmark',onChoose:onSource,disabled:w.busy||!!run,t}):null,
-   spec.file?h('div',null,h('label',null,t('文件来源'),h('select',{'aria-label':t('文件来源'),value:fileSource,disabled:w.busy||!!pendingUpload,onChange:(e:any)=>{setFileSource(e.target.value);w.useWorkspaceFile?.(e.target.value==='workspace');w.clearFile?.();change('path',undefined)}},h('option',{value:'browser'},t('选择本地小文件')),h('option',{value:'workspace'},t('工作区文件路径')))),fileSource==='workspace'?h('div',null,field('path'),h('p',{className:'pt-observation-note'},t('大文件通过工作区读取并分片上传，支持最大 512 MiB；云端评测快照按平台 64 MiB / 50000 题限制。'))):h('label',{className:'pt-task-file'},h(Icon,{name:'upload',size:20}),h('strong',{'aria-live':'polite'},w.pickedFile?.name??t('选择本地文件')),w.pickedFile?h('span',{className:'pt-task-link'},t('更换文件')):null,h('small',null,t('JSON / JSONL · 最多 2 MiB')),h('input',{type:'file',accept:'.json,.jsonl',disabled:w.busy||!!pendingUpload,'aria-label':t('选择本地数据文件'),onChange:(e:any)=>{if(e.target.files?.[0]){w.fileSelected(e.target.files[0]);e.target.value=''}}}))):null,
-   ['resources','evaluation'].includes(workflow)&&cached(state,'read_capacity',payload.projectId)?h('details',null,h('summary',null,t('当前评测容量')),h(Facts,{value:cached(state,'read_capacity',payload.projectId),t})):null,
-   spec.file&&!run&&fileSource==='browser'&&w.pickedFile?h(LocalPreview,{key:w.pickedFile.name+w.pickedFile.lastModified,file:w.pickedFile,t}):null,
-   spec.file&&!run&&(w.fileError||fileHint)?h('p',{role:w.fileError||formatError?'alert':'status',className:w.fileError||formatError?'pt-task-notice is-warning':'pt-observation-note'},formatError?t('评测文件格式有误。')+t(formatError):t(w.fileError||fileHint)):null,
-   benchmarkFile&&!run?h(BenchmarkFormat,{t}):null,
-   scale?h('p',{className:'pt-observation-note'},[
-    Number.isInteger(scale.allocated)?t('已分配分片')+' '+scale.allocated:null,
-    Number.isInteger(scale.desired)?t('目标分片并发')+' '+scale.desired:null,
-    Number.isInteger(schema.properties?.desiredShards?.minimum)?t('并发下限')+' '+schema.properties.desiredShards.minimum:null,
-    Number.isInteger(scale.maximum)?t('并发上限')+' '+scale.maximum:null,
-   ].filter(Boolean).join(' · ')):null,
-   workflow==='evaluation'&&!run?h('aside',{className:'pt-observation-note',role:'status'},
-    expires?h('p',null,t('服务到期时间'),' · ',expires):null,
-    !payload.resourceProfile&&preferred?h('p',null,t('默认规格'),' · ',preferred):null,
-    selectedProfile?.available===false||capacityReason||profilePage&&profilePage.items?.length&&!profilePage.items.some((p:Row)=>p.available===true&&p.supported===true)?
-      h('p',{className:'pt-task-notice is-warning'},t(capacityReason==='capacity_insufficient'?'当前规格容量不足，提交后可能排队。':'暂时无法确认可用容量，提交后可能排队。'),capacityReason?' · '+capacityReason:''):null):null,
-   !run&&noService?h('p',{role:'status',className:'pt-observation-note'},t('当前页没有可选服务，请加载更多或刷新服务。')):null,
-   !run&&!evaluationFile&&formHint?h('p',{role:'status',className:'pt-observation-note'},t(formHint)):null,
-   workflow==='model-release'?h('p',{className:'pt-task-notice is-warning'},t('退役会影响该版本后续使用，请先核对版本 ID、关联服务和所需备份。')):null,
-   workflow==='resources'?h('p',{className:'pt-observation-note'},t('规格来自接口协议枚举，不代表当前容量可用；插件默认申请 3600 秒，可在更多设置中调整，最终以平台受理为准。')):null,
-   evaluationFile&&pendingUpload?h('p',{role:'status',className:'pt-observation-note'},t('平台正在校验文件。可刷新校验结果，或稍后在评测题集中继续创建。')):null,
-   workflow==='upload'&&!evaluationFile?h('p',{className:'pt-observation-note'},t('训练数据使用 Alpaca JSON / JSONL，至少包含 instruction 与 output。')):null,
-   workflow==='deployment'?h(PlacementSelector,{state,value:payload,mode:'deployment',busy:w.busy,onChange:(v:Row)=>w.change({...w.args,request:v}),onRefresh:()=>onOptions?.('read_serving_profiles'),t}):null,
-   workflow==='deployment'?h('p',{className:'pt-observation-note'},t('保留时间从平台受理开始计算，包含排队和冷启动。建议首次验证保留 1800 秒；权重准备 100% 后仍需等待服务就绪。')):null,
-   ['stop','chat','evaluation'].includes(workflow)&&payload.deploymentRunId?h('p',{className:'pt-observation-note'},t('使用原本地服务记录；本次只操作此服务。')):null,
-   workflow==='chat'?h('label',null,t('对话方式'),h('select',{value:chatMode,'aria-label':t('对话方式'),onChange:(e:any)=>{const mode=e.target.value;chatDraft.current[chatMode]=payload[chatMode];setChatMode(mode)
-    const next={...payload};delete next.prompt;delete next.messages
-    next[mode]=chatDraft.current[mode]??(mode==='messages'?[{role:'user',content:payload.prompt??''}]:'')
-    w.change({...w.args,request:next})}},h('option',{value:'prompt'},t('单次试聊')),h('option',{value:'messages'},t('多轮消息')))):null,
-   evaluationFile?h('section',{className:'pt-benchmark-settings'},
-    h('div',{className:'pt-benchmark-pair'},field('name'),field('scorer')),
-    h(ScoringNote,{id:settings.scorer,t}),
-    !run&&!fileHint&&formHint?h('p',{role:'status',className:'pt-observation-note'},t(formHint)):null,
-    h('details',null,h('summary',null,t('更多设置')),h('div',{className:'pt-task-form-grid'},...workflows.freeze.advanced.filter((key:string)=>key!=='scorer').map(field)))):null,
-   workflow==='freeze'?h('div',null,
-    benchmarkSource==='url'?h('div',null,field('sourceUrl'),field('sourceFormat'),field('sourceSha256')):
-      field(benchmarkSource==='catalog'?'catalogId':benchmarkSource==='dataset'?'datasetVersionId':'localBenchmarkRunId'),
-    benchmarkSource==='catalog'?(selectedCatalog?.scorer?h('p',{className:'pt-observation-note'},t('评分器'),' · ',scorerLabel(selectedCatalog.scorer,t)):null):
-      h('div',{className:'pt-score-rule'},field('scorer'),h(ScoringNote,{id:payload.scorer,t}))):null,
-   workflow==='evaluation'&&selectedBenchmark?.scorer?h('p',{className:'pt-observation-note'},t('评分器'),' · ',scorerLabel(selectedBenchmark.scorer,t)):null,
-   workflow==='training'&&w.tool==='posttrain_plan'?h('div',null,h('section',{className:'pt-task-form-section'},h('h3',null,t('模型与数据')),field('modelId'),field('datasetId')),h('section',{className:'pt-task-form-section'},h(PlacementSelector,{state,value:payload,mode:'training',busy:w.busy,onChange:(v:Row)=>w.change(v),onRefresh:()=>onOptions?.('list_training_resources'),t}),h('h3',null,t('模型与训练设置')),h(RecipeSelector,{state,args:payload,busy:w.busy,onSelect:(value:string|undefined)=>change('recipeId',value),onAxis:(key:string,value:string|undefined)=>change(key,value),onExecution:(r:Row|undefined)=>{if(r)w.change(selectExecutionRecipe(payload,r))},onRefresh:()=>onOptions?.('list_training_recipes'),t}),h('div',{className:'pt-task-form-grid'},field('goal'),field('successCriteria'))),h('details',null,h('summary',null,t('训练参数与其他要求')),h('div',{className:'pt-task-form-grid'},...trainingOptionKeys.filter(k=>options[k]).map(k=>h(Field,{t,key:k,name:k,value:payload.trainingOptions?.[k]??defaults[k],schema:{type:k==='learning_rate'||k==='num_train_epochs'?'number':'integer',...options[k]},state,args:w.args,disabled:w.busy,onChange:(v:any)=>{const next={...(payload.trainingOptions??{})};if(v===undefined)delete next[k];else next[k]=v;change('trainingOptions',next)}}))),h('p',{className:'pt-observation-note'},t('仅显示执行配方允许调整的参数；没有公布默认值的项目留空，由平台处理。')),field('constraints'))):w.tool==='posttrain_training_prepare'?h('p',null,t('训练配置已固定；批准前不会提交训练。')):h('div',null,...(workflow==='evaluation'?evaluationFields:workflow==='chat'?[serviceField,chatMode]:workflow==='stop'?[serviceField]:spec.primary??[]).map(field),(spec.advanced?.length??0)>0?h('details',null,h('summary',null,t('更多设置')),h('div',{className:'pt-task-form-grid'},...spec.advanced.filter((k:string)=>k!=='path'&&!(workflow==='freeze'&&(k==='scorer'||benchmarkSource==='catalog'&&['split','license'].includes(k)))&&(workflow!=='chat'||k!=='messages')).map(field),workflow==='deployment'?h('button',{type:'button',className:'pt-task-link',onClick:()=>onOptions?.('list_base_models',true)},t('加载更多公共基模')):null)):null),
-   workflow==='benchmark-default'?h('button',{type:'button',className:'pt-task-link',disabled:w.busy,onClick:()=>{setStopMode('default');w.change({...w.args,request:{...payload,maxCompletionTokens:null,stopSequences:null}})}},t('恢复默认生成设置')):null,
-   workflow==='evaluation'?h('label',{className:'pt-task-field'},h('span',null,t('评测范围')),h('select',{'aria-label':t('评测范围'),value:payload.caseLimit>0?'sample':'full',disabled:w.busy,onChange:(e:any)=>change('caseLimit',e.target.value==='sample'?Math.min(10,Number(assetOptions('benchmarkVersionId',state,w.args,t).find(o=>o.value===payload.benchmarkVersionId)?.caseCount??cached(state,'list_project_benchmarks',payload.projectId)?.items?.find((r:Row)=>r.benchmarkVersionId===payload.benchmarkVersionId)?.caseCount??10)):undefined)},h('option',{value:'full'},t('全量题集')),h('option',{value:'sample'},t('小样本验证 · 最多 10 题')))):null,
-   ['training','trainRequest','deployment','evaluation'].includes(workflow)?h('section',{className:'pt-assist-opt-in'},h('label',null,h('input',{type:'checkbox',checked:!!w.agentAssist,disabled:w.busy||!w.assistAvailable,'aria-label':t('Agent 协助'),onChange:(event:any)=>void w.configureAssist(event.target.checked)}),h('strong',null,t('Agent 协助'))),h('p',null,t('任务提交后，在 Post-training 项目中新建普通会话，默认开始跟踪本任务。会话可自由处理其他任务，写操作仍需原生审批。')),h('small',null,t(w.assistAvailable?'使用 AGH 配置的模型，会产生模型用量。无需提前创建会话，工作台可独立使用。':'当前宿主或界面模式不支持 Agent 协助；请使用支持任务交接的版本。'))):null,
-   status?.phase==='prepared'?h('section',{className:'pt-task-card'},h('h3',null,t('固定请求')),h(Facts,{value:status.review??status.spec??run?.configuration??status.input,t})):null,
-   status?.observation?h('section',{className:'pt-task-card'},h('h3',null,t('操作回执')),h(Facts,{value:status.observation,t}),h(ReceiptReveal,{key:status.observation.receiptRef??'none',ctx,workspaceId:state.workspaceId,receipt:status.observation,t})):null,
-   w.connectionFailed?h('p',{role:'status',className:'pt-task-form-notice'},t('连接暂时中断，正在自动重连。当前表单已保留。'),h('button',{type:'button',className:'pt-task-link',onClick:w.reconnect},t('重试连接'))):null,
-   (!review||trainingFlow)&&!status?.reason&&!status?.lastError&&!submissionActive&&!w.trainingSubmission?.reason&&w.message?h('p',{role:'status',className:'pt-task-form-notice'},w.message):null,
-   status?.reason||status?.lastError?h('div',{role:'alert',className:'pt-task-notice is-warning'},h('p',null,typeof status.reason==='string'?status.reason:status.lastError),status.errorEvidence?h(Facts,{value:status.errorEvidence,t}):status.code?h('small',null,status.code):typeof status.reason==='object'?h(Facts,{value:status.reason,t}):null):null),
-   h('footer',null,missingRequirements.length&&!submissionActive?h('button',{type:'button',className:'pt-task-link pt-required-hint',onClick:()=>w.form.current?.querySelector('#pt-field-'+missingRequirements[0])?.focus()},t('请填写')+' '+missingRequirements.map(key=>t(key==='goal'?'业务目标':'验收条件')).join(' / ')):null,button('关闭',onClose),run?.runId&&onViewRun?button(run.remoteId&&['deployment','evaluation','training'].includes(workflow)?'查看任务详情':'查看请求详情',()=>onViewRun(run.runId)):null,
-    evaluationFile&&pendingUpload?button('刷新校验结果',()=>void continueUpload(pendingUpload,true,pendingUpload.id),true):
-    trainingFlow?h('div',{className:'pt-training-submit-actions'},
-     !['accepted','uncertain'].includes(w.trainingSubmission?.outcome)?button(w.trainingSubmission?.recipeUnavailable?'重试提交':'提交训练',()=>void w.submitTraining(),true,!canSubmitTraining):null):run?.phase==='prepared'&&task.canExecute&&completion?button('确认本次操作',()=>void confirmPrepared(),true):!run?button(evaluationFile?'创建评测题集':spec.cta,()=>void (evaluationFile?createFromFile():w.invoke(w.tool,w.args)),true,!!evaluationBlocked||!!fileHint||!!formHint):null))
+      benchmarkFlow && onSource
+        ? h(SourcePicker, {
+            value: benchmarkSource,
+            localOnly: workflow === 'benchmark',
+            onChoose: onSource,
+            disabled: w.busy || !!run,
+            t,
+          })
+        : null,
+      spec.file
+        ? h(
+            'div',
+            null,
+            h(
+              'label',
+              null,
+              t('文件来源'),
+              h(
+                'select',
+                {
+                  'aria-label': t('文件来源'),
+                  value: fileSource,
+                  disabled: w.busy || !!pendingUpload,
+                  onChange: (
+                    e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>,
+                  ) => {
+                    setFileSource(e.target.value)
+                    w.setWorkspaceFileMode?.(e.target.value === 'workspace')
+                    w.clearFile?.()
+                    change('path', undefined)
+                  },
+                },
+                h('option', { value: 'browser' }, t('选择本地小文件')),
+                h('option', { value: 'workspace' }, t('工作区文件路径')),
+              ),
+            ),
+            fileSource === 'workspace'
+              ? h(
+                  'div',
+                  null,
+                  field('path'),
+                  h(
+                    'p',
+                    { className: 'pt-observation-note' },
+                    t(
+                      '大文件通过工作区读取并分片上传，支持最大 512 MiB；云端评测快照按平台 64 MiB / 50000 题限制。',
+                    ),
+                  ),
+                )
+              : h(
+                  'label',
+                  { className: 'pt-task-file' },
+                  h(Icon, { name: 'upload', size: 20 }),
+                  h('strong', { 'aria-live': 'polite' }, w.pickedFile?.name ?? t('选择本地文件')),
+                  w.pickedFile ? h('span', { className: 'pt-task-link' }, t('更换文件')) : null,
+                  h('small', null, t('JSON / JSONL · 最多 2 MiB')),
+                  h('input', {
+                    type: 'file',
+                    accept: '.json,.jsonl',
+                    disabled: w.busy || !!pendingUpload,
+                    'aria-label': t('选择本地数据文件'),
+                    onChange: (e: React.ChangeEvent<HTMLInputElement>) => {
+                      if (e.target.files?.[0]) {
+                        w.fileSelected(e.target.files[0])
+                        e.target.value = ''
+                      }
+                    },
+                  }),
+                ),
+          )
+        : null,
+      ['resources', 'evaluation'].includes(workflow) && cached(state, 'read_capacity', payload.projectId)
+        ? h(
+            'details',
+            null,
+            h('summary', null, t('当前评测容量')),
+            h(Facts, { value: cached(state, 'read_capacity', payload.projectId), t }),
+          )
+        : null,
+      spec.file && !run && fileSource === 'browser' && w.pickedFile
+        ? h(LocalPreview, { key: w.pickedFile.name + w.pickedFile.lastModified, file: w.pickedFile, t })
+        : null,
+      spec.file && !run && (w.fileError || fileHint)
+        ? h(
+            'p',
+            {
+              role: w.fileError || formatError ? 'alert' : 'status',
+              className: w.fileError || formatError ? 'pt-task-notice is-warning' : 'pt-observation-note',
+            },
+            formatError ? t('评测文件格式有误。') + t(formatError) : t(w.fileError || fileHint),
+          )
+        : null,
+      benchmarkFile && !run ? h(BenchmarkFormat, { t }) : null,
+      scale
+        ? h(
+            'p',
+            { className: 'pt-observation-note' },
+            [
+              Number.isInteger(scale.allocated) ? t('已分配分片') + ' ' + scale.allocated : null,
+              Number.isInteger(scale.desired) ? t('目标分片并发') + ' ' + scale.desired : null,
+              Number.isInteger(schema.properties?.desiredShards?.minimum)
+                ? t('并发下限') + ' ' + schema.properties?.desiredShards?.minimum
+                : null,
+              Number.isInteger(scale.maximum) ? t('并发上限') + ' ' + scale.maximum : null,
+            ]
+              .filter(Boolean)
+              .join(' · '),
+          )
+        : null,
+      workflow === 'evaluation' && !run
+        ? h(
+            'aside',
+            { className: 'pt-observation-note', role: 'status' },
+            expires ? h('p', null, t('服务到期时间'), ' · ', expires) : null,
+            !payload.resourceProfile && preferred ? h('p', null, t('默认规格'), ' · ', preferred) : null,
+            selectedProfile?.available === false ||
+              capacityReason ||
+              (profilePage?.items?.length &&
+                !profilePage.items.some((p: Row) => p.available === true && p.supported === true))
+              ? h(
+                  'p',
+                  { className: 'pt-task-notice is-warning' },
+                  t(
+                    capacityReason === 'capacity_insufficient'
+                      ? '当前规格容量不足，提交后可能排队。'
+                      : '暂时无法确认可用容量，提交后可能排队。',
+                  ),
+                  capacityReason ? ' · ' + capacityReason : '',
+                )
+              : null,
+          )
+        : null,
+      !run && noService
+        ? h(
+            'p',
+            { role: 'status', className: 'pt-observation-note' },
+            t('当前页没有可选服务，请加载更多或刷新服务。'),
+          )
+        : null,
+      !run && !evaluationFile && formHint
+        ? h('p', { role: 'status', className: 'pt-observation-note' }, t(formHint))
+        : null,
+      workflow === 'model-release'
+        ? h(
+            'p',
+            { className: 'pt-task-notice is-warning' },
+            t('退役会影响该版本后续使用，请先核对版本 ID、关联服务和所需备份。'),
+          )
+        : null,
+      workflow === 'resources'
+        ? h(
+            'p',
+            { className: 'pt-observation-note' },
+            t(
+              '规格来自接口协议枚举，不代表当前容量可用；插件默认申请 3600 秒，可在更多设置中调整，最终以平台受理为准。',
+            ),
+          )
+        : null,
+      evaluationFile && pendingUpload
+        ? h(
+            'p',
+            { role: 'status', className: 'pt-observation-note' },
+            t('平台正在校验文件。可刷新校验结果，或稍后在评测题集中继续创建。'),
+          )
+        : null,
+      workflow === 'upload' && !evaluationFile
+        ? h(
+            'p',
+            { className: 'pt-observation-note' },
+            t('训练数据使用 Alpaca JSON / JSONL，至少包含 instruction 与 output。'),
+          )
+        : null,
+      workflow === 'deployment'
+        ? h(PlacementSelector, {
+            state,
+            value: payload,
+            mode: 'deployment',
+            busy: w.busy,
+            onChange: (v: Row) => w.change({ ...w.args, request: v }),
+            onRefresh: () => onOptions?.('read_serving_profiles'),
+            t,
+          })
+        : null,
+      workflow === 'deployment'
+        ? h(
+            'p',
+            { className: 'pt-observation-note' },
+            t(
+              '保留时间从平台受理开始计算，包含排队和冷启动。建议首次验证保留 1800 秒；权重准备 100% 后仍需等待服务就绪。',
+            ),
+          )
+        : null,
+      ['stop', 'chat', 'evaluation'].includes(workflow) && payload.deploymentRunId
+        ? h('p', { className: 'pt-observation-note' }, t('使用原本地服务记录；本次只操作此服务。'))
+        : null,
+      workflow === 'chat'
+        ? h(
+            'label',
+            null,
+            t('对话方式'),
+            h(
+              'select',
+              {
+                value: chatMode,
+                'aria-label': t('对话方式'),
+                onChange: (
+                  e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>,
+                ) => {
+                  const mode = e.target.value
+                  chatDraft.current[chatMode] = payload[chatMode]
+                  setChatMode(mode)
+                  const next = { ...payload }
+                  delete next.prompt
+                  delete next.messages
+                  next[mode] =
+                    chatDraft.current[mode] ??
+                    (mode === 'messages' ? [{ role: 'user', content: payload.prompt ?? '' }] : '')
+                  w.change({ ...w.args, request: next })
+                },
+              },
+              h('option', { value: 'prompt' }, t('单次试聊')),
+              h('option', { value: 'messages' }, t('多轮消息')),
+            ),
+          )
+        : null,
+      evaluationFile
+        ? h(
+            'section',
+            { className: 'pt-benchmark-settings' },
+            h('div', { className: 'pt-benchmark-pair' }, field('name'), field('scorer')),
+            h(ScoringNote, { id: settings.scorer, t }),
+            !run && !fileHint && formHint
+              ? h('p', { role: 'status', className: 'pt-observation-note' }, t(formHint))
+              : null,
+            h(
+              'details',
+              null,
+              h('summary', null, t('更多设置')),
+              h(
+                'div',
+                { className: 'pt-task-form-grid' },
+                ...(workflows.freeze.advanced ?? []).filter((key: string) => key !== 'scorer').map(field),
+              ),
+            ),
+          )
+        : null,
+      workflow === 'freeze'
+        ? h(
+            'div',
+            null,
+            benchmarkSource === 'url'
+              ? h('div', null, field('sourceUrl'), field('sourceFormat'), field('sourceSha256'))
+              : field(
+                  benchmarkSource === 'catalog'
+                    ? 'catalogId'
+                    : benchmarkSource === 'dataset'
+                      ? 'datasetVersionId'
+                      : 'localBenchmarkRunId',
+                ),
+            benchmarkSource === 'catalog'
+              ? selectedCatalog?.scorer
+                ? h(
+                    'p',
+                    { className: 'pt-observation-note' },
+                    t('评分器'),
+                    ' · ',
+                    scorerLabel(selectedCatalog.scorer, t),
+                  )
+                : null
+              : h(
+                  'div',
+                  { className: 'pt-score-rule' },
+                  field('scorer'),
+                  h(ScoringNote, { id: payload.scorer, t }),
+                ),
+          )
+        : null,
+      workflow === 'evaluation' && selectedBenchmark?.scorer
+        ? h(
+            'p',
+            { className: 'pt-observation-note' },
+            t('评分器'),
+            ' · ',
+            scorerLabel(selectedBenchmark.scorer, t),
+          )
+        : null,
+      workflow === 'training' && w.tool === 'posttrain_plan'
+        ? h(
+            'div',
+            null,
+            h(
+              'section',
+              { className: 'pt-task-form-section' },
+              h('h3', null, t('模型与数据')),
+              field('modelId'),
+              field('datasetId'),
+            ),
+            h(
+              'section',
+              { className: 'pt-task-form-section' },
+              h(PlacementSelector, {
+                state,
+                value: payload,
+                mode: 'training',
+                busy: w.busy,
+                onChange: (v: Row) => w.change(v),
+                onRefresh: () => onOptions?.('list_training_resources'),
+                t,
+              }),
+              h('h3', null, t('模型与训练设置')),
+              h(RecipeSelector, {
+                state,
+                args: payload,
+                busy: w.busy,
+                onSelect: (value: string | undefined) => change('recipeId', value),
+                onAxis: (key: string, value: string | undefined) => change(key, value),
+                onExecution: (r: Row | undefined) => {
+                  if (r) w.change(selectExecutionRecipe(payload, r))
+                },
+                onRefresh: () => onOptions?.('list_training_recipes'),
+                t,
+              }),
+              h('div', { className: 'pt-task-form-grid' }, field('goal'), field('successCriteria')),
+            ),
+            h(
+              'details',
+              null,
+              h('summary', null, t('训练参数与其他要求')),
+              h(
+                'div',
+                { className: 'pt-task-form-grid' },
+                ...trainingOptionKeys
+                  .filter((k) => options[k])
+                  .map((k) =>
+                    h(Field, {
+                      t,
+                      key: k,
+                      name: k,
+                      value: payload.trainingOptions?.[k] ?? defaults[k],
+                      schema: {
+                        type: k === 'learning_rate' || k === 'num_train_epochs' ? 'number' : 'integer',
+                        ...options[k],
+                      },
+                      state,
+                      args: w.args,
+                      disabled: w.busy,
+                      onChange: (v: unknown) => {
+                        const next = { ...(payload.trainingOptions ?? {}) }
+                        if (v === undefined) delete next[k]
+                        else next[k] = v
+                        change('trainingOptions', next)
+                      },
+                    }),
+                  ),
+              ),
+              h(
+                'p',
+                { className: 'pt-observation-note' },
+                t('仅显示执行配方允许调整的参数；没有公布默认值的项目留空，由平台处理。'),
+              ),
+              field('constraints'),
+            ),
+          )
+        : w.tool === 'posttrain_training_prepare'
+          ? h('p', null, t('训练配置已固定；批准前不会提交训练。'))
+          : h(
+              'div',
+              null,
+              ...(workflow === 'evaluation'
+                ? evaluationFields
+                : workflow === 'chat'
+                  ? [serviceField, chatMode]
+                  : workflow === 'stop'
+                    ? [serviceField]
+                    : (spec.primary ?? [])
+              ).map(field),
+              (spec.advanced?.length ?? 0) > 0
+                ? h(
+                    'details',
+                    null,
+                    h('summary', null, t('更多设置')),
+                    h(
+                      'div',
+                      { className: 'pt-task-form-grid' },
+                      ...(spec.advanced ?? [])
+                        .filter(
+                          (k: string) =>
+                            k !== 'path' &&
+                            !(
+                              workflow === 'freeze' &&
+                              (k === 'scorer' ||
+                                (benchmarkSource === 'catalog' && ['split', 'license'].includes(k)))
+                            ) &&
+                            (workflow !== 'chat' || k !== 'messages'),
+                        )
+                        .map(field),
+                      workflow === 'deployment'
+                        ? h(
+                            'button',
+                            {
+                              type: 'button',
+                              className: 'pt-task-link',
+                              onClick: () => onOptions?.('list_base_models', true),
+                            },
+                            t('加载更多公共基模'),
+                          )
+                        : null,
+                    ),
+                  )
+                : null,
+            ),
+      workflow === 'benchmark-default'
+        ? h(
+            'button',
+            {
+              type: 'button',
+              className: 'pt-task-link',
+              disabled: w.busy,
+              onClick: () => {
+                setStopMode('default')
+                w.change({
+                  ...w.args,
+                  request: { ...payload, maxCompletionTokens: null, stopSequences: null },
+                })
+              },
+            },
+            t('恢复默认生成设置'),
+          )
+        : null,
+      workflow === 'evaluation'
+        ? h(
+            'label',
+            { className: 'pt-task-field' },
+            h('span', null, t('评测范围')),
+            h(
+              'select',
+              {
+                'aria-label': t('评测范围'),
+                value: payload.caseLimit && payload.caseLimit > 0 ? 'sample' : 'full',
+                disabled: w.busy,
+                onChange: (
+                  e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>,
+                ) =>
+                  change(
+                    'caseLimit',
+                    e.target.value === 'sample'
+                      ? Math.min(
+                          10,
+                          Number(
+                            assetOptions('benchmarkVersionId', state, w.args, t).find(
+                              (o) => o.value === payload.benchmarkVersionId,
+                            )?.caseCount ??
+                              cached(state, 'list_project_benchmarks', payload.projectId)?.items?.find(
+                                (r: Row) => r.benchmarkVersionId === payload.benchmarkVersionId,
+                              )?.caseCount ??
+                              10,
+                          ),
+                        )
+                      : undefined,
+                  ),
+              },
+              h('option', { value: 'full' }, t('全量题集')),
+              h('option', { value: 'sample' }, t('小样本验证 · 最多 10 题')),
+            ),
+          )
+        : null,
+      ['training', 'trainRequest', 'deployment', 'evaluation'].includes(workflow)
+        ? h(
+            'section',
+            { className: 'pt-assist-opt-in' },
+            h(
+              'label',
+              null,
+              h('input', {
+                type: 'checkbox',
+                checked: !!w.agentAssist,
+                disabled: w.busy || !w.assistAvailable,
+                'aria-label': t('Agent 协助'),
+                onChange: (event: React.ChangeEvent<HTMLInputElement>) =>
+                  void w.configureAssist(event.target.checked),
+              }),
+              h('strong', null, t('Agent 协助')),
+            ),
+            h(
+              'p',
+              null,
+              t(
+                '任务提交后，在 Post-training 项目中新建普通会话，默认开始跟踪本任务。会话可自由处理其他任务，写操作仍需原生审批。',
+              ),
+            ),
+            h(
+              'small',
+              null,
+              t(
+                w.assistAvailable
+                  ? '使用 AGH 配置的模型，会产生模型用量。无需提前创建会话，工作台可独立使用。'
+                  : '当前宿主或界面模式不支持 Agent 协助；请使用支持任务交接的版本。',
+              ),
+            ),
+          )
+        : null,
+      status?.phase === 'prepared'
+        ? h(
+            'section',
+            { className: 'pt-task-card' },
+            h('h3', null, t('固定请求')),
+            h(Facts, { value: status.review ?? status.spec ?? run?.configuration ?? status.input, t }),
+          )
+        : null,
+      status?.observation
+        ? h(
+            'section',
+            { className: 'pt-task-card' },
+            h('h3', null, t('操作回执')),
+            h(Facts, { value: status.observation, t }),
+            h(ReceiptReveal, {
+              key: status.observation.receiptRef ?? 'none',
+              ctx,
+              workspaceId: state.workspaceId ?? '',
+              receipt: status.observation,
+              t,
+            }),
+          )
+        : null,
+      w.connectionFailed
+        ? h(
+            'p',
+            { role: 'status', className: 'pt-task-form-notice' },
+            t('连接暂时中断，正在自动重连。当前表单已保留。'),
+            h('button', { type: 'button', className: 'pt-task-link', onClick: w.reconnect }, t('重试连接')),
+          )
+        : null,
+      (!review || trainingFlow) &&
+        !status?.reason &&
+        !status?.lastError &&
+        !submissionActive &&
+        !w.trainingSubmission?.reason &&
+        w.message
+        ? h('p', { role: 'status', className: 'pt-task-form-notice' }, w.message)
+        : null,
+      status?.reason || status?.lastError
+        ? h(
+            'div',
+            { role: 'alert', className: 'pt-task-notice is-warning' },
+            h('p', null, typeof status.reason === 'string' ? status.reason : status.lastError),
+            status.errorEvidence
+              ? h(Facts, { value: status.errorEvidence, t })
+              : status.code
+                ? h('small', null, status.code)
+                : typeof status.reason === 'object'
+                  ? h(Facts, { value: status.reason, t })
+                  : null,
+          )
+        : null,
+    ),
+    h(
+      'footer',
+      null,
+      missingRequirements.length && !submissionActive
+        ? h(
+            'button',
+            {
+              type: 'button',
+              className: 'pt-task-link pt-required-hint',
+              onClick: () =>
+                w.form.current?.querySelector<HTMLElement>('#pt-field-' + missingRequirements[0])?.focus(),
+            },
+            t('请填写') +
+              ' ' +
+              missingRequirements.map((key) => t(key === 'goal' ? '业务目标' : '验收条件')).join(' / '),
+          )
+        : null,
+      button('关闭', onClose),
+      run?.runId && onViewRun
+        ? button(
+            run.remoteId && ['deployment', 'evaluation', 'training'].includes(workflow)
+              ? '查看任务详情'
+              : '查看请求详情',
+            () => run.runId && onViewRun(run.runId),
+          )
+        : null,
+      evaluationFile && pendingUpload
+        ? button('刷新校验结果', () => void continueUpload(pendingUpload, true, pendingUpload.id), true)
+        : trainingFlow
+          ? h(
+              'div',
+              { className: 'pt-training-submit-actions' },
+              !['accepted', 'uncertain'].includes(w.trainingSubmission?.outcome ?? '')
+                ? button(
+                    w.trainingSubmission?.recipeUnavailable ? '重试提交' : '提交训练',
+                    () => void w.submitTraining(),
+                    true,
+                    !canSubmitTraining,
+                  )
+                : null,
+            )
+          : run?.phase === 'prepared' && task?.canExecute && completion
+            ? button('确认本次操作', () => void confirmPrepared(), true)
+            : !run
+              ? button(
+                  evaluationFile ? '创建评测题集' : spec.cta,
+                  () => void (evaluationFile ? createFromFile() : w.invoke(w.tool, w.args)),
+                  true,
+                  !!evaluationBlocked || !!fileHint || !!formHint,
+                )
+              : null,
+    ),
+  )
 }

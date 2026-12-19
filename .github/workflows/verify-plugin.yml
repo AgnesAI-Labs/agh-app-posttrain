@@ -1,0 +1,43 @@
+name: Verify post-training plugin
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: plugin
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: AgnesAI-Labs/agnes-harness
+          ref: a979fa5f5cedcd36704e79ec55a8ea857031d62e
+          path: sdk
+          persist-credentials: false
+          token: ${{ secrets.AGH_SDK_READ_TOKEN || github.token }}
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: sdk/package.json
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: sdk/.node-version
+      - name: Prepare pinned preview SDK
+        working-directory: sdk
+        run: |
+          node tools/toolchain/run.mjs install --frozen-lockfile --ignore-scripts
+          node tools/toolchain/run.mjs exec tsc -b packages/plugin-runtime packages/protocol packages/resource-control-runtime packages/web-client packages/web-ui
+          node tools/toolchain/run.mjs --filter @agnes/system-node build:native
+          node tools/toolchain/run.mjs --filter @agnes/host build:native
+          node tools/toolchain/run.mjs exec playwright install --with-deps chromium
+      - name: Verify the same archive in an isolated Host
+        working-directory: sdk
+        run: node tools/toolchain/run.mjs --dir "$GITHUB_WORKSPACE/plugin" run verify:release "$PWD"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: verified-plugin
+          path: plugin/artifacts/releases/
+          if-no-files-found: error

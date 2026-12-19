@@ -18,19 +18,14 @@
 
 ## 本地验证
 
-使用已安装依赖的相邻目录 agnes-harness 和 agh-posttrain-plugin。当前验证环境为 Node v24.20.0、pnpm 10.34.5、底座 a979fa5f5。在底座根目录运行以下命令。首次准备插件时运行第一行，已链接时从第二行开始。
+按[从源码构建与验证](source-build.md)准备可信 SDK 和插件依赖、检查格式与类型，然后构建插件并执行单元、进程和打包测试。以下命令沿用该文档的工作目录与变量。
 
 ```sh
-node tools/toolchain/run.mjs --dir ../agh-posttrain-plugin exec node scripts/link-local.mjs
-node tools/toolchain/run.mjs --dir ../agh-posttrain-plugin run build
-node tools/toolchain/run.mjs --dir ../agh-posttrain-plugin run typecheck
-node tools/toolchain/run.mjs --dir ../agh-posttrain-plugin test
-node tools/toolchain/run.mjs --dir ../agh-posttrain-plugin run test:e2e
-node tools/toolchain/run.mjs --dir ../agh-posttrain-plugin run test:browser --contract-1445-only --monitor-only --loading-only --assistance-only --reconnect-only
-node tools/toolchain/run.mjs --dir ../agh-posttrain-plugin exec node --import tsx scripts/check-package.mjs
+node tools/toolchain/run.mjs --dir "$PLUGIN" run test:browser --contract-1445-only --monitor-only --loading-only --assistance-only --reconnect-only
+node tools/toolchain/run.mjs --dir "$PLUGIN" run check:activation "$ARCHIVE" --ui-acceptance
 ```
 
-使用最后一行输出的 archive 路径作为 scripts/check-activation.mjs 的第一个参数，追加 --ui-acceptance，在临时配置中验证首次请求、技能正文、延迟工具发现、审批和登录切换。浏览器脚本拒绝未知参数，输出所选场景及实际用例数。脚本模型只能验证底座消息和工具链路，路由质量仍需单独盲测。
+在临时配置中验证首次请求、技能正文、延迟工具发现、审批和登录切换。浏览器脚本拒绝未知参数，输出所选场景及实际用例数。脚本模型只能验证底座消息和工具链路，路由质量仍需单独盲测。
 
 ## 兼容与诊断
 
@@ -59,6 +54,6 @@ node tools/toolchain/run.mjs --dir ../agh-posttrain-plugin exec node --import ts
 node tools/toolchain/run.mjs --dir ../agh-posttrain-plugin exec node --import tsx scripts/eval-skills.mjs score /tmp/posttrain-blind-a/answers.json
 ```
 
-两步之间用同一模型和设置、独立上下文评测。只给评测者导出目录。先按 routes.json 的问题顺序，仅根据描述选出首个技能全名。固定选择后，再按 shared.md 和所需技能回答 reports.json 中的独立场景。只用给定事实，不调用真实业务工具。将结果保存成 `{"routes":["posttrain-…"],"answers":{"a":"…","b":"…"}}`，补全全部问题。
+两步之间用同一模型和设置、独立上下文评测。只给评测者导出目录。按 routes.json 顺序填写首个技能全名。与后训练无关时填 `none`，缺少上下文且无法判断意图时填 `clarify`。保留最初 39 题的顺序，按原中文、英文 13 题和对照 6 题分别计分。直接工具和 run_code 各导出独立答卷，不把离线路由正确等同于执行成功。固定选择后，再按 shared.md 和所需技能回答 reports.json 中的独立场景。只用给定事实，不调用真实业务工具。将结果保存成 `{"routes":["posttrain-…"],"answers":{"a":"…","b":"…"}}`，补全全部问题。
 
 评分列出首选技能差异并检查输出结构和关键读数，存在差异时返回非零退出码。人工复核结论有无依据、是否区分训练结束和产物登记、是否误报显卡故障、是否把未评分算成零分、是否在不可比时排名以及是否建议重复提交。单次命中率不代表线上效果。不同模型或实际唤醒链路需分开记录。

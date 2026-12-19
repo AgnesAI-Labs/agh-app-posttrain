@@ -1,1 +1,1 @@
-export {ExperimentPanel} from './experiments/panel.js'
+export { ExperimentPanel } from './experiments/panel.js'
