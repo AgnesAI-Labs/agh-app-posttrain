@@ -5,7 +5,7 @@ description: 提交、续训或取消云端训练，按审批执行并核对交�
 
 # 提交与交付训练
 
-取消时直接核对原任务，跳过新建流程。提交回执不明转 `posttrain-recover`。仅查现状转 `posttrain-monitor`。
+只问取消条件时说明项目、任务标识、审批和终态核实要求后停止，不准备取消请求。明确要求取消时直接核对原任务，跳过新建流程。提交回执不明转 `posttrain-recover`。仅查现状转 `posttrain-monitor`。
 
 1. 核对已确认草案。缺少方案时按 `posttrain-plan` 补齐。续训用上一轮已核实的输出版本，重新核对训练资格。选卡时先查 `list_training_resources`，用 `posttrain_plan` 保存授权的 site、gpuCount 和 gpuModel 或有序 preferredGpuModels。精确与偏好互斥，偏好最多 8 项，K8s 卡数以目录为准，未选由平台调度。
 2. 用户明确要求执行后，用 `posttrain_training_prepare` 固定项目、输入模型和数据完整版本、recipeId、trainingOptions 与选卡约束。核对冻结内容与用户要求一致，变更后重新准备。保留 runId 和 specDigest，经 `posttrain_training_submit` 申请原生审批。自定义参数须传 platformDefaults=false，不得在审批时临时改值。

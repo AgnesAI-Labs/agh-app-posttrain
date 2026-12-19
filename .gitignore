@@ -9,3 +9,4 @@ client/agnes.client.json
 .env.*
 !.env.example
 .DS_Store
+.sdk/

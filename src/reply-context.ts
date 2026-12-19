@@ -5,5 +5,5 @@ declare const POSTTRAIN_REPLY_SECTIONS: readonly PromptSection[]
 
 /** Stable guidance survives direct status calls, background wakes and context compaction. */
 export function replyContext(): HookReturnMap['context'] {
-  return { sections: POSTTRAIN_REPLY_SECTIONS.map(section => ({ ...section })) }
+  return { sections: POSTTRAIN_REPLY_SECTIONS.map((section) => ({ ...section })) }
 }

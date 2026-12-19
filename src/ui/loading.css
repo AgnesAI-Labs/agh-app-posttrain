@@ -1,0 +1,420 @@
+/* Shared wait states, scoped to the plugin, including dialogs in the top layer. */
+.pt-load,
+.pt-load-select {
+  --pt-wash: color-mix(in srgb, var(--pt-muted, #75838f) 14%, var(--pt-card, transparent));
+  --pt-sheen: color-mix(in srgb, var(--pt-card, #fff) 76%, transparent);
+  --pt-ease: cubic-bezier(0.2, 0.75, 0.18, 1);
+  color: var(--pt-muted, currentColor);
+}
+.pt-load {
+  box-sizing: border-box;
+  min-width: 0;
+  position: relative;
+  font-size: 13px;
+  line-height: 1.55;
+}
+.pt-load:not(.pt-load-inline, .pt-load-transfer, .pt-load-files) {
+  @media (prefers-reduced-motion: no-preference) {
+    animation: pt-load-show 0.16s 0.16s both;
+  }
+}
+.pt-load-files {
+  pointer-events: none;
+}
+.pt-load-files .pt-artifact-file {
+  gap: 8px;
+  max-width: 380px;
+}
+.pt-load-files .pt-artifact-hash {
+  max-width: 170px;
+}
+.pt-load-file-action {
+  width: 78px;
+  display: flex;
+  justify-content: center;
+}
+@container (max-width: 540px) {
+  .pt-load-file-action {
+    grid-column: 3;
+    grid-row: 1 / 3;
+  }
+}
+.pt-load-sr {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.pt-load .pt-load-text {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  max-width: 100%;
+  font-weight: 450;
+}
+.pt-load-text small {
+  font-size: 12px;
+  color: inherit;
+}
+.pt-load-brand {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 15px;
+  min-height: clamp(176px, 40vh, 400px);
+}
+.pt-load-brand svg {
+  color: var(--pt-accent);
+  @media (prefers-reduced-motion: no-preference) {
+    animation: pt-load-breathe 1.5s ease-in-out infinite;
+  }
+}
+.pt-load-brand .pt-load-text {
+  justify-content: center;
+}
+.pt-task-list .pt-load-row td {
+  height: 68px;
+  box-sizing: border-box;
+}
+.pt-load-row td:first-child {
+  width: 32%;
+}
+.pt-load-row td:nth-child(2) {
+  width: 15%;
+}
+.pt-load-row td:nth-child(3) {
+  width: 24%;
+}
+.pt-load-row td:last-child {
+  width: 12%;
+}
+.pt-task-list .pt-load-slow {
+  padding: 10px 16px;
+}
+.pt-load-lines > div {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 0.85fr) minmax(0, 1.4fr) minmax(0, 0.7fr);
+  align-items: center;
+  gap: 5%;
+  min-height: 68px;
+  padding: 0 18px;
+}
+.pt-load-lines > div > span:not(.pt-bone),
+.pt-load-grid > div {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+.pt-load .pt-bone {
+  display: block;
+  position: relative;
+  overflow: hidden;
+  background: var(--pt-wash);
+  height: 11px;
+  width: 82%;
+  border-radius: 5px;
+}
+.pt-load-row .pt-bone + .pt-bone {
+  margin-top: 8px;
+}
+.pt-load-files .pt-load-file-action .pt-bone {
+  height: 30px;
+  border-radius: 7px;
+  width: 100%;
+}
+.pt-load .pt-bone-short {
+  width: 52%;
+  height: 9px;
+}
+.pt-load .pt-bone-number {
+  width: 66%;
+  height: 19px;
+}
+.pt-load .pt-bone-icon {
+  width: 20px;
+  height: 20px;
+}
+.pt-load .pt-bone-pill {
+  width: min(100%, 58px);
+  height: 21px;
+  border-radius: 20px;
+}
+.pt-load-lines > div:nth-child(2n) .pt-bone-text {
+  width: 65%;
+}
+.pt-load-lines > div:nth-child(3n) .pt-bone-text {
+  width: 92%;
+}
+.pt-load-files .pt-artifact-row:nth-child(2) .pt-bone-text {
+  width: 66%;
+}
+.pt-load-row:nth-child(even) td:first-child .pt-bone-text {
+  width: 65%;
+}
+.pt-bone::after,
+.pt-load-track::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(104deg, transparent 12%, var(--pt-sheen), transparent 88%);
+  @media (prefers-reduced-motion: no-preference) {
+    animation: pt-load-sweep 1.55s ease-in-out infinite;
+  }
+}
+.pt-load .pt-load-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+  padding: 16px 0;
+}
+.pt-load-grid > div {
+  padding: 20px;
+  border: 1px solid var(--pt-line);
+  border-radius: 12px;
+  background: var(--pt-card);
+}
+.pt-load-lines > div + div {
+  border-top: 1px solid var(--pt-line);
+}
+.pt-load-options .pt-load-lines > div {
+  grid-template-columns: 22px 1fr;
+  gap: 10px;
+  min-height: 40px;
+  padding: 0 10px;
+}
+.pt-load-log .pt-load-lines > div {
+  grid-template-columns: 18% 1fr;
+  min-height: 46px;
+  padding: 0 4px;
+}
+.pt-load-detail .pt-load-grid {
+  padding: 0;
+  gap: 0;
+  border-radius: 12px;
+  overflow: hidden;
+  background: linear-gradient(110deg, var(--pt-accent-soft), var(--pt-card));
+  border: 1px solid var(--pt-line);
+}
+.pt-load-detail .pt-load-grid > div {
+  border: 0;
+  background: transparent;
+}
+.pt-load-chart {
+  display: grid;
+  place-items: center;
+  min-height: 178px;
+  margin-block: 10px;
+  background: repeating-linear-gradient(0deg, var(--pt-line) 0 1px, transparent 1px 36px);
+}
+.pt-load-chart .pt-load-text {
+  border: 1px solid var(--pt-line);
+  border-radius: 8px;
+  padding: 7px 12px;
+  background: var(--pt-card);
+}
+.pt-load-transfer .pt-load-track {
+  display: block;
+  position: relative;
+  overflow: hidden;
+  height: 2px;
+  margin-block: 10px;
+  background: var(--pt-accent-soft);
+  --pt-sheen: var(--pt-accent);
+}
+.pt-load-track::after {
+  animation-duration: 1.35s;
+}
+.pt-load-select {
+  position: relative;
+  display: inline-grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: center;
+  min-width: 0;
+  max-width: 100%;
+  vertical-align: middle;
+}
+.pt-load-select select {
+  width: 100%;
+  min-width: 0;
+}
+.pt-studio-field > .pt-load-select,
+.pt-task-form .pt-load-select {
+  width: 100%;
+}
+:is(.pt-console, .pt-task-drawer) .pt-load-select[aria-busy="true"] select:not([multiple]):not([size]) {
+  background-image: none;
+  background-color: var(--pt-soft);
+  color: var(--pt-muted);
+  opacity: 1;
+  padding-inline-end: 38px;
+}
+.pt-action-spinner {
+  display: inline-block;
+  box-sizing: border-box;
+  width: 15px;
+  height: 15px;
+  flex: 0 0 15px;
+  color: var(--pt-accent);
+  border: 2px solid color-mix(in srgb, currentColor 22%, transparent);
+  border-top-color: currentColor;
+  border-inline-end-color: currentColor;
+  border-radius: 50%;
+  vertical-align: -2px;
+  @media (prefers-reduced-motion: no-preference) {
+    animation: pt-load-turn 0.82s linear infinite;
+  }
+}
+.pt-load-select > .pt-action-spinner {
+  position: absolute;
+  inset-inline-end: 14px;
+  pointer-events: none;
+}
+.pt-login-submit .pt-action-spinner,
+.pt-task-drawer .is-primary .pt-action-spinner,
+.pt-console .is-primary .pt-action-spinner {
+  color: inherit;
+}
+.pt-task-center
+  :is(.pt-task-list, .ptx-box, .ptx-summary, .pt-task-card, .xp-card, .rc-card, .pm-list, .ptx-log details),
+.pt-task-drawer .pt-task-form-section {
+  @media (prefers-reduced-motion: no-preference) {
+    animation: pt-load-enter 0.28s cubic-bezier(0.2, 0.75, 0.18, 1) backwards;
+  }
+}
+.pt-task-center :is(.ptx-pair, .ptx-board, .rc-grid) > :nth-child(2) {
+  animation-delay: 40ms;
+}
+.pt-task-center :is(.ptx-pair, .rc-grid) > :nth-child(n + 3) {
+  animation-delay: 80ms;
+}
+.pt-task-center .ptx-canvas svg {
+  @media (prefers-reduced-motion: no-preference) {
+    animation: pt-load-plot 0.5s cubic-bezier(0.2, 0.75, 0.18, 1) backwards;
+  }
+}
+.pt-task-center .pt-task-table-scroll tbody > tr:not(.pt-load-row) {
+  @media (prefers-reduced-motion: no-preference) {
+    animation: pt-load-show 0.24s backwards;
+  }
+}
+.pt-task-center .pt-task-table-scroll tbody > tr:not(.pt-load-row):nth-child(2) {
+  animation-delay: 40ms;
+}
+.pt-task-center .pt-task-table-scroll tbody > tr:not(.pt-load-row):nth-child(n + 3) {
+  animation-delay: 80ms;
+}
+@keyframes pt-load-enter {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+@keyframes pt-load-show {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes pt-load-plot {
+  from {
+    clip-path: inset(-10% 100% -10% -10%);
+  }
+  to {
+    clip-path: inset(-10%);
+  }
+}
+@keyframes pt-load-breathe {
+  50% {
+    opacity: 0.52;
+    transform: translateY(-2px);
+  }
+}
+@keyframes pt-load-sweep {
+  0% {
+    transform: translateX(-105%);
+  }
+  80%,
+  100% {
+    transform: translateX(105%);
+  }
+}
+@keyframes pt-load-turn {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (max-width: 650px) {
+  .pt-task-project label > .pt-load-select {
+    flex: 1;
+  }
+  .pt-load-cards .pt-load-grid {
+    grid-template-columns: 1fr;
+  }
+  .pt-load-detail .pt-load-grid > div {
+    padding: 12px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pt-load,
+  .pt-load *,
+  .pt-load *::after,
+  .pt-action-spinner,
+  .pt-task-center *,
+  .pt-task-drawer * {
+    animation: none;
+    transition: none;
+  }
+  .pt-load .pt-bone::after {
+    display: none;
+  }
+}
+
+/* The table stays a single accessible scroll region while its frame separates. */
+.pt-task-center .pt-module-stage.pt-assembling .pt-task-list {
+  overflow: visible;
+  background: transparent;
+  border-color: transparent;
+}
+.pt-assembling
+  .pt-task-list
+  > :is(.pt-task-filters, .pt-task-table-scroll, .pt-task-empty, .pt-task-pagination) {
+  background: var(--pt-card);
+  outline: 1px solid var(--pt-line);
+  outline-offset: 0;
+}
+.pt-assembling .pt-task-list > .pt-task-filters {
+  border-radius: 10px 10px 0 0;
+}
+.pt-assembling .pt-task-list > :last-child {
+  border-radius: 0 0 10px 10px;
+}
+.pt-assembling {
+  overflow: clip;
+  overflow-clip-margin: 40px;
+}
+@media (max-width: 750px) {
+  .pt-assembling {
+    overflow-clip-margin: 15px;
+  }
+}
+
+.pt-task-center .pt-task-nav button[aria-current="page"] {
+  position: relative;
+  border-bottom-color: transparent;
+}
+.pt-task-center .pt-nav-line {
+  position: absolute;
+  inset-inline: 0;
+  bottom: -2px;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--pt-accent);
+  pointer-events: none;
+}
+@media (forced-colors: active) {
+  .pt-task-center .pt-nav-line {
+    background: Highlight;
+  }
+}

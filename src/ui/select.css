@@ -1,47 +1,179 @@
 /* One visual family for native selects and the richer model combobox. */
-:is(.pt-console,.pt-studio,.pt-task-drawer){
- --pt-select-height:44px;
- --pt-select-padding-block:10px;
- --pt-select-radius:8px;
+:is(.pt-console, .pt-studio, .pt-task-drawer) {
+  --pt-select-height: 44px;
+  --pt-select-padding-block: 10px;
+  --pt-select-radius: 8px;
 }
-:is(.pt-studio,.pt-task-form){--pt-select-height:52px;--pt-select-padding-block:13px}
-.pt-task-page-controls{--pt-select-height:40px;--pt-select-padding-block:8px}
-:is(.pt-console,.pt-studio,.pt-task-drawer) :is(select:not([multiple]):not([size]),button.pt-model-picker-trigger){
- box-sizing:border-box;
- min-width:0;
- min-height:var(--pt-select-height,44px);
- padding:var(--pt-select-padding-block,10px) 14px;
- border:1px solid var(--pt-line);
- border-radius:var(--pt-select-radius,8px);
- background-color:var(--pt-card);
- color:var(--pt-text);
- font-family:inherit;
- font-size:12px;
- font-weight:500;
- line-height:1.5;
- box-shadow:none;
- cursor:pointer;
- transition:border-color .15s,box-shadow .15s;
+:is(.pt-studio, .pt-task-form) {
+  --pt-select-height: 52px;
+  --pt-select-padding-block: 13px;
 }
-:is(.pt-console,.pt-studio,.pt-task-drawer) select:not([multiple]):not([size]){
- appearance:none;
- -webkit-appearance:none;
- padding-inline-end:40px;
- text-overflow:ellipsis;
- white-space:nowrap;
- color-scheme:light;
- /* CSS strokes keep the chevron theme-aware without external images or CSP changes. */
- background-image:linear-gradient(45deg,transparent 41%,var(--pt-muted) 43%,var(--pt-muted) 57%,transparent 59%),linear-gradient(135deg,transparent 41%,var(--pt-muted) 43%,var(--pt-muted) 57%,transparent 59%);
- background-size:5px 5px,5px 5px;
- background-position:right 19px center,right 14px center;
- background-repeat:no-repeat;
+.pt-task-page-controls {
+  --pt-select-height: 40px;
+  --pt-select-padding-block: 8px;
 }
-:is(.pt-console,.pt-studio,.pt-task-drawer) select option{background:var(--pt-card);color:var(--pt-text)}
-:is(.pt-console[data-theme=dark],.pt-studio[data-theme=dark],.pt-task-drawer[data-theme=dark]) select:not([multiple]):not([size]){color-scheme:dark}
-:is(.pt-console,.pt-studio,.pt-task-drawer) :is(select:not([multiple]):not([size]),button.pt-model-picker-trigger):hover:not(:disabled){border-color:color-mix(in srgb,var(--pt-accent) 45%,var(--pt-line))}
-:is(.pt-console,.pt-studio,.pt-task-drawer) :is(select:not([multiple]):not([size]),button.pt-model-picker-trigger):focus:not(:disabled){border-color:var(--pt-accent);box-shadow:none}
-:is(.pt-console,.pt-studio,.pt-task-drawer) :is(select:not([multiple]):not([size]),button.pt-model-picker-trigger):focus-visible:not(:disabled){outline:2px solid var(--pt-accent);outline-offset:2px;box-shadow:0 0 0 3px color-mix(in srgb,var(--pt-accent) 9%,transparent)}
-:is(.pt-console,.pt-studio,.pt-task-drawer) :is(select:not([multiple]):not([size]),button.pt-model-picker-trigger):disabled{opacity:.55;cursor:not-allowed;box-shadow:none}
-:is(.pt-console,.pt-studio,.pt-task-drawer) select:is([aria-invalid=true],:user-invalid){border-color:var(--agnes-status-danger,#b73333)}
-@media(prefers-reduced-motion:reduce){:is(.pt-console,.pt-studio,.pt-task-drawer) :is(select:not([multiple]):not([size]),button.pt-model-picker-trigger){transition:none}}
-@media(forced-colors:active){:is(.pt-console,.pt-studio,.pt-task-drawer) select:not([multiple]):not([size]){appearance:auto;-webkit-appearance:auto;background-image:none}}
+:is(.pt-console, .pt-studio, .pt-task-drawer)
+  :is(select:not([multiple]):not([size]), button.pt-model-picker-trigger) {
+  box-sizing: border-box;
+  min-width: 0;
+  min-height: var(--pt-select-height, 44px);
+  padding: var(--pt-select-padding-block, 10px) 14px;
+  border: 1px solid var(--pt-line);
+  border-radius: var(--pt-select-radius, 8px);
+  background-color: var(--pt-card);
+  color: var(--pt-text);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.5;
+  box-shadow: none;
+  cursor: pointer;
+  transition:
+    border-color 0.15s,
+    box-shadow 0.15s;
+}
+:is(.pt-console, .pt-studio, .pt-task-drawer) select:not([multiple]):not([size]) {
+  appearance: none;
+  -webkit-appearance: none;
+  padding-inline-end: 40px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color-scheme: light;
+  /* CSS strokes keep the chevron theme-aware without external images or CSP changes. */
+  background-image:
+    linear-gradient(45deg, transparent 41%, var(--pt-muted) 43%, var(--pt-muted) 57%, transparent 59%),
+    linear-gradient(135deg, transparent 41%, var(--pt-muted) 43%, var(--pt-muted) 57%, transparent 59%);
+  background-size:
+    5px 5px,
+    5px 5px;
+  background-position:
+    right 19px center,
+    right 14px center;
+  background-repeat: no-repeat;
+}
+:is(.pt-console, .pt-studio, .pt-task-drawer) select option {
+  background: var(--pt-card);
+  color: var(--pt-text);
+}
+:is(.pt-console[data-theme="dark"], .pt-studio[data-theme="dark"], .pt-task-drawer[data-theme="dark"])
+  select:not([multiple]):not([size]) {
+  color-scheme: dark;
+}
+:is(.pt-console, .pt-studio, .pt-task-drawer)
+  :is(select:not([multiple]):not([size]), button.pt-model-picker-trigger):hover:not(:disabled) {
+  border-color: color-mix(in srgb, var(--pt-accent) 45%, var(--pt-line));
+}
+:is(.pt-console, .pt-studio, .pt-task-drawer)
+  :is(select:not([multiple]):not([size]), button.pt-model-picker-trigger):focus:not(:disabled) {
+  border-color: var(--pt-accent);
+  box-shadow: none;
+}
+:is(.pt-console, .pt-studio, .pt-task-drawer)
+  :is(select:not([multiple]):not([size]), button.pt-model-picker-trigger):focus-visible:not(:disabled) {
+  outline: 2px solid var(--pt-accent);
+  outline-offset: 2px;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--pt-accent) 9%, transparent);
+}
+:is(.pt-console, .pt-studio, .pt-task-drawer)
+  :is(select:not([multiple]):not([size]), button.pt-model-picker-trigger):disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+  box-shadow: none;
+}
+:is(.pt-console, .pt-studio, .pt-task-drawer) select:is([aria-invalid="true"], :user-invalid) {
+  border-color: var(--agnes-status-danger, #b73333);
+}
+@media (prefers-reduced-motion: reduce) {
+  :is(.pt-console, .pt-studio, .pt-task-drawer)
+    :is(select:not([multiple]):not([size]), button.pt-model-picker-trigger) {
+    transition: none;
+  }
+}
+@media (forced-colors: active) {
+  :is(.pt-console, .pt-studio, .pt-task-drawer) select:not([multiple]):not([size]) {
+    appearance: auto;
+    -webkit-appearance: auto;
+    background-image: none;
+  }
+}
+
+/* Keep the native keyboard, label and form behavior. Style the popup itself where supported. */
+:is(.pt-console, .pt-studio, .pt-task-drawer) {
+  --pt-menu-border: 1px solid var(--pt-accent);
+  --pt-menu-shadow: 0 8px 24px rgb(0 0 0 / 10%);
+  --pt-menu-selected: color-mix(in srgb, var(--pt-accent) 30%, var(--pt-line));
+  --pt-menu-radius: 5px;
+}
+@supports (appearance: base-select) and selector(::picker(select)) {
+  @media (forced-colors: none) {
+    :is(.pt-console, .pt-studio, .pt-task-drawer) select:not([multiple]):not([size]),
+    :is(.pt-console, .pt-studio, .pt-task-drawer) select::picker(select) {
+      appearance: base-select;
+    }
+    @media (prefers-reduced-motion: no-preference) {
+      :is(.pt-console, .pt-studio, .pt-task-drawer) select:open::picker(select),
+      .pt-model-picker-panel {
+        animation: pt-load-show 0.14s ease-out;
+      }
+    }
+    :is(.pt-console, .pt-studio, .pt-task-drawer) select::picker-icon {
+      display: none;
+    }
+    :is(.pt-console, .pt-studio, .pt-task-drawer) select:open {
+      border-color: var(--pt-accent);
+    }
+    :is(.pt-console, .pt-studio, .pt-task-drawer) select::picker(select) {
+      box-sizing: border-box;
+      width: anchor-size(width);
+      max-width: calc(100vw - 24px);
+      max-height: min(320px, 45dvh);
+      overflow: auto;
+      overscroll-behavior: contain;
+      padding: 6px;
+      margin-block: 6px;
+      border: var(--pt-menu-border);
+      border-radius: var(--pt-select-radius);
+      box-shadow: var(--pt-menu-shadow);
+      background: var(--pt-card);
+      color: var(--pt-text);
+      font: inherit;
+    }
+    :is(.pt-console, .pt-studio, .pt-task-drawer) select option:not([hidden]) {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      box-sizing: border-box;
+      min-height: 40px;
+      padding: 9px 10px;
+      border: 1px solid transparent;
+      border-radius: var(--pt-menu-radius);
+      white-space: normal;
+      overflow-wrap: anywhere;
+      line-height: 1.55;
+      font-size: 12px;
+      font-weight: 500;
+      cursor: pointer;
+    }
+    :is(.pt-console, .pt-studio, .pt-task-drawer) select option::checkmark {
+      order: 1;
+      color: var(--pt-accent);
+    }
+    :is(.pt-console, .pt-studio, .pt-task-drawer) select option:enabled:is(:hover, :focus, :checked) {
+      background: var(--pt-accent-soft);
+    }
+    :is(.pt-console, .pt-studio, .pt-task-drawer) select option:enabled:checked {
+      color: var(--pt-accent);
+      border-color: var(--pt-menu-selected);
+      font-weight: 600;
+    }
+    :is(.pt-console, .pt-studio, .pt-task-drawer) select option:focus-visible {
+      outline: 2px solid var(--pt-accent);
+      outline-offset: -2px;
+    }
+    :is(.pt-console, .pt-studio, .pt-task-drawer) select option:disabled {
+      color: var(--pt-muted);
+      cursor: not-allowed;
+    }
+  }
+}

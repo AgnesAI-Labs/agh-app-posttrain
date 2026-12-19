@@ -8,7 +8,9 @@ export async function writeNotices(root, metafile) {
     if (!directory.includes('node_modules')) continue
     for (;;) {
       let metadata
-      try { metadata = JSON.parse(await readFile(join(directory, 'package.json'), 'utf8')) } catch {}
+      try {
+        metadata = JSON.parse(await readFile(join(directory, 'package.json'), 'utf8'))
+      } catch {}
       if (metadata?.name) {
         dependencies.set(`${metadata.name}@${metadata.version}`, { directory, metadata })
         break
@@ -18,9 +20,12 @@ export async function writeNotices(root, metafile) {
       directory = parent
     }
   }
-  let text = '# Bundled plugin dependency notices\n\nGenerated from the esbuild input graph; do not edit license texts.\n'
+  let text =
+    '# Bundled plugin dependency notices\n\nGenerated from the esbuild input graph; do not edit license texts.\n'
   for (const [identity, { directory, metadata }] of [...dependencies].sort()) {
-    const files = (await readdir(directory)).filter(name => /^(license|licence|copying|notice)(\.|$)/i.test(name)).sort()
+    const files = (await readdir(directory))
+      .filter((name) => /^(license|licence|copying|notice)(\.|$)/i.test(name))
+      .sort()
     if (!files.length) throw new Error(`Bundled dependency license not found: ${identity}`)
     text += `\n## ${identity}\n\nDeclared license: ${metadata.license ?? 'See license text'}\n`
     for (const file of files) text += `\n### ${file}\n\n${await readFile(join(directory, file), 'utf8')}\n`

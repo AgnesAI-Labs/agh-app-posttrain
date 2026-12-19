@@ -4,7 +4,7 @@
 | --- | --- | --- |
 | 登录与连通 | posttrain-connect | 身份与可见项目已核实 |
 | 项目管理与资源查询 | posttrain-project | 返回所需信息或核对管理结果 |
-| 模型与产物 | posttrain-model | 所选版本或操作回执已核实 |
+| 模型与产物、下载到本地或当前工作区 | posttrain-model | 核实版本、操作回执或已保存的文件 |
 | 上传、登记题库或冻结题集 | posttrain-data | 按用途核实数据版本 ready、本地 independentReady 或云端冻结版本与摘要 |
 | 只规划 | posttrain-plan | 给出方案，按用户要求保存或确认草案 |
 | 执行或取消训练 | posttrain-train | 核对执行回执，交付需验证输出版本，取消需核实终态 |
