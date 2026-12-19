@@ -58,7 +58,7 @@ async function fixture(options = {}) {
       async execute(_input, context) { const value = { ...readWorkbench(context), handle: workbenchHandle(context) ?? null }; return { structured: value, content: [{ type: 'text', text: JSON.stringify(value) }] } } }))
   } }, {
     packageDir: fileURLToPath(new URL('../', import.meta.url)), storeDir,
-    services: { skills: createSkillCordisService(registry), profileRuntime: { register: () => ({ get: async () => ({auth:{request:async work=>work({controller:new AbortController(),epoch:'synthetic'})},training:{list:()=>[]},cloud:{list:()=>[]}}) }) } },
+    services: { skills: createSkillCordisService(registry), profileRuntime: { register: () => ({ get: async () => ({auth:{request:async work=>work({scoped:store=>store,controller:new AbortController(),epoch:'synthetic'})},training:{list:()=>[]},cloud:{list:()=>[]}}) }) } },
     context: { session, tools: { list: () => [], async invoke(name, args, invokeOptions) {
       calls.push({ name, args })
       invokeOptions?.signal?.throwIfAborted()

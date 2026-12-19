@@ -14,6 +14,7 @@ export class ReceiptVault {
    for(const [k,v]of this.rows)if(v.expires<Date.now())this.rows.delete(k)
    if(this.rows.size>=32)throw Error('RECEIPT_VAULT_FULL')
    const id=randomUUID(),expires=Math.min(Date.now()+300000,typeof raw.expires_at==='string'?Date.parse(raw.expires_at):Infinity)
+   if(!Number.isFinite(expires)||expires<=Date.now())throw Error('RECEIPT_EXPIRED_OR_DENIED')
    this.rows.set(id,{scope,epoch,value,expires,kind:download?'download':'credential'})
    result.receiptRef=id;result.receiptExpiresAt=new Date(expires).toISOString();result.secretAvailable=true
   }

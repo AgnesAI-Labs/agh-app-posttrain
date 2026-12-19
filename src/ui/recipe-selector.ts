@@ -1,3 +1,4 @@
+import {PendingSelect} from './loading.js'
 import {createElement as h} from 'react'
 import {trainingSelection} from './visual-model.js'
 import {recipeIsCustom,matchingRecipes} from './training-recipe.js'
@@ -12,8 +13,8 @@ export function RecipeSelector({state,args,busy,onSelect,onAxis,onExecution,onRe
   const message=loading?(state.recipeReadRetrying?'平台正在检查训练环境，正在自动重试读取配方…':'正在读取项目资源…'):status==='cold'?'平台暂未返回训练配方，配置已保留。请稍后重试。':'读取失败，请重试'
   return h('section',{'aria-label':t('训练配方设置')},
    h('div',{className:'pt-studio-field'},h('label',{htmlFor:'pt-training-recipe'},t('训练配方')),
-    h('select',{id:'pt-training-recipe',disabled:true},h('option',{value:''},t(loading?'正在读取项目资源…':'读取失败，请重试'))),
-    h('small',{role:'status'},t(message)),args.recipeId?h('small',null,t('已保留上次选择 {name}，等待读取最新配方。',{name:name??args.recipeId})):null),
+    h(PendingSelect,{pending:loading},h('select',{id:'pt-training-recipe',disabled:true},h('option',{value:''},t(loading?'正在读取项目资源…':'读取失败，请重试')))),
+    loading&&!state.recipeReadRetrying?null:h('small',{role:'status'},t(message)),args.recipeId?h('small',null,t('已保留上次选择 {name}，等待读取最新配方。',{name:name??args.recipeId})):null),
    h('button',{type:'button',className:'pt-task-link',disabled:busy||loading,onClick:onRefresh},t(loading?'刷新配方':'重试读取配方')))
  }
  const placeholder=!recipes.length?'暂无可用配方，请刷新':'请选择训练配方'

@@ -1,5 +1,5 @@
 /** Version-owned endpoints. No Base URL environment override or local fallback. */
-export const VERSION = '0.20.10'
+export const VERSION = '0.23.3'
 export const PUBLIC_API = Object.freeze({
   baseUrl: 'https://aicloud.agnes-ai.cn/api/agh-eval',
   contractVersion: '1.4.30',
@@ -21,6 +21,7 @@ export const CAPABILITIES = Object.freeze([
   { id: 'training-submit-observe', state: 'implemented-native-approval', source: 'public-1.4.30' },
   { id: 'local-benchmark-library', state: 'implemented-independent-native-approval', source: 'agh-plugin' },
   { id: 'training-options', state: 'implemented-five-options-recipe-validated', source: 'live-mcp-2026-12-07' },
+  { id: 'local-artifact-download', state: 'implemented-native-approval', source: 'agh-plugin' },
   { id: 'model-import-download', state: 'implemented-native-approval', source: 'public-1.4.30' },
   { id: 'training-card-pricing', state: 'implemented-catalog-validated-reference-pricing', source: 'public-1.4.50' },
   { id: 'failure-events', state: 'implemented-read-only-trace-workload-pagination', source: 'live-mcp-2026-12-07' },
@@ -31,7 +32,7 @@ export const CAPABILITIES = Object.freeze([
   { id: 'controlled-executor', state: 'implemented', source: 'agh-plugin' },
 ])
 export function frameworkStatus() {
-  return { version: VERSION, phase: 'execution', workbenchMode: 'native-panel', workbenchPresentation: 'requires-application-adoption', connectionMode: 'plugin-managed-public-mcp', contractVersion: PUBLIC_API.contractVersion, mcpCatalogRevision: PUBLIC_API.mcpCatalogRevision, remoteHealth: 'not-checked',
+  return { version: VERSION, phase: 'execution', workbenchMode: 'native-panel', workbenchPresentation: 'additive-ui', connectionMode: 'plugin-managed-public-mcp', contractVersion: PUBLIC_API.contractVersion, mcpCatalogRevision: PUBLIC_API.mcpCatalogRevision, remoteHealth: 'not-checked',
     effectsEnabled: true, effectPolicy: 'native-approval-always', capabilities: CAPABILITIES.map(capability => ({ ...capability })) }
 }
 

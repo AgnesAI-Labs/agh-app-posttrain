@@ -1,3 +1,5 @@
+import { trainingReport } from './training-report.js'
+import { addTrainerMetrics } from '../metric-replies.js'
 import {computeQueries,computeQuery} from './compute.js'
 import {diagnosticQueries,diagnosticQuery} from './diagnostics.js'
 import {administrationQueries,administrationQuery} from './administration.js'
@@ -9,13 +11,21 @@ import { artifactPage, jobObservation, trainingResult } from '../training/contra
 import { cloudQueries, cloudQuery } from '../cloud/queries.js'
 const uuid = { type: 'string', pattern: UUID.source }
 const input = (properties = {}, required: string[] = []) => ({ type: 'object', properties, required, additionalProperties: false })
-const tool = (name: string, description: string, inputSchema = input()) => ({
+const tool = (name: string, description: string, inputSchema: ReturnType<typeof input> & { oneOf?: {required:string[]}[] } = input()) => ({
   name, description, inputSchema, annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: true },
 })
-export function toolsFor(provider: Provider) {
+const groups = [
+  { definitions: computeQueries(), run: computeQuery },
+  { definitions: diagnosticQueries(), run: diagnosticQuery },
+  { definitions: workloadQueries(), run: workloadQuery },
+  { definitions: administrationQueries(), run: administrationQuery },
+  { definitions: cloudQueries(), run: cloudQuery },
+]
+const routes = new Map(groups.flatMap(({definitions,run})=>definitions.map(d=>[d.name,run] as const)))
+function definitionsFor(provider: Provider) {
   const common = [tool('capabilities', 'Read local framework capabilities. This does not check upstream API health.'),
     tool('check_connection', 'GET /v1/me to check the current credential and public API. No resource changes.')]
-  return provider === 'research' ? [...common, ...computeQueries(), ...cloudQueries(), ...administrationQueries(), ...workloadQueries(), ...diagnosticQueries(),
+  return provider === 'research' ? [...common, ...groups.flatMap(group=>group.definitions.map(definition=>definition)),
     tool('list_projects', 'List projects and provider-reported roles for the current API identity.'),
     tool('list_base_models', 'List prepared base models by default; availability=deployable includes registered on-demand inference models. trainable=false or ready_at=null is not a ready training input. Preserve pagination.',
       input({ page: { type: 'integer', minimum: 1, maximum: 100000 }, availability: { type: 'string', enum: ['prepared', 'deployable'] } })),
@@ -23,6 +33,9 @@ export function toolsFor(provider: Provider) {
       input({ projectId: uuid, page: { type: 'integer', minimum: 1, maximum: 100000 } }, ['projectId'])),
     tool('read_training_inputs', 'Read the project-visible fixed model/dataset ids. Does not submit training.', input({ projectId: uuid }, ['projectId'])),
     tool('list_project_models', 'List model versions registered in a project.', input({ projectId: uuid, page: { type: 'integer', minimum: 1, maximum: 100000 } }, ['projectId'])),
+    tool('read_training_report', 'One read-only training report. Supply jobId and either projectId or the exact projectName.',
+      { ...input({jobId:uuid,projectId:uuid,projectName:{type:'string',minLength:1,maxLength:256}},['jobId']),
+        oneOf:[{required:['projectId']},{required:['projectName']}] }),
     tool('list_training_jobs', 'Read existing project training jobs. Listing does not create work.', input({ projectId: uuid, page: { type: 'integer', minimum: 1, maximum: 100000 } }, ['projectId'])),
     ...['read_training_job', 'read_training_observations', 'list_training_artifacts', 'read_training_result'].map(name => tool(name,
       'Read one project training job, observations, registered artifact metadata or result metadata. Signed URLs and model bytes are never returned.',
@@ -33,9 +46,20 @@ export function toolsFor(provider: Provider) {
       input({ projectId: uuid, leaseId: uuid }, ['projectId', 'leaseId'])),
   ]
 }
+const definitions = { research: definitionsFor('research'), ops: definitionsFor('ops') }
+export const toolsFor = (provider: Provider) => definitions[provider]
+const allowed = {
+  research:new Set(definitions.research.map(tool=>tool.name)),
+  ops:new Set(definitions.ops.map(tool=>tool.name)),
+}
 export async function invoke(provider: Provider, name: string, value: unknown, get: GetJson = async () => { throw new IntegrationError('MCP_CONNECTION_REQUIRED') }, signal?: AbortSignal) {
-  if (!toolsFor(provider).some(tool => tool.name === name)) throw new IntegrationError('UNKNOWN_TOOL')
-  if (provider==='research'&&computeQueries().some(t=>t.name===name))return computeQuery(name,value,get,signal)
+  if (!allowed[provider].has(name)) throw new IntegrationError('UNKNOWN_TOOL')
+  if (name === 'read_training_report') {
+    const bound = signal ?? new AbortController().signal
+    return trainingReport((query,args):Promise<unknown>=>invoke('research',query,args,get,bound), object(value), bound)
+  }
+  const handler = routes.get(name)
+  if (handler) return handler(name,value,get,signal)
   if (name === 'capabilities') {
     argumentsFor(value, [])
     return { ...frameworkStatus(), effectsEnabled: false, effectPolicy: 'controlled-public-mcp', controlledEffects: 'Use the plugin posttrain_training_prepare/submit and posttrain_upload_prepare/execute tools with native approval; this flag describes only this read facade; the platform MCP also has writes.', provider, contractVersion: PUBLIC_API.contractVersion, capabilities: CAPABILITIES }
@@ -50,10 +74,6 @@ export async function invoke(provider: Provider, name: string, value: unknown, g
     argumentsFor(value, [])
     return page(await get('/v1/projects', signal), ['projectId', 'name', 'role'], false)
   }
-  if (provider === 'research' && diagnosticQueries().some(query=>query.name===name))return diagnosticQuery(name,value,get,signal)
-  if (provider === 'research' && workloadQueries().some(query => query.name === name)) return workloadQuery(name, value, get, signal)
-  if(provider==='research'&&administrationQueries().some(t=>t.name===name))return administrationQuery(name,value,get,signal)
-  if (provider === 'research' && cloudQueries().some(query => query.name === name)) return cloudQuery(name, value, get, signal)
   if (name === 'list_base_models') {
     const args = object(value ?? {})
     if (args.availability !== undefined && (typeof args.availability !== 'string' || !['prepared', 'deployable'].includes(args.availability))) throw new IntegrationError('INVALID_ARGUMENTS')
@@ -89,7 +109,11 @@ export async function invoke(provider: Provider, name: string, value: unknown, g
     const data = await get(`/v1/projects/${args.projectId}/training-jobs/${args.jobId}${suffix}`, signal)
     if(name==='list_training_artifacts')return artifactPage(data)
     if(name==='read_training_result'){const result=trainingResult(data);if('jobId' in result&&result.jobId!==args.jobId)throw Error('UPSTREAM_JOB_MISMATCH');return result}
-    const observed=jobObservation(data);if(observed.id!==args.jobId)throw new IntegrationError('UPSTREAM_JOB_MISMATCH');return observed
+    const observed = jobObservation(data)
+    if (observed.id !== args.jobId) throw new IntegrationError('UPSTREAM_JOB_MISMATCH')
+    if (!args.round_id || observed.round_id === args.round_id)
+      addTrainerMetrics(observed, observed, String(args.projectId))
+    return observed
   }
   if (name === 'read_capacity') {
     const args = argumentsFor(value, ['projectId'])

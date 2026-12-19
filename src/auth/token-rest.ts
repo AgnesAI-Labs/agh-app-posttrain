@@ -4,11 +4,10 @@ import {publicEvidence} from '../contracts/evidence.js'
 export const tokenRoute=(path:string)=>/^\/v1\/projects\/[a-f0-9-]{36}\/tokens(?:\/[a-f0-9-]{36})?$/.test(path)
 export async function tokenRest(token:string,path:string,init:Parameters<RequestApi>[1]={},fetcher:typeof fetch=fetch){
  const method=init.method??'GET',collection=/\/tokens$/.test(path)
- if(!tokenRoute(path)||!['GET','POST','DELETE'].includes(method)||method==='DELETE'&&collection||method!=='DELETE'&&!collection||init.form)throw new RequestError('TOKEN_ROUTE_REFUSED','rejected')
- if((init.method==='POST')&&!init.key)throw new RequestError('INVALID_IDEMPOTENCY_KEY','rejected')
+ if(!tokenRoute(path)||method!==(collection?'GET':'DELETE')||init.form||init.body!==undefined)throw new RequestError('TOKEN_ROUTE_REFUSED','rejected')
  const endpoint=PUBLIC_API.baseUrl+path
  let response:Response
- try{response=await fetcher(endpoint,{method:init.method??'GET',headers:{Authorization:`Bearer ${token}`,'Content-Type':'application/json',...(init.key?{'Idempotency-Key':init.key}:{})},body:init.body===undefined?undefined:JSON.stringify(init.body),signal:init.signal,redirect:'error'})}
+ try{response=await fetcher(endpoint,{method,headers:{Authorization:`Bearer ${token}`,'Content-Type':'application/json',...(init.key?{'Idempotency-Key':init.key}:{})},signal:init.signal,redirect:'error'})}
  catch{throw new RequestError(init.method&&init.method!=='GET'?'WRITE_OUTCOME_UNKNOWN':'REST_READ_UNAVAILABLE',init.method&&init.method!=='GET'?'unknown':'rejected')}
  if(response.status===204)return {acknowledged:true,...(response.headers.get('x-request-id')?{requestTrace:{requestId:response.headers.get('x-request-id')}}:{})}
  if(Number(response.headers.get('content-length')??0)>1048576)throw new RequestError('REST_RESPONSE_TOO_LARGE','unknown')

@@ -1,10 +1,11 @@
+import { runCard, toolCard } from '../task-navigation.js'
 import type { OperationContext as ToolContext } from '../operations/context.js'
 import { readRegisteredBenchmark } from '../benchmarks/library.js'
 import type { PresentWorkbench } from '../workbench.js'
 import { Type } from '@sinclair/typebox'
 import { defineOperation as defineTool } from '../operations/context.js'
 import { keyFor } from '../planning/state.js'
-import { CloudInput, Id, done, isRetiredCloudOperation, type CloudRecord } from './contracts.js'
+import { CloudInput, ConversationCloudInput, needsConsoleReceipt, Id, done, isRetiredCloudOperation, type CloudRecord } from './contracts.js'
 import type { CloudEngine } from './engine.js'
 import { cloudPreparationFailure } from './errors.js'
 import { showCloud } from './workbench.js'
@@ -24,20 +25,23 @@ export function cloudResult(record: CloudRecord, workbench?: boolean) {
     observedAt: record.observedAt, lastError: record.lastError, observation,
     ...(workbench === undefined ? {} : { workbench }),
     readOnly: isRetiredCloudOperation(record.input.operation),
-    instruction: isRetiredCloudOperation(record.input.operation) ? '旧能力已停用，仅可查看保存的历史记录。新训练与上传使用当前专用工具。' : '右侧和关联工作台共享实际步骤。会话简短报告关键进展、结果和阻塞，标清平台任务及模型版本 ID。prepared 不表示已执行；成功删除受理不表示资源已释放。' }
+    instruction: isRetiredCloudOperation(record.input.operation) ? '旧能力已停用，仅可查看保存的历史记录。新训练与上传使用当前专用工具。' : '本地操作记录仅在当前空间有效。云端受理后可按项目与完整任务 ID 查询。会话简短报告关键进展、结果和阻塞，标清平台任务及模型版本 ID。prepared 不表示已执行；成功删除受理不表示资源已释放。' }
   return { content: [{ type: 'text' as const, text: JSON.stringify(result) }], structured: result }
 }
-export function cloudTools(getEngine: () => Promise<CloudEngine>, present?: PresentWorkbench) {
+export function cloudTools(getEngine: () => Promise<CloudEngine>, present?: PresentWorkbench, customCards = false, surface: 'conversation' | 'workbench' = 'workbench') {
   const show = async (context: ToolContext, record: CloudRecord) => present ? present(context, { cloud: [record] }) : showCloud(context, record)
   return [
     defineTool({ name: 'posttrain_cloud_prepare', description: 'Freeze an integrated public MCP operation for separate native approval: model import/download/retirement, benchmark freeze/default or public HTTPS URL import, separate original-source archive retry, deployment/startup/output budget, smoke or full evaluation, evaluation lease acquire/release, stop or chat. Evaluation accepts current project deploymentId and benchmarkVersionId, or legacy owned deploymentRunId and benchmarkRunId, exactly one source for each resource; project access, live readiness and frozen template are verified on the backend. Other dependency references remain session/lane owned. Use read_serving_profiles for deployment placement. Compute prices are estimates, not reservations or settlement. Retired historical operations are unavailable; use the dedicated upload and training tools. Upload/registration requests stop at registration when evaluation was not requested.',
-      parameters: Type.Object({ request: CloudInput, newAttempt: Type.Optional(Type.Boolean()) }, { additionalProperties: false }), meta: local,
-      async execute({ request: input, newAttempt }, context) {
+      parameters: Type.Object({ request: surface === 'conversation' ? ConversationCloudInput : CloudInput, locale: Type.Optional(Type.Union([Type.Literal('en'),Type.Literal('zh-CN')], { description: 'Task card and notification language. Use the known user preference or UI locale. Defaults to English.' })), newAttempt: Type.Optional(Type.Boolean()) }, { additionalProperties: false }), meta: local,
+      async execute({ request: input, locale, newAttempt }, context) {
         try {
           const engine = await getEngine(); const scope = keyFor(context)
+          if (needsConsoleReceipt(input.operation) && (surface === 'conversation' || context.session)) {
+            throw Error('CONSOLE_RECEIPT_REQUIRED')
+          }
           const localSource = input.operation === 'freeze-benchmark' && input.localBenchmarkRunId ? { scope, runId: input.localBenchmarkRunId, snapshot: readRegisteredBenchmark(context.store!, scope, input.localBenchmarkRunId).snapshot } : undefined
           const wake = await context.wake?.bind()
-          const record = await engine.prepare(scope, input as CloudInput, context.signal, wake?.bindingId ?? null, newAttempt, localSource)
+          const record = await engine.prepare(scope, input as CloudInput, context.signal, wake?.bindingId ?? null, newAttempt, localSource, locale)
           return cloudResult(record, await show(context, record))
         } catch (error) { context.signal.throwIfAborted(); return cloudPreparationFailure(error) }
       } }),
@@ -46,11 +50,14 @@ export function cloudTools(getEngine: () => Promise<CloudEngine>, present?: Pres
       async execute(input, context) {
         if (!context.approval) throw new Error('NATIVE_APPROVAL_REQUIRED')
         const engine = await getEngine(); const scope = keyFor(context);
+        if ((surface === 'conversation' || context.session) && needsConsoleReceipt(engine.get(scope, input.runId).input.operation)) {
+          return cloudPreparationFailure(Error('CONSOLE_RECEIPT_REQUIRED'))
+        }
         const record = await engine.execute(scope, input.runId, input.specDigest, context.signal, input.reconcile, context.beforeCloudDispatch)
         if(record.remoteId&&['deployment','evaluation'].includes(record.input.operation))context.onAccepted?.()
-        return cloudResult(record, await show(context, record))
+        return { ...cloudResult(record, await show(context, record)), ...toolCard(context.origin === 'visual' ? undefined : runCard(record, true), customCards) }
       } }),
-    defineTool({ name: 'posttrain_cloud_status', description: 'Read and observe only this session/lane’s cloud operation. Refresh real progress and publish it to the conversation progress panel and associated console task space. A 45-second watch is bounded; keep observing while the user requests tracking. Summarize meaningful changes, final results and blockers in chat with exact task/model identities.',
+    defineTool({ name: 'posttrain_cloud_status', description: 'Read and observe only this session/lane’s cloud operation. Refresh real progress and publish it to the conversation progress panel. A 45-second watch is bounded; keep observing while the user requests tracking. Summarize meaningful changes, final results and blockers in chat with exact task/model identities.',
       parameters: Type.Object({ runId: Id, watchSeconds: Type.Optional(Type.Integer({ minimum: 0, maximum: 45 })) }, { additionalProperties: false }),
       meta: { ...local, isPresentational: true },
       async execute(input, context) {
@@ -67,7 +74,7 @@ export function cloudTools(getEngine: () => Promise<CloudEngine>, present?: Pres
             context.signal.addEventListener('abort', aborted, { once: true })
           })
         } while (Date.now() <= deadline)
-        return cloudResult(record, shown)
+        return { ...cloudResult(record, shown), ...toolCard(context.origin === 'visual' ? undefined : runCard(record, false), customCards) }
       } }),
     defineTool({ name: 'posttrain_cloud_cancel', description: 'After separate native approval request cancellation of this session’s evaluation. Public training cancellation uses posttrain_training_cancel or training-cancel. Acceptance is not cancelled or resource released; observe until the actual terminal state.',
       parameters: Type.Object(reference, { additionalProperties: false }), meta: effect,

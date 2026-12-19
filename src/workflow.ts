@@ -3,10 +3,17 @@ import { Type } from '@sinclair/typebox'
 
 /** Guidance only: no task state, authority, remote calls or implied continuation. */
 const routes = {
+  'artifact-download': {
+    recommendedSkill:'posttrain-model', label:'保存模型产物到本地', requiresTrainingPlan:false,
+    requiredInputs:['项目、训练任务或可关联的模型版本','产物范围','会话工作区或指定目录'],
+    preparation:'核实产物目录并冻结文件与目标，整批审批一次。',
+    tools:['posttrain_project_read','posttrain_artifact_prepare','posttrain_artifact_download','posttrain_artifact_status','posttrain_artifact_cancel'],
+    stopAfter:'按校验结果报告已保存的路径和未完成的文件',
+  },
   'evaluation-data-upload': {
     recommendedSkill: 'posttrain-data',
     label:'上传评测数据',requiresTrainingPlan:false,requiredInputs:['项目','评测文件及格式'],
-    preparation:'upload_prepare 显式 purpose=evaluation；支持 Alpaca 转换或 benchmark-cases-v1 全量校验。',
+    preparation:'upload_prepare 显式 purpose=evaluation；仅使用 benchmark-cases-v1 全量校验。',
     tools:['posttrain_upload_prepare','posttrain_upload_execute','posttrain_execution_status'],stopAfter:'评测用途数据版本就绪；不自动冻结或评测',
   },
   experiment: {
@@ -64,7 +71,7 @@ const routes = {
     recommendedSkill: 'posttrain-data',
     label: '导入本地题集', requiresTrainingPlan: false,
     requiredInputs: ['本地文件或附件', '题集名称与格式', '预期条数（如用户指定）'],
-    preparation: '本地文件转换、校验并导入插件内置题库；不需要项目、模型、部署或训练数据，也不要求平台连接检查。',
+    preparation: '校验标准评测用例并导入插件内置题库；不需要项目、模型、部署或训练数据，也不要求平台连接检查。',
     tools: ['posttrain_eval_prepare', 'posttrain_eval_import', 'posttrain_eval_status'],
     stopAfter: 'independentReady=true，题集已登记；不自动冻结云端题集或提交评测',
   },
@@ -112,7 +119,7 @@ const routes = {
 const tasks = [...Object.keys(routes), 'unspecified']
 export const taskRouteTool = defineTool({
   name: 'posttrain_task_route',
-  description: 'Read task-specific prerequisites and stop boundaries for training, evaluation of existing models, independent dataset upload, local benchmark import, cloud benchmark registration, deployment, chat, one-time status or ongoing tracking (including stopping alerts). This is guidance only, not authorization, preparation or execution. Choose unspecified when the user has not specified a task; never default every post-training request to a training plan.',
+  description: 'Read task-specific prerequisites and stop boundaries for training, evaluation of existing models, local artifact download, independent dataset upload, local benchmark import, cloud benchmark registration, deployment, chat, one-time status or ongoing tracking (including stopping alerts). This is guidance only, not authorization, preparation or execution. Use posttrain-start for general workflow questions. Choose unspecified for an unclear goal. Skip this tool when the intent already matches a skill.',
   parameters: Type.Object({ task: Type.Union(tasks.map(task => Type.Literal(task))) }, { additionalProperties: false }),
   meta: { isReadOnly: true, isDestructive: false, isConcurrencySafe: true, isOpenWorld: false, replay: 'safe', requiresApproval: 'never' },
   async execute({ task }, context) {

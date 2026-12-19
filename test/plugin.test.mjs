@@ -39,14 +39,19 @@ test('AGH public author host mounts status tool/query and disposes registrations
   const registry = createSkillCandidateRegistry({ barrier: { quiesce: async (_id, publish) => publish({}) } })
   await mkdir(join(temporary, 'store'), { recursive: true })
   let authenticated=false
-  const runtime={auth:{status:()=>({authenticated,epoch:authenticated?'synthetic':null}),async request(work){if(!authenticated)throw new RequestError('POSTTRAIN_LOGIN_REQUIRED','rejected');return work({controller:new AbortController(),epoch:'synthetic'})}}}
+  const runtime={auth:{status:()=>({authenticated,epoch:authenticated?'synthetic':null}),async request(work){if(!authenticated)throw new RequestError('POSTTRAIN_LOGIN_REQUIRED','rejected');return work({scoped:store=>store,controller:new AbortController(),epoch:'synthetic'})}}}
   const host = await createPluginTestHost(relocated.main, {
     storeDir: join(temporary, 'store'),
     packageDir: fileURLToPath(new URL('../', import.meta.url)),
     services: { skills: createSkillCordisService(registry), profileRuntime: { register: () => ({ get: async () => runtime }) } },
   })
   try {
+    assert.equal(metadata.agnes.application, undefined)
+    assert.deepEqual([...metadata.agnes.sharedTools].sort(), [...host.tools.keys()].sort(),
+      'Only explicitly reviewed tools may be shared, and every registered post-training tool must be available in ordinary sessions')
+    assert.deepEqual([...metadata.agnes.bundles['task-assistant'].profile.skills].sort(), skillCatalog.map(s=>s.name).sort())
     const status = await host.invoke(statusTool.name, {})
+    assert.equal(status.structured.workbenchPresentation,'additive-ui')
     assert.doesNotMatch(status.content[0].text, /contractVersion|mcpCatalogRevision|public-1\./)
     assert.ok(status.structured.mcpCatalogRevision)
     assert.equal(JSON.parse(status.content[0].text).login.authenticated, false)
@@ -63,9 +68,15 @@ test('AGH public author host mounts status tool/query and disposes registrations
     for (const name of host.tools.keys()) if (name.startsWith('posttrain_'))
       assert.ok(referencedTools.has(name), 'No Skill covers '+name)
     authenticated=true
+    const cloud = host.tools.get('posttrain_cloud_prepare')
+    assert.equal(cloud.meta.deferLoading,true)
+    const operations=cloud.parameters.properties.request.anyOf.map(s=>s.properties.operation.const)
+    for(const name of ['token-issue','project-create','artifact-download','artifact-sign'])assert.ok(!operations.includes(name))
+    assert.ok(operations.includes('token-revoke'))
+    assert.ok(!skillText.includes('token-issue'))
     const beforePlan = (await host.invoke('posttrain_plan_read', {})).structured
     assert.equal(beforePlan.state, 'not-started')
-    for (const task of ['training-plan', 'training', 'evaluation', 'training-data-upload', 'benchmark-import', 'benchmark-register', 'deployment', 'chat', 'status', 'tracking', 'evaluation-data-upload', 'experiment', 'administration', 'recovery', 'unspecified']) {
+    for (const task of ['artifact-download', 'training-plan', 'training', 'evaluation', 'training-data-upload', 'benchmark-import', 'benchmark-register', 'deployment', 'chat', 'status', 'tracking', 'evaluation-data-upload', 'experiment', 'administration', 'recovery', 'unspecified']) {
       const routed = (await host.invoke('posttrain_task_route', { task })).structured
       assert.equal(routed.task, task)
       assert.ok(skillCatalog.some(s=>s.name===routed.recommendedSkill), 'Unregistered route for '+task)
@@ -105,6 +116,7 @@ test('AGH public author host mounts status tool/query and disposes registrations
 test('all packaged Skills resolve resource references and unload with plugin lifetime', async () => {
   const registry = createSkillCandidateRegistry({ barrier: { quiesce: async (_id, publish) => publish({}) } })
   const root = new Context()
+  root.provide('self', { info: { apiVersion: '5.32.0' } })
   root.provide('skills', createSkillCordisService(registry))
   root.provide('tools', { register: () => () => {} })
   const hooks = new Map()
@@ -125,9 +137,9 @@ test('all packaged Skills resolve resource references and unload with plugin lif
     const responseStyle = await readFile(new URL('../skills/references/response-style.md', import.meta.url), 'utf8')
     assert.equal(first.sections.find(section=>section.id==='posttrain:reply-style').content,responseStyle)
     const chartStyle=await readFile(new URL('../skills/references/chart-expression.md',import.meta.url),'utf8')
-    assert.equal(first.sections.find(section=>section.id==='posttrain:chart-expression').content,chartStyle)
+    assert.ok(Buffer.byteLength(JSON.stringify(first.sections))<=1400)
     assert.equal(new Set(first.sections.map(section=>section.id)).size,first.sections.length)
-    assert.equal(first.sections.length,2,'Only shared rules and chart syntax are always injected')
+    assert.equal(first.sections.length,1,'Only compact shared rules are always injected')
     first.sections[0].content='local fixture edit'
     assert.equal(context().sections[0].content,responseStyle,'A consumer cannot mutate the next request policy')
     assert.equal(skills.length, skillCatalog.length)
@@ -137,6 +149,14 @@ test('all packaged Skills resolve resource references and unload with plugin lif
     assert.match(responseStyle, /项目 *\| *结果/)
     assert.match(responseStyle, /阶段 *\| *状态 *\| *耗时/)
     assert.match(responseStyle, /outputModelVersionId/)
+    assert.match(responseStyle, /login\.authenticated=false/)
+    assert.match(responseStyle, /POSTTRAIN_LOGIN_REQUIRED/)
+    // The first request must already explain the SDK path, before any skill is readable.
+    assert.match(responseStyle, /run_code[\s\S]*tools\.skill_read/)
+    assert.match(responseStyle, /Not available in this request \(mode\)/)
+    assert.match(responseStyle, /tools\.posttrain_project_read/)
+    assert.match(responseStyle, /tool_search/)
+    assert.match(responseStyle, /tool_describe/)
     assert.match(chartStyle, /chartId/)
     assert.match(chartStyle, /replyCharts/)
     assert.ok(names.has('posttrain-start') && names.has('posttrain-recover') && names.has('posttrain-connect') && names.has('posttrain-compare'))
@@ -150,7 +170,7 @@ test('all packaged Skills resolve resource references and unload with plugin lif
       assert.ok(!read.content.includes(responseStyle), `${skill.name} does not duplicate context rules`)
       const definition=skillCatalog.find(entry=>entry.name===skill.name)
       assert.ok(definition,skill.name)
-      assert.ok(!read.content.includes(chartStyle))
+      assert.equal(read.content.includes(chartStyle),['posttrain-monitor','posttrain-compare'].includes(skill.name))
       for(const other of skillCatalog.filter(entry=>entry.replyGuide)){
         const guide=await readFile(new URL('../skills/references/'+other.replyGuide,import.meta.url),'utf8')
         assert.equal(read.content.includes(guide),other.name===skill.name,'Only the relevant specialist is loaded')
@@ -161,6 +181,11 @@ test('all packaged Skills resolve resource references and unload with plugin lif
     }
     // Check the actual registered payloads, including inlined references.
     const all = [...bodies.values()].join('\n')
+    assert.doesNotMatch(all, /(?:不用|禁止|不得)\s*run_code/)
+    assert.match(bodies.get('monitor'), /list_training_jobs[\s\S]*唯一匹配/)
+    assert.match(bodies.get('deploy'), /仅咨询部署/)
+    assert.match(bodies.get('compare'), /冻结版本[\s\S]*不能据此选优/)
+    for (const name of ['compare', 'plan']) assert.match(bodies.get(name), /直接[\s\S]*结束本轮[\s\S]*不要再调用/)
     for (const variant of CloudInput.anyOf) {
       const op = variant.properties.operation.const
       assert.ok(all.includes('`'+op+'`'), 'Missing cloud operation '+op)
@@ -170,7 +195,7 @@ test('all packaged Skills resolve resource references and unload with plugin lif
       assert.ok(reads.has(query), 'Unknown project query '+query)
     for (const query of reads) assert.ok(all.includes('`'+query+'`'), 'Missing read query '+query)
     for (const [name,required] of Object.entries({
-      connect:['check_connection'],start:['posttrain_task_route'],project:['list_resource_pools','list_workloads'],
+      connect:['check_connection','UPSTREAM_UNREACHABLE','posttrain_project_read','login.authenticated=false'],start:['posttrain_task_route'],project:['list_resource_pools','list_workloads'],
       model:['read_training_result','artifact-sign'],data:['read_benchmark_import','benchmark-archive-retry','posttrain_eval_import'],
       plan:['list_training_recipes','list_training_resources'],train:['posttrain_training_reconcile','platform.model_version_id'],
       deploy:['read_serving_profiles','resourceReleasedAt'],evaluate:['check_benchmark_context','list_benchmark_resource_profiles','list_benchmark_leases'],
@@ -199,7 +224,7 @@ test('bootstrap describes backend-owned public MCP without helper registration, 
     assert.equal(plan.remoteHealth, 'not-checked')
     assert.deepEqual(plan.definitions, [])
     assert.deepEqual(plan.next, { page:'posttrain-workbench' })
-    assert.equal(plan.privateCredentialFile,undefined);assert.match(plan.instructions,/先点击左侧/)
+    assert.equal(plan.privateCredentialFile,undefined);assert.match(plan.instructions,/posttrain_framework_status/);assert.doesNotMatch(plan.instructions,/请先点击/)
     await assert.rejects(host.invoke(mcpSetupTool.name, { approved: true }), /Invalid arguments/)
     await assert.rejects(host.invoke('posttrain_project_read', { query: 'submitProjectTrainingJob', args: {} }), /Invalid arguments/)
   } finally { await host.dispose() }
@@ -232,7 +257,7 @@ test('real Host requests contain reply policy without a skill_read or a status t
         if (tool.name?.startsWith('posttrain_')) assert.doesNotMatch(tool.description, releaseNotes)
       }
       assert.ok(request.system.includes(common),'Shared reply policy must reach the actual model request')
-      assert.ok(request.system.includes(charts),'Chart guidance must reach the actual model request')
+      assert.ok(!request.system.includes(charts),'Chart syntax loads only with relevant skills or evidence')
       for(const entry of skillCatalog.filter(entry=>entry.replyGuide)){
         const guide=await readFile(new URL('../skills/references/'+entry.replyGuide,import.meta.url),'utf8')
         assert.ok(!request.system.includes(guide),entry.name+' guide stays out of unrelated requests')

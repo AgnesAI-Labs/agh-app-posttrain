@@ -1,0 +1,135 @@
+{
+  "client": {
+    "id": "posttrain-task-card",
+    "entry": "./renderer.mjs",
+    "lifetime": "session",
+    "intelligentComponents": [
+      {
+        "kind": "@agh/posttrain-plugin/task-card@2",
+        "propsSchema": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "tone",
+            "status",
+            "project",
+            "locale"
+          ],
+          "properties": {
+            "kind": {
+              "enum": [
+                "training",
+                "deployment",
+                "evaluation"
+              ]
+            },
+            "tone": {
+              "enum": [
+                "active",
+                "success",
+                "failure",
+                "neutral"
+              ]
+            },
+            "status": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 32
+            },
+            "project": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 8
+            },
+            "locale": {
+              "enum": [
+                "zh-CN",
+                "en"
+              ]
+            },
+            "detail": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 96
+            },
+            "secondary": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 96
+            },
+            "progress": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 100
+            }
+          }
+        },
+        "maxPropsBytes": 1024,
+        "fallback": "请打开工作台查看任务详情。 / Open the workbench for task details.",
+        "accessibility": {
+          "label": "后训练任务状态 / Post-training task status",
+          "keyboard": true
+        }
+      },
+      {
+        "kind": "@agh/posttrain-plugin/task-card@1",
+        "propsSchema": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "tone",
+            "status",
+            "project",
+            "locale"
+          ],
+          "properties": {
+            "kind": {
+              "enum": [
+                "training",
+                "deployment",
+                "evaluation"
+              ]
+            },
+            "tone": {
+              "enum": [
+                "active",
+                "success",
+                "failure",
+                "neutral"
+              ]
+            },
+            "status": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 32
+            },
+            "project": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 8
+            },
+            "locale": {
+              "enum": [
+                "zh-CN",
+                "en"
+              ]
+            },
+            "detail": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 96
+            }
+          }
+        },
+        "maxPropsBytes": 1024,
+        "fallback": "请打开工作台查看任务详情。 / Open the workbench for task details.",
+        "accessibility": {
+          "label": "后训练任务状态 / Post-training task status",
+          "keyboard": true
+        }
+      }
+    ]
+  }
+}

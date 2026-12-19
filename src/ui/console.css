@@ -18,7 +18,7 @@
 .pt-console-heading .pt-login-account{flex-shrink:0;gap:10px}
 .pt-console-heading .pt-login-account>span:not([role=alert]){display:flex;align-items:center;gap:6px;font-size:11px}
 .pt-console-heading .pt-login-account>span:not([role=alert])::before{content:'';width:6px;height:6px;border-radius:50%;background:var(--pt-accent)}
-.pt-console-heading .pt-login-account button{font-size:11px;padding:7px 11px;border-radius:8px;background:var(--pt-card)}
+.pt-console-heading .pt-login-account>button{white-space:nowrap;font-size:11px;padding:7px 11px;border-radius:8px;background:var(--pt-card)}
 @media(max-width:700px){.pt-console-heading{padding:22px 24px}.pt-console-content{padding:22px 24px 32px}.pt-console-heading h1{font-size:22px}.pt-console-heading-inner{align-items:flex-start;gap:15px;flex-wrap:wrap}.pt-console-heading-title{gap:12px}.pt-console-mark{flex-basis:38px;height:38px;border-radius:11px}.pt-console-heading .pt-login-account{margin-inline-start:50px}}
 @media(max-width:400px){.pt-console-heading{padding:20px 16px}.pt-console-content{padding:20px 16px 28px}.pt-console-heading h1{font-size:20px}.pt-console-heading-title{align-items:flex-start}.pt-console-heading p{font-size:11px}.pt-console-progress{padding:15px}}
 
@@ -45,11 +45,22 @@
 .pt-login .pt-login-privacy{display:flex;align-items:flex-start;gap:8px;margin-top:23px;padding:13px 12px;background:var(--pt-soft);border:1px solid color-mix(in srgb,var(--pt-line) 55%,transparent);border-radius:9px;color:var(--pt-muted)}.pt-login .pt-login-privacy>svg{flex:0 0 17px;margin-top:1px;color:var(--pt-accent)}.pt-login .pt-login-privacy strong{display:block;font-size:11px;line-height:1.5;font-weight:550;color:var(--pt-text)}.pt-login .pt-login-privacy p{font-size:10px;line-height:1.7;margin:3px 0 0;color:var(--pt-muted)}.pt-login .pt-login-footnote{font-size:10px;line-height:1.8;text-align:center;color:var(--pt-muted);padding-top:21px;margin:21px 0 0;border-top:1px solid var(--pt-line)}.pt-login .pt-login-error{font-size:12px;line-height:1.7;color:var(--agnes-status-error,#b73535);margin:12px 0}.pt-login .pt-login-notice{font-size:12px;line-height:1.7;color:var(--pt-muted);margin:12px 0}.pt-login .pt-login-footer{display:flex;justify-content:space-between;gap:16px;flex-shrink:0;color:var(--pt-muted);font-size:10px;letter-spacing:.3px;animation:pt-login-enter 1s .6s both}.pt-login-footer>span:first-child{font-size:9px;letter-spacing:1.8px;opacity:.6}
 .pt-login :is(button,input):focus-visible{outline:2px solid #478db6;outline-offset:3px}.pt-login-spinner{animation:pt-login-spin 1s linear infinite}.pt-login[data-paused=true],.pt-login[data-paused=true] *,.pt-login[data-paused=true]::before,.pt-login[data-paused=true]::after{animation-play-state:paused!important}
 .pt-console[data-theme=dark] .pt-login::before{background:radial-gradient(circle,#1a494c55,transparent 68%)}.pt-console[data-theme=dark] .pt-login::after{background:radial-gradient(circle,#45396b66,transparent 68%)}.pt-console[data-theme=dark] .pt-login-badge{background:#173e3e55;border-color:#79c5b52b}.pt-console[data-theme=dark] .pt-login-card{box-shadow:0 20px 70px #0002}.pt-console[data-theme=dark] .pt-login-card-icon{background:linear-gradient(135deg,#254246,#2c3654);color:#92c9d1}.pt-console[data-theme=dark] .pt-login-gradient{background-image:linear-gradient(105deg,#6cd4c0 5%,#81b1ed 38%,#b49be9 70%,#6cd4c0 100%)}
-.pt-login-account{display:flex;align-items:center;gap:12px;color:var(--pt-accent);font-size:12px}.pt-login-account button{background:transparent;color:var(--pt-muted);border:1px solid var(--pt-line);padding:7px 12px;border-radius:7px;font:inherit;cursor:pointer}.pt-login-required{padding:24px;font:14px/1.6 system-ui;color:var(--agnes-text-secondary,#73808d)}.pt-login-required button{border:1px solid var(--agnes-line-primary,#dde5e9);border-radius:6px;padding:8px 12px;background:var(--agnes-bg-surface,#fff);color:var(--agnes-text-primary,#202c39);cursor:pointer}
+.pt-login-account{display:flex;align-items:center;gap:12px;color:var(--pt-accent);font-size:12px}.pt-login-account>button{background:transparent;color:var(--pt-muted);border:1px solid var(--pt-line);padding:7px 12px;border-radius:7px;font:inherit;cursor:pointer}.pt-login-required{padding:24px;font:14px/1.6 system-ui;color:var(--agnes-text-secondary,#73808d)}.pt-login-required button{border:1px solid var(--agnes-line-primary,#dde5e9);border-radius:6px;padding:8px 12px;background:var(--agnes-bg-surface,#fff);color:var(--agnes-text-primary,#202c39);cursor:pointer}
 @keyframes pt-login-enter{from{opacity:0;transform:translateY(16px)}to{opacity:1;transform:translateY(0)}}@keyframes pt-login-aura{to{transform:translate(60px,40px) scale(1.12)}}@keyframes pt-login-gradient{to{background-position:100% 50%}}@keyframes pt-login-spin{to{transform:rotate(360deg)}}
 @container pt-login (max-width:760px){.pt-login .pt-login-layout{grid-template-columns:minmax(0,1fr);max-width:440px;gap:0;margin:40px auto}.pt-login .pt-login-story{display:none}.pt-login .pt-login-card{max-width:none;margin:0}.pt-login .pt-login-access{display:none}}
 @media(max-width:600px){.pt-console .pt-login{padding:22px 20px}.pt-login .pt-login-layout{grid-template-columns:minmax(0,1fr);gap:0;margin:32px auto;max-width:440px}.pt-login .pt-login-story{display:none}.pt-login .pt-login-card{padding:28px 24px;border-radius:18px}.pt-login .pt-login-card h2{font-size:22px}.pt-login .pt-login-access{display:none}.pt-login .pt-login-footer{font-size:9px;gap:8px}.pt-login-footer>span:first-child{font-size:8px;letter-spacing:1px}}
 @media(prefers-reduced-motion:reduce){.pt-login,.pt-login *,.pt-login::before,.pt-login::after,.pt-login *::after{animation:none!important;transition:none!important}.pt-login .pt-login-submit:not(:disabled):hover,.pt-login-feature:hover>span{transform:none}.pt-login::before,.pt-login::after{will-change:auto}}
+
+.pt-console .pt-switch{width:min(430px,92vw);padding:0;border-radius:18px;border:1px solid var(--pt-line);background:var(--pt-card);color:var(--pt-text);box-shadow:0 16px 60px #001c3026}
+.pt-switch::backdrop{background:#0b18244d;backdrop-filter:blur(3px)}
+.pt-console .pt-switch .pt-login{padding:28px;min-height:0;background:var(--pt-card);animation:none}
+.pt-switch .pt-login::before,.pt-switch .pt-login::after{display:none}
+.pt-switch h2{margin:0 0 10px;font-size:20px}
+.pt-switch .pt-login>p{font-size:13px}
+.pt-switch .pt-login .pt-login-form{margin-top:20px}
+.pt-switch .pt-login .pt-switch-cancel{width:100%;margin-top:10px;font:inherit;font-size:13px;min-height:38px;cursor:pointer;border-radius:9px;border:1px solid var(--pt-line);background:var(--pt-card);color:var(--pt-muted)}
+.pt-login-account{flex-wrap:wrap}
+.pt-console-heading .pt-login-account{max-width:100%}
 
 /* Task space controls reuse the console theme and remain usable on narrow screens. */
 
@@ -57,3 +68,35 @@
 
 
 .pt-console-shell{display:flex;flex-direction:column;height:100%;min-height:0}.pt-console-shell>.pt-console{flex:1;min-height:0}.pt-connection-notice{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 20px;background:var(--agnes-bg-subtle);color:var(--agnes-text-primary);border-bottom:1px solid var(--agnes-line-primary)}
+
+.pt-login .pt-history{font-size:13px;color:var(--pt-text)}
+.pt-history :is(.pt-history-head,.pt-history-row,.pt-history-other,.pt-history-edit>div){display:flex;align-items:center;gap:8px}
+.pt-history .pt-history-head{justify-content:space-between;margin-bottom:8px}
+.pt-history :is(.pt-history-head,.pt-history-row,.pt-history-edit,p) button,.pt-history button.pt-history-other{background:none;color:var(--pt-accent);font:inherit;border:0;padding:4px 0;cursor:pointer}
+.pt-history button:disabled{cursor:default}
+.pt-history .pt-history-rows{max-height:266px;overflow:auto;padding:3px;margin:-3px}
+.pt-history .pt-history-row{width:100%;text-align:left;background:var(--pt-card);color:inherit;border:1px solid var(--pt-line);border-radius:11px;padding:9px 10px;min-height:59px;font:inherit;line-height:1.5}
+.pt-history .pt-history-row+.pt-history-row{margin-top:7px}
+.pt-history button.pt-history-row:enabled{cursor:pointer}
+.pt-history button.pt-history-row:enabled:hover,.pt-history button.pt-history-row[aria-pressed=true]{border-color:var(--pt-accent);background:var(--pt-accent-soft)}
+.pt-history button.pt-history-row[aria-pressed=true]{box-shadow:inset 0 0 0 1px var(--pt-accent)}
+.pt-history .pt-history-avatar{display:grid;place-items:center;flex:none;width:32px;height:32px;border-radius:50%;background:var(--pt-accent-soft);color:var(--pt-accent)}
+.pt-history .pt-history-copy{min-width:0;flex:1}
+.pt-history .pt-history-copy>*{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pt-history small,.pt-history>p:not(.pt-login-error),.pt-history-edit p{color:var(--pt-muted);font-size:11.5px;line-height:1.6}
+.pt-history .pt-history-state{font-size:11px;border-radius:7px;background:var(--pt-soft);color:var(--pt-muted);padding:3px 6px}
+.pt-history .pt-history-state.quick{color:var(--pt-accent);background:var(--pt-accent-soft)}
+.pt-history button.pt-history-other{margin:10px auto 12px;font-weight:600}
+.pt-login .pt-history label.pt-history-alias,.pt-login .pt-history label.pt-history-opt{margin:14px 0 8px}
+.pt-history .pt-history-alias input{box-sizing:border-box;display:block;width:100%;margin-top:6px;background:var(--pt-soft);border:1px solid var(--pt-line);border-radius:10px;padding:10px 12px;color:inherit;font:inherit;font-weight:400}
+.pt-login .pt-history label.pt-history-opt{display:flex;gap:7px;align-items:center;cursor:pointer}
+.pt-history .pt-history-opt input{width:15px;height:15px;margin:0;accent-color:var(--pt-accent)}
+.pt-history .pt-history-edit{margin-top:12px;background:var(--pt-soft);padding:12px;border-radius:10px;overflow-wrap:anywhere}
+.pt-history .pt-history-edit>div{justify-content:flex-end;gap:16px}
+.pt-history :is(button,input):focus-visible{outline:2px solid var(--pt-accent);outline-offset:1px}
+.pt-login .pt-login-card:has(.pt-history) :is(.pt-login-eyebrow,.pt-login-card-icon){display:none}
+.pt-login .pt-login-card:has(.pt-history-rows) .pt-login-footnote{display:none}
+.pt-login .pt-login-card:has(.pt-history) .pt-login-intro{margin-bottom:18px}
+.pt-history button.pt-history-row:enabled:hover:not([aria-pressed=true]){background:var(--pt-soft);border-color:var(--pt-line)}
+.pt-console .pt-switch{max-height:90dvh;overflow:auto;width:min(470px,94vw)}
+@media(max-width:480px){.pt-history .pt-history-avatar{display:none}.pt-console .pt-switch .pt-login{padding:18px}}

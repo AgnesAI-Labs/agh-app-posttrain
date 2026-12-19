@@ -2,7 +2,7 @@ import { createHash, randomUUID } from 'node:crypto'
 import type { ServiceContext, ServiceDef } from '@agnes/extension-api'
 
 /** These are plugin domain workspaces, not Host sessions or filesystem workspaces. */
-export type ConsoleWorkspace = { id: string; scope: string; owner: string; title: string; createdAt: string; sourceSessionId?: string }
+export type ConsoleWorkspace = { id: string; scope: string; owner: string; title: string; createdAt: string; sourceSessionId?: string; lastProjectId?: string }
 export const consoleActor = (c: Pick<ServiceContext,'actor'>) => createHash('sha256').update(JSON.stringify([c.actor.id,c.actor.org])).digest('hex')
 const prefix = 'console-space:'
 export function requireConsole(c: ServiceContext, workspaceId: string): ConsoleWorkspace {
@@ -40,6 +40,17 @@ export function consoleServices():ServiceDef[]{
           c.store!.set(key,row.id);return row
         })
         return {workspace}
+      }},
+    {name:'posttrain.console.selectproject',scope:'profile',kind:'effect',effectPolicy:policy,
+      inputSchema:{type:'object',required:['workspaceId','projectId'],properties:{workspaceId:{type:'string',pattern:'^[a-f0-9-]{36}$'},projectId:{type:'string',pattern:'^([a-fA-F0-9-]{36})?$'}},additionalProperties:false},
+      outputSchema,timeoutMs:5000,maxResultBytes:4096,
+      async handler(input,c){
+        if(!c.admission||c.actor.role==='extension')throw Error('CONSOLE_ADMISSION_REQUIRED')
+        const {workspaceId,projectId}=input as {workspaceId:string;projectId:string}
+        const row=requireConsole(c,workspaceId)
+        // Local preference only. Project access is always checked against the live directory.
+        c.store!.set(prefix+row.id,{...row,lastProjectId:projectId})
+        return {saved:true}
       }},
     {name:'posttrain.console.create',scope:'profile',kind:'effect',effectPolicy:policy,inputSchema:{type:'object',required:['title'],properties:{title:{type:'string',minLength:1,maxLength:80}},additionalProperties:false},outputSchema,timeoutMs:5000,maxResultBytes:4096,
       async handler(input,c){if(!c.admission)throw Error('CONSOLE_ADMISSION_REQUIRED');const title=String((input as any).title).trim();if(!title)throw Error('CONSOLE_TITLE_REQUIRED');return {workspace:register(c,`plan:console:${randomUUID()}`,title)}}},

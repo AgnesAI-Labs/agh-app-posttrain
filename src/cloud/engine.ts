@@ -1,3 +1,6 @@
+import { assistLocale, type AssistLocale } from '../assist/locale.js'
+import { runCard, enqueueCard } from '../task-navigation.js'
+import {validRepository} from '../contracts/model-url.js'
 import {validatePlacement,placementBody} from '../contracts/placement.js'
 import {validateBenchmarkSource} from './benchmark-source.js'
 import {benchmarkImport,archivePending} from '../contracts/benchmark-import.js'
@@ -7,7 +10,6 @@ import {pollDelay,pendingEvidence,releaseConfirmed} from '../contracts/evidence.
 import { readSnapshot, registerSnapshot, validateSnapshot, type Snapshot } from '../benchmarks/library.js'
 import { workloadObservation } from '../training/observations.js'
 import { randomUUID } from 'node:crypto'
-import { BenchmarkDatasetFormatError } from './errors.js'
 import { Value } from '@sinclair/typebox/value'
 import type { OwnedStore, BoundWakes } from '@agnes/extension-api'
 import { object } from '../contracts/queries.js'
@@ -156,19 +158,39 @@ export class CloudEngine {
     const deployed = object(await this.api(`${base}/deployments/${deploymentId}`, { signal }))
     if (deployed.deploymentId !== deploymentId || deployed.projectId && deployed.projectId !== projectId) throw Error('DEPLOYMENT_IDENTITY_MISMATCH')
     if (String(deployed.state ?? deployed.status) !== 'ready' || !deployed.targetId || deployed.expiresAt != null && !(Date.parse(String(deployed.expiresAt)) > Date.now())) throw Error('DEPLOYMENT_NOT_READY')
-    const modelVersionId = uuid(deployed.modelVersionId ?? deployed.model_version_id)
-    if (deployment && modelVersionId !== deployment.modelVersionId) throw Error('DEPLOYMENT_MODEL_MISMATCH')
+    const targetId = idValue(deployed.targetId)
+    const version = deployed.modelVersionId ?? deployed.model_version_id
+    let modelVersionId = version == null ? undefined : uuid(version)
+    if (deployment && modelVersionId && modelVersionId !== deployment.modelVersionId) throw Error('DEPLOYMENT_MODEL_MISMATCH')
     const frozen = object(await this.api(`${base}/benchmark/benchmarks/${versionId}`, { signal }))
     if (frozen.projectId && frozen.projectId !== projectId || input.benchmarkVersionId && frozen.benchmarkVersionId !== input.benchmarkVersionId) throw Error('BENCHMARK_IDENTITY_MISMATCH')
     if (!frozen.runnerSpec || typeof frozen.runnerSpec !== 'object' || Array.isArray(frozen.runnerSpec) || typeof frozen.benchmarkVersionId !== 'string' ||
       typeof frozen.snapshotDigest !== 'string' || !/^(?:sha256:)?[a-f0-9]{64}$/.test(frozen.snapshotDigest) || frozen.state && !['ready', 'succeeded'].includes(String(frozen.state))) throw Error('BENCHMARK_TEMPLATE_NOT_READY')
     if (input.caseLimit && typeof frozen.caseCount === 'number' && Number(input.caseLimit) > frozen.caseCount) throw Error('BENCHMARK_CASE_LIMIT_EXCEEDED')
     const generation = frozen.generation && typeof frozen.generation === 'object' ? object(frozen.generation) : {}
-    if (typeof generation.maxCompletionTokens === 'number' && (typeof deployed.maxCompletionTokens !== 'number' || generation.maxCompletionTokens > deployed.maxCompletionTokens)) throw Error('BENCHMARK_BUDGET_EXCEEDS_TARGET')
+    let budget = deployed.maxCompletionTokens
+    // A ready service can omit its model version. Only use an authoritative
+    // context check tied to this target AND frozen snapshot. Never infer from names.
+    if (!modelVersionId || (typeof generation.maxCompletionTokens === 'number' && budget == null)) {
+      const params = new URLSearchParams({targetId, offset:'0', limit:'1'})
+      if (input.caseLimit) params.set('caseLimit', String(input.caseLimit))
+      const check = object(await this.api(base + '/benchmark/benchmarks/' + idValue(frozen.benchmarkVersionId) + '/context-check?' + params, {signal}))
+      if (check.targetId !== targetId || check.benchmarkVersionId !== frozen.benchmarkVersionId ||
+          check.snapshotDigest !== frozen.snapshotDigest || (check.projectId != null && check.projectId !== projectId))
+        throw Error('EVALUATION_CONTEXT_MISMATCH')
+      if (!check.modelVersionId) throw Error('EVALUATION_MODEL_UNCONFIRMED')
+      const verified = uuid(check.modelVersionId)
+      if (modelVersionId && verified !== modelVersionId) throw Error('DEPLOYMENT_MODEL_MISMATCH')
+      modelVersionId = verified
+      budget ??= check.deploymentMaxCompletionTokens
+      if (Array.isArray(check.budgetConflicts) && check.budgetConflicts.length) throw Error('BENCHMARK_BUDGET_EXCEEDS_TARGET')
+    }
+    if (deployment && modelVersionId !== deployment.modelVersionId) throw Error('DEPLOYMENT_MODEL_MISMATCH')
+    if (typeof generation.maxCompletionTokens === 'number' && (typeof budget !== 'number' || generation.maxCompletionTokens > budget)) throw Error('BENCHMARK_BUDGET_EXCEEDS_TARGET')
     return { deployed, frozen, deploymentId, modelVersionId }
   }
   async prepare(scope: string, input: CloudInput, signal: AbortSignal, wakeBinding: string | null,
-    newAttempt = false, localSource?: { scope: string; runId: string; snapshot: Snapshot }) {
+    newAttempt = false, localSource?: { scope: string; runId: string; snapshot: Snapshot }, locale?: AssistLocale) {
     if (isRetiredCloudOperation(input?.operation)) throw new Error('CLOUD_OPERATION_RETIRED')
     if (!Value.Check(CloudInput, input)) throw new Error('CLOUD_INPUT_INVALID')
     const projectId = input.operation==='project-create'?undefined:uuid(input.projectId)
@@ -179,6 +201,9 @@ export class CloudEngine {
     const original = { ...input, ...(projectId?{projectId}:{}) } as CloudInput
     const fingerprint = digest({ input: original })
     const prior = this.list(scope).filter(row => row.intentDigest === fingerprint).sort((a, b) => (a.attempt ?? 0) - (b.attempt ?? 0)).at(-1)
+    // A dismissed download approval leaves an unexecuted request. Reuse only
+    // that exact frozen request. Execution still needs a fresh native decision.
+    if (prior?.phase === 'prepared' && ['artifact-sign','artifact-download'].includes(input.operation)) return prior
     if (prior && !newAttempt) return prior
     if (prior && newAttempt && (!prior.remoteId||['unknown','prepared','submitting'].includes(prior.phase)) && !['failed', 'deleted', 'expired', 'cancelled', 'canceled', 'succeeded', 'completed', 'released', 'retired', 'rejected'].includes(prior.phase)) throw new Error('ORIGINAL_OPERATION_MUST_BE_RESOLVED')
     const id = randomUUID(); const base = `/v1/projects/${projectId}`
@@ -188,13 +213,9 @@ export class CloudEngine {
     if(managed)request=managed
     else switch (input.operation) {
       case 'model-import': case 'model-download': {
+        if (input.operation === 'model-download' && !validRepository(String(input.url))) throw Error('MODEL_REPOSITORY_URL_INVALID')
         const quota = object(await this.api(`${base}/model-quota`, { signal }))
         if (typeof quota.available !== 'number' || quota.available < 1) throw new Error('MODEL_QUOTA_UNAVAILABLE')
-        if (input.operation === 'model-download') {
-          const url = new URL(String(input.url))
-          if (url.protocol !== 'https:' || url.username || url.password || url.search || url.hash || url.port ||
-            !(url.hostname === 'huggingface.co' && /^\/[a-zA-Z0-9_.-]+\/[a-zA-Z0-9_.-]+\/?$/.test(url.pathname) || url.hostname === 'modelscope.cn' && /^\/models\/[a-zA-Z0-9_.-]+\/[a-zA-Z0-9_.-]+\/?$/.test(url.pathname))) throw new Error('MODEL_REPOSITORY_URL_INVALID')
-        }
         request = { path: `${base}/${input.operation === 'model-import' ? 'model-imports' : 'model-downloads'}`, method: 'POST', body: input.operation === 'model-import' ? { sourceRef: input.sourceRef } : { url: input.url, ...(input.revision ? { revision: input.revision } : {}) } }; break
       }
       case 'model-release':
@@ -246,7 +267,7 @@ export class CloudEngine {
         } else {
           const upload = this.training.get(scope, uuid(input.datasetRunId))
           if (upload.kind !== 'upload' || upload.phase !== 'ready' || upload.spec.projectId !== projectId || !upload.dataset) throw new Error('BENCHMARK_DATASET_NOT_READY')
-          if (upload.dataset.format !== 'benchmark-cases-v1') throw new BenchmarkDatasetFormatError(upload)
+          if (upload.dataset.format !== 'benchmark-cases-v1') throw Error('BENCHMARK_DATASET_FORMAT_REQUIRED')
           source = { dataset_version_id: uuid(upload.dataset.id) }
         }
         const scorer = input.scorer ?? (input.catalogId ? selected?.scorer : undefined)
@@ -282,7 +303,9 @@ export class CloudEngine {
         const deployment=input.deploymentRunId?this.ref(scope,projectId!,input.deploymentRunId,'deployment',input.operation==='chat'?['ready']:['pending','accepted','queued','allocating','running','ready','starting','preparing','failed']):undefined
         const remote=uuid(deployment?.remoteId??input.deploymentId),path=`${base}/deployments/${remote}`
         const live=object(await this.api(path,{signal}));if(live.deploymentId!==remote||live.projectId&&live.projectId!==projectId)throw Error('DEPLOYMENT_IDENTITY_MISMATCH')
-        modelVersionId=deployment?.modelVersionId??uuid(live.modelVersionId??live.model_version_id)
+        const liveVersion=live.modelVersionId??live.model_version_id
+        if(!deployment?.modelVersionId&&!liveVersion)throw Error('DEPLOYMENT_MODEL_UNCONFIRMED')
+        modelVersionId=deployment?.modelVersionId??uuid(liveVersion)
         if (input.operation === 'chat') {
           const current = object(await this.api(path, { signal }))
           if(current.expiresAt!=null&&!(Date.parse(String(current.expiresAt))>Date.now()))throw Error('DEPLOYMENT_NOT_READY')
@@ -297,10 +320,10 @@ export class CloudEngine {
       }
       default: throw new Error('CLOUD_OPERATION_INVALID')
     }
-    if(!['token-issue','token-revoke'].includes(input.operation))await this.validateRequest?.(request.path, { ...request, key: id })
+    if(input.operation!=='token-revoke')await this.validateRequest?.(request.path, { ...request, key: id })
     const record: CloudRecord = { id, scope, revision: 0, digest: digest({ input: original, request, modelVersionId }), intentDigest: fingerprint, attempt: (prior?.attempt ?? 0) + 1, input: original, request,
       phase: 'prepared', createdAt: now(), updatedAt: now(), observedAt: null, lastError: null,
-      remoteId: null, observationPath: input.operation === 'stop-deployment' ? request.path : null, observation: null, wakeBinding, notification: 'none',
+      remoteId: null, observationPath: input.operation === 'stop-deployment' ? request.path : null, observation: null, ...(locale ? {locale} : {}), wakeBinding, notification: 'none',
       ...(localBenchmarkSnapshotDigest ? { localBenchmarkSnapshotDigest } : {}), ...(modelVersionId ? { modelVersionId } : {}) }
     return this.store.transaction(() => {
       const latest = this.list(scope).filter(row => row.intentDigest === fingerprint).sort((a, b) => (a.attempt ?? 0) - (b.attempt ?? 0)).at(-1)
@@ -323,7 +346,7 @@ export class CloudEngine {
       if(administration.has(record.input.operation)&&!['owner','admin'].includes(role))throw Error('PROJECT_ADMIN_PERMISSION_REQUIRED')
       if (['model-release', 'benchmark-default'].includes(record.input.operation) && !['owner', 'admin'].includes(role)) throw new Error('PROJECT_ADMIN_PERMISSION_REQUIRED')
       // Recheck current policy, but never replace any frozen body or idempotency key.
-      if (record.input.operation === 'evaluation' && !wasUnknown && (record.input.deploymentId || record.input.benchmarkVersionId)) {
+      if (record.input.operation === 'evaluation' && !wasUnknown) {
         const current = await this.evaluationResources(scope, record.input, signal), body = record.request.body!
         if (current.modelVersionId !== record.modelVersionId || current.deploymentId !== object(body.target).deploymentId || current.deployed.targetId !== object(body.target).targetId ||
           current.frozen.benchmarkVersionId !== body.benchmarkVersionId || current.frozen.snapshotDigest !== body.snapshotDigest || digest(current.frozen.runnerSpec) !== digest(body.runnerSpec)) throw Error('EVALUATION_RESOURCES_CHANGED')
@@ -435,8 +458,10 @@ export class CloudEngine {
       this.save(record)
       if (done(record.phase) && record.wakeBinding && this.wakes && record.notification === 'none') {
         try {
-          const receipt = await this.wakes.enqueue({ target: { bindingId: record.wakeBinding }, idempotencyKey: `${record.id}:terminal`,
-            event: { name: 'posttrain.cloud.terminal', summary: `${labels[record.input.operation]}状态已更新，请读取本会话记录并刷新右侧工作台。`, data: { runId: record.id } } })
+          const locale = assistLocale(record.locale)
+          const receipt = await enqueueCard(this.wakes, runCard(record, false), { target: { bindingId: record.wakeBinding }, idempotencyKey: `${record.id}:terminal`,
+            event: { name: 'posttrain.cloud.terminal', summary: locale === 'zh-CN' ? `${labels[record.input.operation]}状态已更新，请读取本会话记录并刷新右侧工作台。`
+              : `Status updated for ${record.input.operation}. Check this conversation’s record and refresh the workbench.`, data: { locale, runId: record.id } } })
           record.notification = receipt.state; this.save(record)
         } catch { /* Retry the original notification, never the remote operation. */ }
       }

@@ -52,7 +52,7 @@ function trainingReviewFields(spec:Record<string,any>, assist:boolean){
   const options=Object.entries(spec.trainingOptions??{}).filter(([,v])=>typeof v==='number').map(([k,v])=>k+' = '+v).join(' · ')
   // Keep each preference within the Host's 512-character field limit (at most eight models).
   const preferences:string[]=spec.preferredGpuModels??[]
-  const compute=[spec.site,spec.gpuModel,spec.gpuCount?'× '+spec.gpuCount:''].filter(Boolean).join(' ')
+  const compute=[spec.site,spec.gpuModel,spec.gpuCount?(spec.gpuModel?'× '+spec.gpuCount:spec.gpuCount+' GPU'):''].filter(Boolean).join(' ')
   const rows=[
     {label:label('项目','Project'),value:asset(spec.projectName,spec.projectId)},
     {label:label('基础模型','Base model'),value:asset(spec.modelName,spec.modelId)},
@@ -64,6 +64,40 @@ function trainingReviewFields(spec:Record<string,any>, assist:boolean){
     {label:label('Agent 协助','Agent assistance'),value:assist?label('开启，使用模型额度','On, uses model quota'):label('关闭','Off')},
   ]
   return {title:label('提交训练','Submit training'),reviewFields:rows.filter(row=>row.value)}
+}
+function cloudReviewFields(tool:string, request?:Record<string,any>, body:Record<string,any>={}, assist=false){
+  const label=(zh:string,en:string)=>({'zh-CN':zh,en})
+  const fallback={title:label('后训练操作确认','Confirm post-training operation')}
+  if(!request)return fallback
+  // Only show allowlisted fields from the digest-checked request. Never forward the raw body.
+  const field=(zh:string,en:string,value:unknown)=>({label:label(zh,en),value:typeof value==='string'||typeof value==='number'?String(value).slice(0,512):''})
+  const project=field('项目 ID','Project ID',request.projectId)
+  const agent={label:label('Agent 协助','Agent assistance'),value:assist?label('开启，使用模型额度','On, uses model quota'):label('关闭','Off')}
+  if(tool==='posttrain_upload_execute')return {
+    title:request.purpose==='evaluation'?label('上传评测数据','Upload evaluation data'):label('上传训练数据','Upload training data'),
+    reviewFields:[project,field('文件名','Filename',request.name),field('文件大小（字节）','Size in bytes',request.size),field('数据格式','Format',request.format)].filter(f=>f.value)}
+  if(tool!=='posttrain_cloud_execute')return fallback
+  if(request.operation==='deployment')return {title:label('部署模型服务','Deploy model service'),reviewFields:[
+    project,field('模型版本','Model version',body.model_version_id??request.modelVersionId),field('资源规格','Resource profile',body.resource_profile??request.resourceProfile),
+    field('保留时长（秒）','Lifetime in seconds',body.ttl_sec??request.ttlSec),field('资源池','Site',body.site),field('推理框架','Framework',body.framework),agent,
+  ].filter(f=>f.value)}
+  if(request.operation==='evaluation')return {title:label('提交模型评测','Submit evaluation'),reviewFields:[
+    project,field('服务 ID','Service ID',body.target?.deploymentId??request.deploymentId),field('题集版本','Benchmark version',body.benchmarkVersionId??request.benchmarkVersionId),
+    field('资源规格','Resource profile',body.resourceProfile??request.resourceProfile),field('评分器','Scorer',body.runnerSpec?.scorer),
+    body.caseLimit||request.caseLimit?field('题数上限','Case limit',body.caseLimit??request.caseLimit):{label:label('评测范围','Scope'),value:label('全量题集','All cases')},agent,
+  ].filter(f=>f.value)}
+  if(request.operation==='freeze-benchmark')return {title:label('创建评测题集','Create benchmark'),reviewFields:[
+    project,field('题集名称','Name',request.name),field('数据版本','Dataset version',body.dataset_version_id),field('评分器','Scorer',body.scorer??request.scorer),
+    field('最大输出 Token','Maximum output tokens',request.maxCompletionTokens),
+  ].filter(f=>f.value)}
+  if(!['artifact-sign','artifact-download'].includes(request.operation))return fallback
+  const model=request.operation==='artifact-sign'
+  return {title:label('下载模型产物','Download model artifact'),reviewFields:[
+    {label:label('产物 ID','Artifact ID'),value:request.artifactId},
+    {label:label('项目 ID','Project ID'),value:request.projectId},
+    {label:model?label('模型版本','Model version'):label('训练任务','Training job'),value:model?request.modelVersionId:request.jobId},
+    {label:label('下载方式','Delivery'),value:label('批准后自动下载此文件到浏览器','Start this browser download on approval')},
+  ]}
 }
 const clean=(value:any)=>JSON.parse(JSON.stringify(value))
 const supported = (t: ToolDef) => !['posttrain_framework_status','posttrain_task_route','posttrain_mcp_setup_plan','posttrain_workbench'].includes(t.name)
@@ -80,13 +114,13 @@ export function uiServices(getRuntime: () => Promise<UiRuntime>, tools: ToolDef[
       const runtime = await getRuntime(), t = ticket(runtime, (input as any).ticketId, c), tool = lookup(t.tool)
       if (t.action !== 'invoke' || tool.meta.requiresApproval !== 'always') throw Error('UI_EFFECT_REFUSED')
       const state = validateDraft(t, c)
-      let frozen: any
+      let frozen: any, body: Record<string,any>|undefined
       if(t.args.runId){
         const record=t.tool.startsWith('posttrain_cloud_')?runtime.cloud?.get(t.scope,t.args.runId):t.tool.startsWith('posttrain_training_')||t.tool.startsWith('posttrain_upload_')?runtime.training?.get(t.scope,t.args.runId):undefined
-        if(record){if(record.digest!==t.args.specDigest)throw Error('UI_SPEC_CHANGED');frozen=record.spec??{...record.input,cases:record.input?.cases?`固定 ${record.input.cases.length} 条用例`:undefined}}
+        if(record){if(record.digest!==t.args.specDigest)throw Error('UI_SPEC_CHANGED');body=record.request?.body;frozen=record.spec??{...record.input,cases:record.input?.cases?`固定 ${record.input.cases.length} 条用例`:undefined}}
         else if(t.tool==='posttrain_eval_import'){const record=c.store?.get(`eval-benchmark:${t.scope}:${t.args.runId}`) as any;if(!record||record.digest!==t.args.specDigest)throw Error('UI_SPEC_CHANGED');frozen={name:record.name,caseCount:record.caseCount,sourceSha256:record.sourceSha256,snapshotDigest:record.snapshotDigest}}
       }
-      return clean({ input, resourceRevision: state, presentation: { ...(t.tool==='posttrain_training_submit'&&frozen?trainingReviewFields(frozen,t.agentAssist===true):{title:'后训练操作确认'}), task: t.tool, arguments: t.args,agentAssist:t.agentAssist===true, frozenRequest:frozen??null, taskId: t.taskId, note: '仅执行本次固定请求；不自动继续训练、部署或评测。' } })
+      return clean({ input, resourceRevision: state, presentation: { ...(t.tool==='posttrain_training_submit'&&frozen?trainingReviewFields(frozen,t.agentAssist===true):cloudReviewFields(t.tool,frozen,body,t.agentAssist===true)), task: t.tool, arguments: t.args,agentAssist:t.agentAssist===true, frozenRequest:frozen??null, taskId: t.taskId, note: '仅执行本次固定请求；不自动继续训练、部署或评测。' } })
     },
     async handler(input, c) {
       if (!c.admission?.approval || c.admission.prepared.resourceRevision !== validateDraft(ticket(await getRuntime(), (input as any).ticketId, c), c)) throw Error('NATIVE_APPROVAL_OR_REVISION_REQUIRED')
@@ -166,6 +200,26 @@ export function uiServices(getRuntime: () => Promise<UiRuntime>, tools: ToolDef[
       runtime.uiStore.set(ticketKey(t.id), clean(t))
       return output
     } catch (error) {
+      // A refused management read is a known outcome. Keep only presentation codes
+      // in the receipt, never upstream error details or credential data.
+      if (!c.signal.aborted && t.action === 'invoke' && t.tool === 'posttrain_project_read' &&
+          ['list_project_tokens','list_project_members','list_project_invitations'].includes(t.args.query)) {
+        const {status} = readFailure(t.args.query, error)
+        const code = t.args.query !== 'list_project_tokens'
+          ? status === 403 ? 'PROJECT_READ_FORBIDDEN'
+            : status === 404 ? 'PROJECT_READ_NOT_FOUND'
+            : status === 429 ? 'PROJECT_READ_RATE_LIMITED'
+            : 'PROJECT_READ_UNAVAILABLE'
+          : status === 401 ? 'CREDENTIALS_AUTH_REQUIRED'
+          : status === 403 ? 'CREDENTIALS_FORBIDDEN'
+          : status === 404 ? 'CREDENTIALS_NOT_FOUND'
+          : status === 429 ? 'CREDENTIALS_RATE_LIMITED'
+          : 'CREDENTIALS_UNAVAILABLE'
+        t.state='done'
+        t.result={isError:true,error:code}
+        runtime.uiStore.set(ticketKey(t.id),clean(t))
+        return t.result
+      }
       // Engine validation raises ReadFailure before the run can cross the dispatch boundary.
       const refusedPreflight = t.tool === 'posttrain_training_submit' && error instanceof ReadFailure && coldRecipe(error)
       if(!c.signal.aborted && (refusedPreflight || (recipeRead && coldRecipe(readFailure('list_training_recipes', error))))) {
@@ -269,7 +323,7 @@ export function uiServices(getRuntime: () => Promise<UiRuntime>, tools: ToolDef[
     return {...service,async handler(input:any,c:ServiceContext){try{return await handler(input,c)}catch(error){const message=error instanceof Error?error.message:'';if(/^[A-Z][A-Z0-9_]{1,100}$/.test(message))return {error:message};throw error}}}
   })
 }
-export function pendingUi(runtime:Pick<UiRuntime,'uiStore'|'assist'>,scope:string,c:ServiceContext,workspace?:{id:string;loginEpoch:string}){
+export function pendingUi(runtime:Pick<UiRuntime,'uiStore'|'assist'>,scope:string,c:ServiceContext,workspace?:{id:string;loginEpoch:string},acceptedTraining?:ReadonlySet<string>){
   const result:{retryingRecipe?:boolean;ticketId:string;operationId:string;taskId:string;tool:string;state:Ticket['state'];handoff:boolean;expiresAt:number}[]=[]
   if(workspace&&c.actor.role==='extension')return result
   const now=Date.now(),actor=actorKey(c)
@@ -279,6 +333,9 @@ export function pendingUi(runtime:Pick<UiRuntime,'uiStore'|'assist'>,scope:strin
     for(const row of page.rows){
       const t=row.value as unknown as Ticket
       if(t.scope!==scope||t.actor!==actor||t.action!=='invoke'||t.workspaceId!==workspace?.id||t.loginEpoch!==workspace?.loginEpoch)continue
+      // A previously refused approval leaves an unexecuted ticket. Once the same
+      // run is accepted, this ticket is obsolete and must not crowd out live receipts.
+      if(t.state==='bound'&&t.tool==='posttrain_training_submit'&&acceptedTraining?.has(t.args.runId))continue
       const original=nativeOperation(t,c)
       const handoff=Boolean(original&&runtime.assist?.needsRecovery(original))
       if(handoff||(t.state!=='done'&&t.expiresAt>now))result.push({ticketId:t.id,operationId:t.operationId,taskId:t.taskId,tool:t.tool,state:t.state,handoff,expiresAt:t.expiresAt,...(t.state==="running"&&t.retryingRecipe?{retryingRecipe:true}:{})})

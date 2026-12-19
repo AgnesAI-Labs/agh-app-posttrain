@@ -19,10 +19,24 @@ export function consoleRecord(record:RunRecord|CloudRecord|EvalBenchmarkRecord){
   const out:any={runId:r.id,kind,retired:isRetiredCloudOperation(r.input?.operation),operation:r.input?.operation,phase:r.phase,remoteId:r.remoteId??r.versionId??null,benchmarkImportId:r.benchmarkImportId,projectId:spec.projectId??null,
     name:kind==='training'?spec.modelName:kind==='upload'?spec.name:r.name??spec.name??r.input?.operation,
     createdAt:r.createdAt,updatedAt:r.updatedAt,observedAt:r.observedAt??null,lastError:r.lastError,errorEvidence:r.errorEvidence,specDigest:r.digest,
-    configuration:Object.fromEntries(['gpuModel','gpuCount','preferredGpuModels','projectId','projectName','modelId','modelName','datasetId','datasetName','goal','successCriteria','recipeId','trainingObjective','updateMethod','trainingOptions','modelVersionId','startupProfile','framework','site','resourceProfile','contextLength','ttlSec','cpu','memoryGb','gpu','profile','subject','role','tokenId','artifactId','jobId','cloudJobId','deploymentId','deploymentRunId','benchmarkRunId','leaseId','datasetVersionId','catalogId','desiredShards','accept','maxCompletionTokens','maxTokens','temperature','topP','caseLimit','scorer','split','format','size'].filter(k=>spec[k]!==undefined).map(k=>[k,spec[k]]))}
+    configuration:Object.fromEntries(['gpuModel','gpuCount','preferredGpuModels','projectId','projectName','modelId','modelName','datasetId','datasetName','goal','successCriteria','recipeId','trainingObjective','updateMethod','trainingOptions','modelVersionId','startupProfile','framework','site','resourceProfile','contextLength','ttlSec','cpu','memoryGb','gpu','profile','subject','role','tokenId','artifactId','jobId','cloudJobId','deploymentId','deploymentRunId','benchmarkRunId','benchmarkVersionId','leaseId','datasetVersionId','catalogId','desiredShards','accept','maxCompletionTokens','maxTokens','temperature','topP','caseLimit','scorer','split','format','size'].filter(k=>spec[k]!==undefined).map(k=>[k,spec[k]]))}
   if(r.kind==='training')Object.assign(out,{observation:r.observation,artifactsState:r.artifactsState,result:r.result,resourceClosure:r.resourceClosure})
   else if(r.kind==='upload')Object.assign(out,{transferredBytes:r.transferredBytes,size:spec.size,dataset:r.dataset,progress:r.spec.size?{completed:r.transferredBytes,total:r.spec.size,percent:Math.min(100,r.transferredBytes/r.spec.size*100),unit:'bytes'}:null})
-  else if(r.input)out.observation=r.observation
+  else if(r.input){
+    out.observation=r.observation
+    // Include resolved platform identities when the form used a local run reference.
+    const body=r.request?.body
+    if(r.input.operation==='deployment' && body){
+      out.configuration.modelVersionId??=body.model_version_id
+      out.configuration.ttlSec??=body.ttl_sec
+      out.configuration.resourceProfile??=body.resource_profile
+    }
+    if(r.input.operation==='evaluation' && body){
+      out.configuration.deploymentId??=body.target?.deploymentId
+      out.configuration.benchmarkVersionId??=body.benchmarkVersionId
+      if(typeof body.runnerSpec?.scorer==='string')out.configuration.scorer??=body.runnerSpec.scorer
+    }
+  }
   else Object.assign(out,{caseCount:r.caseCount,versionId:r.versionId,snapshotDigest:r.snapshotDigest,benchmarkId:r.benchmarkId})
   const safe=evidence(out)
   if(Buffer.byteLength(JSON.stringify(safe))>60000){safe.observation={aggregate:safe.observation?.aggregate,progress:safe.observation?.progress,trainer_summary:safe.observation?.trainer_summary?{global_step:safe.observation.trainer_summary.global_step,last_loss:safe.observation.trainer_summary.last_loss}:null};safe.observationTruncated=true}

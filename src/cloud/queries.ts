@@ -1,3 +1,4 @@
+import { addTrainingGpu } from '../metric-replies.js'
 import {placementEvidence} from '../contracts/placement-evidence.js'
 import { recipeOptionBounds } from '../contracts/training-options.js'
 import { Value } from '@sinclair/typebox/value'
@@ -32,7 +33,7 @@ const listFields: Record<string, string[]> = {
   list_model_imports: ['importId', 'state', 'createdAt', 'traceId', 'error'],
   list_deployments: ['deploymentId', 'model_version_id', 'modelVersionId', 'name', 'state', 'status', 'targetId', 'expiresAt'],
   list_benchmark_catalog: ['catalogId', 'name', 'sourceRevision', 'license', 'split', 'taskFamily', 'language', 'scorer', 'caseCount', 'state'],
-  list_project_benchmarks: ['benchmarkId', 'name', 'benchmarkVersionId', 'snapshotDigest', 'state', 'caseCount'],
+  list_project_benchmarks: ['benchmarkId', 'name', 'benchmarkVersionId', 'snapshotDigest', 'state', 'caseCount', 'scorer', 'createdAt'],
 }
 
 export async function cloudQuery(name: string, input: unknown, get: GetJson, signal?: AbortSignal) {
@@ -75,7 +76,12 @@ export async function cloudQuery(name: string, input: unknown, get: GetJson, sig
   }
   if (name === 'read_model_training_result') return trainingResult(data)
   if (name === 'read_training_logs') return trainingLogs(data, args)
-  if (name === 'read_training_gpu_metrics') return trainingGpu(data, args)
+  if (name === 'read_training_gpu_metrics') {
+    const gpu = trainingGpu(data, args)
+    if (data.jobId === args.jobId && (!args.round_id || args.round_id === data.roundId) &&
+        (!args.attempt_id || args.attempt_id === data.attemptId)) addTrainingGpu(gpu, gpu, projectId)
+    return gpu
+  }
   if (name === 'read_model_quota') return { ...safeObject(data, ['projectId', 'limit', 'used', 'retained', 'reserved', 'available', 'next_page']), items: Array.isArray(data.items) ? data.items.slice(0,100).map(row => safeObject(row, ['modelVersionId', 'name', 'trainingJobId', 'reservationKind', 'retentionState', 'createdAt'])) : [] }
   const result = projection(data)
   return result

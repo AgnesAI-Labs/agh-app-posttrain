@@ -16,9 +16,9 @@ test('standalone actual Host imports 950 cases with own native approval, keeps o
     const plugin=defineAgnesPlugin({inject:['tools'],apply(ctx){
       for(const tool of tools)ctx.tools.register(tool)
       ctx.tools.register(defineTool({name:'synthetic_prepare_benchmark',description:'Create synthetic heldout input, prepare through the real filesystem port.',parameters:Type.Object({}),meta:{isReadOnly:false,isDestructive:false,isConcurrencySafe:false,isOpenWorld:false,replay:'never',requiresApproval:'never'},async execute(_input,context){
-        const rows=Array.from({length:950},(_,i)=>JSON.stringify({instruction:`Synthetic question ${i}`,output:`Expected ${i}`})).join('\n')+'\n'
+        const rows=Array.from({length:950},(_,i)=>JSON.stringify({caseId:String(i),prompt:`Synthetic question ${i}`,answer:`Expected ${i}`})).join('\n')+'\n'
         await context.fs.write('heldout.jsonl',rows)
-        return tools.find(t=>t.name==='posttrain_eval_prepare').execute({path:'heldout.jsonl',inputFormat:'alpaca-sft-v1',benchmarkId:'synthetic-heldout',name:'Synthetic heldout',expectedCases:950},context)
+        return tools.find(t=>t.name==='posttrain_eval_prepare').execute({path:'heldout.jsonl',inputFormat:'benchmark-cases-v1',benchmarkId:'synthetic-heldout',name:'Synthetic heldout',expectedCases:950},context)
       }}))
       ctx.tools.register(defineTool({name:'synthetic_check_snapshot',description:'Verify owned snapshot without any Eval tool.',parameters:Type.Object({runId:Type.String()}),meta:{isReadOnly:true,isDestructive:false,isConcurrencySafe:true,isOpenWorld:false,replay:'safe',requiresApproval:'never'},async execute(input,context){const snapshot=readRegisteredBenchmark(context.store,keyFor(context),input.runId);assert.equal(snapshot.cases.length,950);assert.deepEqual(snapshot.cases[949].reference,{expected:'Expected 949'});assert.equal(evalRecords(context).length,1);assert.equal(readPlan(context),undefined,'Local benchmark import must not create a training draft');snapshotDigest=snapshot.snapshotDigest;
         return{content:[{type:'text',text:'verified'}],structured:{count:950}}}}))

@@ -1,6 +1,6 @@
 {
   "name": "@agh/posttrain-plugin",
-  "version": "0.20.10",
+  "version": "0.23.3",
   "private": true,
   "type": "module",
   "license": "Apache-2.0",
@@ -45,7 +45,7 @@
     "@types/react": "18.3.12",
     "react": "18.3.1",
     "@modelcontextprotocol/sdk": "1.25.2",
-    "@agnes/extension-api": "5.29.0",
+    "@agnes/extension-api": "5.32.0",
     "@agnes/web-ui": "0.0.0"
   },
   "agnes": {
@@ -53,13 +53,14 @@
       {
         "id": "ext:agh-posttrain/main",
         "export": "main",
-        "apiRange": "^5.29.0",
+        "apiRange": "^5.30.0",
         "runtime": "in-process",
         "inject": [
           "tools",
           "services",
           "skills",
           "profileRuntime",
+          "self",
           "hooks"
         ],
         "capabilities": {
@@ -141,12 +142,15 @@
               "maxResultBytes": 4096
             }
           ],
+          "exec": [
+            "node"
+          ],
           "filesystem": {
             "read": [
               "workspace/*"
             ],
             "write": [
-              "workspace/tmp/posttrain-eval/*"
+              "workspace/*"
             ]
           },
           "managedServices": [
@@ -193,6 +197,14 @@
           },
           "additionalProperties": false
         }
+      },
+      {
+        "id": "ext:agh-posttrain/task-card",
+        "export": "cardUi",
+        "apiRange": "^5.30.0",
+        "runtime": "in-process",
+        "inject": [],
+        "capabilities": { "ui": true }
       }
     ],
     "hostProvidedExternals": {
@@ -227,18 +239,12 @@
       {
         "rowId": "ext:agh-posttrain/main",
         "path": "./client/agnes.client.json"
+      },
+      {
+        "rowId": "ext:agh-posttrain/task-card",
+        "path": "./client/task-card/agnes.client.json"
       }
     ],
-    "application": {
-      "id": "posttrain",
-      "presentation": {
-        "navigation": {
-          "entries": [
-            "@agh/posttrain-plugin#posttrain-workbench"
-          ]
-        }
-      }
-    },
     "bundles": {
       "task-assistant": {
         "profile": {
@@ -276,7 +282,42 @@
           "preset": "task-assistant"
         }
       }
-    }
+    },
+    "sharedTools": [
+      "posttrain_artifact_cancel",
+      "posttrain_artifact_download",
+      "posttrain_artifact_prepare",
+      "posttrain_artifact_status",
+      "posttrain_assist_status",
+      "posttrain_assist_stop",
+      "posttrain_assist_watch",
+      "posttrain_cloud_cancel",
+      "posttrain_cloud_execute",
+      "posttrain_cloud_list",
+      "posttrain_cloud_prepare",
+      "posttrain_cloud_status",
+      "posttrain_eval_import",
+      "posttrain_eval_prepare",
+      "posttrain_eval_status",
+      "posttrain_execution_list",
+      "posttrain_execution_status",
+      "posttrain_experiment_read",
+      "posttrain_experiment_save",
+      "posttrain_framework_status",
+      "posttrain_mcp_setup_plan",
+      "posttrain_plan",
+      "posttrain_plan_read",
+      "posttrain_project_read",
+      "posttrain_task_route",
+      "posttrain_training_cancel",
+      "posttrain_training_prepare",
+      "posttrain_training_reconcile",
+      "posttrain_training_submit",
+      "posttrain_upload_execute",
+      "posttrain_upload_prepare",
+      "posttrain_workbench",
+      "posttrain_workspace_read"
+    ]
   },
   "agnesDocs": {
     "en": "README.md",

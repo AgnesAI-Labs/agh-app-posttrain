@@ -1,3 +1,4 @@
+import { validCaseFields } from '../contracts/file-check.js'
 import { createHash } from 'node:crypto'
 import type { UploadSpec } from './contracts.js'
 import { hashSource, type FileSource } from './upload.js'
@@ -32,11 +33,10 @@ export async function benchmarkSource(source: FileSource, inputFormat: 'alpaca-s
     } else {
       const prompt = encoding === 'legacy-nested-v1' ? (row.input as Record<string, unknown> | undefined)?.prompt : row.prompt
       const answer = encoding === 'legacy-nested-v1' ? (row.reference as Record<string, unknown> | undefined)?.answer : row.answer
-      if (typeof row.caseId !== 'string' || !row.caseId.trim() || row.caseId.length > 160 || /[\x00-\x1f\x7f]/.test(row.caseId) ||
-        typeof prompt !== 'string' || !prompt.trim() || typeof answer !== 'string' || !answer.trim()) return fail()
+      if (!validCaseFields(row.caseId, prompt, answer, encoding === 'legacy-nested-v1')) return fail()
       item = encoding === 'legacy-nested-v1' ? { caseId: row.caseId, input: { prompt }, reference: { answer } } : { caseId: row.caseId, prompt, answer }
     }
-    if (encoding === 'project-cases-v1' && (String(item.prompt).length > 16000 || String(item.answer).length > 4000)) return fail()
+    if (inputFormat === 'alpaca-sft-v1' && encoding === 'project-cases-v1' && (String(item.prompt).length > 16000 || String(item.answer).length > 4000)) return fail()
     if (ids.has(String(item.caseId))) return fail()
     ids.add(String(item.caseId))
     return JSON.stringify(item)

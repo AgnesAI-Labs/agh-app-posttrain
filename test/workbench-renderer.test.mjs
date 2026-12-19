@@ -288,6 +288,19 @@ test('independent console publishes live recipe retries only to the originating 
   const status=workbenchReadService(async()=>runtime,true)
   const pending=async()=> (await status.handler({workspaceId},base)).controls.pending.filter(row=>row.retryingRecipe)
   const ticket=await service('posttrain.console.bind').handler({workspaceId,operationId,taskId:crypto.randomUUID(),expectedRevision:0,tool:'posttrain_project_read',args:{query:'list_training_recipes',args:{projectId:crypto.randomUUID()}},action:'invoke'},base)
+  const normalQuery=runtime.query
+  for(const [status,code,query='list_project_tokens',reason='PRIVATE_UPSTREAM_DETAILS'] of [
+    [403,'CREDENTIALS_FORBIDDEN'],[404,'CREDENTIALS_NOT_FOUND'],[503,'CREDENTIALS_UNAVAILABLE'],
+    [503,'PROJECT_READ_UNAVAILABLE','list_project_invitations'],[403,'PROJECT_READ_FORBIDDEN','list_project_members']
+  ]){
+    runtime.query=async()=>{throw new RequestError(reason,'rejected',status)}
+    const id=crypto.randomUUID()
+    const bound=await service('posttrain.console.bind').handler({workspaceId,operationId:id,taskId:crypto.randomUUID(),expectedRevision:0,tool:'posttrain_project_read',args:{query,args:query==='list_project_invitations'?{}:{projectId:crypto.randomUUID()}},action:'invoke'},base)
+    const output=await service(bound.service).handler({ticketId:bound.ticketId},{...base,admission:{operationId:id}})
+    assert.equal(output.error,code)
+    assert.doesNotMatch(JSON.stringify(output),/PRIVATE_UPSTREAM/)
+  }
+  runtime.query=normalQuery
   const response=service(ticket.service).handler({ticketId:ticket.ticketId},{...base,admission:{operationId}})
   await new Promise(resolve=>setImmediate(resolve))
   assert.deepEqual((await pending()).map(row=>row.operationId),[operationId])
@@ -533,7 +546,7 @@ test('recipe selectors use advertised settings and project inputs without static
 
 // Shared presentation contract: do not turn absent observations into artificial progress.
 test('task center uses only measured progress and scoped asset identities',async()=>{
- const {observedProgress,taskRows,deploymentLifetime,requestedRun,listPage}=await import('../src/ui/task-center-model.ts')
+ const {category,rowSummary,showProgress,observedProgress,taskRows,deploymentLifetime,requestedRun,listPage}=await import('../src/ui/task-center-model.ts')
  const loaded=Array.from({length:33},(_,id)=>({id}))
  assert.deepEqual(listPage(loaded,1,10).items,loaded.slice(0,10),'Cloud page size does not dictate rendered row count')
  assert.deepEqual(listPage(loaded,4,10),{index:4,pages:4,start:31,end:33,items:loaded.slice(30)})
@@ -541,10 +554,13 @@ test('task center uses only measured progress and scoped asset identities',async
  assert.deepEqual(listPage([],4,10),{index:1,pages:1,start:0,end:0,items:[]})
  const {consoleRecord}=await import('../src/ui/records.ts')
  const {managementReceipt}=await import('../src/ui/visual-model.ts')
- const issued={projectId:'p',operation:'token-issue',observation:{receiptRef:'scoped'}}
- assert.deepEqual(managementReceipt('p',issued,undefined),issued.observation);assert.equal(managementReceipt('other',issued,undefined),undefined)
- assert.equal(managementReceipt('p',{...issued,operation:'stop-deployment'},undefined),undefined)
- assert.equal(managementReceipt('other',undefined,{projectId:'p',observation:issued.observation}),undefined,'A late receipt stays bound to its original project')
+ const invite={projectId:'p',operation:'member-invite',observation:{accepted:false}}
+ assert.deepEqual(managementReceipt('p',invite,undefined),invite.observation)
+ assert.equal(managementReceipt('other',invite,undefined),undefined)
+ for(const operation of ['stop-deployment','token-issue','token-revoke']){
+  assert.equal(managementReceipt('p',{projectId:'p',operation,observation:{receiptRef:'scoped'}},undefined),undefined)
+ }
+ assert.equal(managementReceipt('other',undefined,{projectId:'p',observation:invite.observation}),undefined,'A late receipt stays bound to its original project')
  assert.deepEqual(managementReceipt('p',{operation:'project-create',observation:{projectId:'p'}},undefined),{projectId:'p'})
  const {operationMessage,trainingReview}=await import('../src/ui/operation-feedback.ts')
  assert.match(operationMessage('posttrain_training_submit',{phase:'unknown',lastError:'internal_error'}),/待核对/)
@@ -553,6 +569,14 @@ test('task center uses only measured progress and scoped asset identities',async
  const linked={refs:{cloud:[{operation:'deployment',runId:'new-service',projectId:'p',phase:'ready'},{operation:'evaluation',runId:'new-evaluation',projectId:'p',phase:'prepared'}]}}
  assert.equal(requestedRun(linked,'p','new-service').area,'models');assert.equal(requestedRun(linked,'p','new-evaluation').area,'evaluation');assert.equal(requestedRun(linked,'other','new-service'),undefined)
  const assets=[{kind:'dataset',projectId:'p',id:'dataset',remoteId:'dataset',phase:'ready',samples:16,format:'alpaca-sft-v1'}]
+ assert.equal(category('data',{kind:'upload',format:'benchmark-cases-v1'}),'benchmark')
+ assert.equal(category('data',{kind:'upload',purpose:'evaluation'}),'benchmark')
+ assert.equal(category('data',{operation:'freeze-benchmark'}),'cloud')
+ assert.equal(category('models',{operation:'artifact-download'}),'imports')
+ assert.match(rowSummary({kind:'model',sourceJobId:'06e97c8c-test'},s=>s),/06e97c8c/)
+ assert.match(rowSummary({operation:'evaluation',score:0,completedCases:0,totalCases:10},s=>s),/0 \/ 10/)
+ const invalid=taskRows({refs:{training:[{kind:'upload',projectId:'p',runId:'local',datasetId:'dataset',phase:'ready'}]}},'p','data',assets.map(a=>({...a,phase:'invalid'})))
+ assert.equal(invalid[0].phase,'invalid')
  const merged=taskRows({refs:{training:[{kind:'upload',projectId:'p',runId:'local',remoteId:'upload-job',datasetId:'dataset',phase:'ready'}]}},'p','data',assets)
  assert.equal(merged.length,1);assert.equal(merged[0].samples,16);assert.equal(merged[0].runId,'local');assert.equal(merged[0].remoteId,'upload-job')
  assert.equal(taskRows({refs:{training:[{kind:'upload',projectId:'p',runId:'direct',remoteId:null,datasetId:'dataset',phase:'ready'}]}},'p','data',assets).length,1,'Direct uploads merge by their confirmed dataset even without an upload job')
@@ -630,6 +654,11 @@ test('task center uses only measured progress and scoped asset identities',async
  const retained=mergeTrainingObservation(observation,{...observation,trainer_summary:null,progress:{global_step:null,total_steps:50}})
  assert.equal(retained.samples_retained,true);assert.equal(retained.trainer_summary.trend.length,4)
  assert.equal(observedProgress({kind:'training',phase:'running'}).percent,null)
+ for(const state of ['ready','expired','succeeded','failed','cancelled','unknown'])assert.equal(showProgress(state,false,{percent:null}),false)
+ assert.equal(showProgress('running',false,{percent:null}),true)
+ assert.equal(showProgress('running',true,{percent:null}),false)
+ assert.equal(showProgress('succeeded',true,{percent:100}),true)
+ assert.equal(showProgress('expired',true,{percent:40}),false)
  assert.equal(observedProgress({observation:{progress:{completed:0,total:80}}}).percent,0)
  assert.equal(observedProgress({observation:{progress:{completed:4,total:0}}}).percent,null)
  const rows=taskRows({refs:{training:[{kind:'training',runId:'local',remoteId:'remote',projectId:'A'}]}},'A','training',[{kind:'training',id:'remote'}])
@@ -688,7 +717,9 @@ test('transient login reads retain verified status, bound retries and discard la
  requests[3].resolve(loggedIn);await turn();assert.equal(monitor.getSnapshot().failed,false)
  requests[2].resolve({state:'logged-out',authenticated:false});await turn();assert.equal(monitor.getSnapshot().status.authenticated,true,'An older delayed reply cannot overwrite a successful retry')
  monitor.refresh();requests[4].resolve({state:'logged-out',authenticated:false});await turn();assert.equal(monitor.getSnapshot().status.authenticated,false,'A current authoritative logout still revokes the UI login')
- monitor.refresh();off();offSecond();requests[5].resolve(loggedIn);await turn();assert.equal(monitor.getSnapshot().status.authenticated,false);assert.equal(timers.size,0)
+ monitor.refresh();monitor.accept({...loggedIn,epoch:'next-login'})
+ requests[5].resolve(loggedIn);await turn();assert.equal(monitor.getSnapshot().status.epoch,'next-login')
+ monitor.refresh();off();offSecond();requests[6].resolve(loggedIn);await turn();assert.equal(monitor.getSnapshot().status,undefined);assert.equal(timers.size,0)
 })
 
 

@@ -1,14 +1,17 @@
+import {Loading} from './loading.js'
+import loadingCss from './loading.css'
 import {sameBinding} from './binding.js'
 import {followAssistanceLaunches} from './assist.js'
 import { useCopy } from './locale.js'
 import { catalog } from './messages.js'
-import { createElement as h, useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { createElement as h, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { PosttrainBrandIcon, brandIconCss } from './brand-icon.js'
 import { homeNavigation, type ClientContext } from '@agnes/web-client'
 import { followWorkbench, followConsole, type Snapshot } from './follow.js'
 import consoleCss from './console.css'
 import selectCss from './select.css'
 import { LoginPage, Logout, useLogin, ConnectionNotice } from './login.js'
+import { parseTaskTarget, type TaskTarget } from '../task-target.js'
 import { TaskCenter } from './task-center.js'
 import { renderers } from './renderer.js'
 
@@ -75,12 +78,12 @@ function ProgressContent({ ctx }: { ctx: ClientContext }) {
   function openConsole(){homeNavigation.open('posttrain-workbench')}
   return h('section',{'aria-label':zh?t('后训练进度'):'Post-training progress',style:{display:'flex',flexDirection:'column',height:'100%',minHeight:0}},
     h('div',{style:{display:'flex',justifyContent:'flex-end',padding:'8px 12px'}},h('button',{type:'button',className:'pt-console-open',onClick:()=>void openConsole()},zh?t('打开独立工作台'):'Open workbench')),
-    text?h('p',{role:'status'},text):null,
+    text?(!current&&readiness.status==='ready'?h(Loading,{t,label:text}):h('p',{role:'status'},text)):null,
     current?.failed&&view?h('p',{role:'status'},zh?t('最新状态暂未读取，正在重试。'):'Showing the last received state while retrying.'):null,
     view?h(View,{key:`${readiness.sessionId}:${readiness.epoch}`,view,theme,locale}):null)
 }
 
-function ConsoleContent({ctx,refreshLogin,loginEpoch}:{ctx:ClientContext;refreshLogin:()=>void;loginEpoch:string}){
+function ConsoleContent({ctx,loginEpoch,target}:{ctx:ClientContext;target?:TaskTarget|null;loginEpoch:string}){
   const t=useCopy(ctx)
   const binding=useBinding(ctx)
   const theme=useSyncExternalStore(ctx.theme.subscribe,ctx.theme.getSnapshot),language=useSyncExternalStore(ctx.locale.subscribe,ctx.locale.getSnapshot)
@@ -110,28 +113,32 @@ function ConsoleContent({ctx,refreshLogin,loginEpoch}:{ctx:ClientContext;refresh
   },[ctx,binding,spaceId])
   if(binding?.availability!=='active')return null
   return h('section',{className:'pt-console','data-theme':theme,lang:language,'aria-label':t('后训练工作台')},
-    h('header',{className:'pt-console-heading'},h('div',{className:'pt-console-heading-inner'},h('div',{className:'pt-console-heading-title'},h('span',{className:'pt-console-mark'},h(PosttrainBrandIcon,{size:24})),h('div',null,h('p',{className:'pt-console-breadcrumb'},'AGH / POST-TRAINING'),h('h1',null,t('后训练工作台')),h('p',null,t('从数据准备到模型交付，在一个工作台完成。')))),h(Logout,{ctx,refresh:refreshLogin}))),
-    message?h('div',{className:'pt-console-status',role:'status'},h('strong',null,t(message)),h('button',{type:'button',onClick:()=>{operation.current=crypto.randomUUID();setAttempt(n=>n+1)}},t('重新连接'))):!spaceId||!snapshot?h('div',{className:'pt-console-status',role:'status'},snapshot===null?t('正在重新读取工作台数据…'):t('正在加载工作台…')):h('div',{className:'pt-console-content'},
-      h(TaskCenter,{key:spaceId,ctx,workspaceId:spaceId,state:snapshot.controls,onSelect:(id:string)=>{selected.current=id;follower.current?.refresh()},refresh:()=>follower.current?.refresh()})))
+    h('header',{className:'pt-console-heading'},h('div',{className:'pt-console-heading-inner'},h('div',{className:'pt-console-heading-title'},h('span',{className:'pt-console-mark'},h(PosttrainBrandIcon,{size:24})),h('div',null,h('p',{className:'pt-console-breadcrumb'},'AGH / POST-TRAINING'),h('h1',null,t('后训练工作台')),h('p',null,t('从数据准备到模型交付，在一个工作台完成。')))),h(Logout,{ctx}))),
+    message?h('div',{className:'pt-console-status',role:'status'},h('strong',null,t(message)),h('button',{type:'button',onClick:()=>{operation.current=crypto.randomUUID();setAttempt(n=>n+1)}},t('重新连接'))):!spaceId||!snapshot?h(Loading,{t,shape:'brand',label:t(snapshot===null?'正在重新读取工作台数据…':'正在加载工作台…')}):h('div',{className:'pt-console-content'},
+      h(TaskCenter,{key:JSON.stringify([spaceId,target]),target,ctx,workspaceId:spaceId,state:snapshot.controls,onSelect:(id:string)=>{selected.current=id;follower.current?.refresh()},refresh:()=>follower.current?.refresh()})))
 }
 
-export function ConsolePage({ctx}:{ctx:ClientContext}){
+export function ConsolePage({ctx,selection}:{ctx:ClientContext;selection?:unknown}){
+  const target=useMemo(()=>selection&&typeof selection==='object'&&('taskId' in selection||'kind' in selection)?parseTaskTarget(selection)??null:undefined,[selection])
   const login=useLogin(ctx),theme=useSyncExternalStore(ctx.theme.subscribe,ctx.theme.getSnapshot)
-  return login.status?.authenticated?h('div',{className:'pt-console-shell'},login.failed?h(ConnectionNotice,{ctx,refresh:login.refresh}):null,h(ConsoleContent,{key:login.status.epoch,ctx,refreshLogin:login.refresh,loginEpoch:login.status.epoch??''})):h('section',{className:'pt-console','data-theme':theme},h(LoginPage,{ctx,...login}))
+  const t=useCopy(ctx)
+  if(!login.status || login.status.state==='switching')return h('section',{className:'pt-console','data-theme':theme},login.failed?h(ConnectionNotice,{ctx,refresh:login.refresh}):h(Loading,{t,shape:'brand',label:t('正在加载工作台…')}))
+  return login.status.authenticated?h('div',{className:'pt-console-shell'},login.failed?h(ConnectionNotice,{ctx,refresh:login.refresh}):null,h(ConsoleContent,{key:login.status.epoch,ctx,target,loginEpoch:login.status.epoch??''})):h('section',{className:'pt-console','data-theme':theme},h(LoginPage,{ctx,...login}))
 }
 export function WorkbenchPanel({ctx}:{ctx:ClientContext}){
   const t=useCopy(ctx)
   const login=useLogin(ctx)
   if(login.status?.authenticated)return h('div',{style:{display:'flex',flexDirection:'column',height:'100%'}},login.failed?h(ConnectionNotice,{ctx,refresh:login.refresh}):null,h(ProgressContent,{key:login.status.epoch,ctx}))
   if(login.failed)return h(ConnectionNotice,{ctx,refresh:login.refresh})
+  if(!login.status)return h(Loading,{t,label:t('正在加载工作台…')})
   return h('section',{'aria-label':t('后训练进度'),className:'pt-login-required'},h('p',{role:'status'},t('请先前往后训练工作台，填写 Token 并登录。')),h('button',{type:'button',onClick:()=>homeNavigation.open('posttrain-workbench')},t('前往登录')))
 }
 
 export function apply(ctx: ClientContext) {
   ctx.effect(()=>followAssistanceLaunches(ctx))
-  ctx.effect(()=>{const sheet=new CSSStyleSheet();sheet.replaceSync(consoleCss+'\n'+selectCss+'\n'+brandIconCss);document.adoptedStyleSheets=[...document.adoptedStyleSheets,sheet];return()=>{document.adoptedStyleSheets=document.adoptedStyleSheets.filter(s=>s!==sheet)}})
+  ctx.effect(()=>{const sheet=new CSSStyleSheet();sheet.replaceSync(consoleCss+'\n'+selectCss+'\n'+brandIconCss+'\n'+loadingCss);document.adoptedStyleSheets=[...document.adoptedStyleSheets,sheet];return()=>{document.adoptedStyleSheets=document.adoptedStyleSheets.filter(s=>s!==sheet)}})
   ctx.effect(() => ctx.locale.register('@agh/posttrain-plugin', { en: { ...catalog.en, 'posttrain.workbench.title': 'Post-training', 'posttrain.console.title':'Post-training workbench' }, 'zh-CN': { ...catalog['zh-CN'], 'posttrain.workbench.title': '后训练', 'posttrain.console.title':'后训练工作台' } }))
-  ctx.homeEntries.register({id:'posttrain-workbench',placement:'primary',icon:'route',titleKey:'posttrain.console.title',order:100,component:()=>h(ConsolePage,{ctx})})
+  ctx.homeEntries.register({id:'posttrain-workbench',placement:'primary',icon:'route',titleKey:'posttrain.console.title',order:100,component:({context}:{context?:{selection?:unknown}}={})=>h(ConsolePage,{ctx,selection:context?.selection})})
   ctx.workbenchPanels.register({
     id: 'posttrain-workbench', edge: 'right', icon: 'route', titleKey: 'posttrain.workbench.title', order: -30,
     visibility: 'contextual', when: context => Boolean((context.data as { session?: { id?: string } } | undefined)?.session?.id),

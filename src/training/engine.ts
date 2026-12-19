@@ -1,3 +1,5 @@
+import { assistLocale, type AssistLocale } from '../assist/locale.js'
+import { runCard, enqueueCard } from '../task-navigation.js'
 import {hasPlacement,validatePlacement,placementBody} from '../contracts/placement.js'
 import {readBatch,type RecipeProgress} from '../queries/read-batch.js'
 import {publicEvidence} from '../contracts/evidence.js'
@@ -8,12 +10,11 @@ import type { OwnedStore, BoundWakes } from '@agnes/extension-api'
 import {recipeMatchesAxes} from '../contracts/training-requirements.js'
 import { validateTrainingOptions } from '../contracts/training-options.js'
 import { object } from '../contracts/queries.js'
-import { artifactPage, digest, jobObservation, now, trainingResult, uuid, type RunRecord, type TrainingRecord, type TrainingSpec, type UploadRecord, type UploadSpec } from './contracts.js'
+import { trainingTerminal as terminal, artifactPage, digest, jobObservation, now, trainingResult, uuid, type RunRecord, type TrainingRecord, type TrainingSpec, type UploadRecord, type UploadSpec } from './contracts.js'
 import { isRequestError, type RequestApi } from './http.js'
 import { workloadObservation } from './observations.js'
 import { observeUpload } from './upload.js'
 
-const terminal = new Set(['succeeded', 'failed', 'cancelled', 'canceled'])
 const storeKey = (id: string) => `execution:${id}`
 const encode = (value: unknown) => JSON.parse(JSON.stringify(value))
 const errorCode = (error: unknown) => error && typeof error === 'object' && 'code' in error && typeof error.code === 'string' && /^[a-zA-Z][a-zA-Z0-9_]{0,79}$/.test(error.code)
@@ -58,7 +59,7 @@ export class TrainingEngine {
       this.store.set(storeKey(record.id), encode(record))
     })
   }
-  prepare(scope: string, spec: TrainingSpec, wakeBinding: string | null): TrainingRecord {
+  prepare(scope: string, spec: TrainingSpec, wakeBinding: string | null, locale?: AssistLocale): TrainingRecord {
     return this.store.transaction(() => {
       const specHash = digest(spec)
       const existing = this.list(scope).find(record => record.kind === 'training' && record.digest === specHash)
@@ -66,7 +67,7 @@ export class TrainingEngine {
       const record: TrainingRecord = { id: randomUUID(), kind: 'training', scope, revision: 0, digest: specHash, spec,
         createdAt: now(), updatedAt: now(), phase: 'prepared', lastError: null, remoteId: null, remoteState: null,
         observedAt: null, observation: null, artifacts: [], artifactsState: 'pending', result: null,
-        cancellation: 'none', resourceClosure: 'not-requested', observer: 'paused', wakeBinding, notification: 'none' }
+        cancellation: 'none', resourceClosure: 'not-requested', observer: 'paused', ...(locale ? {locale} : {}), wakeBinding, notification: 'none' }
       this.save(record); return record
     })
   }
@@ -236,8 +237,11 @@ export class TrainingEngine {
     if (!record.wakeBinding || !this.wakes || ['queued', 'delivered', 'refused'].includes(record.notification)) return
     record.notification = 'pending'; this.save(record)
     try {
-      const receipt = await this.wakes.enqueue({ target: { bindingId: record.wakeBinding }, idempotencyKey: `${record.id}:terminal`,
-        event: { name: 'posttrain.training.terminal', summary: `训练 ${record.id} 的平台状态为 ${record.remoteState}。请读取实际记录并更新右侧工作台；产物状态 ${record.artifactsState}，${record.resourceClosure === 'release-observed' ? '已观测到显卡释放，费用结算未确认' : '平台托管资源收尾仍待核对'}。`, data: { runId: record.id, state: record.remoteState, artifactsState: record.artifactsState } } })
+      const locale = assistLocale(record.locale)
+      const receipt = await enqueueCard(this.wakes, runCard(record, false), { target: { bindingId: record.wakeBinding }, idempotencyKey: `${record.id}:terminal`,
+        event: { name: 'posttrain.training.terminal', summary: locale === 'zh-CN' ? `训练 ${record.id} 的平台状态为 ${record.remoteState}。请读取实际记录并更新右侧工作台；产物状态 ${record.artifactsState}，${record.resourceClosure === 'release-observed' ? '已观测到显卡释放，费用结算未确认' : '平台托管资源收尾仍待核对'}。`
+          : `Training ${record.id}: ${record.remoteState}. Check the record and refresh the workbench. Artifacts: ${record.artifactsState}. ${record.resourceClosure === 'release-observed' ? 'GPU release observed, billing unconfirmed.' : 'Resource release unconfirmed.'}`,
+          data: { locale, runId: record.id, state: record.remoteState, artifactsState: record.artifactsState } } })
       record.notification = receipt.state
       this.save(record)
     } catch { /* Persisted outbox is retried with the same key, never by repeating a training submission. */ }

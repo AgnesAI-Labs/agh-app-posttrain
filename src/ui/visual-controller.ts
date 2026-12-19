@@ -1,9 +1,11 @@
+import {readSecret} from './facts.js'
 import {sameBinding} from './binding.js'
 import {assertTrainingDraft,assertPreparedTraining,type SubmissionState,type SubmissionPhase} from './training-submission.js'
 import {createReadPool} from './read-loading.js'
 import {canLaunchAssistance,handoffAcceptedTask,recoverAcceptedTask} from './assist.js'
 import {useLogin} from './login.js'
 import {operationMessage} from './operation-feedback.js'
+import {SampleError,sampleCheck,sampleMessage} from '../contracts/file-check.js'
 import {useCopy} from './locale.js'
 import {useEffect,useRef,useState} from 'react'
 import type {ClientContext} from '@agnes/web-client'
@@ -13,13 +15,16 @@ export type Row=Record<string,any>
 const unwrap=(v:any):any=>v?.output??v
 const clone=(v:any)=>JSON.parse(JSON.stringify(v))
 const approvalService='posttrain.ui.execute'
-type Recovery={taskId:string;ticketId:string;operationId:string;handoff?:boolean;needsReview?:boolean}
+type DownloadLink={id:string;file:string;url:string;expires:number;sent:boolean}
+const isArtifact=(operation:unknown)=>operation==='artifact-download'||operation==='artifact-sign'
+type Recovery={tool?:string;taskId:string;ticketId:string;operationId:string;handoff?:boolean;needsReview?:boolean}
 export function useVisualWorkspace({ctx,state,onSelect,refresh,workspaceId,onDirtyChange}: {ctx:ClientContext;state?:Row;workspaceId:string;onDirtyChange?(value:boolean):void;onSelect(id:string):void;refresh():void}) {
   const t=useCopy(ctx),connection=useLogin(ctx),assistAvailable=canLaunchAssistance(ctx)
   const [agentAssist,setAgentAssist]=useState(false),assistRef=useRef(false)
   const [trainingSubmission,setTrainingSubmission]=useState<SubmissionState>(),trainingAttempt=useRef<{live:boolean;phase:SubmissionPhase;operationId?:string}>(),recipeRead=useRef<string>()
   const trainingPhase=(phase:SubmissionPhase)=>{if(trainingAttempt.current?.live){trainingAttempt.current.phase=phase;setTrainingSubmission({phase,active:true})}}
   const workspaceFile=useRef(false)
+  const fileGeneration=useRef(0),filePreparing=useRef(false),[fileError,setFileError]=useState('')
   const pendingFile=useRef<File>(),[pickedFile,setPickedFile]=useState<File>()
   const [messageVars,setMessageVars]=useState<Record<string,string|number>>()
   const noticeOwner=useRef<string>(),[messageTaskId,setMessageTaskId]=useState<string>()
@@ -29,6 +34,15 @@ export function useVisualWorkspace({ctx,state,onSelect,refresh,workspaceId,onDir
   const identity=useRef({ready,loginEpoch,failed:connection.failed});identity.current={ready,loginEpoch,failed:connection.failed}
   const [recoverable,setRecoverable]=useState<Recovery[]>([]),resolved=useRef(new Set<string>()),replayed=useRef(new Set<string>())
   const [catalog,setCatalog]=useState<Row[]>([]),[catalogStatus,setCatalogStatus]=useState<'loading'|'ready'|'unavailable'>('loading'),[selected,setSelected]=useState(''),[tool,setTool]=useState('posttrain_plan'),[args,setArgs]=useState<Row>({action:'start'}),[revision,setRevision]=useState(0),[dirty,setDirty]=useState(false),[conflict,setConflict]=useState<Row|null>(null),[busy,setBusy]=useState(false),[message,setMessage]=useState(''),[lastResult,setLastResult]=useState<any>(null),[nativeApproval,setNativeApproval]=useState(false)
+  const [downloads,setDownloads]=useState<DownloadLink[]>([])
+  const dismissDownload=(id:string)=>setDownloads(rows=>rows.filter(row=>row.id!==id))
+  useEffect(()=>{
+    if(!downloads.length)return
+    const expires=Math.min(...downloads.map(row=>row.expires))
+    const timer=setTimeout(()=>setDownloads(rows=>rows.filter(row=>row.expires>Date.now())),Math.max(0,expires-Date.now()))
+    return()=>clearTimeout(timer)
+  },[downloads])
+  useEffect(()=>{setDownloads([])},[workspaceId,loginEpoch])
   const form=useRef<HTMLDivElement>(null),planRevision=useRef(state?.planRevision??0)
   const live=useRef(true), edit=useRef({selected,tool,args,revision,dirty});edit.current={selected,tool,args,revision,dirty}
   const busyRef=useRef(false), saveTimer=useRef<ReturnType<typeof setTimeout>>()
@@ -62,16 +76,16 @@ export function useVisualWorkspace({ctx,state,onSelect,refresh,workspaceId,onDir
     setRecoverable(rows=>keep?[...rows.filter(row=>row.operationId!==record.operationId),record]:rows.filter(row=>row.operationId!==record.operationId))
     if(!keep)resolved.current.add(record.operationId)
   }
-  async function finish(request:EffectRequest,initial:unknown,recovery?:Recovery,mode:'submit'|'background'|'manual'='submit',readOnly=false){
+  async function finish(request:EffectRequest,initial:unknown,recovery?:Recovery,mode:'submit'|'background'|'manual'='submit',readOnly=false,stillCurrent=valid){
     const background=mode==='background'
-    const receipt=await waitEffectReceipt(ctx,request,initial,{valid,replayed:replayed.current,resumeUnrecorded:mode==='manual',...(background?{maxReads:1}:{}),onApproved:()=>{if(request.service===approvalService&&trainingAttempt.current?.live){setNativeApproval(false);trainingPhase('submitting');setNotice('正在提交训练任务…')}},onWait:state=>{
+    const receipt=await waitEffectReceipt(ctx,request,initial,{valid:stillCurrent,replayed:replayed.current,resumeUnrecorded:mode==='manual',...(background?{maxReads:1}:{}),onApproved:()=>{if(request.service!==approvalService)return;setNativeApproval(false);if(trainingAttempt.current?.live){trainingPhase('submitting');setNotice('正在提交训练任务…')}else setNotice('操作处理中…')},onWait:state=>{
       if(readOnly)return
       if(state==='approval-required'){form.current?.closest('dialog')?.close();setNativeApproval(true)}
       else setNativeApproval(false)
       if(request.service===approvalService&&trainingAttempt.current?.live)trainingPhase(state==='approval-required'?'approval':'submitting')
       setNotice(state==='approval-required'?'等待原生审批；批准前不会执行。':'操作处理中…')
     }})
-    if(!valid())throw Error('CONSOLE_WORKSPACE_CHANGED')
+    if(!stillCurrent())throw Error('CONSOLE_WORKSPACE_CHANGED')
     // Directory/observation reads cannot submit cloud work or create an Agent handoff.
     // An unavailable read receipt belongs to the requesting section, never global write recovery.
     if(readOnly){
@@ -121,7 +135,7 @@ export function useVisualWorkspace({ctx,state,onSelect,refresh,workspaceId,onDir
           if('sessionId' in handoff&&typeof handoff.sessionId==='string')setAssistSession(handoff.sessionId)
         }else if(handoff.state==='refused'){
           resolve()
-          setNotice('任务已提交，但未能启动 Agent 会话。请勿重复提交任务。')
+          setNotice(handoff.code==='HANDOFF_TARGET_UNAVAILABLE'?'任务已提交，AGH 未能创建会话。请在任务详情中重试 Agent 协助，无需重新提交任务。':'任务已提交，但未能启动 Agent 会话。请勿重复提交任务。')
         }else{
           if(handoff.state==='unknown'&&recovery&&!recovery.needsReview)retain({...recovery,needsReview:true},true)
           setNotice('任务已提交，Agent 会话尚未确认。请核对原操作，勿重复提交任务。')
@@ -160,7 +174,7 @@ export function useVisualWorkspace({ctx,state,onSelect,refresh,workspaceId,onDir
     const request={service:bound.service,input:{ticketId:bound.ticketId},operationId:bound.operationId}
     if(action==='invoke' && name==='posttrain_project_read' && input.query==='list_training_recipes')recipeRead.current=operationId
     if(action==='invoke' && trainingAttempt.current?.live && ['posttrain_plan','posttrain_training_prepare','posttrain_training_submit'].includes(name))trainingAttempt.current.operationId=operationId
-    const recovery=request.service===approvalService?{taskId,ticketId:bound.ticketId,operationId:bound.operationId}:undefined
+    const recovery=request.service===approvalService?{taskId,tool:name,ticketId:bound.ticketId,operationId:bound.operationId}:undefined
     if(recovery){
       retain(recovery,true)
       form.current?.closest('dialog')?.close()
@@ -168,16 +182,28 @@ export function useVisualWorkspace({ctx,state,onSelect,refresh,workspaceId,onDir
     }
     await awaitConnection();if(!guard())throw Error('TRAINING_SUBMISSION_STOPPED')
     const initial=await ctx.profile.services.effect(request.service,request.input,{operationId:request.operationId})
-    return await finish(request,initial,recovery,'submit',name==='posttrain_project_read')
+    const localFileCheck=name==='posttrain_upload_prepare'||name==='posttrain_eval_prepare'
+    return await finish(request,initial,recovery,'submit',name==='posttrain_project_read',localFileCheck?guard:valid)
   }
   async function resume(recovery:Recovery,background=false){
     if(busyRef.current||!valid()||resolved.current.has(recovery.operationId))return
     busyRef.current=true;setBusy(true);noticeOwner.current=recovery.taskId
     try{
       const output=await finish({service:approvalService,input:{ticketId:recovery.ticketId},operationId:recovery.operationId},undefined,recovery,background?'background':'manual')
+      if(valid()&&recovery.tool==='posttrain_cloud_execute'&&isArtifact(output?.result?.structured?.operation)){
+        // Only resume the task bound to this pending approval. Never scan completed history.
+        const snapshot=unwrap(await ctx.profile.services.query('posttrain.console.read',{workspaceId,taskId:recovery.taskId}))
+        if(!valid())return
+        const task=snapshot.controls?.selectedTask
+        if(task?.id!==recovery.taskId||task.tool!=='posttrain_cloud_prepare'||!task.canExecute)throw Error('产物请求已变更，请重新选择文件。')
+        await deliverDownload(task.run,task.args?.request,output.result.structured)
+        return
+      }
       if(valid()&&!output?.assistancePending){const result=output?.result??output,value=result?.structured??result;setLastResult(result);if(recovery.taskId===edit.current.selected&&edit.current.tool==='posttrain_training_prepare'&&(value?.remoteId||['accepted','pending','queued','running','starting','succeeded','completed'].includes(value?.phase)||output?.assistance?.id))setTrainingSubmission({phase:'submitting',active:false,outcome:'accepted'});if(!output?.assistance)setNotice('原操作已完成。')}
     }catch(error){
-      if(valid()&&recovery.taskId===edit.current.selected&&edit.current.tool==='posttrain_training_prepare'&&error instanceof Error&&(error.message.includes('被拒绝')||error.message==='原生审批已结束；未执行操作。'))setTrainingSubmission({phase:'approval',active:false,outcome:'stopped',reason:error.message})
+      const ended=error instanceof Error&&(error.message==='操作被拒绝；当前输入仍保留。'||error.message==='原生审批已结束；未执行操作。')
+      if(background&&ended&&recovery.tool==='posttrain_training_submit'&&recovery.taskId!==edit.current.selected)return
+      if(valid()&&ended&&recovery.taskId===edit.current.selected&&edit.current.tool==='posttrain_training_prepare')setTrainingSubmission({phase:'approval',active:false,outcome:'stopped',reason:error.message})
       if(valid()&&error instanceof Error&&error.message==='UI_APPROVAL_STATE_UNAVAILABLE'&&!recovery.needsReview)retain({...recovery,needsReview:true},true)
       report(error)
     }finally{busyRef.current=false;if(mountedHere())setBusy(false);if(valid()&&!background)refresh()}
@@ -193,18 +219,20 @@ export function useVisualWorkspace({ctx,state,onSelect,refresh,workspaceId,onDir
     if(loginEpoch&&!identity.current.failed&&valid()&&!busyRef.current)void recheck.current?.()
   },[ctx,ready,binding,connection.failed,loginEpoch,catalogStatus,state])
   function report(error:any){if(valid())setNotice(['POSTTRAIN_REVISION_CONFLICT','UI_REVISION_CONFLICT','TRAINING_CONFIGURATION_CHANGED'].includes(error?.message)?'草案记录已更新，当前输入已保留。请重新校验后提交；这不表示模型或配方不匹配。':error?.message==='UI_APPROVAL_STATE_UNAVAILABLE'?'审批状态暂时无法核对，已停止自动重试。请点击“继续核对原审批”查看原请求。':String(error?.message??error).includes('REVISION')?'请求状态已变化，请重新检查本次配置。':String(error?.message??'操作未完成，请核对原记录。'))}
-  async function save() {
+  async function save(current:()=>boolean=valid) {
     if(busyRef.current||conflict||catalogStatus!=='ready')return false
     if(!edit.current.dirty)return true
     busyRef.current=true;setBusy(true);clearTimeout(saveTimer.current)
     if(form.current?.querySelector(':invalid')){busyRef.current=false;setBusy(false);setNotice('字段格式不正确，请先修正。');return}
     const saved=clone(edit.current.args)
-    try{const output=await command('save',edit.current.tool,saved);if(!valid())return;const row=output.task;if(row){setRevision(row.revision);onSelect(row.id);if(output.planRevision)planRevision.current=output.planRevision;if(JSON.stringify(edit.current.args)===JSON.stringify(saved)){edit.current={...edit.current,revision:row.revision,dirty:false};setDirty(false)}}setNotice('');return true}
-    catch(error){report(error);refresh();return false}finally{busyRef.current=false;if(valid())setBusy(false)}
+    try{const output=await command('save',edit.current.tool,saved,edit.current.revision,undefined,current);if(!current())return;const row=output.task;if(row){setRevision(row.revision);onSelect(row.id);if(output.planRevision)planRevision.current=output.planRevision;if(JSON.stringify(edit.current.args)===JSON.stringify(saved)){edit.current={...edit.current,revision:row.revision,dirty:false};setDirty(false)}}setNotice('');return true}
+    catch(error){if(current()){if(filePreparing.current)setFileError('请核对文件及必填项后重试。');else report(error);refresh()}return false}finally{if(current()){busyRef.current=false;setBusy(false)}}
   }
   // No autosave: ordinary edits, navigation and refresh create no request or workflow record.
   function change(next:Row){
     if(trainingAttempt.current?.live)return
+    setFileError('')
+    if(lastResult?.isError)setLastResult(undefined)
     setTrainingSubmission(undefined)
     const oldProject=edit.current.args.projectId??edit.current.args.request?.projectId, newProject=next.projectId??next.request?.projectId
     if(oldProject!==newProject){const fields=next.request??next;for(const key of ['site','gpuModel','gpuCount','preferredGpuModels','leaseId','modelId','modelVersionId','datasetId','recipeId','recipeSourceId','deploymentRunId','benchmarkRunId','deploymentId','benchmarkVersionId','trainingRunId','leaseRunId','trainingObjective','updateMethod','method','trainingOptions'])delete fields[key]}
@@ -214,7 +242,7 @@ export function useVisualWorkspace({ctx,state,onSelect,refresh,workspaceId,onDir
     if(busyRef.current)return false
     setTrainingSubmission(undefined)
     const id=crypto.randomUUID(), next=initial??(operation?{request:{operation}}:name==='posttrain_plan'?{action:'start'}:{})
-    workspaceFile.current=false;assistRef.current=false;setAgentAssist(false)
+    setFileError('');workspaceFile.current=false;assistRef.current=false;setAgentAssist(false)
     edit.current={selected:id,tool:name,args:next,revision:0,dirty:true}
     setSelected(id);setTool(name);setArgs(next);setRevision(0);setConflict(null);setDirty(true);setLastResult(null);setNotice('');pendingFile.current=undefined;setPickedFile(undefined);return true
   }
@@ -230,10 +258,106 @@ export function useVisualWorkspace({ctx,state,onSelect,refresh,workspaceId,onDir
   async function invoke(name=tool,input=args){
     if(form.current?.querySelector(':invalid')){setNotice('字段格式不正确，请先修正。');return}
     if(busyRef.current||conflict)return
-    if(pendingFile.current){const file=pendingFile.current;await materializeFile(file);if(pendingFile.current)return;input=edit.current.args}
-    if(edit.current.dirty&&!await save())return
-    busyRef.current=true;setBusy(true);setNotice('正在准备操作…')
-    try{if(name==='posttrain_plan'){const snapshot=unwrap(await ctx.profile.services.query('posttrain.console.read',{workspaceId,taskId:edit.current.selected}));if(!valid())throw Error('CONSOLE_WORKSPACE_CHANGED');const plan=snapshot.controls?.plan,row=snapshot.controls?.selectedTask;if(!row||row.id!==edit.current.selected||row.tool!==name)throw Error('TRAINING_CONFIGURATION_CHANGED');if(plan){assertTrainingDraft(plan,input);planRevision.current=plan.revision}edit.current={...edit.current,revision:row.revision};setRevision(row.revision);input={...input,action:plan?(input.action==='start'?'update':input.action):'start',...(plan?{expectedRevision:plan.revision}:{})}}const output=await command('invoke',name,input);if(valid()){if(output.result?.structured?.revision&&name==='posttrain_plan')planRevision.current=output.result.structured.revision;setLastResult(output.result??output);if(!output.assistance&&!output.assistancePending)setNotice(operationMessage(name,output.result??output));return output.result??output}}catch(error){report(error)}finally{busyRef.current=false;if(mountedHere())setBusy(false);if(valid())refresh()}
+    const fileFlow=name==='posttrain_upload_prepare'||name==='posttrain_eval_prepare'
+    const generation=fileGeneration.current
+    const current=()=>valid()&&(!fileFlow||fileGeneration.current===generation)
+    if(fileFlow){
+      if((name==='posttrain_eval_prepare'||input.purpose==='evaluation')&&input.inputFormat!=='benchmark-cases-v1'){
+        setFileError('请重新选择标准评测用例文件。')
+        return
+      }
+      if(workspaceFile.current?(!input.path?.trim()||input.path.startsWith('posttrain-file://')):!pickedFile){
+        setFileError(workspaceFile.current?'请填写工作区文件路径。':'请先选择本地文件。')
+        return
+      }
+      filePreparing.current=true
+      setFileError('')
+    }
+    try{
+      if(fileFlow&&pendingFile.current){
+        await materializeFile(pendingFile.current,current)
+        if(!current()||pendingFile.current)return
+        input=edit.current.args
+      }
+      if(edit.current.dirty&&!await save(current))return
+      if(!current())return
+      busyRef.current=true;setBusy(true);setNotice('正在准备操作…')
+      if(name==='posttrain_plan'){const snapshot=unwrap(await ctx.profile.services.query('posttrain.console.read',{workspaceId,taskId:edit.current.selected}));if(!valid())throw Error('CONSOLE_WORKSPACE_CHANGED');const plan=snapshot.controls?.plan,row=snapshot.controls?.selectedTask;if(!row||row.id!==edit.current.selected||row.tool!==name)throw Error('TRAINING_CONFIGURATION_CHANGED');if(plan){assertTrainingDraft(plan,input);planRevision.current=plan.revision}edit.current={...edit.current,revision:row.revision};setRevision(row.revision);input={...input,action:plan?(input.action==='start'?'update':input.action):'start',...(plan?{expectedRevision:plan.revision}:{})}}const output=await command('invoke',name,input,edit.current.revision,undefined,current);if(current()){
+      if(fileFlow&&output.result?.isError){
+        setNotice('');setFileError(output.result.structured?.reason||({BENCHMARK_CASES_INVALID:'请核对题集格式和必填字段，标准用例需要唯一 caseId、prompt 和 answer。',EVAL_CASE_COUNT_MISMATCH:'题目数量与预期不符，请核对预期题数。'} as Row)[output.result.error]||'文件检查未完成，请核对路径、格式和读取权限。')
+        return
+      }
+      if(output.result?.structured?.revision&&name==='posttrain_plan')planRevision.current=output.result.structured.revision;setLastResult(output.result??output);if(!output.assistance&&!output.assistancePending)setNotice(operationMessage(name,output.result??output));return output.result??output}
+    }catch(error){
+      if(current()&&fileFlow){setNotice('');setFileError(error instanceof Error&&error.message==='UI_INPUT_INVALID'?'请核对文件及必填项后重试。':'文件检查未完成，请核对路径、格式和读取权限。')}
+      else if(current())report(error)
+    }finally{
+      if(!fileFlow||generation===fileGeneration.current){
+        if(fileFlow)filePreparing.current=false
+        busyRef.current=false
+        if(mountedHere())setBusy(false)
+        if(valid())refresh()
+      }
+    }
+  }
+  // Both approval paths hand the signed URL directly to the browser. Rendering is
+  // only for feedback and manual fallback, never a trigger for file transfer.
+  async function deliverDownload(run:Row,request:Row,result:Row){
+    if(!valid())return
+    if(!run?.runId||!run.specDigest||!request?.artifactId||!isArtifact(request.operation)||
+      result?.runId!==run.runId||result.specDigest!==run.specDigest||result.operation!==request.operation||
+      Object.entries(request).some(([key,value])=>result.review?.[key]!==value))
+      throw Error('产物请求已变更，请重新选择文件。')
+    const ref=result.observation?.receiptRef
+    if(result.phase!=='succeeded'||typeof ref!=='string'||!ref)throw Error('未获得下载链接，请重新选择产物。')
+    setNotice('审批已通过，正在获取下载链接…')
+    let link
+    try{
+      link=await readSecret(ctx,workspaceId,ref,valid)
+      if(!valid()||!link)return
+      if(link.kind!=='download'||new URL(link.text).protocol!=='https:'||link.expires<=Date.now())throw Error('INVALID_DOWNLOAD')
+    }catch{throw Error('无法获取下载链接，请重新选择产物。')}
+    const anchor=document.createElement('a')
+    anchor.href=link.text
+    anchor.download=''
+    anchor.rel='noopener noreferrer'
+    let sent=false
+    try{anchor.click();sent=true}catch{/* A real user click can still start the transfer. */}
+    const entry={id:run.runId,file:request.artifactId,url:link.text,expires:Math.min(link.expires,Date.now()+300000),sent}
+    setDownloads(rows=>[...rows.filter(row=>row.id!==entry.id),entry])
+    setNotice('')
+  }
+  function downloadArtifact(request:Row){
+    const tool='posttrain_cloud_prepare',args={request,newAttempt:true}
+    if(!isArtifact(request.operation)||!request.artifactId||
+      !valid()||conflict||busyRef.current||!catalog.some(q=>q.name==='posttrain_cloud_execute'&&q.approval))return false
+    if(!choose(tool,request.operation,args))return false
+    void dispatchDownload(edit.current.selected,tool,args)
+    return true
+  }
+  async function dispatchDownload(id:string,tool:string,args:Row){
+    const request=args.request
+    const current=()=>valid()&&edit.current.selected===id
+    busyRef.current=true;setBusy(true);noticeOwner.current=id;setNotice('正在准备下载…')
+    try{
+      const prepared=await command('invoke',tool,args,0,{taskId:id,revision:0},current)
+      const frozen=prepared.result?.structured
+      if(!current())return
+      if(!frozen||frozen.phase!=='prepared'||!frozen.runId||!frozen.specDigest||
+        Object.entries(request).some(([key,value])=>frozen.review?.[key]!==value))throw Error('无法准备下载，请检查产物和访问权限。')
+      const snapshot=unwrap(await ctx.profile.services.query('posttrain.console.read',{workspaceId,taskId:id}))
+      const row=snapshot.controls?.selectedTask
+      if(!current())return
+      if(row?.id!==id||row.tool!==tool||!row.canExecute||row.run?.phase!=='prepared'||
+        row.run.runId!==frozen.runId||row.run.specDigest!==frozen.specDigest)throw Error('产物请求已变更，请重新选择文件。')
+      setRevision(row.revision);setDirty(false);onSelect(id)
+      edit.current={...edit.current,revision:row.revision,dirty:false}
+      const output=await command('invoke','posttrain_cloud_execute',{runId:frozen.runId,specDigest:frozen.specDigest},
+        row.revision,{taskId:id,revision:row.revision},current)
+      if(!current())return
+      await deliverDownload(frozen,request,output.result?.structured)
+    }catch(error){if(current())report(error)}
+    finally{busyRef.current=false;if(mountedHere())setBusy(false);if(valid())refresh()}
   }
   function cancelTraining(){
     const attempt=trainingAttempt.current
@@ -311,27 +435,63 @@ export function useVisualWorkspace({ctx,state,onSelect,refresh,workspaceId,onDir
     busyRef.current=true;setBusy(true)
     try{const output=await command('invoke',name,input,0,target);if(valid()){setLastResult(output.result??output);setNotice(output.result?.isError?'未完成，请查看原因。':'记录已更新。')}}catch(error){report(error)}finally{busyRef.current=false;if(valid())setBusy(false);refresh()}
   }
-  function clearFile(){pendingFile.current=undefined;setPickedFile(undefined)}
-  function fileSelected(file:File){
-    if(!file.size||file.size>2*1024*1024){setNotice('请选择不超过 2 MiB 的非空文件。');return}
-    pendingFile.current=file;setPickedFile(file);setDirty(true);edit.current={...edit.current,dirty:true}
-    if(edit.current.tool==='posttrain_eval_prepare'){const base=file.name.replace(/\.[^.]+$/,'');change({...edit.current.args,name:edit.current.args.name||base.slice(0,128),inputFormat:edit.current.args.inputFormat??'alpaca-sft-v1'})}
+  function closeFileForm(){
+    // Only local ingestion and preparation are invalidated. Never discard an approval or cloud receipt.
+    fileGeneration.current++
+    if(filePreparing.current){filePreparing.current=false;busyRef.current=false;setBusy(false)}
+    if(!busyRef.current)setNotice('')
+    clearFile()
   }
-  async function materializeFile(file:File){
+  function clearFile(){pendingFile.current=undefined;setPickedFile(undefined);setFileError('')}
+  function fileSelected(file:File){
+    clearFile();setNotice('');if(lastResult?.isError)setLastResult(undefined)
+    const {path:oldPath,...rest}=edit.current.args
+    if(oldPath)change(rest)
+    if(!file.size||file.size>2*1024*1024){setFileError('请选择不超过 2 MiB 的非空文件。');return}
+    if(!/\.jsonl?$/i.test(file.name)){setFileError('请选择 JSON 或 JSONL 文件。');return}
+    pendingFile.current=file;setPickedFile(file);setDirty(true);edit.current={...edit.current,dirty:true}
+    if(edit.current.tool==='posttrain_eval_prepare'){const base=file.name.replace(/\.[^.]+$/,'');change({...edit.current.args,name:edit.current.args.name||base.slice(0,128),inputFormat:'benchmark-cases-v1'})}
+  }
+  async function materializeFile(file:File,isCurrent:()=>boolean){
     if(busyRef.current)return;busyRef.current=true;setBusy(true)
     try{
       if(!file.size||file.size>2*1024*1024)throw Error('请选择不超过 2 MiB 的非空文件。')
       const bytes=new Uint8Array(await file.arrayBuffer()),sha256=[...new Uint8Array(await crypto.subtle.digest('SHA-256',bytes))].map(v=>v.toString(16).padStart(2,'0')).join(''),fileId=crypto.randomUUID()
       let path:string|undefined
-      for(let offset=0;offset<bytes.length;offset+=256*1024){if(!valid())throw Error('CONSOLE_WORKSPACE_CHANGED');const part=bytes.subarray(offset,offset+256*1024);let text='';for(let n=0;n<part.length;n+=8192)text+=String.fromCharCode(...part.subarray(n,n+8192));const result=unwrap(await localEffect('posttrain.console.ingest',{workspaceId,fileId,name:file.name,size:file.size,sha256,offset,data:btoa(text)},{operationId:crypto.randomUUID()}));if(result.error)throw Error(result.error);path=result.path;setNotice('本地文件已接收 {received} / {total} B；尚未上传平台。',{received:result.received,total:result.total})}
-      if(valid()&&path){pendingFile.current=undefined;const current=edit.current.args,base=file.name.replace(/\.[^.]+$/,'');change(tool==='posttrain_cloud_prepare'?{...current,request:{...current.request,path}}:{...current,path,...(tool==='posttrain_eval_prepare'?{name:current.name||base.slice(0,128)}:{}),...(tool==='posttrain_eval_prepare'&&!current.benchmarkId?{benchmarkId:base.toLowerCase().replace(/[^a-z0-9._-]/g,'-').replace(/^[^a-z0-9]+/,'').slice(0,55)||'local-'+fileId.slice(0,8)}:{})})}
-    }catch(error){report(error)}finally{busyRef.current=false;if(valid())setBusy(false)}
+      const input=edit.current.args
+      const samples=sampleCheck(tool==='posttrain_upload_prepare'&&input.purpose!=='evaluation')
+      samples.feed(bytes);samples.finish()
+      for(let offset=0;offset<bytes.length;offset+=256*1024){if(!isCurrent())throw Error('CONSOLE_WORKSPACE_CHANGED');const part=bytes.subarray(offset,offset+256*1024);let text='';for(let n=0;n<part.length;n+=8192)text+=String.fromCharCode(...part.subarray(n,n+8192));const result=unwrap(await localEffect('posttrain.console.ingest',{workspaceId,fileId,name:file.name,size:file.size,sha256,offset,data:btoa(text)},{operationId:crypto.randomUUID()}));if(!isCurrent())return;if(result.error)throw Error(result.error);path=result.path;setNotice('本地文件已接收 {received} / {total} B；尚未上传平台。',{received:result.received,total:result.total})}
+      if(isCurrent()&&path){pendingFile.current=undefined;const current=edit.current.args,base=file.name.replace(/\.[^.]+$/,'');change(tool==='posttrain_cloud_prepare'?{...current,request:{...current.request,path}}:{...current,path,...(tool==='posttrain_eval_prepare'?{name:current.name||base.slice(0,128)}:{}),...(tool==='posttrain_eval_prepare'&&!current.benchmarkId?{benchmarkId:base.toLowerCase().replace(/[^a-z0-9._-]/g,'-').replace(/^[^a-z0-9]+/,'').slice(0,55)||'local-'+fileId.slice(0,8)}:{})})}
+    }catch(error){if(isCurrent()){setNotice('');setFileError(error instanceof SampleError?sampleMessage(error):'文件检查未完成，请核对路径、格式和读取权限。')}}finally{if(isCurrent()){busyRef.current=false;setBusy(false)}}
   }
   function resolveConflict(useLatest:boolean){if(!conflict)return;if(useLatest){setArgs(clone(conflict.args));setDirty(false);edit.current={...edit.current,args:clone(conflict.args),dirty:false,revision:conflict.revision}}else{setDirty(true);edit.current={...edit.current,revision:conflict.revision}}setRevision(conflict.revision);setConflict(null)}
   async function readQuery(query:string,input:Row={}){
     const output=await command('invoke','posttrain_project_read',{query,args:input},0,{taskId:crypto.randomUUID(),revision:0})
     const result=output.result??output;if(result.isError)throw Error(result.structured?.code??'QUERY_UNAVAILABLE')
     return result.structured??JSON.parse(result.content.filter((v:Row)=>v.type==='text').map((v:Row)=>v.text).join('\n'))
+  }
+  async function retryAssistance(row:Row){
+    if(busyRef.current||!valid()||!loginEpoch||!ctx.profile.handoffs||!row.assistanceId)return
+    busyRef.current=true;setBusy(true);noticeOwner.current=undefined
+    setNotice('正在核对 Agent 会话…')
+    try{
+      const previous=await ctx.profile.handoffs.readOperation('assist',row.assistanceId)
+      if(!valid())return
+      let id=row.assistanceId
+      if(previous.state==='refused'&&!previous.sessionId&&['HANDOFF_TARGET_UNAVAILABLE','HANDOFF_NOT_FOUND','HANDOFF_PREPARATION_REFUSED'].includes(previous.code??'')){
+        const renewed=unwrap(await localEffect('posttrain.assist.retry',{workspaceId,assistanceId:id,loginEpoch},{operationId:crypto.randomUUID()}))
+        if(!valid()||!renewed?.id)throw Error('ASSIST_UNAVAILABLE')
+        id=renewed.id
+      }
+      const receipt=await handoffAcceptedTask(ctx,workspaceId,{id,launchProtocol:'host-v1'},valid)
+      if(!valid())return
+      if(receipt.state==='completed'){
+        setNotice('任务已提交，Agent 会话已创建，可从 AGH 侧边栏进入。')
+        if(receipt.sessionId)setAssistSession(receipt.sessionId)
+      }else setNotice(receipt.state==='refused'?'任务已提交，但未能启动 Agent 会话。请勿重复提交任务。':'任务已提交，Agent 会话尚未确认。请核对原操作，勿重复提交任务。')
+    }catch{if(valid())setNotice('无法确认 Agent 会话，请检查当前账号的任务访问权限后重试。')}
+    finally{busyRef.current=false;if(mountedHere())setBusy(false);if(valid())refresh()}
   }
   async function configureAssist(enabled:boolean){
     if(busyRef.current)return
@@ -346,6 +506,6 @@ export function useVisualWorkspace({ctx,state,onSelect,refresh,workspaceId,onDir
   }
   const pending=[...pendingById.values()]
   const retrying=(id?:string)=>!!id&&!!state?.pending?.some((row:Row)=>row.operationId===id&&row.retryingRecipe===true)
-  return {messageTaskId,assistSession,recipeReadRetrying:retrying(recipeRead.current),trainingSubmission:trainingSubmission?.active?{...trainingSubmission,paused:connection.failed,retryingRecipe:retrying(trainingAttempt.current?.operationId)}:trainingSubmission,submitTraining,cancelTraining,connectionFailed:connection.failed,reconnect:connection.refresh,assistAvailable,agentAssist,configureAssist,nativeApproval,pickedFile,readQuery,catalog,catalogStatus,selected,tool,args,revision,planRevision:planRevision.current,dirty,conflict,busy:busy||connection.failed,message:t(message,messageVars),lastResult,form,pending,
-    change,save,invoke,start,loadTask,launch,refreshOptions,recordAction,fileSelected,clearFile,useWorkspaceFile:(value:boolean)=>{workspaceFile.current=value},resume,recover:()=>void recheck.current?.(),resolveConflict}
+  return {clearNotice:()=>{if(!busyRef.current)setNotice('')},retryAssistance,downloadArtifact,downloads,dismissDownload,messageTaskId,assistSession,recipeReadRetrying:retrying(recipeRead.current),trainingSubmission:trainingSubmission?.active?{...trainingSubmission,paused:connection.failed,retryingRecipe:retrying(trainingAttempt.current?.operationId)}:trainingSubmission,submitTraining,cancelTraining,connectionFailed:connection.failed,reconnect:connection.refresh,assistAvailable,agentAssist,configureAssist,nativeApproval,pickedFile,readQuery,catalog,catalogStatus,selected,tool,args,revision,planRevision:planRevision.current,dirty,conflict,busy:busy||connection.failed,message:t(message,messageVars),lastResult,form,pending,
+    change,save,invoke,start,loadTask,launch,refreshOptions,recordAction,fileSelected,clearFile,fileError,closeFileForm,useWorkspaceFile:(value:boolean)=>{workspaceFile.current=value},resume,recover:()=>void recheck.current?.(),resolveConflict}
 }

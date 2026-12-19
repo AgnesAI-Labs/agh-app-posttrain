@@ -1,4 +1,4 @@
-export type LoginStatus={state:string;authenticated:boolean;persistence?:'memory';busy?:boolean;message?:string|null;epoch?:string|null}
+export type LoginStatus={state:string;authenticated:boolean;subject?:string|null;persistence?:'memory';busy?:boolean;message?:string|null;epoch?:string|null}
 type Snapshot={status:LoginStatus|undefined;failed:boolean}
 type Timer=ReturnType<typeof setTimeout>
 /** Transport failures never establish logout. Only an authoritative status reply may revoke the UI login. */
@@ -25,6 +25,12 @@ export function createLoginMonitor(read:()=>Promise<unknown>,options:{delay?:num
  }
  return {
   getSnapshot:()=>snapshot,refresh:()=>void refresh(),
-  subscribe(listener:()=>void){listeners.add(listener);if(listeners.size===1)void refresh();return()=>{listeners.delete(listener);if(!listeners.size){epoch++;clear(timer);timer=undefined;for(const deadline of pending.values())clear(deadline);pending.clear()}}},
+  // Immediately retire the old view, even if a status poll is still in flight.
+  accept(status:LoginStatus){
+   if(!listeners.size)return
+   if(typeof status?.authenticated!=='boolean'||!status.state||status.authenticated&&!status.epoch){void refresh();return}
+   latest=++sequence;failures=0;publish({status,failed:false});schedule(options.delay??2000)
+  },
+  subscribe(listener:()=>void){listeners.add(listener);if(listeners.size===1)void refresh();return()=>{listeners.delete(listener);if(!listeners.size){epoch++;snapshot={status:undefined,failed:false};clear(timer);timer=undefined;for(const deadline of pending.values())clear(deadline);pending.clear()}}},
  }
 }

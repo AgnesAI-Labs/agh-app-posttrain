@@ -5,6 +5,7 @@ import { keyFor,read as readPlan } from '../planning/state.js'
 import { evalRecords } from '../eval-benchmark.js'
 import type { RunRecord } from '../training/contracts.js'
 import { requireConsole } from '../operations/console.js'
+import { consoleActor } from '../operations/console.js'
 import { pendingUi, type UiRuntime } from './actions.js'
 import { workspaceState, hashValue } from '../operations/workspace.js'
 import { isRetiredCloudOperation, type CloudRecord } from '../cloud/contracts.js'
@@ -25,12 +26,21 @@ export function workbenchReadService(getRuntime: () => Promise<Partial<Pick<UiRu
       context.signal.throwIfAborted()
       const stateContext = { store: context.store, ...(workspace?{operationScope:workspace.scope}:{session:{key:sessionId,lane:'main'}}),workbenchTaskId:taskId }
       let pending:any[]=[]
+      const unstarted=new Map<string,string>()
       const facts: WorkbenchFacts = { benchmarks: evalRecords(stateContext) }
       try {
         const runtime = await getRuntime(), scope = keyFor(stateContext)
         const loginEpoch=workspace?runtime.auth?.require().epoch:undefined
-        if(runtime.uiStore&&(!workspace||loginEpoch))pending=pendingUi({uiStore:runtime.uiStore,assist:runtime.assist},scope,context,workspace&&loginEpoch?{id:workspace.id,loginEpoch}:undefined)
         facts.executions = runtime.training.list(scope); facts.cloud = runtime.cloud.list(scope)
+        if(runtime.uiStore&&(!workspace||loginEpoch)){
+          const accepted=new Set(facts.executions.filter(r=>r.kind==='training'&&r.remoteId).map(r=>r.id))
+          pending=pendingUi({uiStore:runtime.uiStore,assist:runtime.assist},scope,context,workspace&&loginEpoch?{id:workspace.id,loginEpoch}:undefined,accepted)
+        }
+        if(workspace&&runtime.assist&&context.actor.role!=='extension'){
+          for(const row of runtime.assist.list(scope,consoleActor(context))){
+            if(row.workspaceId===workspace.id&&row.launchProtocol==='host-v1'&&row.state==='awaiting-session'&&row.launchPending&&!row.sessionId)unstarted.set(row.runId,row.id)
+          }
+        }
       } catch { context.signal.throwIfAborted() }
       context.signal.throwIfAborted()
       const controls = workspaceState(stateContext),plan=readPlan(stateContext)
@@ -38,13 +48,17 @@ export function workbenchReadService(getRuntime: () => Promise<Partial<Pick<UiRu
       const catalogs: any[] = []; let cursor: string | undefined
       do { const page=context.store.scan({prefix:`ui-catalog:${hashValue(keyFor(stateContext))}:`,limit:128,...(cursor?{cursor}:{})}); catalogs.push(...page.rows.map(r=>r.value));cursor=page.nextCursor } while(cursor)
       const result=readWorkbench(stateContext, facts)
-      const refs={training:(facts.executions??[]).map(r=>({runId:r.id,phase:r.phase,kind:r.kind,specDigest:r.digest,name:r.kind==='training'?r.spec.modelName:r.spec.name,projectId:r.spec.projectId,remoteId:r.remoteId,...trainingOutputReference(r),...(r.kind==='upload'?{datasetId:r.dataset?.id,samples:r.dataset?.samples,format:r.dataset?.format}:{}),createdAt:r.createdAt,observedAt: "observedAt" in r ? r.observedAt : null,updatedAt:r.updatedAt,datasetName:r.kind==='training'?r.spec.datasetName:undefined,platformDefaults:r.kind==='training'?!Object.keys(r.spec.trainingOptions??{}).length:true})).slice(-64),cloud:(facts.cloud??[]).map(r=>({runId:r.id,phase:r.phase,operation:r.input.operation,retired:isRetiredCloudOperation(r.input.operation),projectId:r.input.projectId,remoteId:r.remoteId,createdAt:r.createdAt,observedAt: "observedAt" in r ? r.observedAt : null,updatedAt:r.updatedAt,modelVersionId:r.modelVersionId,name:r.input.name??r.input.operation,benchmarkImportId:r.benchmarkImportId,specDigest:r.digest,completedCases:r.observation?.completedCases,totalCases:r.observation?.totalCases})).slice(-64),benchmarks:(facts.benchmarks??[]).map(r=>({runId:r.id,phase:r.phase,name:r.name,createdAt:r.createdAt,updatedAt:r.updatedAt,caseCount:r.caseCount,specDigest:r.digest})).slice(-64)}
+      const refs={training:(facts.executions??[]).map(r=>({runId:r.id,phase:r.phase,kind:r.kind,specDigest:r.digest,name:r.kind==='training'?r.spec.modelName:r.spec.name,projectId:r.spec.projectId,remoteId:r.remoteId,...trainingOutputReference(r),...(r.kind==='training'?{inputModelId:r.spec.modelId,datasetVersionId:r.spec.datasetId,recipeId:r.spec.recipeId}:{}),...(r.kind==='upload'?{datasetId:r.dataset?.id,samples:r.dataset?.samples,format:r.dataset?.format??r.spec.format,purpose:r.spec.purpose,size:r.spec.size}:{}),createdAt:r.createdAt,observedAt: "observedAt" in r ? r.observedAt : null,updatedAt:r.updatedAt,datasetName:r.kind==='training'?r.spec.datasetName:undefined,platformDefaults:r.kind==='training'?!Object.keys(r.spec.trainingOptions??{}).length:true})).slice(-64),cloud:(facts.cloud??[]).map(r=>({runId:r.id,phase:r.phase,operation:r.input.operation,retired:isRetiredCloudOperation(r.input.operation),projectId:r.input.projectId,remoteId:r.remoteId,createdAt:r.createdAt,observedAt: "observedAt" in r ? r.observedAt : null,updatedAt:r.updatedAt,modelVersionId:r.modelVersionId,name:r.input.name??r.input.operation,...(r.input.operation==='freeze-benchmark'&&typeof r.input.scorer==='string'?{scorer:r.input.scorer}:{}),benchmarkImportId:r.benchmarkImportId,specDigest:r.digest,completedCases:r.observation?.completedCases,totalCases:r.observation?.totalCases})).slice(-64),benchmarks:(facts.benchmarks??[]).map(r=>({runId:r.id,phase:r.phase,name:r.name,createdAt:r.createdAt,updatedAt:r.updatedAt,caseCount:r.caseCount,specDigest:r.digest})).slice(-64)}
+      for(const ref of [...refs.training,...refs.cloud]){
+        const assistanceId=unstarted.get(ref.runId)
+        if(assistanceId&&ref.remoteId)Object.assign(ref,{assistanceId})
+      }
       for(const task of [...controls.tasks,...(controls.selectedTask?[controls.selectedTask]:[])]){if(task.run){const current=[...refs.training,...refs.cloud,...refs.benchmarks].find(ref=>ref.runId===task.run?.runId);if(current){task.run={...task.run,phase:current.phase};if("retired" in current&&current.retired&&"canExecute" in task)task.canExecute=false}}}
       const requested=(input as any).runId
       const found=requested?[...(facts.executions??[]),...(facts.cloud??[]),...(facts.benchmarks??[])].find(r=>r.id===requested):undefined
       const detail=found?consoleRecord(found):null
       const available:any[]=[];let budget=Math.max(0,185000-Buffer.byteLength(JSON.stringify({...result,controls:{...controls,plan:planSummary,refs,pending,detail}}))); for(const entry of catalogs.sort((a,b)=>String(b.observedAt).localeCompare(String(a.observedAt)))){const size=Buffer.byteLength(JSON.stringify(entry));if(size<=budget){available.push(entry);budget-=size}if(available.length>=24)break}
-      return JSON.parse(JSON.stringify({...result,revision:hashValue([result.revision,controls.revision,controls.selectedTask?.id,refs,available,pending,detail]),controls:{...controls,plan:planSummary,catalogs:available,refs,pending,detail,...(workspace?{workspaceId:workspace.id}:{})}}))
+      return JSON.parse(JSON.stringify({...result,revision:hashValue([result.revision,controls.revision,controls.selectedTask?.id,refs,available,pending,detail,workspace?.lastProjectId??null]),controls:{...controls,plan:planSummary,catalogs:available,refs,pending,detail,...(workspace?{workspaceId:workspace.id,lastProjectId:workspace.lastProjectId}:{})}}))
     },
   }
 }

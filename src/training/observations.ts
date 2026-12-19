@@ -6,7 +6,7 @@ import { projection } from '../cloud/contracts.js'
 import type { RequestApi } from './http.js'
 export async function workloadObservation(api: RequestApi, project: string, kind: 'training' | 'deployment' | 'evaluation' | 'dataset-upload' | 'model-import' | 'benchmark-import', id: string, signal: AbortSignal) {
   const raw = object(await api(`/v1/projects/${project}/workload-observations/${kind}/${id}`, { signal }))
-  if (raw.workloadId !== id || raw.kind !== kind || typeof raw.state !== 'string' || typeof raw.terminal !== 'boolean') throw new Error('UPSTREAM_JOB_MISMATCH')
+  if ((raw.projectId !== undefined && raw.projectId !== project) || raw.workloadId !== id || raw.kind !== kind || typeof raw.state !== 'string' || typeof raw.terminal !== 'boolean') throw new Error('UPSTREAM_JOB_MISMATCH')
   const value = projection(raw)
   value.workloadId = id; value.kind = kind
   if (Array.isArray(raw.metrics)) value.metrics = raw.metrics.slice(0, 32).map(item => {

@@ -1,3 +1,4 @@
+import { addDeploymentGpu } from '../metric-replies.js'
 import { Type } from '@sinclair/typebox'
 import { Value } from '@sinclair/typebox/value'
 import { object } from '../contracts/queries.js'
@@ -55,13 +56,13 @@ export async function workloadQuery(name:string, input:unknown, get:GetJson, sig
     read_evaluation_cases: `${evalPath}/${args.cloudJobId}/cases`, read_evaluation_logs: `${evalPath}/${args.cloudJobId}/logs`, read_evaluation_observations: `${evalPath}/${args.cloudJobId}/observations`,
     read_deployment_logs: `${deploymentPath}/logs`, read_deployment_metrics: `${deploymentPath}/metrics` }
   const data = object(await get(paths[name] + (query.size ? '?' + query : ''),signal))
-  if (name === 'list_evaluations') return { ...page(data,args), items: (data.items as unknown[]).map(row => scalars(row,['cloudJobId','runId','state','benchmarkVersionId','targetId','site','executionMode','updatedAt'])) }
+  if (name === 'list_evaluations') return { ...page(data,args), items: (data.items as unknown[]).map(row => scalars(row,['cloudJobId','runId','state','benchmarkVersionId','targetId','site','executionMode','updatedAt','modelVersionId','benchmarkName','completedCases','totalCases','score'])) }
   const key = args.cloudJobId ? 'cloudJobId' : 'deploymentId'
   identity(data,key,args[key])
   if (name === 'read_evaluation' || name === 'read_evaluation_observations') return projection(data)
   if (name === 'read_deployment_metrics') {
     if (!Array.isArray(data.series) || data.series.length > 128) throw Error('UPSTREAM_METRICS_INVALID')
-    return { ...scalars(data,['deploymentId','traceId','from','to','stepSeconds','aggregation','availabilityReason']),
+    const result = { ...scalars(data,['deploymentId','traceId','from','to','stepSeconds','aggregation','availabilityReason']),
       readinessProbe: data.readinessProbe ? scalars(data.readinessProbe,['observedAt','latencyMs','responseId','source']) : null,
       series: data.series.map(raw => { const row = object(raw)
         if (!Array.isArray(row.samples) || row.samples.length > 2000) throw Error('UPSTREAM_METRICS_INVALID')
@@ -71,6 +72,8 @@ export async function workloadQuery(name:string, input:unknown, get:GetJson, sig
           return { at: point.at, value: point.value }
         }) }
       }) }
+    addDeploymentGpu(result, result, args.projectId)
+    return result
   }
   const result = { ...scalars(data,[key,'traceId','state','snapshotDigest','benchmarkVersionId','deploymentId','source']), ...page(data,args), items: (data.items as unknown[]).map(raw => {
     const row = object(raw), item:Record<string,unknown> = scalars(row,name === 'read_evaluation_cases' ? ['caseId','responseText','reason','score','verdict','shardId','observedModel','finish_reason','latencyMs','responseId','traceRef','traceSource'] : ['timestamp','at','event','level','phase','stage','code','traceId','requestId','podUid','shardId','ordinal','message','text'])

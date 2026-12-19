@@ -16,7 +16,7 @@ const Messages=Type.Array(Type.Object({role:Type.Union(['system','user','assista
 export const CloudInput = Type.Union([
   operation('project-create',{projectId:Type.Optional(Id),name:Type.String({minLength:1,maxLength:80})}),
   operation('member-invite',{subject:Subject,role:Role}),operation('member-role',{subject:Subject,role:Role}),operation('member-remove',{subject:Subject}),
-  operation('invitation-answer',{accept:Type.Boolean()}),operation('token-issue',{name:Type.String({minLength:1,maxLength:80})}),operation('token-revoke',{tokenId:Id}),
+  operation('invitation-answer',{accept:Type.Boolean()}),operation('token-revoke',{tokenId:Id}),
   operation('artifact-download',{jobId:Id,artifactId:name}),operation('artifact-sign',{modelVersionId:Id,artifactId:name}),
   operation('evaluation-scale',{cloudJobId:Id,desiredShards:Type.Integer({minimum:1})}),operation('evaluation-cancel',{cloudJobId:Id}),operation('training-cancel',{jobId:Id}),
   operation('benchmark-archive-retry', { importId:Id }),
@@ -34,9 +34,15 @@ export const CloudInput = Type.Union([
   operation('stop-deployment', { deploymentRunId: Type.Optional(Id),deploymentId:Type.Optional(Id) }),
   operation('chat', { deploymentRunId:Type.Optional(Id),deploymentId:Type.Optional(Id),prompt:Type.Optional(Type.String({minLength:1,maxLength:16000})),messages:Type.Optional(Messages),temperature:Type.Optional(Type.Number({minimum:0,maximum:2})),topP:Type.Optional(Type.Number({minimum:0,maximum:1})),maxTokens:Type.Optional(Type.Integer({minimum:1,maximum:262144})) }),
 ])
+// Only the independent console can redeem a scoped one-time receipt.
+export const needsConsoleReceipt = (name:string) =>
+  ['project-create', 'artifact-sign', 'artifact-download'].includes(name)
+export const ConversationCloudInput = Type.Union(
+  CloudInput.anyOf.filter(schema => !needsConsoleReceipt(schema.properties.operation.const))
+)
 export type CloudInput = Static<typeof CloudInput> & Record<string, unknown>
 /** Persisted legacy records remain readable; these operations cannot create or resume work. */
-const retiredOperations = ['inspect-model', 'upload-raw', 'prepare-data', 'training-plan', 'planned-training'] as const
+const retiredOperations = ['inspect-model', 'upload-raw', 'prepare-data', 'training-plan', 'planned-training','token-issue'] as const
 export const isRetiredCloudOperation = (operation: unknown) => retiredOperations.some(value => value === operation)
 type HistoricalCloudInput = { operation: typeof retiredOperations[number]; projectId: string } & Record<string, unknown>
 export interface CloudRecord {
@@ -49,7 +55,7 @@ export interface CloudRecord {
   modelVersionId?: string; nativeJobId?: string; file?: { path: string; name: string; size: number; sha256: string }
   cancellation?: 'dispatching' | 'requested' | 'unknown' | 'confirmed'
   uploadId?: string; rawArtifactId?: string; objectVersion?: string
-  wakeBinding: string | null; notification: 'none' | 'queued' | 'delivered' | 'refused'
+  locale?: 'en' | 'zh-CN'; wakeBinding: string | null; notification: 'none' | 'queued' | 'delivered' | 'refused'
 }
 export const labels: Record<string, string> = {
   'benchmark-archive-retry':'重试题集归档', 'model-import': '导入模型', 'model-download': '下载模型', 'model-release': '退役模型', 'lease-acquire': '预留评测资源', 'lease-release': '释放评测资源', 'benchmark-default': '更新评测默认预算', 'inspect-model': '模型检查', 'upload-raw': '数据原件上传', 'prepare-data': '数据质量检查',

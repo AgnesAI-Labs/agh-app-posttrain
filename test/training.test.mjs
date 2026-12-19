@@ -171,7 +171,8 @@ test('preparation validates the backend credential path and versions without wri
   assert.equal(f.calls.length, 0)
   const natural = { ...plan, request: { ...plan.request, resourcePreference: '平台默认训练卡', method: 'SFT 指令微调（配方由平台决定）' } }
   f.store.set(keyFor(context), natural)
-  const prepared = (await tool.execute({}, context)).structured
+  const prepared = (await tool.execute({locale:'zh-CN'}, context)).structured
+  assert.equal(f.engine.get(keyFor(context),prepared.id).locale,'zh-CN')
   assert.equal(prepared.phase, 'prepared'); assert.equal(prepared.workbench, true)
   assert.deepEqual(f.store.get(keyFor(context)).request, natural.request, 'Retain the confirmed intent instead of rewriting it during preparation')
   assert.equal((await tool.execute({}, context)).structured.id, prepared.id, 'Same confirmed plan freezes the same request')
@@ -185,8 +186,8 @@ test('preparation validates the backend credential path and versions without wri
 test('real observations, artifact validation and durable terminal notification do not infer returned resources', async () => {
   let state = 'running', broken = false, wakeFails = true; const wakes = []
   const f = fixture({ route: async path => { if (path.endsWith('/observations')) { if (broken) throw new Error('PRIVATE_DETAILS'); return { ...observation(state), gpu: { state: state === 'succeeded' ? 'released' : 'allocated' } } } },
-    wakes: { async enqueue(input) { wakes.push(input); if (wakeFails) throw new Error('temporary'); return { wakeId: 'synthetic', state: 'queued' } } } })
-  const r = f.engine.prepare('A', spec, 'binding'); await f.engine.submit('A', r.id, r.digest, signal())
+    wakes: { supportsNavigationCard:true, async enqueue(input) { wakes.push(input); if (wakeFails) throw new Error('temporary'); return { wakeId: 'synthetic', state: 'queued' } } } })
+  const r = f.engine.prepare('A', spec, 'binding', 'zh-CN'); await f.engine.submit('A', r.id, r.digest, signal())
   broken = true; let observed = await f.engine.observe('A', r.id, signal())
   assert.equal(observed.phase, 'running'); assert.equal(observed.observer, 'paused')
   broken = false; state = 'succeeded'; observed = await f.engine.observe('A', r.id, signal())
@@ -196,6 +197,10 @@ test('real observations, artifact validation and durable terminal notification d
   assert.equal(observed.notification, 'queued'); assert.equal(observed.resourceClosure, 'release-observed')
   assert.equal(executionSurface(observed, 'synthetic', 3).data.stages.find(step => step.id === 'resources').status, 'completed')
   assert.equal(new Set(wakes.map(w => w.idempotencyKey)).size, 1)
+  assert.deepEqual(wakes[0].navigationCard.navigation.selection,{kind:'training',projectId:project,taskId:job})
+  assert.equal(wakes[0].event.data.locale,'zh-CN')
+  assert.equal(wakes[0].navigationCard.navigation.label,'查看任务详情')
+  assert.deepEqual(wakes.at(-1).navigationCard,wakes[0].navigationCard)
   assert.equal(validIntelligentSurface(executionSurface(observed, 'synthetic', 3)), true)
   assert.equal(executionSurface(observed, 'synthetic', 3).components.find(c => c.id === 'loss').kind, 'chart')
   assert.equal(trainingResult({ version_id: model, manifest_sha256: 'f'.repeat(64), manifest_version: 'v1', artifact_id: 'manifest.json' }).kind, 'manifest-receipt')
@@ -301,7 +306,7 @@ test('signed transfer isolates credentials, destinations and request headers', a
   })
 })
 
-test('evaluation upload converts exact Alpaca bytes into benchmark cases, preserves source and refuses changed or invalid rows', async () => {
+test('evaluation uploads require standard cases and retain legacy conversion for existing records', async () => {
   const { benchmarkSource, restoreBenchmarkSource } = await import('../src/training/benchmark-data.ts')
   const bytes = Buffer.from(JSON.stringify([{ instruction: '问候', input: '小明', output: '你好，小明' }, { instruction: 'Second', output: 'Answer' }]))
   const file = { name: 'heldout.json', size: bytes.length, async read(offset, size) { return bytes.subarray(offset, offset + size) } }
@@ -324,7 +329,29 @@ test('evaluation upload converts exact Alpaca bytes into benchmark cases, preser
     fs: { async stat() { return { kind: 'file', size: bytes.length } }, async read(_path, { offset, limit }) { return bytes.subarray(offset, offset + limit) } },
     tools: { async invoke() { assert.fail('Native publication must not render a generic UI') } } }
   const prepare = trainingTools(async () => f.engine).find(tool => tool.name === 'posttrain_upload_prepare')
-  const result = await prepare.execute({ projectId: project, path: 'heldout.json', purpose: 'evaluation', inputFormat: 'alpaca-sft-v1' }, context)
+  const {sampleCheck}=await import('../src/contracts/file-check.ts')
+  const validator=sampleCheck(true)
+  for(const byte of bytes)validator.feed(Uint8Array.of(byte))
+  assert.equal(validator.finish(),2)
+  for(const text of ['[]','[{},]','[{"instruction":"Q","output":"A"},]','{"instruction":"Q"}','[{"instruction":"Q","output":"A"}]oops']){
+    const invalid=sampleCheck(true)
+    assert.throws(()=>{invalid.feed(Buffer.from(text));invalid.finish()},/INVALID_DATA_SAMPLE/)
+  }
+  const bad = Buffer.from('\n{"instruction": }')
+  const blocked = await prepare.execute({ projectId: project, path:'bad.jsonl' }, { ...context,
+    fs: {async stat(){return {kind:'file',size:bad.length}},async read(){return bad}} })
+  assert.equal(blocked.structured.code,'INVALID_DATA_SAMPLE')
+  assert.match(blocked.structured.reason,/第 2 .*JSON/)
+  assert.equal(blocked.structured.remoteWriteDispatched,false)
+  const request = { projectId: project, path: 'heldout.json', purpose: 'evaluation' }
+  for (const inputFormat of ['alpaca-sft-v1','benchmark-cases-v1',undefined]) {
+    const invalid = await prepare.execute({ ...request, inputFormat }, context)
+    assert.equal(invalid.structured.code,'BENCHMARK_CASES_INVALID')
+    assert.match(invalid.structured.reason,/caseId.*prompt.*answer/)
+    assert.doesNotMatch(invalid.structured.reason,/Alpaca|转换/)
+  }
+  const result = await prepare.execute(request, { ...context,
+    fs: { async stat(){return {kind:'file',size:actual.length}},async read(_path,{offset,limit}){return actual.subarray(offset,offset+limit)} } })
   assert.equal(result.isError, undefined); assert.equal(result.structured.spec.format, 'benchmark-cases-v1'); assert.equal(result.structured.spec.purpose, 'evaluation'); assert.equal(result.structured.spec.requestEncoding, 'project-v1')
   const record = f.engine.get(keyFor(context), result.structured.id)
   const legacySpec = { ...record.spec }; delete legacySpec.purpose
@@ -335,7 +362,7 @@ test('evaluation upload converts exact Alpaca bytes into benchmark cases, preser
   await assert.rejects(executeUpload(f.engine, keyFor(context), legacy.id, legacy.digest, converted.file, signal()), /REPREPARE_REQUIRED/)
   assert.equal(f.calls.length, callCount)
   assert.doesNotMatch(JSON.stringify(record), /你好|问候|Answer/)
-  const restored = await restoreBenchmarkSource(file, record.spec, signal())
+  const restored = await restoreBenchmarkSource({ ...converted.file, name:file.name }, record.spec, signal())
   const ready = await executeUpload(f.engine, keyFor(context), record.id, record.digest, restored, signal(), 'multipart', () => assert.fail('unexpected PUT'))
   assert.equal(ready.phase, 'ready'); assert.equal(ready.dataset.format, 'benchmark-cases-v1')
   const view = executionSurface(ready, 'synthetic-eval-upload', 1)
@@ -348,8 +375,8 @@ test('evaluation upload converts exact Alpaca bytes into benchmark cases, preser
   remoteState = 'ready'; remoteFormat = 'alpaca-sft-v1'
   const mismatch = await observeUpload(f.engine, invalid, signal())
   assert.equal(mismatch.phase, 'invalid'); assert.equal(mismatch.lastError, 'BENCHMARK_DATASET_FORMAT_MISMATCH')
-  const changed = Buffer.from(bytes); changed[10] ^= 1
-  await assert.rejects(restoreBenchmarkSource({ ...file, async read(offset, size) { return changed.subarray(offset, offset + size) } }, record.spec, signal()), /SOURCE_CHANGED/)
+  const changed = Buffer.from(actual); changed[10] ^= 1
+  await assert.rejects(restoreBenchmarkSource({ ...converted.file, async read(offset, size) { return changed.subarray(offset, offset + size) } }, record.spec, signal()), /SOURCE_CHANGED/)
   for (const input of ['{"instruction":"x","output":""}', '{"instruction":"x"}', '{invalid', '[null]', '[]']) {
     const raw = Buffer.from(input)
     await assert.rejects(benchmarkSource({ name: 'invalid.jsonl', size: raw.length, async read() { return raw } }, 'alpaca-sft-v1', signal()), /CASES_INVALID/)
@@ -360,6 +387,15 @@ test('evaluation upload converts exact Alpaca bytes into benchmark cases, preser
   const { encoding: _legacyVersion, ...historical } = archivedEncodingSource.conversion
   const restoredLegacy = await restoreBenchmarkSource(file, { format: 'benchmark-cases-v1', conversion: historical }, signal())
   assert.deepEqual(Buffer.from(await restoredLegacy.read(0, restoredLegacy.size)), Buffer.from(await archivedEncodingSource.file.read(0, archivedEncodingSource.file.size)), 'Old frozen conversion bytes remain unchanged')
+  const standard = sampleCheck(false)
+  standard.feed(Buffer.from(JSON.stringify(rows)))
+  assert.equal(standard.finish(),2)
+  for (const row of [{caseId:' '},{answer:4},{prompt:''},{prompt:'x'.repeat(16001)},{answer:'x'.repeat(4001)}]) {
+    const raw = Buffer.from(JSON.stringify([rows[0],{...rows[1],...row}]))
+    const check = sampleCheck(false)
+    assert.throws(()=>{check.feed(raw);check.finish()},/INVALID_DATA_SAMPLE/)
+    await assert.rejects(benchmarkSource({ name:'bad.json', size:raw.length, async read(){return raw} },'benchmark-cases-v1',signal()),/CASES_INVALID/)
+  }
   const validated = await benchmarkSource(converted.file, 'benchmark-cases-v1', signal())
   assert.deepEqual(Buffer.from(await validated.file.read(0, validated.file.size)), actual)
   const duplicate = Buffer.from([rows[0], rows[0]].map(row => JSON.stringify(row)).join('\n'))
@@ -450,7 +486,7 @@ test('built-in benchmark import preserves all 950 cases, is atomic/durable and n
   const { join } = await import('node:path')
   const root = await mkdtemp('/private/tmp/posttrain-builtin-unit-'); let storage = new Map(), failWrite = false
   const owned = { get: k => structuredClone(storage.get(k)), set: (k,v) => { if(failWrite && k.startsWith('benchmark-library:') && k.endsWith(':1')) throw Error('synthetic disk full');storage.set(k,structuredClone(v)) }, scan: ({ prefix }) => ({ rows: [...storage].filter(([k]) => k.startsWith(prefix)).map(([key,value]) => ({ key,value:structuredClone(value) })) }), transaction: work => { const backup=structuredClone(storage);try{return work()}catch(e){storage=backup;throw e} } }
-  const body = Array.from({ length: 950 }, (_, i) => JSON.stringify({ instruction: `Synthetic question ${i}`, input: '', output: `Expected ${i}` })).join('\n') + '\n'
+  const body = Array.from({ length: 950 }, (_, i) => JSON.stringify({ caseId:String(i), prompt: `Synthetic question ${i}`, answer: `Expected ${i}` })).join('\n') + '\n'
   const original = join(root, 'heldout.jsonl'); await writeFile(original, body)
   const shown = []; let tools = evalBenchmarkTools(async (_ctx, facts) => { shown.push(facts); return true })
   const context = { session: { key: 'session-one', lane: 'main', workspaceRoot: root }, signal: new AbortController().signal, store:owned,
@@ -459,7 +495,12 @@ test('built-in benchmark import preserves all 950 cases, is atomic/durable and n
   const approved={...context,approval:{requestId:'synthetic-native',subjectRevision:'synthetic'}}
   const run = (name,args,ctx=context) => tools.find(t=>t.name===name).execute(args,ctx)
   try {
-    const args={path:original,inputFormat:'alpaca-sft-v1',benchmarkId:'synthetic-heldout',name:'Synthetic heldout',expectedCases:950}
+    const args={path:original,inputFormat:'benchmark-cases-v1',benchmarkId:'synthetic-heldout',name:'Synthetic heldout',expectedCases:950}
+    await writeFile(original,JSON.stringify({instruction:'Q',output:'A'}))
+    const invalid=await run('posttrain_eval_prepare',args)
+    assert.equal(invalid.structured.code,'BENCHMARK_CASES_INVALID')
+    assert.equal(evalRecords(context).length,0)
+    await writeFile(original,body)
     await assert.rejects(run('posttrain_eval_prepare',{...args,expectedCases:949}),/CASE_COUNT/);assert.equal(evalRecords(context).length,0);assert.equal([...storage.keys()].some(k=>k.startsWith('benchmark-library:')),false)
     const prepared=(await run('posttrain_eval_prepare',args)).structured;assert.equal(prepared.caseCount,950);assert.equal(prepared.registry,'posttrain-local')
     const record=evalRecords(context)[0],ref={runId:prepared.runId,specDigest:prepared.specDigest}
@@ -490,7 +531,13 @@ test('accepted scheduling task announces handoff before a delayed presentation f
  for(let n=0;n<30&&!events.includes('presentation');n++)await new Promise(resolve=>setImmediate(resolve))
  assert.deepEqual(events,['accepted','presentation'])
  assert.equal(f.engine.get('A',record.id).phase,'pending')
- release();await pending
+ release();const reply=await pending
+ const card=reply.details.navigationCard
+ assert.deepEqual(card.navigation.selection,{kind:'training',projectId:project,taskId:job})
+ assert.ok(validIntelligentSurface(card.surface))
+ assert.equal(card.surface.data.summary.status,'Accepted')
+ assert.equal(card.navigation.label,'View task details')
+ assert.doesNotMatch(JSON.stringify(reply.structured),/navigationCard/)
 })
 
 test('1.4.50 selected cards freeze, revalidate and recover with the original key',async()=>{

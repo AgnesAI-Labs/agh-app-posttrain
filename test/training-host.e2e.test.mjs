@@ -43,7 +43,7 @@ test('actual Host keeps handoff chats ordinary, supports other task subscription
   let executed=false,domain,chatId='normal-posttrain-chat',approvals=0
   const record={id:'44444444-4444-4444-8444-444444444444',input:{operation:'evaluation',projectId:'11111111-1111-4111-8111-111111111111',deploymentId:'55555555-5555-4555-8555-555555555555',benchmarkVersionId:'bmv_project_existing'},digest:'a'.repeat(64),phase:'queued',remoteId:'66666666-6666-4666-8666-666666666666',observedAt:null,lastError:null,createdAt:'2026-12-04T00:00:00Z',updatedAt:'2026-12-04T00:00:00Z'}
   const rows=new Map(),store={get:k=>structuredClone(rows.get(k)),set:(k,v)=>rows.set(k,structuredClone(v)),transaction:f=>f(),scan:({prefix})=>({rows:[...rows].filter(([key])=>key.startsWith(prefix)).map(([key,value])=>({key,value:structuredClone(value)}))})}
-  const wakes={enqueue:async()=>({wakeId:'synthetic-start',state:'queued'}),read:async()=>({wakeId:'synthetic-start',state:'delivered'})}
+  const wakes={enqueue:async request=>{assert.ok(!('navigationCard' in request),'Older hosts still receive plain wakes');return {wakeId:'synthetic-start',state:'queued'}},read:async()=>({wakeId:'synthetic-start',state:'delivered'})}
   const monitor=new TaskMonitor(store,wakes,async(path,init)=>{assert.equal(init.method??'GET','GET');return {workloadId:path.split('/').at(-1),projectId:record.input.projectId,kind:path.split('/').at(-2),state:'queued',terminal:false}},new AbortController().signal,()=>true)
   const assist=new AssistCoordinator(store,wakes, {cloud:{get:()=>record}},new AbortController().signal,()=>true,()=>{},monitor)
   const handoff=assist.request({owner:'synthetic-owner',scope:'original-workbench-space',workspaceId:'22222222-2222-4222-8222-222222222222',taskId:'33333333-3333-4333-8333-333333333333',runId:record.id,kind:'evaluation'})
@@ -51,7 +51,7 @@ test('actual Host keeps handoff chats ordinary, supports other task subscription
   await assist.kickoff(handoff.id,'synthetic-owner',chatId,{bind:async()=>({bindingId:'synthetic-start-binding'})},new AbortController().signal)
   const initialWatch=store.get('assist:'+handoff.id).watchId
   const cloud=cloudTools(async()=>({get(scope){assert.equal(scope,sessionScope(chatId,'main'));return record},async prepare(scope,input){assert.equal(scope,sessionScope(chatId,'main'));return {...record,input,phase:'prepared'}},async execute(){executed=true;return record},async cancel(){executed=true;return record}}))
-  const runtime=async()=>({assist,monitor,auth:{request:work=>work({epoch:'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',controller:new AbortController()})}})
+  const runtime=async()=>({assist,monitor,auth:{request:work=>work({epoch:'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',scoped:store=>store,controller:new AbortController()})}})
   const plugin=defineAgnesPlugin({inject:['tools'],apply(ctx){
    for(const tool of [...assistanceTools(runtime),...cloud.filter(t=>['posttrain_cloud_prepare',name].includes(t.name))])ctx.tools.register(loginTool({...tool,async execute(input,c){
     domain=c.store
@@ -68,13 +68,16 @@ test('actual Host keeps handoff chats ordinary, supports other task subscription
    assert.equal(first.structured.task.taskId,record.remoteId);assert.equal(approvals,0,'Initial registered tracking needs only a direct read, no approval')
    const target={kind:'training',projectId:record.input.projectId,taskId:record.id}
    const second=await session.invoke('posttrain_assist_watch',{task:target})
-   assert.deepEqual(second.structured.task,target);assert.notEqual(second.structured.watchId,first.structured.watchId)
+   assert.deepEqual(second.details.navigationCard.navigation.selection,target);assert.deepEqual(second.structured.task,target);assert.notEqual(second.structured.watchId,first.structured.watchId)
    const prepared=await session.invoke('posttrain_cloud_prepare',{request:record.input})
-   assert.equal(prepared.structured?.phase,'prepared',JSON.stringify(prepared));assert.equal(executed,false)
+   assert.equal(prepared.details?.navigationCard,undefined);assert.equal(prepared.structured?.phase,'prepared',JSON.stringify(prepared));assert.equal(executed,false)
    assert.equal(workspaceState({store:domain,session:{key:chatId,lane:'main'}}).selectedTask.run.runId,record.id)
    assert.equal(workspaceState({store:domain,operationScope:'original-workbench-space'}).selectedTask,null)
    const before=await session.effects(),result=await session.invoke(name,{runId:record.id,specDigest:record.digest,loginEpoch:'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee'})
    await session.assertApproval(verdict);assert.equal(executed,verdict==='allowed-once',JSON.stringify(result))
+   if(verdict==='allowed-once'&&name==='posttrain_cloud_execute')
+    assert.deepEqual(result.details.navigationCard.navigation.selection,{kind:'evaluation',projectId:record.input.projectId,taskId:record.remoteId})
+   else assert.equal(result.details?.navigationCard,undefined)
    if(verdict==='rejected')assert.deepEqual(await session.effects(),before)
    else assert.equal(result.structured.phase,'queued')
   }finally{await kit.dispose()}
@@ -127,9 +130,8 @@ test('actual Host code bridge reports cloud preparation blockers without creatin
   const { pathToFileURL } = await import('node:url')
   const require = createRequire(new URL('../../agnes-harness/packages/cli/package.json', import.meta.url))
   const { createBridge } = await import(pathToFileURL(require.resolve('@agnes/code')).href)
-  const { BenchmarkDatasetFormatError } = await import('../src/cloud/errors.ts')
   let code = 'EXECUTION_NOT_FOUND'
-  const prepare = cloudTools(async () => ({ async prepare() { if (code === 'BENCHMARK_DATASET_FORMAT_REQUIRED') throw new BenchmarkDatasetFormatError({ id: '33333333-3333-4333-8333-333333333333', dataset: { format: 'alpaca-sft-v1' }, spec: { projectId: '11111111-1111-4111-8111-111111111111', path: 'heldout.jsonl', name: 'Synthetic heldout' } }); throw Object.assign(Error(code), { allowedScorers: ['exact-text-v1'], secret: 'PRIVATE' }) } })).find(tool => tool.name === 'posttrain_cloud_prepare')
+  const prepare = cloudTools(async () => ({ async prepare() { throw Object.assign(Error(code), { allowedScorers: ['exact-text-v1'], secret: 'PRIVATE' }) } })).find(tool => tool.name === 'posttrain_cloud_prepare')
   const plugin = defineAgnesPlugin({ inject: ['tools'], apply(ctx) { ctx.tools.register(prepare) } })
   const kit = await createAuthorTestkit({ plugin, version: '0.3.3', capabilities: { store: true, ui: true, wake: true } })
   try {
@@ -139,7 +141,7 @@ test('actual Host code bridge reports cloud preparation blockers without creatin
       const result = await bridge({ jsonrpc: '2.0', id: code, method: 'bridge.tools.invoke', params: { name: prepare.name, args: {
         request: { operation: 'freeze-benchmark', projectId: '11111111-1111-4111-8111-111111111111', name: 'Synthetic', datasetRunId: '33333333-3333-4333-8333-333333333333' } } } })
       assert.equal(result.error, undefined); assert.equal(result.result.code, code, JSON.stringify(result))
-      if (code === 'BENCHMARK_DATASET_FORMAT_REQUIRED') assert.deepEqual(result.result.recovery.arguments, { path: 'heldout.jsonl', inputFormat: 'alpaca-sft-v1', benchmarkId: 'heldout-33333333', name: 'Synthetic heldout' })
+      if (code === 'BENCHMARK_DATASET_FORMAT_REQUIRED') assert.equal(result.result.recovery,undefined)
       assert.equal(result.result.remoteWriteDispatched, false); assert.doesNotMatch(JSON.stringify(result), /PRIVATE|internal bridge error|TOOL_OUTCOME_UNKNOWN/)
     }
     const effects = await session.effects()
@@ -190,3 +192,40 @@ test('actual Host consolidates native legacy surfaces into one read-only workben
   } finally { await kit.dispose() }
 })
 
+
+test('one Host bridge query returns a training report without nested approvals or cloud writes',async()=>{
+  const {createRequire}=await import('node:module')
+  const {pathToFileURL}=await import('node:url')
+  const require=createRequire(new URL('../../agnes-harness/packages/cli/package.json',import.meta.url))
+  const {createBridge}=await import(pathToFileURL(require.resolve('@agnes/code')).href)
+  const {projectReadTool}=await import('../src/project-tools.ts')
+  const {invoke}=await import('../src/queries/project.ts')
+  const projectId=crypto.randomUUID(),jobId=crypto.randomUUID(),versionId=crypto.randomUUID()
+  const runtime=async()=>({
+    auth:{request:fn=>fn({scoped:store=>store,controller:new AbortController()})},
+    query:(provider,name,args,signal)=>invoke(provider,name,args,async path=>{
+      if(path==='/v1/projects')return {items:[{projectId,name:'Demo'}]}
+      if(path.endsWith('/training/'+jobId))return {kind:'training',workloadId:jobId,state:'succeeded',terminal:true}
+      if(path.endsWith('/observations'))return {id:jobId,state:'succeeded',phase:'ready',trainer_summary:{last_loss:1.25}}
+      if(path.endsWith('/metrics'))return {jobId,devices:[],status:'unavailable'}
+      if(path.endsWith('/results'))return {version_id:versionId,manifest_sha256:'b'.repeat(64)}
+      throw Error('UNEXPECTED_ROUTE')
+    },signal),
+  })
+  const read=loginTool(projectReadTool(runtime),runtime)
+  const plugin=defineAgnesPlugin({inject:['tools'],apply(ctx){ctx.tools.register(read)}})
+  const kit=await createAuthorTestkit({plugin,version:'0.21.0',capabilities:{store:true},approval:async()=>assert.fail('Unexpected approval for a read')})
+  try{
+    const session=await kit.openSession()
+    const bridge=createBridge({signal:new AbortController().signal,tools:{list:()=>[read],invoke:(name,args)=>session.invoke(name,args)}})
+    const response=await bridge({jsonrpc:'2.0',id:'summary',method:'bridge.tools.invoke',params:{name:read.name,args:{query:'read_training_report',args:{projectName:'Demo',jobId}}}})
+    assert.equal(response.error,undefined)
+    assert.equal(response.result.result.versionId,versionId)
+    assert.equal(response.result.trainer.trainer_summary.last_loss,1.25)
+    const effects = await session.effects()
+    const intents = effects.filter(event => event.type === 'effect/intent')
+    assert.deepEqual(intents.map(({data}) => [data.tool?.name, data.replay]), [['posttrain_project_read', 'safe']])
+    assert.ok(effects.some(({type, data}) => type === 'effect/settled' &&
+      data.effectId === intents[0].data.effectId && data.outcome === 'ok'))
+  }finally{await kit.dispose()}
+})

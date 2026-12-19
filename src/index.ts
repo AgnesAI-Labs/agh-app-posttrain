@@ -1,9 +1,11 @@
+import { customCardsSupported } from './task-navigation.js'
+import { artifactTools } from './artifact-tools.js'
 import { replyContext } from './reply-context.js'
 import {assistanceServices,assistanceTools} from './assist/entry.js'
 import {experimentServices,experimentTools} from './experiments.js'
 import { loginServices } from './auth/services.js'
 import { loginTool, loginService } from './auth/gate.js'
-import { type Context, defineAgnesPlugin, defineTool } from '@agnes/plugin-runtime'
+import { type ToolDef, type Context, defineAgnesPlugin, defineTool } from '@agnes/plugin-runtime'
 import { Type } from '@sinclair/typebox'
 import type {} from '@agnes/resource-control-runtime'
 import { capabilityText, frameworkStatus } from './providers.js'
@@ -31,7 +33,7 @@ declare const POSTTRAIN_SKILLS: readonly { name: string; description: string; bo
 const schema = { type: 'object', properties: {}, additionalProperties: false } as const
 export const statusTool = defineTool({
   name: 'posttrain_framework_status',
-  description: 'Read local post-training framework readiness. Does not prove MCP or upstream availability.',
+  description: 'Read the current profile’s workbench login (login.authenticated and login.epoch). Remote availability is separate. Missing tools and connection errors do not imply logout.',
   parameters: Type.Object({}, { additionalProperties: false }),
   meta: { isReadOnly: true, isDestructive: false, isConcurrencySafe: true, isOpenWorld: false,
     replay: 'safe', requiresApproval: 'never' },
@@ -41,24 +43,39 @@ export const statusTool = defineTool({
     return { content: [{ type: 'text', text: capabilityText(result) }], structured: result }
   },
 })
+export const cardUi = { inject: [], apply() {} }
+
 export const main = defineAgnesPlugin({
   apply(ctx: Context, config: { credentialDirectory?: string } = {}) {
+    const customCards = customCardsSupported(ctx.self?.info?.apiVersion)
     ctx.hooks.register('context', replyContext)
     const resource = ctx.profileRuntime.register({
       id: 'posttrainworker', configSchema: schema, defaultConfig: {},
       start: init => startTrainingRuntime(init),
-      async check(runtime) { return { ready: true, knownRecords: runtime.training.list().length + runtime.cloud.list().length } },
+      async check(runtime) { return { ready: true, knownRecords: runtime.auth.status().authenticated ? runtime.training.list().length + runtime.cloud.list().length : 0 } },
     })
     const getRuntime = () => resource.get()
-    ctx.tools.register(defineTool({...statusTool,async execute(input,context){
+    // Discovery changes the model request only. Keep the complete registered catalog,
+    // classifiers, approval metadata and the UI operation definitions intact.
+    const initial = new Set([
+      'posttrain_framework_status', 'posttrain_project_read', 'posttrain_task_route',
+      'posttrain_assist_watch', 'posttrain_assist_status', 'posttrain_assist_stop',
+    ])
+    const register = (tool: ToolDef) => {
+      const meta = initial.has(tool.name) ? tool.meta :
+        { ...tool.meta, deferLoading: true, discoveryGroup: 'posttrain' }
+      ctx.tools.register({ ...tool, meta })
+    }
+    register(defineTool({...statusTool,async execute(input,context){
       const result=await statusTool.execute(input,context)
       const value={...(result.structured as Record<string,unknown>),login:(await getRuntime()).auth.status()}
       return {structured:value,content:[{type:'text',text:capabilityText(value)}]}
     }}))
-    ctx.tools.register(loginTool(taskRouteTool,getRuntime))
-    ctx.tools.register(createMcpSetupTool())
+    register(loginTool(taskRouteTool,getRuntime))
+    register(createMcpSetupTool())
+    for (const tool of artifactTools(getRuntime)) register(loginTool(tool,getRuntime))
     for(const service of assistanceServices(getRuntime))ctx.services.register(service.kind==='query'?service:loginService(service,getRuntime))
-    for (const tool of assistanceTools(getRuntime, POSTTRAIN_WATCH_GUIDES))ctx.tools.register(loginTool(tool,getRuntime))
+    for (const tool of assistanceTools(getRuntime, POSTTRAIN_WATCH_GUIDES, customCards))register(loginTool(tool,getRuntime))
     for (const service of loginServices(getRuntime)) ctx.services.register(service)
     for (const service of experimentServices(getRuntime))ctx.services.register(loginService(service,getRuntime))
 
@@ -73,7 +90,7 @@ export const main = defineAgnesPlugin({
       return publishWorkbench(context, full)
     }
 
-    ctx.tools.register(loginTool(defineTool({ name: 'posttrain_workbench', description: 'Refresh this conversation/lane’s plugin-owned workbench records and retire known legacy UI surfaces. Never calls ui_render/ui_update, opens no generic card and performs no remote business writes. The native panel reads authoritative snapshots with session-owner authorization.',
+    register(loginTool(defineTool({ name: 'posttrain_workbench', description: 'Refresh this conversation/lane’s plugin-owned workbench records and retire known legacy UI surfaces. Never calls ui_render/ui_update, opens no generic card and performs no remote business writes. The native panel reads authoritative snapshots with session-owner authorization.',
       parameters: Type.Object({ reopen: Type.Optional(Type.Boolean()) }, { additionalProperties: false }),
       meta: { isReadOnly: false, isDestructive: false, isConcurrencySafe: false, isOpenWorld: false, isPresentational: true, requiresUser: true, replay: 'idempotent', requiresApproval: 'never' },
       async execute(input, context) {
@@ -82,10 +99,13 @@ export const main = defineAgnesPlugin({
         const result = { workbench: ready ? 'ready' : 'unavailable', presentation: 'native-panel', browserAdmission: 'not-checked' }
         return { structured: result, content: [{ type: 'text', text: JSON.stringify(result) }] }
       } }),getRuntime))
-    const operationTools = [projectReadTool(getRuntime), createPlanTool(present, async () => (await getRuntime()).auth.require().epoch), planReadTool, ...experimentTools(getRuntime),
-      ...evalBenchmarkTools(present), ...trainingTools(async () => (await getRuntime()).training, present), ...cloudTools(async () => (await getRuntime()).cloud, present)]
-    for (const tool of operationTools) ctx.tools.register(loginTool(tool,getRuntime))
-    ctx.tools.register(loginTool(defineOperation({ name: 'posttrain_workspace_read', description: 'Read this session/lane’s shared visual and conversational drafts, selected task and frozen operation references. The independent workbench has its own drafts. Query the authorized project directory for existing cloud tasks; do not associate or redirect the conversation to a workbench scope. Never executes actions.',
+    const projectRead = projectReadTool(getRuntime, POSTTRAIN_WATCH_GUIDES.charts)
+    const cloud = () => getRuntime().then(runtime => runtime.cloud)
+    const commonOperations = [projectRead, createPlanTool(present, async () => (await getRuntime()).auth.require().epoch), planReadTool, ...experimentTools(getRuntime),
+      ...evalBenchmarkTools(present), ...trainingTools(async () => (await getRuntime()).training, present, customCards)]
+    const operationTools = [...commonOperations, ...cloudTools(cloud, present, customCards, 'workbench')]
+    for (const tool of [...commonOperations, ...cloudTools(cloud, present, customCards, 'conversation')]) register(loginTool(tool,getRuntime))
+    register(loginTool(defineOperation({ name: 'posttrain_workspace_read', description: 'Read this session/lane’s shared visual and conversational drafts, selected task and frozen operation references. The independent workbench has its own drafts. Query the authorized project directory for existing cloud tasks; do not associate or redirect the conversation to a workbench scope. Never executes actions.',
       parameters: Type.Object({}, {additionalProperties:false}), meta: {isReadOnly:true,isDestructive:false,isConcurrencySafe:true,isOpenWorld:false,replay:'safe',requiresApproval:'never'},
       async execute(_input, context) { const value={...workspaceState(context),console:{entry:'posttrain-workbench',independent:true,instruction:'The independent workbench does not share conversation drafts. Query the authorized project directory to see cloud tasks from either entry point.'}};return {structured:value,content:[{type:'text',text:JSON.stringify(value)}]} },
     }),getRuntime))
@@ -95,7 +115,7 @@ export const main = defineAgnesPlugin({
         timeoutMs: service.timeoutMs, approval: service.admission?.approval, origin: 'visual', workbenchTaskId: ticket.taskId,
         tools: { async invoke(name, input) {
           if (name !== 'posttrain_project_read') return {isError:true,content:[{type:'text',text:'UI_ACTION_UNAVAILABLE'}]}
-          return invokeOperation(operationTools[0]!, input, operation)
+          return invokeOperation(projectRead, input, operation)
         } },
       }
       return operation

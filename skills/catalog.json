@@ -15,7 +15,7 @@
   {
     "name": "posttrain-project",
     "title": "项目管理",
-    "description": "查项目、权限、资源池、报价或跨任务清单，管理成员、邀请、项目 Token 和默认评测配置。单个任务的进度用监控技能。",
+    "description": "查项目、权限、资源池、报价或跨任务清单，管理成员、邀请、撤销已有项目 Token 或修改默认评测配置。单个任务的进度用监控技能。",
     "references": [
       "public-api.md"
     ]
@@ -23,7 +23,7 @@
   {
     "name": "posttrain-model",
     "title": "模型准备",
-    "description": "查找可训练或可部署的模型、核实训练输出版本、下载产物，处理模型导入、下载和退役。只取版本或文件时到此为止。",
+    "description": "查询可微调的基础模型目录、可部署版本或训练产物，处理导入、退役、下载到本地或工作区。创建推理服务用部署技能。",
     "references": [
       "public-api.md"
     ]
@@ -31,7 +31,7 @@
   {
     "name": "posttrain-data",
     "title": "数据与题集",
-    "description": "单独上传训练或评测数据、转换格式、建本地题库、从公共网址导入或冻结云端题集，核对下载和归档。登记完成即停。",
+    "description": "单独上传训练或评测数据、校验标准用例、建本地题库、从公共网址导入或冻结云端题集，核对下载和归档。登记完成即停。",
     "references": [
       "public-api.md"
     ]
@@ -39,7 +39,7 @@
   {
     "name": "posttrain-plan",
     "title": "训练规划",
-    "description": "拟定或修改训练方案，选配方、模型、数据、算力和参数，校验并确认草案。只要求规划时止于草案，明确开跑再转训练执行。"
+    "description": "拟定微调方案或修改训练草案，选择配方、数据、模型、算力和参数。咨询止于建议，要求保存才改草稿，明确开跑用训练执行。"
   },
   {
     "name": "posttrain-train",
@@ -55,7 +55,7 @@
   {
     "name": "posttrain-monitor",
     "title": "监控与结果",
-    "description": "单次查询已有任务的进度、阶段、日志、指标或最终结果，分析损失与 GPU 采样。只读取当前事实，持续通知及取消提醒交给协助技能。",
+    "description": "查一次已有任务的进度、阶段、日志、Loss、GPU 或最终结果。支持按项目和任务短 ID 定位。持续提醒用协助技能，异常诊断用恢复技能。",
     "references": [
       "telemetry.md",
       "training-observation.md",
@@ -76,7 +76,7 @@
   {
     "name": "posttrain-deploy",
     "title": "部署与试聊",
-    "description": "部署现有模型、试聊就绪服务、停止推理并确认资源回收。复用已有部署，单独试聊无需新建服务。",
+    "description": "咨询部署配置、创建推理服务、试聊或停止服务并确认资源回收。只问配置无需查询实际资源，单独试聊复用已有服务。",
     "references": [
       "public-api.md",
       "reply-serving.md"
@@ -105,6 +105,6 @@
   {
     "name": "posttrain-assist",
     "title": "任务协助",
-    "description": "持续跟踪指定任务、接手工作台交接、处理后台变化通知，或停止本会话提醒。适用于训练、部署和评测，停止订阅保留云任务。"
+    "description": "咨询或登记训练、部署、评测的持续跟踪，接手工作台交接、处理后台通知、停止本会话提醒。只查一次进度用监控技能。"
   }
 ]

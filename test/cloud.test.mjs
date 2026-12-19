@@ -29,7 +29,7 @@ function store() {
       return { rows: all.slice(0, limit).map(([key, value]) => ({ key, value: structuredClone(value) })), ...(all.length > limit ? { nextCursor: all[limit - 1][0] } : {}) } },
     transaction(work) { const original = structuredClone(rows); try { return work() } catch (error) { rows = original; throw error } } }
 }
-function fixture(route = () => undefined, owned = store()) {
+function fixture(route = () => undefined, owned = store(), wakes) {
   const calls = []
   const api = async (path, init = {}) => {
     calls.push({ path, ...init }); init.signal?.throwIfAborted()
@@ -42,7 +42,7 @@ function fixture(route = () => undefined, owned = store()) {
     throw new Error('UNEXPECTED_ROUTE')
   }
   const training = new TrainingEngine(owned, api, signal())
-  return { engine: new CloudEngine(owned, api, training, signal()), training, store: owned, calls }
+  return { engine: new CloudEngine(owned, api, training, signal(), undefined, wakes), training, store: owned, calls }
 }
 const deployInput = { operation: 'deployment', projectId: project, modelVersionId: model, site: 'synthetic', framework: 'vllm', resourceProfile: 'gpu-1x' }
 
@@ -55,14 +55,21 @@ test('prepared deployment is durable, idempotent and isolated; rejection and unk
       return { deploymentId: deployment, state: 'queued', secret: 'PRIVATE' }
     }
   })
+  const prepare=cloudTools(async()=>f.engine,async()=>true).find(t=>t.name==='posttrain_cloud_prepare')
+  await prepare.execute({request:deployInput,locale:'zh-CN'},{operationScope:'A',signal:signal()})
   const prepared = await f.engine.prepare('A', deployInput, signal(), null)
+  assert.equal(prepared.locale,'zh-CN')
   assert.equal(f.calls.some(call => call.method === 'POST'), false)
   assert.equal((await f.engine.prepare('A', deployInput, signal(), null)).id, prepared.id)
   assert.throws(() => f.engine.get('B', prepared.id), /NOT_FOUND/)
   assert.equal(f.engine.list('B').length, 0)
   await assert.rejects(f.engine.execute('B', prepared.id, prepared.digest, signal()), /NOT_FOUND/)
   await assert.rejects(f.engine.execute('A', prepared.id, 'b'.repeat(64), signal()), /SPEC_CHANGED/)
-  assert.equal((await f.engine.execute('A', prepared.id, prepared.digest, signal())).phase, 'unknown')
+  const execute=cloudTools(async()=>f.engine,async()=>true).find(t=>t.name==='posttrain_cloud_execute')
+  const submit=reconcile=>execute.execute({runId:prepared.id,specDigest:prepared.digest,reconcile},{operationScope:'A',approval:{},signal:signal()})
+  const unknown=await submit(false)
+  assert.equal(unknown.structured.phase,'unknown')
+  assert.equal(unknown.details,undefined)
   await assert.rejects(f.engine.execute('A', prepared.id, prepared.digest, signal()), /RECONCILIATION/)
   const afterRestart = fixture((path, init) => path.endsWith('/deployments') && init.method === 'POST' ? { deploymentId: deployment, state: 'queued' } : undefined, f.store)
   await afterRestart.engine.recover(); await afterRestart.engine.tick()
@@ -70,7 +77,11 @@ test('prepared deployment is durable, idempotent and isolated; rejection and unk
   refused = true
   assert.equal((await f.engine.execute('A', prepared.id, prepared.digest, signal(), true)).phase, 'unknown', 'A later local refusal cannot resolve a prior ambiguous dispatch')
   refused = false; unavailable = false
-  const accepted = await f.engine.execute('A', prepared.id, prepared.digest, signal(), true)
+  const reply=await submit(true)
+  assert.equal(reply.details.navigationCard.navigation.label,'查看任务详情')
+  assert.deepEqual(reply.details.navigationCard.navigation.selection,{kind:'deployment',projectId:project,taskId:deployment})
+  assert.doesNotMatch(JSON.stringify(reply.details),/PRIVATE/)
+  const accepted=f.engine.get('A',prepared.id)
   assert.equal(accepted.remoteId, deployment)
   assert.ok(f.calls.filter(call => call.method === 'POST').every(call => call.key === prepared.id))
   assert.equal(validIntelligentSurface(cloudSurface(accepted, 'synthetic', 1)), true)
@@ -104,10 +115,11 @@ test('exact trained model is resolved from owned successful job and cannot be re
 })
 
 test('concurrent preparation creates a single scoped intent and cancellation stays requested until observed', async () => {
+  const wakes=[]
   const f = fixture((path, init) => {
     if (path.endsWith('/cancel') && init.method === 'POST') return { accepted: true }
     if (path.endsWith(`/eval-jobs/${job}`)) return { cloudJobId: job, state: 'cancelled' }
-  })
+  },store(),{supportsNavigationCard:true,async enqueue(input){wakes.push(input);return {state:'queued'}}})
   const records = await Promise.all([f.engine.prepare('A', deployInput, signal(), null), f.engine.prepare('A', deployInput, signal(), null)])
   assert.equal(records[0].id, records[1].id)
   await assert.rejects(f.engine.prepare('A', deployInput, signal(), null, true), /MUST_BE_RESOLVED/)
@@ -116,11 +128,15 @@ test('concurrent preparation creates a single scoped intent and cancellation sta
   assert.notEqual(retry.id, expired.id)
   assert.equal((await f.engine.prepare('A', deployInput, signal(), null)).id, retry.id)
   const record = { ...records[0], id: job, revision: 0, input: { operation: 'evaluation', projectId: project }, phase: 'running', remoteId: job,
-    observationPath: `/v1/projects/${project}/benchmark/v1/eval-jobs/${job}` }
+    wakeBinding:'ordinary', observationPath: `/v1/projects/${project}/benchmark/v1/eval-jobs/${job}` }
   f.engine.save(record)
   const cancelled = await f.engine.cancel('A', record.id, record.digest, signal())
   assert.equal(cancelled.cancellation, 'requested'); assert.equal(cancelled.phase, 'running')
+  assert.equal(wakes.length,0)
   assert.equal((await f.engine.observe('A', job, signal())).cancellation, 'confirmed')
+  assert.equal(wakes[0].event.data.locale,'en')
+  assert.equal(wakes[0].navigationCard.navigation.label,'View task details')
+  assert.deepEqual(wakes[0].navigationCard.navigation.selection,{kind:'evaluation',projectId:project,taskId:job})
 })
 
 test('retired operations disappear from tool input and remain readable without network, replay or background polling', async () => {
@@ -159,17 +175,22 @@ test('retired operations disappear from tool input and remain readable without n
 })
 
 test('evaluation freezes backend template and exact deployed model; stop acknowledgement is not resource release', async () => {
-  let deleted = false, failDelete = true, wrongModel = false, wrongIdentity = false, wrongProject = false, changedTemplate = false, expired = false, wrongBenchmark = false, invalidTemplate = false, leaseSelectable=true
+  let previewBudget=128, requestedLimit=null, missingModel=false, contextMismatch=false, deleted = false, failDelete = true, wrongModel = false, wrongIdentity = false, wrongProject = false, changedTemplate = false, expired = false, wrongBenchmark = false, invalidTemplate = false, leaseSelectable=true
   const f = fixture((path, init) => {
+    if(path.includes('/bmv_synthetic/context-check?')) {
+      assert.equal(new URL(path,'https://example.test').searchParams.get('targetId'),'synthetic-target')
+      requestedLimit=new URL(path,'https://example.test').searchParams.get('caseLimit')
+      return {deploymentMaxCompletionTokens:previewBudget,budgetConflicts:[],targetId: 'synthetic-target', benchmarkVersionId:'bmv_synthetic', snapshotDigest:'sha256:'+(contextMismatch?'b':'a').repeat(64), modelVersionId:model}
+    }
     if(path.includes('/benchmark/leases?'))return {items:[{leaseId:revision,runId:job,profile:'cpu-small',selectable:leaseSelectable,expiresAt:'2999-01-01T00:00:00Z'}],nextOffset:null}
     if (path.endsWith(`/deployments/${deployment}`)) {
       if (init.method === 'DELETE') {
         if (failDelete) throw new RequestError('WRITE_OUTCOME_UNKNOWN', 'unknown')
         return { acknowledged: true }
       }
-      return { deploymentId: wrongIdentity?revision:deployment, ...(wrongProject?{projectId:revision}:{}), ...(expired?{expiresAt:'2000-01-01T00:00:00Z'}:{}), state: deleted ? 'deleted' : 'ready', targetId: 'synthetic-target', modelVersionId: wrongModel ? revision : model }
+      return { deploymentId: wrongIdentity?revision:deployment, ...(wrongProject?{projectId:revision}:{}), ...(expired?{expiresAt:'2000-01-01T00:00:00Z'}:{}), state: deleted ? 'deleted' : 'ready', targetId: 'synthetic-target', modelVersionId: missingModel ? null : wrongModel ? revision : model }
     }
-    if (path.endsWith('/benchmark/benchmarks/synthetic-benchmark')||path.endsWith('/benchmark/benchmarks/bmv_synthetic')) return { benchmarkId: 'synthetic-benchmark', benchmarkVersionId: wrongBenchmark?'bmv_other':'bmv_synthetic', snapshotDigest: `sha256:${'a'.repeat(64)}`, runnerSpec: invalidTemplate?[]:{ id: 'synthetic-runner', revision: changedTemplate?'changed':'fixed' } }
+    if (path.endsWith('/benchmark/benchmarks/synthetic-benchmark')||path.endsWith('/benchmark/benchmarks/bmv_synthetic')) return { benchmarkId: 'synthetic-benchmark', generation:missingModel?{maxCompletionTokens:128}:{},benchmarkVersionId: wrongBenchmark?'bmv_other':'bmv_synthetic', snapshotDigest: `sha256:${'a'.repeat(64)}`, runnerSpec: invalidTemplate?[]:{ id: 'synthetic-runner', revision: changedTemplate?'changed':'fixed' } }
   })
   const base = await f.engine.prepare('A', deployInput, signal(), null)
   base.phase = 'ready'; base.remoteId = deployment; f.engine.save(base)
@@ -198,6 +219,21 @@ test('evaluation freezes backend template and exact deployed model; stop acknowl
   wrongBenchmark=true;await assert.rejects(f.engine.prepare('B',directInput,signal(),null),/BENCHMARK_IDENTITY_MISMATCH/);wrongBenchmark=false
   invalidTemplate=true;await assert.rejects(f.engine.prepare('B',directInput,signal(),null),/BENCHMARK_TEMPLATE_NOT_READY/);invalidTemplate=false
   await assert.rejects(f.engine.prepare('B',{...directInput,projectId:revision},signal(),null),/PROJECT_EDIT_PERMISSION_REQUIRED/)
+  missingModel=true;contextMismatch=true
+  await assert.rejects(f.engine.prepare('C',directInput,signal(),null),/CONTEXT_MISMATCH/)
+  contextMismatch=false
+  const checked=await f.engine.prepare('C',directInput,signal(),null)
+  assert.equal(checked.modelVersionId,model)
+  assert.equal(requestedLimit,null)
+  const sample=await f.engine.prepare('C',{...directInput,caseLimit:10},signal(),null)
+  assert.equal(requestedLimit,'10')
+  assert.equal(sample.request.body.caseLimit,10)
+  previewBudget=64
+  await assert.rejects(f.engine.execute('C',sample.id,sample.digest,signal()),/BENCHMARK_BUDGET_EXCEEDS_TARGET/)
+  previewBudget=128
+  contextMismatch=true
+  await assert.rejects(f.engine.execute('C',checked.id,checked.digest,signal()),/CONTEXT_MISMATCH/)
+  contextMismatch=false;missingModel=false
   const direct=await f.engine.prepare('B',directInput,signal(),null)
   assert.equal(direct.phase,'prepared');assert.equal(direct.request.body.target.deploymentId,deployment);assert.equal(direct.request.body.benchmarkVersionId,'bmv_synthetic')
   assert.deepEqual(direct.request.body.runnerSpec,{id:'synthetic-runner',revision:'fixed'})
@@ -276,9 +312,9 @@ test('benchmark registration validates uploaded evaluation format and live score
     const blocked = cloudPreparationFailure(error).structured
     assert.equal(blocked.code, 'BENCHMARK_DATASET_FORMAT_REQUIRED')
     assert.equal(blocked.remoteWriteDispatched, false)
-    assert.deepEqual(blocked.recovery.arguments, { path: 'synthetic.jsonl', inputFormat: 'alpaca-sft-v1', benchmarkId: `heldout-${upload.id.slice(0, 8)}`, name: 'synthetic.jsonl' })
-    assert.equal(blocked.recovery.tool, 'posttrain_eval_prepare')
-    assert.equal(blocked.recovery.sourceRunId, upload.id)
+    assert.equal(blocked.recovery,undefined)
+    assert.match(blocked.reason,/caseId.*prompt.*answer/)
+    assert.doesNotMatch(blocked.reason,/转换|Alpaca/)
     return true
   })
   assert.deepEqual(f.training.get('A', upload.id), original)
@@ -320,6 +356,13 @@ test('cloud preparation returns bounded blockers for invalid references and unre
   assert.equal(blocked.isError, true); assert.equal(blocked.structured.code, 'BENCHMARK_SCORER_NOT_AVAILABLE')
   assert.equal(blocked.structured.remoteWriteDispatched, false); assert.deepEqual(blocked.structured.allowedScorers, ['exact-text-v1'])
   assert.doesNotMatch(JSON.stringify(blocked), /PRIVATE/)
+  const {cloudPreparationFailure}=await import('../src/cloud/errors.ts')
+  for(const [status,copy] of [[403,/权限/],[503,/稍后重试/]]){
+    const result=cloudPreparationFailure({code:'UPSTREAM_HTTP_ERROR',status,message:'PRIVATE'})
+    assert.equal(result.structured.httpStatus,status)
+    assert.match(result.structured.reason,copy)
+    assert.doesNotMatch(JSON.stringify(result),/PRIVATE/)
+  }
 })
 
 test('one session workbench consolidates legacy views and retries, serializes updates and keeps other tasks and sessions isolated', async () => {

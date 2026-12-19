@@ -1,0 +1,535 @@
+import { serviceMetrics } from './observation-board.js'
+import { archivePending } from '../contracts/benchmark-import.js'
+import { monitorTrainingGpu, type GpuBudget, type GpuSnapshot } from './training-gpu-state.js'
+import { mergeTrainingObservation, trainingStreamKey } from '../training/live-observation.js'
+import { useEffect, useRef, useState } from 'react'
+import type { ClientContext } from '@agnes/web-client'
+import { pollDelay, pendingEvidence } from '../contracts/evidence.js'
+import { type Row } from './visual-model.js'
+import { activeStates, observedProgress } from './task-center-model.js'
+const unwrap = (v: any) => v?.output ?? v
+type ObservationOptions = {
+  ctx: ClientContext
+  row: Row
+  workspaceId: string
+  readQuery: (name: string, args: Row) => Promise<Row>
+  generation: number
+  tab: string
+  offset: number
+  round: string
+  attempt: string
+  reload: number
+  windowMinutes: number
+  stepSeconds: number
+  metricFilter: string
+}
+
+export function useTaskObservation({
+  ctx,
+  row,
+  workspaceId,
+  readQuery,
+  generation,
+  tab,
+  offset,
+  round,
+  attempt,
+  reload,
+  windowMinutes,
+  stepSeconds,
+  metricFilter,
+}: ObservationOptions) {
+  const [probe, setProbe] = useState<Row>()
+  const [pendingDetail, setPendingDetail] = useState(true)
+  const [evidence, setEvidence] = useState<Row>(),
+    [extra, setExtra] = useState<Row>(),
+    [failed, setFailed] = useState(false)
+  const read = useRef(readQuery)
+  read.current = readQuery
+  const history = useRef(new Map<string, Row>()),
+    lastObservation = useRef<Row>()
+  const gpuCache = useRef(new Map<string, { budget: GpuBudget; snapshot: GpuSnapshot }>()),
+    [gpuSnapshot, setGpuSnapshot] = useState<{ key: string; state: GpuSnapshot }>(),
+    [gpuReload, setGpuReload] = useState(0)
+  useEffect(() => {
+    let live = true,
+      timer: ReturnType<typeof setTimeout>,
+      logsPending = false,
+      trainingPolling = false
+    const trainingTimers = new Set<ReturnType<typeof setTimeout>>()
+    setExtra((prev) =>
+      tab === 'monitor' && row.operation === 'deployment' && (prev?.series || prev?.devices)
+        ? { ...prev, unavailable: false, refreshing: true }
+        : undefined,
+    )
+    setFailed(false)
+    // A slow optional log read must not hold back state, counters or Trainer samples.
+    const enrichLogs = (target: Row) => {
+      if (logsPending) return
+      logsPending = true
+      void read
+        .current('read_training_logs', {
+          projectId: target.projectId,
+          jobId: target.id,
+          ...(target.round ? { round_id: target.round } : {}),
+        })
+        .then((logs: Row) => {
+          if (!live) return
+          if (tab === 'logs') setExtra(logs)
+          const latest = lastObservation.current
+          if (!latest || trainingStreamKey(latest) !== target.key) return
+          const merged = mergeTrainingObservation(latest, latest, logs)
+          lastObservation.current = merged
+          history.current.set(target.key, merged)
+          setEvidence((previous) => (previous ? { ...previous, observation: merged } : previous))
+        })
+        .catch(() => {
+          if (live && tab === 'logs') setExtra({ unavailable: true })
+        })
+        .finally(() => {
+          logsPending = false
+        })
+    }
+    // Each source has its own cadence: a slow Trainer read cannot stall fresh aggregate progress (or vice versa).
+    const watchTraining = (initial: Row, id: string, projectId: string) => {
+      trainingPolling = true
+      let aggregate: Row | undefined, observed: Row | undefined
+      const failures = new Set<string>(),
+        finalReads = { aggregate: 0, trainer: 0 }
+      const schedule = (source: 'aggregate' | 'trainer', delay: number) => {
+        const handle = setTimeout(() => {
+          trainingTimers.delete(handle)
+          void poll(source)
+        }, delay)
+        trainingTimers.add(handle)
+      }
+      const poll = async (source: 'aggregate' | 'trainer') => {
+        if (!live) return
+        if (document.hidden) {
+          schedule(source, 2000)
+          return
+        }
+        const started = Date.now(),
+          startedStream = observed ? trainingStreamKey(observed) : undefined
+        try {
+          const value = await read.current(
+            source === 'aggregate' ? 'read_workload_observation' : 'read_training_observations',
+            source === 'aggregate'
+              ? { projectId, kind: 'training', workloadId: id }
+              : { projectId, jobId: id, ...(round ? { round_id: round } : {}) },
+          )
+          if (!live) return
+          if (source === 'aggregate') {
+            if (startedStream && observed && startedStream !== trainingStreamKey(observed)) return
+            aggregate = value
+          } else {
+            if (observed && trainingStreamKey(observed) !== trainingStreamKey(value)) aggregate = undefined
+            observed = value
+          }
+          failures.delete(source)
+          const retained =
+            lastObservation.current && (!round || lastObservation.current.round_id === round)
+              ? lastObservation.current
+              : initial.observation
+          const incoming = {
+              id,
+              ...(observed ?? retained ?? {}),
+              aggregateCurrent: !round && !attempt,
+              aggregate: aggregate,
+            },
+            key = trainingStreamKey(incoming)
+          const observation = mergeTrainingObservation(history.current.get(key) ?? retained, incoming)
+          lastObservation.current = observation
+          history.current.set(key, observation)
+          if (history.current.size > 8) history.current.delete(history.current.keys().next().value!)
+          setPendingDetail(false)
+          setEvidence({
+            ...initial,
+            observation,
+            phase: incoming.aggregate?.state ?? incoming.state ?? initial.phase,
+            receivedAt: new Date().toISOString(),
+          })
+          setFailed(false)
+          enrichLogs({ id, projectId, key, round: incoming.round_id ?? round })
+        } catch {
+          if (live) {
+            failures.add(source)
+            setFailed(failures.size === 2)
+          }
+        } finally {
+          if (live) {
+            const phase = aggregate?.state ?? observed?.state ?? initial.phase,
+              terminal = aggregate?.terminal === true || !activeStates.has(phase)
+            // The final aggregate Loss can precede the full Trainer window; allow bounded follow-up reads.
+            const needsFinal = terminal && !observed?.trainer_summary?.trend?.length && finalReads[source]++ < 3
+            if (!terminal || needsFinal || pendingEvidence(aggregate)) {
+              const interval = pollDelay(source === 'aggregate' ? aggregate : observed)
+              schedule(source, Math.max(0, interval - (Date.now() - started)))
+            }
+          }
+        }
+      }
+      void poll('aggregate')
+      void poll('trainer')
+    }
+    const watchEvaluation = (initial: Row, id: string, projectId: string) => {
+      trainingPolling = true
+      let aggregate: Row | undefined, detail: Row | undefined
+      const failures = new Set<string>(),
+        finalReads = { aggregate: 0, detail: 0 }
+      const poll = async (source: 'aggregate' | 'detail') => {
+        if (!live) return
+        if (document.hidden) {
+          schedule(source, 2000)
+          return
+        }
+        try {
+          const value = await read.current(
+            source === 'aggregate' ? 'read_workload_observation' : 'read_evaluation',
+            source === 'aggregate'
+              ? { projectId, kind: 'evaluation', workloadId: id }
+              : { projectId, cloudJobId: id },
+          )
+          if (!live) return
+          if (source === 'aggregate') aggregate = value
+          else detail = value
+          failures.delete(source)
+          const observation = {
+            ...initial.observation,
+            ...detail,
+            aggregate,
+            evaluationState: ['completed', 'failed', 'cancelled', 'canceled'].includes(detail?.state)
+              ? detail!.state
+              : aggregate?.terminal
+                ? aggregate.state
+                : (detail?.state ?? aggregate?.state),
+            evaluationObservedAt: value.observedAt ?? new Date().toISOString(),
+          }
+          setPendingDetail(false)
+          setEvidence({ ...initial, observation, receivedAt: new Date().toISOString() })
+          setFailed(false)
+        } catch {
+          if (live) {
+            failures.add(source)
+            setFailed(failures.size === 2)
+          }
+        } finally {
+          if (live) {
+            const terminal =
+              aggregate?.terminal === true ||
+              (detail && ['completed', 'failed', 'cancelled', 'canceled'].includes(detail.state))
+            if (
+              !terminal ||
+              (source === 'detail' &&
+                !['completed', 'failed', 'cancelled', 'canceled'].includes(detail?.state) &&
+                finalReads.detail++ < 3) ||
+              pendingEvidence(aggregate)
+            )
+              schedule(source, pollDelay(source === 'aggregate' ? aggregate : detail))
+          }
+        }
+      }
+      const schedule = (source: 'aggregate' | 'detail', delay: number) => {
+        const handle = setTimeout(() => {
+          trainingTimers.delete(handle)
+          void poll(source)
+        }, delay)
+        trainingTimers.add(handle)
+      }
+      void poll('aggregate')
+      void poll('detail')
+    }
+    const watchRemote = (initial: Row, id: string, projectId: string, kind: string) => {
+      trainingPolling = true
+      let aggregate: Row | undefined, detail: Row | undefined
+      const failures = new Set<string>()
+      const sources = [
+        'aggregate',
+        ...(tab === 'overview' ? ['detail'] : []),
+        ...(tab === 'logs' ? ['logs'] : []),
+        ...(tab === 'monitor' && kind === 'deployment' ? ['metrics'] : []),
+        ...(kind === 'evaluation' ? ['native'] : []),
+        ...(tab === 'cases' ? ['cases'] : []),
+      ]
+      const poll = async (source: string) => {
+        if (!live) return
+        const schedule = (delay: number) => {
+          const handle = setTimeout(() => {
+            trainingTimers.delete(handle)
+            void poll(source)
+          }, delay)
+          trainingTimers.add(handle)
+        }
+        if (document.hidden) {
+          schedule(2000)
+          return
+        }
+        try {
+          const query =
+            source === 'aggregate'
+              ? 'read_workload_observation'
+              : source === 'detail'
+                ? kind === 'evaluation'
+                  ? 'read_evaluation'
+                  : 'read_deployment'
+                : source === 'logs'
+                  ? kind === 'evaluation'
+                    ? 'read_evaluation_logs'
+                    : 'read_deployment_logs'
+                  : source === 'metrics'
+                    ? 'read_deployment_metrics'
+                    : source === 'native'
+                      ? 'read_evaluation_observations'
+                      : 'read_evaluation_cases'
+          const target = kind === 'evaluation' ? { cloudJobId: id } : { deploymentId: id },
+            now = new Date()
+          const args = {
+            projectId,
+            ...(source === 'aggregate' ? { kind, workloadId: id } : target),
+            ...(['logs', 'cases'].includes(source) ? { offset, limit: source === 'cases' ? 20 : 50 } : {}),
+            ...(source === 'metrics'
+              ? {
+                  stepSeconds,
+                  from: new Date(now.getTime() - windowMinutes * 60000).toISOString(),
+                  to: now.toISOString(),
+                  metric: metricFilter ? [metricFilter] : serviceMetrics,
+                }
+              : {}),
+          }
+          const value = await read.current(query, args)
+          if (!live) return
+          failures.delete(source)
+          if (source === 'aggregate') aggregate = value
+          if (source === 'detail') detail = value
+          if (source === 'detail' || source === 'aggregate') setPendingDetail(false)
+          if (source === 'metrics') setProbe(value.readinessProbe)
+          if (['logs', 'metrics', 'cases'].includes(source)) setExtra(value)
+          else
+            setEvidence((previous) => ({
+              ...initial,
+              ...previous,
+              observation: {
+                ...initial.observation,
+                ...previous?.observation,
+                ...(source === 'aggregate' ? { aggregate } : value),
+              },
+              receivedAt: new Date().toISOString(),
+            }))
+          setFailed(failures.has('aggregate') && (tab !== 'overview' || failures.has('detail')))
+        } catch {
+          if (live) {
+            failures.add(source)
+            if (['logs', 'metrics', 'cases'].includes(source))
+              setExtra((previous) => ({ ...previous, refreshing: false, unavailable: true }))
+            else setFailed(failures.has('aggregate') && (tab !== 'overview' || failures.has('detail')))
+          }
+        } finally {
+          if (live) {
+            const phase = aggregate?.state ?? detail?.state ?? initial.phase
+            if (
+              (activeStates.has(phase) && aggregate?.terminal !== true) ||
+              pendingEvidence(aggregate) ||
+              pendingEvidence(detail)
+            )
+              schedule(pollDelay(aggregate ?? detail))
+          }
+        }
+      }
+      for (const source of sources) void poll(source)
+    }
+    const load = async () => {
+      if (!live) return
+      if (document.hidden) {
+        timer = setTimeout(load, 2000)
+        return
+      }
+      let data: Row | undefined
+      try {
+        if (row.local) {
+          const raw = unwrap(
+            await ctx.profile.services.query('posttrain.console.read', { workspaceId, runId: row.runId }),
+          )
+          data = raw.controls?.detail
+          if (!data) throw Error('RECORD_UNAVAILABLE')
+        } else
+          data = {
+            ...row,
+            configuration: {
+              projectId: row.projectId,
+              projectName: row.projectName,
+              modelName: row.model_name ?? row.modelName,
+              datasetName: row.datasetName,
+              modelVersionId: row.modelVersionId,
+            },
+            observation: row,
+          }
+        if (!live) return
+        setEvidence((previous) => previous ?? data)
+        const id = data!.remoteId ?? row.remoteId,
+          projectId = data!.projectId ?? row.projectId,
+          kind =
+            row.kind === 'training'
+              ? 'training'
+              : row.operation === 'deployment'
+                ? 'deployment'
+                : row.operation === 'evaluation'
+                  ? 'evaluation'
+                  : undefined
+        if (id && projectId && kind) {
+          if (kind === 'evaluation' && tab === 'overview') {
+            watchEvaluation(data!, id, projectId)
+            return
+          }
+          if (kind === 'training') {
+            watchTraining(data!, id, projectId)
+            return
+          }
+          watchRemote(data!, id, projectId, kind)
+          return
+        } else if (data!.benchmarkImportId && projectId) {
+          const value = await read.current('read_benchmark_import', {
+            projectId,
+            importId: data!.benchmarkImportId,
+          })
+          data!.observation = value
+          data!.phase =
+            row.operation === 'benchmark-archive-retry'
+              ? value.archive.state === 'archived'
+                ? 'succeeded'
+                : value.archive.state === 'failed'
+                  ? 'failed'
+                  : 'running'
+              : value.state
+        } else if (id && projectId && ['model-import', 'model-download'].includes(row.operation)) {
+          data!.observation = await read.current('read_model_import', { projectId, importId: id })
+        }
+        if (live) {
+          setPendingDetail(false)
+          data!.receivedAt = new Date().toISOString()
+          setEvidence(data)
+          setFailed(false)
+        }
+      } catch {
+        if (live) setFailed(true)
+      } finally {
+        if (live && !trainingPolling && !row.retired && !data?.retired) {
+          const aggregate = data?.observation?.aggregate,
+            phase = aggregate?.state ?? data?.phase ?? row.phase
+          if (
+            (activeStates.has(phase) && aggregate?.terminal !== true) ||
+            archivePending(data?.observation) ||
+            pendingEvidence(aggregate) ||
+            pendingEvidence(data?.observation)
+          )
+            timer = setTimeout(load, pollDelay(aggregate ?? data?.observation))
+        }
+      }
+    }
+    void load()
+    return () => {
+      live = false
+      clearTimeout(timer)
+      for (const handle of trainingTimers) clearTimeout(handle)
+    }
+  }, [
+    row.key,
+    row.phase,
+    workspaceId,
+    tab,
+    offset,
+    round,
+    attempt,
+    reload,
+    windowMinutes,
+    stepSeconds,
+    metricFilter,
+    generation,
+  ])
+  const detail = evidence ?? row,
+    observation = detail.observation ?? {},
+    aggregate = observation.aggregate ?? {},
+    progress = observedProgress(detail),
+    phase = row.phase === 'invalid' ? 'invalid' : (observation.evaluationState ?? aggregate.state ?? detail.phase),
+    lastAt =
+      row.kind === 'dataset' || row.kind === 'model' || row.kind === 'benchmark'
+        ? (row.createdAt ?? row.updatedAt)
+        : (observation.evaluationObservedAt ??
+          aggregate.observedAt ??
+          observation.observed_at ??
+          detail.observedAt ??
+          row.observedAt ??
+          detail.receivedAt),
+    stale = failed || (!!lastAt && Date.now() - Date.parse(lastAt) > 120000 && activeStates.has(phase)),
+    reason = aggregate.reason ?? observation.reason,
+    trainer = observation.trainer_summary ?? {}
+  const terminal =
+      aggregate.terminal === true ||
+      [
+        'succeeded',
+        'completed',
+        'failed',
+        'cancelled',
+        'canceled',
+        'expired',
+        'stopped',
+        'released',
+        'deleted',
+        'rejected',
+      ].includes(phase),
+    gpuJob = detail.remoteId ?? row.remoteId,
+    gpuProject = detail.projectId ?? row.projectId,
+    gpuKey = JSON.stringify([gpuProject, gpuJob, round, attempt]),
+    gpuEnabled = row.kind === 'training' && tab === 'monitor' && !!gpuJob && !!gpuProject
+  useEffect(() => {
+    if (!gpuEnabled) return
+    let entry = gpuCache.current.get(gpuKey)
+    if (!entry) {
+      entry = { budget: { reads: 0 }, snapshot: { loading: false, retrying: false, exhausted: false } }
+      gpuCache.current.set(gpuKey, entry)
+      if (gpuCache.current.size > 8) gpuCache.current.delete(gpuCache.current.keys().next().value!)
+    }
+    const current = entry
+    return monitorTrainingGpu({
+      terminal,
+      budget: current.budget,
+      initial: current.snapshot.value,
+      request: () =>
+        read.current('read_training_gpu_metrics', {
+          projectId: gpuProject,
+          jobId: gpuJob,
+          ...(round ? { round_id: round } : {}),
+          ...(attempt ? { attempt_id: attempt } : {}),
+        }),
+      publish: (state) => {
+        current.snapshot = state
+        setGpuSnapshot({ key: gpuKey, state })
+      },
+    })
+  }, [gpuEnabled, gpuKey, terminal, gpuReload])
+  const gpuState = gpuSnapshot?.key === gpuKey ? gpuSnapshot.state : undefined
+  const refreshGpu = () => {
+    const entry = gpuCache.current.get(gpuKey)
+    if (entry) entry.budget = { reads: 0 }
+    setGpuReload((n) => n + 1)
+  }
+  return {
+    probe,
+    pendingDetail,
+    extra,
+    failed,
+    evidence,
+    detail,
+    observation,
+    aggregate,
+    progress,
+    phase,
+    lastAt,
+    stale,
+    reason,
+    trainer,
+    terminal,
+    gpuState,
+    refreshGpu,
+    clearExtra: () => setExtra(undefined),
+  }
+}

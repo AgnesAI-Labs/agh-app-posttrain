@@ -1,3 +1,6 @@
+import { AsyncLocalStorage } from 'node:async_hooks'
+import { AccountHistory, accountAlias, type AccountChoice, type HistoryEdit } from './history.js'
+import { accountStore } from './account-store.js'
 import {ReceiptVault} from './receipts.js'
 import {tokenRoute,tokenRest} from './token-rest.js'
 import { createDecipheriv, generateKeyPairSync, privateDecrypt, randomUUID, constants } from 'node:crypto'
@@ -7,13 +10,45 @@ import { invoke } from '../queries/project.js'
 import { RequestError, type RequestApi } from '../training/http.js'
 
 export const LOGIN_REQUIRED = '请先点击左侧「后训练工作台」，填写 Token 并登录。'
-export type LoginState = 'logged-out' | 'authenticated'
+export type LoginState = 'logged-out' | 'authenticated' | 'switching'
 export type SealedToken = { challengeId: string; key: string; iv: string; data: string }
 type Client = ReturnType<typeof createPublicMcp>
-type Session = { client: Client; token: string; subject: string; controller: AbortController; epoch: string }
+export type Session = { scoped(store: OwnedStore): OwnedStore; client: Client; token: string; subject: string; controller: AbortController; epoch: string }
 export class LoginSession {
   readonly receipts=new ReceiptVault()
   private current?: Session
+  private history: AccountHistory
+  private revision: string = randomUUID()
+  private cached = new Map<string,string>()
+  private cacheOwner?: string
+  private changed() {
+    this.revision = randomUUID()
+    this.challenges.clear()
+  }
+  accounts(owner: string) {
+    this.signal.throwIfAborted()
+    return { revision: this.revision, items: this.history.list(owner, this.current?.subject,
+      id => owner === this.cacheOwner && this.cached.has(id)) }
+  }
+  editAccount(owner: string, input: HistoryEdit) {
+    return this.exclusive(async () => {
+      this.signal.throwIfAborted()
+      if (input.revision !== this.revision) throw Error('ACCOUNT_HISTORY_CHANGED')
+      if (input.action === 'rename') this.checkAlias(input.alias)
+      this.history.edit(owner, input, this.current?.subject)
+      if (input.action === 'remove' && owner === this.cacheOwner) this.cached.delete(input.accountId)
+      this.changed()
+      return { updated: true }
+    })
+  }
+  private checkAlias(value: string, token?: string) {
+    const alias = accountAlias(value)
+    if (alias && [token, this.current?.token, ...this.cached.values()].some(secret => secret && alias.includes(secret)))
+      throw Error('ACCOUNT_ALIAS_INVALID')
+    return alias
+  }
+  // Pin nested asynchronous calls to the login that admitted the outer call.
+  private readonly requestEpoch = new AsyncLocalStorage<string>()
   private state: LoginState = 'logged-out'
   private message?: string
   private busy = false
@@ -22,20 +57,31 @@ export class LoginSession {
   private pair = generateKeyPairSync('rsa', { modulusLength: 2048 })
   private lifetime = new AbortController()
   constructor(private store: OwnedStore, private signal: AbortSignal,
-    private connect: (token: string, signal: AbortSignal) => Client = (token, signal) => createPublicMcp(() => token, signal)) {
+    private connect: (token: string, signal: AbortSignal) => Client = (token, signal) => createPublicMcp(() => token, signal),
+    private prepareAccount?: (session: Session) => Promise<() => void>) {
+    this.history = new AccountHistory(store)
     this.signal = AbortSignal.any([signal, this.lifetime.signal])
     // Retire only old, non-secret restore metadata. Never open or read a saved keychain item.
     store.transaction(() => { store.delete('login:remember'); store.delete('login:installation') })
   }
   status() { return { state: this.state, authenticated: !!this.current, persistence: 'memory',
     busy: this.busy, message: this.message ?? null, subject: this.current?.subject ?? null,
-    epoch: this.current?.epoch ?? null, instruction: LOGIN_REQUIRED } }
-  require() { this.signal.throwIfAborted(); if (!this.current) throw new RequestError('POSTTRAIN_LOGIN_REQUIRED', 'rejected'); return this.current }
+    epoch: this.current?.epoch ?? null, ...(this.current ? {} : { instruction: LOGIN_REQUIRED }) } }
+  require() {
+    this.signal.throwIfAborted()
+    const epoch = this.requestEpoch.getStore()
+    if (epoch && this.current?.epoch !== epoch) throw new RequestError('POSTTRAIN_LOGIN_CHANGED', 'rejected')
+    if (!this.current) throw new RequestError('POSTTRAIN_LOGIN_REQUIRED', 'rejected')
+    return this.current
+  }
   async request<T>(work: (session: Session) => Promise<T>): Promise<T> {
     const session = this.require()
-    try { const result = await work(session); if (this.current !== session) throw new RequestError('POSTTRAIN_LOGIN_CHANGED', 'unknown'); return result }
+    try { const result = await this.requestEpoch.run(session.epoch, work, session); if (this.current !== session) throw new RequestError('POSTTRAIN_LOGIN_CHANGED', 'unknown'); return result }
     catch (e) {
-      if ((e as {status?: number})?.status === 401 && this.current === session) { await this.clear(); this.message = 'Token 已失效，请重新登录。' }
+      if ((e as {status?: number})?.status === 401 && this.current === session) { this.message = 'Token 已失效，请重新登录。'
+        for (const [id, token] of this.cached) if (token === session.token) this.cached.delete(id)
+        this.challenges.clear()
+        await this.clear() }
       throw e
     }
   }
@@ -75,34 +121,89 @@ export class LoginSession {
     const client = this.connect(token, signal)
     try {
       const identity = await invoke('research', 'check_connection', {}, (path, signal) => client.api(path, {signal:AbortSignal.any([signal!,AbortSignal.timeout(25000)])}), signal) as {subject:string}
-      // A profile's existing drafts, immutable requests and history must never be rebound to a different account.
-      const bound = this.store.get('login:subject')
-      if (bound && bound !== identity.subject) throw Error('LOGIN_ACCOUNT_MISMATCH')
-      return { client, token, subject: identity.subject, controller, epoch: randomUUID() }
+      const legacy = this.store.get('login:subject') === identity.subject
+      const scoped = (store: OwnedStore) => accountStore(store, identity.subject, legacy, signal)
+      return { client, token, subject: identity.subject, controller, epoch: randomUUID(), scoped }
     } catch (e) { controller.abort(); await client.close(); throw e }
   }
-  async login(owner: string, sealed: SealedToken) {
+  async login(owner: string, sealed?: SealedToken, choice: AccountChoice & {useCached?:boolean} = {}) {
     this.signal.throwIfAborted()
-    const token = this.unseal(owner, sealed)
     return this.exclusive(async () => {
-      const candidate = await this.verify(token)
+      const { accountId, useCached, quick, alias } = choice
+      const revision = this.revision
+      if ((choice.revision !== undefined || accountId !== undefined || useCached || quick || alias !== undefined)
+          && choice.revision !== revision) throw Error('ACCOUNT_HISTORY_CHANGED')
+      if (useCached ? sealed || !accountId || quick !== undefined || alias !== undefined : !sealed)
+        throw Error('LOGIN_FORM_EXPIRED')
+      const target = accountId === undefined ? undefined : this.history.find(owner, accountId)
+      if (target && target.subject === this.current?.subject) throw Error('ACCOUNT_CURRENT')
+      const token = sealed ? this.unseal(owner, sealed)
+        : owner === this.cacheOwner && target ? this.cached.get(target.id) : undefined
+      if (!token) throw Error('ACCOUNT_TOKEN_EXPIRED')
+      const label = alias === undefined ? undefined : this.checkAlias(alias, token)
+      const invalidate = () => {
+        if (target && owner === this.cacheOwner && this.cached.get(target.id) === token) {
+          this.cached.delete(target.id)
+          this.changed()
+        }
+      }
+      const candidate = await this.verify(token).catch(e => {
+        if (e?.status === 401) { invalidate(); throw Error('ACCOUNT_TOKEN_EXPIRED') }
+        throw e
+      })
       try {
         this.signal.throwIfAborted()
+        if (revision !== this.revision) throw Error('ACCOUNT_HISTORY_CHANGED')
+        if (target && target.subject !== candidate.subject) {
+          invalidate()
+          throw Error('ACCOUNT_MISMATCH')
+        }
+        this.changed()
         await this.clear()
         this.signal.throwIfAborted()
-        this.store.set('login:subject', candidate.subject)
+        const start = await this.prepareAccount?.(candidate)
+        this.signal.throwIfAborted()
         this.current = candidate; this.state = 'authenticated'; this.message = undefined
+        this.requestEpoch.run(candidate.epoch, () => start?.())
+        if (owner !== this.cacheOwner) this.cached.clear()
+        this.cacheOwner = owner
+        try {
+          const { id, evicted } = this.history.remember(owner, candidate.subject, label)
+          if (evicted) this.cached.delete(evicted)
+          if (useCached || quick) this.cached.set(id, token)
+          else this.cached.delete(id)
+        } catch {
+          this.cached.clear()
+          this.message = '登录成功，未能保存账号历史，快速切换已关闭。'
+        }
+        this.changed()
         return this.status()
-      } catch (e) { candidate.controller.abort(); await candidate.client.close(); throw e }
+      } catch (e) {
+        if (!this.current) this.state = 'logged-out'
+        if (!this.current || this.current === candidate) {
+          this.cached.clear()
+          this.changed()
+        }
+        if (this.current === candidate) await this.clear()
+        else { candidate.controller.abort(); await candidate.client.close() }
+        throw e
+      }
     })
   }
-  async logout() {
+  async logout(expectedEpoch?: string) {
     return this.exclusive(async () => {
-      await this.clear(); this.challenges.clear(); this.message = undefined
+      if (expectedEpoch !== undefined && this.current?.epoch !== expectedEpoch) throw Error('ACCOUNT_HISTORY_CHANGED')
+      this.cached.clear(); this.changed()
+      await this.clear(); this.message = undefined
       return this.status()
     })
   }
-  private async clear() {
-    this.receipts.clear(); const old = this.current; this.current = undefined; this.state = 'logged-out'; if (old) { old.controller.abort(); await old.client.close() } }
-  async close() { this.lifetime.abort(); this.challenges.clear(); await this.clear(); await this.serial }
+  private async clear(state: 'switching' | 'logged-out' = 'logged-out') {
+    this.receipts.clear()
+    const old = this.current
+    this.current = undefined
+    this.state = state
+    if (old) { old.controller.abort(); await old.client.close() }
+  }
+  async close() { this.lifetime.abort(); this.cached.clear(); this.changed(); await this.clear(); await this.serial }
 }

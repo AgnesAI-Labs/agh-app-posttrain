@@ -4,6 +4,7 @@ import { resolve } from 'node:path'
 import { defineOperation as defineTool } from './operations/context.js'
 import { Type } from '@sinclair/typebox'
 import { source } from './training/tools.js'
+import { cloudPreparationFailure } from './cloud/errors.js'
 import { benchmarkSource } from './training/benchmark-data.js'
 import { keyFor, type StateContext } from './planning/state.js'
 import type { PresentWorkbench } from './workbench.js'
@@ -61,12 +62,18 @@ export function evalBenchmarkTools(present: PresentWorkbench) {
   }
   const local = { isReadOnly: false, isDestructive: false, isConcurrencySafe: false, isOpenWorld: false, requiresApproval: 'never' as const, replay: 'idempotent' as const }
   const reference = { runId: Type.String({ pattern: '^[a-fA-F0-9]{8}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{12}$' }), specDigest: Type.String({ pattern: '^[a-f0-9]{64}$' }) }
-  return [defineTool({ name: 'posttrain_eval_prepare', description: 'Prepare ALL local heldout cases for the built-in post-training benchmark library. Creates only new session-owned benchmark.json/cases.jsonl under workspace tmp/posttrain-eval; never uploads to dataset-uploads or reuses training dataset records. Freezes exact file identities. No import or evaluation execution. No external Eval plugin, tool or service is required.',
-    parameters: Type.Object({ path: Type.String({ minLength: 1, maxLength: 4096 }), inputFormat: Type.Union([Type.Literal('alpaca-sft-v1'), Type.Literal('benchmark-cases-v1')]), benchmarkId: Type.String({ pattern: '^[a-z0-9][a-z0-9._-]{0,63}$' }), name: Type.String({ minLength: 1, maxLength: 128 }), expectedCases: Type.Optional(Type.Integer({ minimum: 1, maximum: 100000 })) }, { additionalProperties: false }), meta: local,
+  return [defineTool({ name: 'posttrain_eval_prepare', description: 'Prepare all standard JSON/JSONL cases (unique caseId, prompt and answer strings) for the built-in post-training benchmark library. Creates only new session-owned benchmark.json/cases.jsonl under workspace tmp/posttrain-eval; never uploads to dataset-uploads or reuses training dataset records. Freezes exact file identities. No import or evaluation execution. No external Eval plugin, tool or service is required.',
+    parameters: Type.Object({ path: Type.String({ minLength: 1, maxLength: 4096 }), inputFormat: Type.Literal('benchmark-cases-v1'), benchmarkId: Type.String({ pattern: '^[a-z0-9][a-z0-9._-]{0,63}$' }), name: Type.String({ minLength: 1, maxLength: 128 }), expectedCases: Type.Optional(Type.Integer({ minimum: 1, maximum: 100000 })) }, { additionalProperties: false }), meta: local,
     async execute(input, context) { return serial(keyFor(context), async () => {
       if (!context.fs.create) throw Error('EXCLUSIVE_FILE_CREATE_REQUIRED')
       const original = await source(context, input.path)
-      const converted = await benchmarkSource(original, input.inputFormat, context.signal)
+      if (input.inputFormat !== 'benchmark-cases-v1') return cloudPreparationFailure(Error('BENCHMARK_CASES_INVALID'))
+      let converted
+      try { converted = await benchmarkSource(original, 'benchmark-cases-v1', context.signal) }
+      catch (error) {
+        if (error instanceof Error && error.message==='BENCHMARK_CASES_INVALID') return cloudPreparationFailure(error)
+        throw error
+      }
       if (input.expectedCases !== undefined && converted.conversion.samples !== input.expectedCases) throw Error('EVAL_CASE_COUNT_MISMATCH')
       const flat = new TextDecoder().decode(await converted.file.read(0, converted.file.size)).trim().split('\n').map(line => JSON.parse(line) as { caseId: string; prompt: string; answer: string })
       const cases = flat.map(row => JSON.stringify({ caseId: row.caseId, input: { prompt: row.prompt }, reference: { expected: row.answer } })).join('\n') + '\n'

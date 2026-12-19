@@ -1,3 +1,5 @@
+import {Value} from '@sinclair/typebox/value'
+import {projectReadTool} from '../src/project-tools.ts'
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { invoke, toolsFor } from '../src/queries/project.ts'
@@ -5,7 +7,25 @@ const projectId = '00000000-0000-4000-8000-000000000001'
 const leaseId = '00000000-0000-4000-8000-000000000002'
 
 test('provider catalogs contain only read tools; local readiness is separate from upstream', async () => {
+  const tool=projectReadTool(async()=>assert.fail('describe should not contact the platform'))
+  const valid=value=>Value.Check(tool.parameters,value)
+  assert.equal(valid({query:'read_training_job',args:{}}),false)
+  assert.equal(valid({query:'read_training_job',args:{projectId,jobId:leaseId}}),true)
+  assert.equal(valid({query:'read_training_report',args:{jobId:leaseId,projectId,projectName:'both'}}),false)
+  assert.equal(valid({query:'read_training_report',args:{jobId:leaseId,projectName:'project'}}),true)
+  const report={trainer:{replyCharts:[]}}
+  const reader=projectReadTool(async()=>({query:async()=>report}),'chart rules')
+  const read=async()=> (await reader.execute({query:'read_training_report',args:{jobId:leaseId,projectId}},{signal:new AbortController().signal})).structured
+  assert.equal((await read()).replyGuide,undefined)
+  report.trainer.replyCharts.push({chartId:'loss'})
+  assert.equal((await read()).replyGuide,'chart rules')
   for (const provider of ['ops', 'research']) {
+    for(const spec of toolsFor(provider)){
+      const request={query:spec.name,describe:true}
+      assert.ok(valid(request))
+      const result=await tool.execute(request,{signal:new AbortController().signal})
+      assert.deepEqual(result.structured.args,spec.inputSchema)
+    }
     assert.ok(toolsFor(provider).every(tool => tool.annotations.readOnlyHint))
     for(const tool of toolsFor(provider)) assert.doesNotMatch(tool.description, /\b\d+\.\d+\.\d+\b/)
     const local = await invoke(provider, 'capabilities', {}, () => assert.fail('network called'))
@@ -111,6 +131,22 @@ test('1.4.30 read evidence retains pagination, zero samples and partial results;
   return {deploymentId:leaseId,traceId:null,series:[{name:'gpu.utilization',unit:'%',deviceRef:'GPU-0',availability:'partial',sampleCount:1,samples:[{at:'2026-12-08T00:00:00Z',value:0}]}]}
  })
  assert.equal(result.series[0].samples[0].value,0);assert.equal(result.series[0].availability,'partial')
+ assert.equal(result.replyCharts,undefined)
+ const samples=Array.from({length:10},(_,i)=>({at:new Date(Date.UTC(2026,0,1,0,i)).toISOString(),value:i}))
+ const series=['GPU-0','GPU-1'].map(deviceRef=>({deviceRef,name:'gpu.utilization',unit:'%',source:'dcgm',availability:'available',samples}))
+ const deployed=await invoke('research','read_deployment_metrics',{projectId,deploymentId:leaseId},async()=>({deploymentId:leaseId,stepSeconds:60,series}))
+ assert.equal(deployed.replyCharts.length,2)
+ assert.notEqual(deployed.replyCharts[0].id,deployed.replyCharts[1].id)
+ const trainer=await invoke('research','read_training_observations',{projectId,jobId:leaseId},async()=>({id:leaseId,state:'running',phase:'training',trainer_state:'available',trainer_summary:{trend:samples.map((p,i)=>({step:i+1,loss:p.value,learning_rate:1e-7}))}}))
+ assert.ok(trainer.replyCharts.some(chart=>chart.metric==='Learning Rate'))
+ const gpu=await invoke('research','read_training_gpu_metrics',{projectId,jobId:leaseId},async()=>({jobId:leaseId,stepSeconds:60,status:'ok',quality:'fresh',devices:[{deviceRef:'GPU-0',metrics:{util_percent:samples}}]}))
+ assert.equal(gpu.replyCharts[0].metric,'GPU Utilization')
+ const partialGpu=async (values,stepSeconds=60)=>invoke('research','read_training_gpu_metrics',{projectId,jobId:leaseId},async()=>({
+   jobId:leaseId,stepSeconds,status:'partial',quality:'historical',devices:[{deviceRef:'GPU-0',metrics:{fb_used_mib:values}}]}))
+ for(const input of [[],samples.slice(0,1),samples.slice(0,7),samples.toReversed(),samples.toSpliced(3,1)])
+   assert.equal((await partialGpu(input)).replyCharts,undefined)
+ assert.equal((await partialGpu(samples.map((p,i)=>({...p,at:new Date(i*1000).toISOString()})),1)).replyCharts,undefined)
+ assert.match((await partialGpu(samples)).replyCharts[0].mermaid,/historical/)
  for(const args of [{stepSeconds:44},{from:'bad'},{from:'2026-12-06T00:00:00Z',to:'2026-12-08T00:00:00Z'},{metric:['wrong']}])await assert.rejects(invoke('research','read_deployment_metrics',{projectId,deploymentId:leaseId,...args},()=>assert.fail('invalid dispatched')),/INVALID/)
  await assert.rejects(invoke('research','read_deployment_metrics',{projectId,deploymentId:leaseId},async()=>({deploymentId:projectId,series:[]})),/MISMATCH/)
  const logs=await invoke('research','read_evaluation_logs',{projectId,cloudJobId:leaseId,offset:20,limit:2},async path=>{

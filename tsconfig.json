@@ -40,6 +40,7 @@
     "src/ui/training-output-state.ts",
     "src/ui/assist.ts",
     "src/ui/recipe-selector.ts",
+    "src/ui/placement-selector.ts",
     "src/ui/receipt-details.ts",
     "src/ui/benchmark-import-panel.ts",
     "src/ui/training-submission.ts",

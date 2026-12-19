@@ -5,6 +5,9 @@ import {checkServiceDef} from '@agnes/extension-api'
 import assert from 'node:assert/strict'
 import {test} from 'node:test'
 import {generateKeyPairSync,privateDecrypt,constants} from 'node:crypto'
+import {cloudTools} from '../src/cloud/tools.ts'
+import {uiServices} from '../src/ui/actions.ts'
+import {workspaceState} from '../src/operations/workspace.ts'
 import {CloudEngine} from '../src/cloud/engine.ts'
 import {TrainingEngine} from '../src/training/engine.ts'
 import {ReceiptVault} from '../src/auth/receipts.ts'
@@ -20,16 +23,59 @@ test('new administrative operations freeze closed paths and bodies; refusal and 
  const owned=store(),calls=[],vault=new ReceiptVault();let role='owner'
  const api=async(path,init={})=>{calls.push({path,...init});if(!init.method||init.method==='GET'){if(path==='/v1/projects')return {items:[{projectId:P,role}]};if(path==='/v1/project-invitations')return {items:[{projectId:P}]};return {download_url:'https://synthetic.myqcloud.com/artifact?sign=private',expires_at:new Date(Date.now()+60000).toISOString()}}return {projectId:P,tokenId:B,token:'synthetic-issued-secret',projectToken:{token:'synthetic-issued-secret',tokenId:B},acknowledged:true,desiredShards:2}}
  const train=new TrainingEngine(owned,api,signal()),engine=new CloudEngine(owned,api,train,signal(),()=>{},undefined,mcpArguments,()=>true,(scope,op,raw)=>vault.capture(scope,'epoch',op,raw))
- const rows=[['project-create',{name:'Synthetic'}],['member-invite',{subject:S,role:'viewer'}],['member-role',{subject:S,role:'editor'}],['member-remove',{subject:S}],['invitation-answer',{accept:true}],['token-issue',{name:'Synthetic'}],['token-revoke',{tokenId:B}],['artifact-download',{jobId:J,artifactId:'manifest'}],['artifact-sign',{modelVersionId:M,artifactId:'manifest'}],['evaluation-scale',{cloudJobId:C,desiredShards:2}],['evaluation-cancel',{cloudJobId:C}],['training-cancel',{jobId:J}]]
+ await assert.rejects(engine.prepare('scope',{operation:'token-issue',name:'Synthetic',projectId:P},signal(),null),/RETIRED/)
+ const rows=[['project-create',{name:'Synthetic'}],['member-invite',{subject:S,role:'viewer'}],['member-role',{subject:S,role:'editor'}],['member-remove',{subject:S}],['invitation-answer',{accept:true}],['token-revoke',{tokenId:B}],['artifact-download',{jobId:J,artifactId:'manifest'}],['artifact-sign',{modelVersionId:M,artifactId:'manifest'}],['evaluation-scale',{cloudJobId:C,desiredShards:2}],['evaluation-cancel',{cloudJobId:C}],['training-cancel',{jobId:J}]]
  for(const [operation,args]of rows){const input={operation,...(operation==='project-create'?{}:{projectId:P}),...args},count=calls.filter(c=>c.method&&c.method!=='GET').length,r=await engine.prepare('scope',input,signal(),null);assert.equal(r.phase,'prepared');assert.equal(calls.filter(c=>c.method&&c.method!=='GET').length,count);await assert.rejects(engine.execute('other',r.id,r.digest,signal()),/NOT_FOUND/);await assert.rejects(engine.execute('scope',r.id,'f'.repeat(64),signal()),/SPEC_CHANGED/);const executed=await engine.execute('scope',r.id,r.digest,signal());assert.equal(executed.phase,operation.endsWith('-cancel')?'cancelling':'succeeded');assert.ok(!JSON.stringify([...owned.map]).includes('synthetic-issued-secret'));assert.ok(!JSON.stringify([...owned.map]).includes('sign=private'));if(['project-create','token-issue','artifact-download','artifact-sign'].includes(operation))assert.ok(executed.observation.receiptRef)}
  role='editor';await assert.rejects(engine.prepare('scope',{operation:'member-remove',projectId:P,subject:S},signal(),null),/ADMIN_PERMISSION/)
 })
+test('a dismissed artifact request can be reselected, freshly approved and downloaded without a draft save',async()=>{
+ const domain=store(),vault=new ReceiptVault(),scope='artifact-test',downloads=[]
+ const api=async path=>{
+  if(path==='/v1/projects')return {items:[{projectId:P,role:'owner'}]}
+  downloads.push(path)
+  return {download_url:'https://synthetic.myqcloud.com/config.json',expires_at:new Date(Date.now()+60000).toISOString()}
+ }
+ const engine=new CloudEngine(domain,api,new TrainingEngine(domain,api,signal()),signal(),()=>{},undefined,mcpArguments,()=>true,(key,op,raw)=>vault.capture(key,'epoch',op,raw))
+ const runtime={uiStore:store(),cloud:engine,auth:{require:()=>({epoch:'epoch'})}}
+ const context={actor:{id:'synthetic',role:'owner'},source:'client-web',store:domain,signal:signal()}
+ domain.set('console-space:'+C,{id:C,scope,owner:consoleActor(context)})
+ const defs=uiServices(async()=>runtime,cloudTools(async()=>engine,async()=>false),(t,c)=>({
+  store:domain,operationScope:t.scope,workbenchTaskId:t.taskId,signal:c.signal,origin:'visual',approval:c.admission?.approval
+ }))
+ const service=name=>defs.find(d=>d.name===name)
+ for(const request of [{operation:'artifact-sign',projectId:P,modelVersionId:M,artifactId:'config.json'},{operation:'artifact-download',projectId:P,jobId:J,artifactId:'config.json'}]){
+  const initial=downloads.length
+  const dismissed=await engine.prepare(scope,request,signal(),null,true)
+  const taskId=crypto.randomUUID()
+  const bind=(tool,args,expectedRevision)=>service('posttrain.console.bind').handler({workspaceId:C,operationId:crypto.randomUUID(),taskId,expectedRevision,tool,args,action:'invoke'},{...context,admission:{operationId:crypto.randomUUID()}})
+  const local=await bind('posttrain_cloud_prepare',{request,newAttempt:true},0)
+  assert.equal(local.service,'posttrain.ui.local')
+  const result=await service(local.service).handler({ticketId:local.ticketId},{...context,admission:{operationId:local.operationId}})
+  assert.equal(result.result?.structured?.runId,dismissed.id)
+  const task=workspaceState({store:domain,operationScope:scope,workbenchTaskId:taskId}).selectedTask
+  assert.ok(task.canExecute)
+  const ticket=await bind('posttrain_cloud_execute',{runId:task.run.runId,specDigest:task.run.specDigest},task.revision)
+  const execute=service(ticket.service),input={ticketId:ticket.ticketId},prepared=await execute.prepare(input,context)
+  assert.ok(prepared.presentation.reviewFields.some(field=>field.value===request.artifactId))
+  assert.ok(prepared.presentation.reviewFields.some(field=>field.value===(request.modelVersionId??request.jobId)))
+  await assert.rejects(execute.handler(input,{...context,admission:{operationId:ticket.operationId,prepared}}),/NATIVE_APPROVAL/)
+  assert.equal(downloads.length,initial)
+  const approved={...context,admission:{operationId:ticket.operationId,prepared,approval:{requestId:'native'}}}
+  const delivered=await execute.handler(input,approved)
+  assert.ok(delivered.result.structured.observation.receiptRef)
+  const replay=await execute.handler(input,approved)
+  assert.equal(replay.result.structured.observation.receiptRef,delivered.result.structured.observation.receiptRef)
+  assert.equal(downloads.length,initial+1)
+  assert.notEqual((await engine.prepare(scope,request,signal(),null,true)).id,dismissed.id)
+ }
+})
 test('REST-only credential management uses the fixed origin and correct bearer/key, never arbitrary routes',async()=>{
  const calls=[],fetcher=async(url,init)=>{calls.push({url,init});return new Response(JSON.stringify({tokenId:B,name:'synthetic',token:'synthetic-new'}),{status:201,headers:{'Content-Type':'application/json'}})}
- const result=await tokenRest('synthetic-login',`/v1/projects/${P}/tokens`,{method:'POST',key:'fixed-key',body:{name:'synthetic'}},fetcher)
- assert.equal(result.token,'synthetic-new');assert.equal(calls[0].url,`https://aicloud.agnes-ai.cn/api/agh-eval/v1/projects/${P}/tokens`);assert.equal(calls[0].init.headers.Authorization,'Bearer synthetic-login');assert.equal(calls[0].init.headers['Idempotency-Key'],'fixed-key')
+ await assert.rejects(tokenRest('synthetic-login',`/v1/projects/${P}/tokens`,{method:'POST',key:'fixed-key',body:{name:'synthetic'}},fetcher),/TOKEN_ROUTE_REFUSED/)
+ await tokenRest('synthetic-login',`/v1/projects/${P}/tokens/${B}`,{method:'DELETE',key:'fixed-key'},fetcher)
+ assert.equal(calls[0].url,`https://aicloud.agnes-ai.cn/api/agh-eval/v1/projects/${P}/tokens/${B}`);assert.equal(calls[0].init.headers.Authorization,'Bearer synthetic-login');assert.equal(calls[0].init.headers['Idempotency-Key'],'fixed-key')
  await assert.rejects(tokenRest('x','/v1/projects',{method:'POST',key:'x'},fetcher),/TOKEN_ROUTE_REFUSED/)
- await assert.rejects(tokenRest('x',`/v1/projects/${P}/tokens`,{method:'POST'},fetcher),/IDEMPOTENCY/)
+ await assert.rejects(tokenRest('x',`/v1/projects/${P}/tokens`,{method:'POST'},fetcher),/TOKEN_ROUTE_REFUSED/)
  const metadata=await administrationQuery('list_project_tokens',{projectId:P},async()=>({items:[{tokenId:B,token:'synthetic-private',name:'x',scopes:['read'],revokedAt:null}]}))
  assert.ok(!JSON.stringify(metadata).includes('synthetic-private'));assert.equal(metadata.items[0].tokenId,B)
 })
@@ -39,6 +85,7 @@ test('one-time credentials are scoped, epoch fenced, encrypted and destroyed by 
  const pair=generateKeyPairSync('rsa',{modulusLength:4096}),key=pair.publicKey.export({format:'der',type:'spki'}).toString('base64')
  assert.throws(()=>v.reveal('B','epoch',receipt.receiptRef,key),/DENIED/);assert.throws(()=>v.reveal('A','old',receipt.receiptRef,key),/DENIED/)
  const r=v.reveal('A','epoch',receipt.receiptRef,key);assert.equal(r.row.value,'synthetic-private');r.consume();assert.throws(()=>v.reveal('A','epoch',receipt.receiptRef,key),/DENIED/)
+ assert.throws(()=>v.capture('A','epoch','token-issue',{...raw,expires_at:'bad-date'}),/EXPIRED/)
  const again=v.capture('A','epoch','token-issue',raw);v.clear();assert.throws(()=>v.reveal('A','epoch',again.receiptRef,key),/DENIED/)
  assert.throws(()=>v.capture('A','epoch','artifact-sign',{url:'http://attacker.invalid/secret'}),/DESTINATION/)
 })
@@ -50,6 +97,29 @@ function comparisonFixture(options={}){return async(path)=>{
 }}
 test('same-question comparison aligns caseId, keeps real zero, rejects incomplete or incompatible conditions',async()=>{
  const x=await compareEvaluations(comparisonFixture(),P,B,C,signal());assert.equal(x.comparable,true);assert.equal(x.rows[0].caseId,'a');assert.equal(x.rows[0].delta,1);assert.equal(x.rows[1].delta,0)
+ assert.equal(x.statistics.improved,1);assert.equal(x.statistics.baseline,0);assert.equal(x.statistics.candidate,.5)
+ assert.equal(x.statistics.latency.count,0)
+ const partial=await compareEvaluations(async path=>{
+   const page=await comparisonFixture()(path)
+   if(path.includes('/cases?'))for(const row of page.items){
+     if(row.caseId==='b'){delete row.score; row.usage={prompt_tokens:null,completion_tokens:null};continue}
+     row.latencyMs=page.cloudJobId===B?0:20;row.usage={total_tokens:3}
+   }
+   return page
+ },P,B,C,signal(),[],0,undefined,{caseFilter:'unscored',caseSearch:'b'})
+ assert.equal(partial.caseSetDigest,x.caseSetDigest)
+ for(const [snapshotDigest,expected] of [['sha256:'+S,true],['b'.repeat(64),false]]){
+   const verified=await compareEvaluations(async path=>{
+    const result=await comparisonFixture()(path)
+    if(path.endsWith(C))result.snapshotDigest=snapshotDigest
+    return result
+   },P,B,C,signal())
+   assert.equal(verified.comparable,expected)
+ }
+ assert.equal(partial.statistics.unscored,1);assert.equal(partial.statistics.baseline,null)
+ assert.deepEqual(partial.statistics.latency,{count:1,baseline:0,candidate:20})
+ assert.deepEqual(partial.statistics.tokens,{count:1,baseline:3,candidate:3})
+ assert.equal(partial.rows[0].caseId,'b');assert.equal(partial.rows[0].delta,null)
  for(const options of [{different:true},{partial:true},{missing:true}])assert.equal((await compareEvaluations(comparisonFixture(options),P,B,C,signal())).comparable,false)
  await assert.rejects(compareEvaluations(comparisonFixture(),P,B,B,signal()),/DISTINCT/)
  const cloud=[{remoteId:B,request:{body:{runnerSpec:{a:1},snapshotDigest:S}}},{remoteId:C,request:{body:{runnerSpec:{a:1},snapshotDigest:S,caseLimit:2}}}]
@@ -68,11 +138,14 @@ test('experiment services refuse cross-owner workspaces and stale decisions befo
  const saved=await save.handler(input,c);assert.equal(saved.revision,1);assert.equal(saved.rounds[0].outputModelId,D)
  assert.equal((await save.handler(input,c)).revision,1,'Native replay keeps the original local experiment')
  c.admission={operationId:D};await assert.rejects(save.handler(input,c),/REVISION_CONFLICT/)
- const compared=await read.handler({workspaceId:space,projectId:P,baselineJobId:B,candidateJobId:C},c);assert.equal(compared.comparable,true)
+ const compared=await read.handler({workspaceId:space,projectId:P,baselineJobId:B,candidateJobId:C},c);assert.equal(compared.comparable,true);assert.deepEqual(compared.modelEvidence,{baseline:M,candidate:D})
  const accepted=await save.handler({...input,expectedRevision:1,decision:'candidate',roundIndex:0},c);assert.equal(accepted.decision,'candidate');assert.equal(accepted.decisions[0].evidence.caseCount,2)
  c.admission={operationId:C};await assert.rejects(save.handler({...input,expectedRevision:2,rounds:[{...input.rounds[0],outputModelId:P}]},c),/MODEL_MISMATCH/)
  const tools=experimentTools(runtime),context={store:owned,session:{key:'conversation',lane:'main'},signal:signal(),tools:{invoke:()=>assert.fail('No fabricated tool context')},fs:{}}
  owned.set(bindingKey('conversation','main'),{workspaceId:space,scope:'owned'})
+ const missingProject='00000000-0000-0000-0000-000000000000'
+ await assert.rejects(invokeOperation(tools[0],{projectId:missingProject},context),/PROJECT_ID_REQUIRED/)
+ await assert.rejects(save.handler({...input,projectId:missingProject},c),/PROJECT_ID_REQUIRED/)
  const fromConversation=await invokeOperation(tools[0],{projectId:P,experimentId:J},context)
  assert.equal(fromConversation.structured.items.length,0,'Legacy links cannot expose workbench-local experiments in a chat')
  const edited=await invokeOperation(tools[1],{projectId:P,experimentId:J,operationId:M,title:'Independent chat experiment',expectedRevision:0,note:'separate workspace'},context)
@@ -104,4 +177,9 @@ test('large same-question results resume across bounded reads and never claim in
  const [first,concurrent]=await Promise.all([read.handler(input,c),read.handler(input,c)]);assert.equal(concurrent.comparable,false);assert.equal(first.state,'collecting');assert.equal(first.comparable,false);assert.equal(first.receivedBaseline,2400)
  const second=await read.handler(input,c);assert.equal(second.state,'collecting');assert.equal(second.receivedCandidate,4800)
  const final=await read.handler(input,c);assert.equal(final.comparable,true);assert.equal(final.caseCount,5000);assert.equal(final.rows.length,100);assert.equal(final.rows[0].delta,0)
+ assert.equal(final.statistics.unchanged,5000)
+ const last=await read.handler({...input,caseFilter:'unchanged',offset:4900},c)
+ assert.equal(last.filteredCount,5000);assert.equal(last.rows.length,100);assert.equal(last.nextOffset,null)
+ const none=await read.handler({...input,caseFilter:'regressed'},c)
+ assert.equal(none.filteredCount,0);assert.deepEqual(none.rows,[])
 })

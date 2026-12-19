@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { randomUUID,createHash,randomBytes,createCipheriv,publicEncrypt,createPublicKey,constants } from 'node:crypto'
 import { createSkillCandidateRegistry, createSkillCordisService } from '@agnes/resource-control-runtime'
+import { ScriptedProvider } from '@agnes/host/author-testkit'
 import { createTestHost } from '@agnes/host/testkit'
 import { pluginRowSource, createLoader, buildCompleteRuntimeTarget } from '@agnes/host'
 import { createRequire } from 'node:module'
@@ -21,11 +22,35 @@ assert.ok(archive, 'Archive path required')
 const root = await mkdtemp(join(tmpdir(), 'posttrain-delivery-'))
 const profile = join(root, 'profiles', 'local-dev')
 await mkdir(profile, {recursive:true})
-writeLock(profile,{...emptyLock('local-dev','5.25.0'),resolvedProfileHash:`sha256-${'0'.repeat(64)}`,seams:Object.fromEntries(['approval','checkpoint','billing','verifier','repair','artifacts','principals'].map(name=>[name,{provider:'local'}])),policySnapshot:{capabilityCeiling:['hooks','services','ui','store','wake','network','filesystem.read','filesystem.write','tools.invoke','managedServices'],workspacePackages:'require-project-trust'}})
-const manager = createPackageManager({dataDir:root,cwd:root,agnesVersion:'5.25.0',references:async()=>[],ceiling:['hooks','services','ui','store','wake','network','filesystem.read','filesystem.write','tools.invoke','managedServices']})
+writeLock(profile,{...emptyLock('local-dev','5.25.0'),resolvedProfileHash:`sha256-${'0'.repeat(64)}`,seams:Object.fromEntries(['approval','checkpoint','billing','verifier','repair','artifacts','principals'].map(name=>[name,{provider:'local'}])),policySnapshot:{capabilityCeiling:['hooks','services','ui','store','wake','network','exec','filesystem.read','filesystem.write','tools.invoke','managedServices'],workspacePackages:'require-project-trust'}})
+const manager = createPackageManager({dataDir:root,cwd:root,agnesVersion:'5.25.0',references:async()=>[],ceiling:['hooks','services','ui','store','wake','network','exec','filesystem.read','filesystem.write','tools.invoke','managedServices']})
 let host
 const previousFetch=globalThis.fetch
-const remoteCalls=[]
+const remoteCalls=[],secondToken='synthetic-host-'+randomUUID()
+const projectId=randomUUID()
+const model={id:randomUUID(),name:'synthetic-workbench-model'}
+const query={query:'list_project_models',args:{projectId}}
+let provider
+function providerFactory(profile) {
+  provider = new ScriptedProvider({
+    models: profile.provider.routes.flatMap(route => route.models ?? []),
+    scripts: [
+      [{type:'text_delta',delta:'4'},{type:'done',reason:'stop'}],
+      ...[
+        ['skill_read',{name:'posttrain-train'}],
+        ['tool_search',{query:'posttrain_plan_read'}],
+        ['tool_describe',{name:'posttrain_plan_read'}],
+        ['posttrain_plan_read',{}],
+        ['tool_search',{query:'posttrain_cloud_prepare'}],
+        ['tool_describe',{name:'posttrain_cloud_prepare'}],
+        ['tool_describe',{name:'posttrain_cloud_execute'}],
+      ].map(([name,args])=>[{type:'toolcall_end',via:'native',call:{toolUseId:'',name,args,ordinal:0}},{type:'done',reason:'toolUse'}]),
+      [{type:'toolcall_end',via:'native',call:{toolUseId:'',name:'posttrain_project_read',args:query,ordinal:0}},{type:'done',reason:'toolUse'}],
+      [{type:'text_delta',delta:'Model list received.'},{type:'done',reason:'stop'}],
+    ],
+  })
+  return provider
+}
 globalThis.fetch=async(url,init={})=>{
   assert.equal(String(url),'https://aicloud.agnes-ai.cn/api/agh-eval/v1/mcp')
   if(init.method==='DELETE')return new Response(null,{status:204})
@@ -34,10 +59,18 @@ globalThis.fetch=async(url,init={})=>{
   if(request.method==='notifications/initialized')return new Response(null,{status:202})
   const wrap=result=>new Response(JSON.stringify({jsonrpc:'2.0',id:request.id,result}),{headers:{'Content-Type':'application/json'}})
   if(request.method==='initialize')return wrap({protocolVersion:'2025-06-18',capabilities:{tools:{}},serverInfo:{name:'synthetic-login-platform',version:'1.4.19'}})
-  if(request.method==='tools/list')return wrap({tools:[{name:'agh.readApiSubject',inputSchema:{type:'object',properties:{},additionalProperties:false}}]})
+  if(request.method==='tools/list')return wrap({tools:[
+    {name:'agh.readApiSubject',inputSchema:{type:'object',properties:{},additionalProperties:false}},
+    {name:'agh.listProjectModels',inputSchema:{type:'object',properties:{path:{type:'object'},query:{type:'object'}},additionalProperties:false}},
+  ]})
+  if(request.method==='tools/call' && request.params.name==='agh.listProjectModels'){
+    assert.deepEqual(request.params.arguments,{path:{projectId},query:{page:1}})
+    remoteCalls.push(request.params.name)
+    return wrap({content:[],structuredContent:{status:200,data:{items:[model],next_page:null}}})
+  }
   assert.equal(request.method,'tools/call');assert.equal(request.params.name,'agh.readApiSubject','No training, evaluation or remote business write is allowed in this fixture')
   remoteCalls.push(request.params.name)
-  return wrap({content:[],structuredContent:{status:200,data:{subject:'a'.repeat(64)}}})
+  return wrap({content:[],structuredContent:{status:200,data:{subject:(new Headers(init.headers).get('authorization')==='Bearer '+secondToken?'b':'a').repeat(64)}}})
 }
 try {
   const source = {type:'file',ref:`file:${archive}`}
@@ -48,19 +81,31 @@ try {
   await manager.setEnabled(profile,preview.id,true)
   const inventory = await manager.inventory(profile)
   const admin=createPackageAdminService({manager,profileDirectory:async()=>profile,authoringHome:root,operations:new FilePackageOperationStore(join(root,'operations'))})
-  const appPreview=await admin.call('_agnes/v1/applications.preview',{profile:'local-dev',packageId:preview.id},{audience:'admin',principalId:'synthetic-reviewer',clientId:'synthetic-client',permissions:['packages.read']})
-  assert.equal(appPreview.declaration.presentation.navigation.entries[0],'@agh/posttrain-plugin#posttrain-workbench')
-  assert.equal(appPreview.dependencies[0].pages[0].ref,'@agh/posttrain-plugin#posttrain-workbench','Native admission requires a reviewed page grant')
-  assert.deepEqual(appPreview.dependencies.map(d=>d.packageId),[preview.id])
+  const apps=await admin.call('_agnes/v1/applications.get',{profile:'local-dev'},{audience:'admin',principalId:'synthetic-reviewer',clientId:'synthetic-client',permissions:['packages.read']})
+  assert.ok(!apps.candidates.some(app=>app.packageId===preview.id),'Sidebar plugins should not appear in the application switcher')
+  const installed=inventory.packages.find(pkg=>pkg.id===preview.id)
+  assert.equal(installed.entry.application,undefined)
+  assert.deepEqual(installed.entry.sharedTools,JSON.parse(await readFile(new URL('../package.json',import.meta.url),'utf8')).agnes.sharedTools)
+  const client=installed.contributions.find(item=>item.kind==='client' && item.client?.supportsAdditiveUi)?.client
+  assert.deepEqual(client?.homeEntries.map(page=>page.id),['posttrain-workbench'])
+  assert.equal(client?.handoffs[0].agent,preview.id+'#task-assistant')
+  const cards=installed.contributions.find(item=>item.kind==='client' && item.client?.id==='posttrain-task-card')?.client
+  assert.equal(cards?.intelligentComponents?.[0]?.kind,'@agh/posttrain-plugin/task-card@2')
   const catalogue = runtimePluginSnapshotsFromInventory(inventory)
   const rowId='ext:agh-posttrain/main', owner=pluginRowSource(rowId)
-  const target = buildRuntimeTarget({rows:[createPluginRow({id:rowId,plugin:`${preview.id}@${entry.integrity}/main`,snapshotDigest:entry.integrity,exportName:'main',entryRevision:entry.integrity,extrasRevision:'none',mountRevision:'native-ui-activation:v1',runtime:'in-process',inject:['tools','services','skills','profileRuntime','hooks']})],resources:{mcp:[],skills:{}},resourceRevision:'0'.repeat(64),compositeRevision:'0'.repeat(64)})
+  const manifest=JSON.parse(await readFile(new URL('../package.json',import.meta.url),'utf8'))
+  const rows=manifest.agnes.plugins.map(row => createPluginRow({
+    id:row.id, plugin:`${preview.id}@${entry.integrity}/${row.export}`, snapshotDigest:entry.integrity,
+    exportName:row.export, entryRevision:entry.integrity, extrasRevision:'none',
+    mountRevision:'native-ui-activation:v1', runtime:row.runtime, inject:row.inject,
+  }))
+  const target = buildRuntimeTarget({rows,resources:{mcp:[],skills:{}},resourceRevision:'0'.repeat(64),compositeRevision:'0'.repeat(64)})
   const snapshots = new RuntimeGenerationSnapshotStore(profile)
   const generation = snapshots.create(target,catalogue,'posttrain-activation')
   const skills = createSkillCandidateRegistry({barrier:{quiesce:async(_id,publish)=>publish({})}})
-  const kit = await createTestHost({dataDir:join(root,'host'),workspaceRoot:root,skillContribution:createSkillCordisService(skills),packageDirs:{'@agnes/base':fileURLToPath(new URL('../../agnes-harness/packages/base/',import.meta.url))},skillResources:{list:()=>[],read:()=>({ok:false,code:'NOT_FOUND'}),readFile:()=>({ok:false,code:'NOT_FOUND'})},runtimePluginCatalogue:generation.sources,extensionLoader:createLoader({cacheDir:join(root,'loader-cache'),hostRoot:fileURLToPath(new URL('../../agnes-harness/',import.meta.url)),agnesVersion:'5.25.0'}),serviceAuthority:{async resolve(){return {source:'client-web',subjectCredential:{kind:'local'},sessionReads:['ui-acceptance-A','ui-console-link'],grants:['posttrain.assist.inbox','posttrain.auth.status','posttrain.auth.challenge','posttrain.auth.login','posttrain.auth.logout','posttrain.framework.status','posttrain.workbench.read','posttrain.ui.catalog','posttrain.ui.bind','posttrain.ui.ingest','posttrain.ui.local','posttrain.ui.execute','posttrain.console.list','posttrain.console.open','posttrain.console.create','posttrain.console.link','posttrain.console.connect','posttrain.console.read','posttrain.console.catalog','posttrain.console.bind','posttrain.console.ingest'].map(name=>({extension:owner,name,range:'*'}))}}}})
+  const kit = await createTestHost({provider:providerFactory,disableSessionTitle:true,dataDir:join(root,'host'),workspaceRoot:root,skillContribution:createSkillCordisService(skills),packageDirs:{'@agnes/base':fileURLToPath(new URL('../../agnes-harness/packages/base/',import.meta.url))},skillResources:skills.snapshot(),runtimePluginCatalogue:generation.sources,extensionLoader:createLoader({cacheDir:join(root,'loader-cache'),hostRoot:fileURLToPath(new URL('../../agnes-harness/',import.meta.url)),agnesVersion:'5.25.0'}),serviceAuthority:{async resolve(){return {source:'client-web',subjectCredential:{kind:'local'},sessionReads:['ui-acceptance-A','ui-console-link'],grants:['posttrain.assist.inbox','posttrain.auth.status','posttrain.auth.accounts','posttrain.auth.history','posttrain.auth.challenge','posttrain.auth.login','posttrain.auth.logout','posttrain.framework.status','posttrain.workbench.read','posttrain.ui.catalog','posttrain.ui.bind','posttrain.ui.ingest','posttrain.ui.local','posttrain.ui.execute','posttrain.console.list','posttrain.console.open','posttrain.console.selectproject','posttrain.console.create','posttrain.console.link','posttrain.console.connect','posttrain.console.read','posttrain.console.catalog','posttrain.console.bind','posttrain.console.ingest'].map(name=>({extension:owner,name,range:'*'}))}}}})
   host=kit.host
-  const complete = buildCompleteRuntimeTarget({rows:[...host.extensionRows.current(),target.tree.rows.find(row=>row.id===rowId)],resources:host.runtimeTargetSnapshot().resource.resources}).target
+  const complete = buildCompleteRuntimeTarget({rows:[...host.extensionRows.current(),...target.tree.rows.filter(row=>rows.some(plugin=>plugin.id===row.id))],resources:host.runtimeTargetSnapshot().resource.resources}).target
   try { await host.applyRuntimeTarget(complete) } catch (error) { console.error(JSON.stringify({convergence:host.ordinaryConvergence?.(),message:error.message})); throw error }
   const result = await host.profileServices.call({extension:owner,service:'posttrain.framework.status',input:{}},{kind:'local'})
   assert.equal(result.output.version,preview.version)
@@ -75,21 +120,67 @@ try {
   assert.equal(assistant.permission.readOnly,false,'Collaboration retains the complete workflow')
   assert.deepEqual(assistant.permission.allow,[],'No read-only assistance tool whitelist')
   assert.equal(result.output.workbenchMode,'native-panel')
-  assert.equal(inventory.packages[0].entry.application.presentation.navigation.entries[0],'@agh/posttrain-plugin#posttrain-workbench')
+  assert.equal(result.output.workbenchPresentation,'additive-ui')
   const loginCall=(service,input={},operationId)=>host.profileServices.call({extension:owner,service,input,...(operationId?{operationId}:{})},{kind:'local'})
-  const challenge=(await loginCall('posttrain.auth.challenge')).output
-  const token='synthetic-host-'+randomUUID(),aes=randomBytes(32),iv=randomBytes(12),cipher=createCipheriv('aes-256-gcm',aes,iv)
-  cipher.setAAD(Buffer.from(challenge.challengeId))
-  const encrypted=Buffer.concat([cipher.update(token),cipher.final(),cipher.getAuthTag()])
-  const sealed={challengeId:challenge.challengeId,key:publicEncrypt({key:createPublicKey({key:Buffer.from(challenge.publicKey,'base64'),type:'spki',format:'der'}),padding:constants.RSA_PKCS1_OAEP_PADDING,oaepHash:'sha256'},aes).toString('base64'),iv:iv.toString('base64'),data:encrypted.toString('base64')}
-  const obsolete=await loginCall('posttrain.auth.login',{sealed,remember:true},randomUUID()).catch(()=>({state:'failed'}))
-  assert.notEqual(obsolete.state,'completed','Removed persistence options must refuse')
-  let admitted=await loginCall('posttrain.auth.login',{sealed},randomUUID())
-  while(admitted.state==='running'){await new Promise(r=>setTimeout(r,10));admitted=await host.profileServices.readOperation({extension:owner,service:'posttrain.auth.login',operationId:admitted.operationId},{kind:'local'})}
-  assert.equal(admitted.state,'completed',JSON.stringify(admitted));assert.equal(admitted.output.authenticated,true,JSON.stringify(admitted))
+  const token='synthetic-host-'+randomUUID()
+  async function loginAs(token,options={}){
+    const challenge=(await loginCall('posttrain.auth.challenge')).output
+    const aes=randomBytes(32),iv=randomBytes(12),cipher=createCipheriv('aes-256-gcm',aes,iv)
+    cipher.setAAD(Buffer.from(challenge.challengeId))
+    const encrypted=Buffer.concat([cipher.update(token),cipher.final(),cipher.getAuthTag()])
+    const sealed={challengeId:challenge.challengeId,key:publicEncrypt({key:createPublicKey({key:Buffer.from(challenge.publicKey,'base64'),type:'spki',format:'der'}),padding:constants.RSA_PKCS1_OAEP_PADDING,oaepHash:'sha256'},aes).toString('base64'),iv:iv.toString('base64'),data:encrypted.toString('base64')}
+    const obsolete=await loginCall('posttrain.auth.login',{sealed,remember:true},randomUUID()).catch(()=>({state:'failed'}))
+    assert.notEqual(obsolete.state,'completed','Removed persistence options must refuse')
+    return authenticate({sealed,...options})
+  }
+  async function authenticate(input){
+    let admitted=await loginCall('posttrain.auth.login',input,randomUUID())
+    while(admitted.state==='running'){await new Promise(r=>setTimeout(r,10));admitted=await host.profileServices.readOperation({extension:owner,service:'posttrain.auth.login',operationId:admitted.operationId},{kind:'local'})}
+    assert.equal(admitted.state,'completed',JSON.stringify(admitted));assert.equal(admitted.output.authenticated,true,JSON.stringify(admitted))
+    assert.equal(admitted.output.instruction,undefined)
+  }
+  const initial=(await loginCall('posttrain.auth.accounts')).output
+  assert.deepEqual(initial.items,[])
+  await loginAs(token,{revision:initial.revision,quick:true})
+  const accounts=(await loginCall('posttrain.auth.accounts')).output
+  assert.equal(accounts.items.length,1)
+  assert.equal(accounts.items[0].state,'current')
+  assert.equal(accounts.items[0].subject,undefined)
+  const change=await loginCall('posttrain.auth.history',{action:'rename',accountId:accounts.items[0].id,revision:accounts.revision,alias:'Personal'},randomUUID())
+  assert.equal(change.state,'completed')
+  assert.equal((await loginCall('posttrain.auth.accounts')).output.items[0].alias,'Personal')
   assert.equal((await loginCall('posttrain.auth.status')).output.authenticated,true)
   assert.deepEqual((await loginCall('posttrain.assist.inbox')).output,{state:'authenticated',items:[]})
   assert.deepEqual(remoteCalls,['agh.readApiSubject'])
+  // A fresh ordinary session must reuse the profile login, without a handoff or a second credential.
+  const chat=await host.createSession({key:'ordinary-model-query',cwd:root,preset:'standard'})
+  await chat.enqueue('next-turn',{actor:chat.d.actor,content:[{type:'text',text:'2+2=?'}]})
+  await chat.run({until:'turn-end',signal:AbortSignal.timeout(15000)})
+  const first=provider.calls[0]
+  const offered=first.tools.filter(t=>t.name.startsWith('posttrain_'))
+  console.log('Initial posttrain tools',offered.map(t=>t.name),Buffer.byteLength(JSON.stringify(offered)))
+  assert.deepEqual(offered.map(t=>t.name).sort(),[
+    'posttrain_assist_status','posttrain_assist_stop','posttrain_assist_watch',
+    'posttrain_framework_status','posttrain_project_read','posttrain_task_route',
+  ])
+  assert.ok(Buffer.byteLength(JSON.stringify(offered))<10000)
+  assert.ok(!first.system.includes('posttrain:chart-expression'))
+  assert.ok(first.system.includes('tools.skill_read') && first.system.includes('run_code'))
+  assert.ok(!offered.some(tool=>tool.name==='posttrain_plan_read'))
+  assert.ok(!JSON.stringify(first.messages).includes('自定义参数须传'))
+  for(const name of ['tool_search','tool_describe','skill_read'])assert.ok(first.tools.some(t=>t.name===name),name)
+  await chat.enqueue('next-turn',{actor:chat.d.actor,content:[{type:'text',text:'Read the training skill, discover cloud preparation and list models in the synthetic project.'}]})
+  await chat.run({until:'turn-end',signal:AbortSignal.timeout(15000)})
+  assert.deepEqual(remoteCalls,['agh.readApiSubject','agh.listProjectModels'])
+  assert.ok(JSON.stringify(provider.calls.at(-1).messages).includes('自定义参数须传'),'Training skill body must be readable')
+  assert.ok(provider.calls.at(-1).tools.some(t=>t.name==='posttrain_plan_read'))
+  assert.ok(JSON.stringify(provider.calls.at(-1).messages).includes('not-started'),'Deferred read must return the actual empty plan')
+  assert.ok(provider.calls.at(-1).tools.some(t=>t.name==='posttrain_cloud_prepare'),'Deferred schema must be disclosed')
+  const execute=provider.calls.at(-1).tools.find(t=>t.name==='posttrain_cloud_execute')
+  assert.ok(execute && JSON.stringify(execute).includes('loginEpoch'),'Disclosed write schema must retain the login fence')
+  assert.ok(JSON.stringify(provider.calls.at(-1).messages).includes(model.id),'Ordinary chat must receive the synthetic model')
+  assert.ok(!JSON.stringify(provider.calls).includes(token))
+  await chat.close()
   let nativeUiAcceptance=false
   if(process.argv.includes('--ui-acceptance')) {
     console.error('UI acceptance: standalone console without session')
@@ -99,10 +190,13 @@ try {
     assert.equal((await profile('posttrain.console.list',{})).output.workspaces.length,1)
     const independentState=async()=> (await profile('posttrain.console.read',{workspaceId})).output
     assert.equal((await independentState()).state,'empty')
-    const standaloneBytes=Buffer.from(Array.from({length:950},(_,n)=>JSON.stringify({instruction:`Independent question ${n}`,output:`Independent expected ${n}`})).join('\n')+'\n')
+    const lastProjectId=randomUUID()
+    assert.equal((await profile('posttrain.console.selectproject',{workspaceId,projectId:lastProjectId},randomUUID())).state,'completed')
+    assert.equal((await independentState()).controls.lastProjectId,lastProjectId)
+    const standaloneBytes=Buffer.from(Array.from({length:950},(_,n)=>JSON.stringify({caseId:String(n),prompt:`Independent question ${n}`,answer:`Independent expected ${n}`})).join('\n')+'\n')
     const local=await profile('posttrain.console.ingest',{workspaceId,fileId:randomUUID(),name:'independent.jsonl',size:standaloneBytes.length,sha256:createHash('sha256').update(standaloneBytes).digest('hex'),offset:0,data:standaloneBytes.toString('base64')},randomUUID())
     assert.equal(local.state,'completed',JSON.stringify(local));assert.equal(local.output.localOnly,true)
-    const standaloneTask=randomUUID(),standaloneArgs={path:local.output.path,inputFormat:'alpaca-sft-v1',benchmarkId:'independent-950',name:'Independent heldout',expectedCases:950}
+    const standaloneTask=randomUUID(),standaloneArgs={path:local.output.path,inputFormat:'benchmark-cases-v1',benchmarkId:'independent-950',name:'Independent heldout',expectedCases:950}
     const independentBind=async(tool,args,expectedRevision,action='invoke')=>{
       const bound=await profile('posttrain.console.bind',{workspaceId,operationId:randomUUID(),taskId:standaloneTask,expectedRevision,tool,args,action},randomUUID())
       assert.equal(bound.state,'completed',JSON.stringify(bound));assert.ok(bound.output.ticketId,JSON.stringify(bound));return bound.output
@@ -139,11 +233,11 @@ try {
     const run=async(t)=>profileCall(t.service,{ticketId:t.ticketId},t.operationId)
     console.error('UI acceptance: catalog'); const catalogue=await host.callService({sessionId:key,extension:owner,service:'posttrain.ui.catalog',input:{}},{kind:'local'})
     assert.ok(catalogue.output.tools.some(t=>t.name==='posttrain_eval_import'&&t.approval===true))
-    const bytes=Buffer.from(Array.from({length:950},(_,n)=>JSON.stringify({instruction:`Synthetic UI question ${n}`,output:`Expected ${n}`})).join('\n')+'\n')
+    const bytes=Buffer.from(Array.from({length:950},(_,n)=>JSON.stringify({caseId:String(n),prompt:`Synthetic UI question ${n}`,answer:`Expected ${n}`})).join('\n')+'\n')
     const fileId=randomUUID(),taskId=randomUUID(),sha256=createHash('sha256').update(bytes).digest('hex')
     console.error('UI acceptance: ingest'); const localFile=await sessionCall('posttrain.ui.ingest',{fileId,name:'synthetic-950.jsonl',size:bytes.length,sha256,offset:0,data:bytes.toString('base64')})
     assert.equal(localFile.received,bytes.length);assert.match(localFile.path,/^posttrain-file:/)
-    const args={path:localFile.path,inputFormat:'alpaca-sft-v1',benchmarkId:'synthetic-ui-heldout',name:'Synthetic UI heldout',expectedCases:950}
+    const args={path:localFile.path,inputFormat:'benchmark-cases-v1',benchmarkId:'synthetic-ui-heldout',name:'Synthetic UI heldout',expectedCases:950}
     console.error('UI acceptance: save'); const draftTicket=await bind('posttrain_eval_prepare',args,taskId,0,'save');console.error('UI acceptance: draft bound'); const draft=await run(draftTicket)
     assert.equal(draft.state,'completed',JSON.stringify(draft))
     assert.equal((await state()).controls.selectedTask.args.expectedCases,950)
@@ -182,9 +276,28 @@ try {
     assert.equal((await independentState()).controls.selectedTask.id,standaloneTask)
     assert.equal((await independentState()).controls.assistance,undefined,'Standalone reads do not expose conversation history')
 
+    await loginAs(secondToken)
+    assert.deepEqual((await profile('posttrain.console.list',{})).output.workspaces,[])
+    const crossRead=await profile('posttrain.console.read',{workspaceId}).catch(()=>({state:'failed'}))
+    assert.notEqual(crossRead.state,'completed')
+    const other=(await profile('posttrain.console.open',{},randomUUID())).output.workspace.id
+    assert.notEqual(other,workspaceId)
+    assert.equal((await profile('posttrain.console.read',{workspaceId:other})).output.controls.lastProjectId,undefined)
+    assert.notEqual((await profile('posttrain.console.selectproject',{workspaceId,projectId:randomUUID()},randomUUID()).catch(()=>({state:'failed'}))).state,'completed')
+    assert.equal((await profile('posttrain.console.read',{workspaceId:other})).output.state,'empty')
+    const history=(await loginCall('posttrain.auth.accounts')).output
+    assert.deepEqual(history.items.map(r=>r.state),['current','quick'])
+    const target=history.items[1]
+    assert.equal(target.alias,'Personal')
+    assert.equal(target.id,accounts.items[0].id)
+    await authenticate({accountId:target.id,revision:history.revision,useCached:true})
+    assert.equal((await profile('posttrain.console.open',{},randomUUID())).output.workspace.id,workspaceId)
+    assert.equal((await independentState()).controls.refs.benchmarks[0].caseCount,950)
+    assert.equal((await independentState()).controls.lastProjectId,lastProjectId)
     nativeUiAcceptance=true
   }
   const logout=await loginCall('posttrain.auth.logout',{},randomUUID());assert.equal(logout.state,'completed');assert.equal((await loginCall('posttrain.auth.status')).output.authenticated,false)
-  assert.deepEqual(remoteCalls,['agh.readApiSubject'])
-  console.log(JSON.stringify({loginAndLogout:true,readOnlyIdentityCalls:remoteCalls.length,version:preview.version,standaloneConsoleWithoutSession:nativeUiAcceptance,installedInIsolatedHome:true,productionGenerationActivated:true,statusServiceCallable:true,applicationDeclared:true,applicationPreviewPassed:true,nativeUiAcceptance,realTaskSubmitted:false,userApplicationChanged:false}))
+  assert.ok((await loginCall('posttrain.auth.accounts')).output.items.every(r=>r.state==='verify'))
+  assert.deepEqual(remoteCalls,['agh.readApiSubject','agh.listProjectModels',...(nativeUiAcceptance?['agh.readApiSubject','agh.readApiSubject']:[])])
+  console.log(JSON.stringify({loginAndLogout:true,ordinaryModelQuery:true,readOnlyIdentityCalls:remoteCalls.filter(name=>name==='agh.readApiSubject').length,version:preview.version,standaloneConsoleWithoutSession:nativeUiAcceptance,installedInIsolatedHome:true,productionGenerationActivated:true,statusServiceCallable:true,applicationDeclared:false,sidebarDeclared:true,sharedTools:installed.entry.sharedTools.length,nativeUiAcceptance,realTaskSubmitted:false,userApplicationChanged:false}))
 } finally { globalThis.fetch=previousFetch;await host?.close(); await rm(root,{recursive:true,force:true}) }

@@ -1,3 +1,4 @@
+import {sampleCheck} from '../contracts/file-check.js'
 import { createHash } from 'node:crypto'
 import { object } from '../contracts/queries.js'
 import { now, safeObject, uuid, type UploadRecord } from './contracts.js'
@@ -5,15 +6,18 @@ import type { TrainingEngine } from './engine.js'
 import { isRequestError, putPart } from './http.js'
 
 export interface FileSource { size: number; name: string; read(offset: number, limit: number): Promise<Uint8Array> }
-export async function hashSource(source: FileSource, signal: AbortSignal) {
+export async function hashSource(source: FileSource, signal: AbortSignal, validateTraining=false) {
+  const check=validateTraining?sampleCheck(true):undefined
   const hash = createHash('sha256')
   for (let offset = 0; offset < source.size; offset += 1024 * 1024) {
     signal.throwIfAborted()
     const size = Math.min(1024 * 1024, source.size - offset)
     const bytes = await source.read(offset, size)
     if (bytes.byteLength !== size) throw new Error('UPLOAD_SOURCE_CHANGED')
+    check?.feed(bytes)
     hash.update(bytes)
   }
+  check?.finish()
   return hash.digest('hex')
 }
 function dataset(value: unknown) {

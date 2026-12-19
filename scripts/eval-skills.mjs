@@ -26,6 +26,25 @@ const cases = [
   ['帮我比较两次跑分，看看哪版值得保留。','compare'],
   ['关掉这次推理服务，确认卡已经释放。','deploy'],
   ['用当前已上线的版本问一句你好。','deploy'],
+  ['后训练都有哪些步骤？只介绍流程，先不要查我的项目。','start'],
+  ['确认一下后训练工作台的身份是否还有效。','connect'],
+  ['刚重启服务，怎么检查后训练平台是否能连上？','connect'],
+  ['我在后训练平台能看到哪些项目，各自是什么角色？','project'],
+  ['只列后训练项目里待我处理的邀请。','project'],
+  ['后训练平台提供哪些能微调的基础模型？举两个。','model'],
+  ['核实上一轮产出的模型版本，不要开始下一轮训练。','model'],
+  ['我有一条选择题样例，帮我检查题库格式，先不要上传。','data'],
+  ['只读本会话已保存的后训练方案，没有就停。','plan'],
+  ['小样本微调的参数和算力该怎么搭配？给建议，不要开跑。','plan'],
+  ['后训练里如何取消云端训练？只解释条件，不实际操作。','train'],
+  ['按项目名和短编号查这次训练的最终 Loss，查完就停。','monitor'],
+  ['只查一次推理服务启动到了哪个阶段，不订阅。','monitor'],
+  ['想在当前会话收到后训练评测完成通知，需要准备什么？','assist'],
+  ['上周有过资源故障，如何确认这次训练是否仍被相同原因阻塞？','recover'],
+  ['单次评测里解析失败和答错如何区分？','evaluate'],
+  ['同名题集冻结版本不同，能从两次分数直接判断改进吗？','compare'],
+  ['按相同用例找出新版本相对旧版本答错了哪些题。','compare'],
+  ['把微调产物上线为推理服务需要哪些配置？先不要创建。','deploy'],
 ]
 const steps = Array.from({length:24},(_,i)=>i+1)
 const values = [2,1.9,1.6,1.8,1.6,1.5,1.9,1.7,1.4,1.6,1.3,1.5,1.4,1.2,1.6,1.1,1.3,1.2,1.1,1,1.4,1.2,1.3,1.1]
@@ -46,6 +65,7 @@ if (!path || !['export','score'].includes(action)) throw Error('eval-skills.mjs 
 if (action === 'export') {
   const registry = createSkillCandidateRegistry({barrier:{quiesce:async(_id,publish)=>publish({})}})
   const root = new Context()
+  root.provide('self',{info:{apiVersion:'5.32.0'}})
   root.provide('skills',createSkillCordisService(registry))
   const hooks = new Map()
   root.provide('hooks',{register:(name,handler)=>{hooks.set(name,handler);return ()=>hooks.delete(name)}})
@@ -55,6 +75,11 @@ if (action === 'export') {
   try {
     await fiber.await()
     const skills = registry.snapshot().list()
+    const expected = new Set(cases.map(([,key])=>'posttrain-'+key))
+    if (expected.size!==skills.length || new Set(cases.map(([q])=>q)).size!==cases.length ||
+        skills.some(({name})=>cases.filter(([,key])=>'posttrain-'+key===name).length<3)) {
+      throw Error('Expected at least three distinct blind prompts for each registered skill')
+    }
     await mkdir(path)
     await writeFile(join(path,'routes.json'),JSON.stringify({skills:skills.map(({name,description})=>({name,description})),queries:cases.map(([query])=>query)},null,2))
     await writeFile(join(path,'reports.json'),JSON.stringify(reports,null,2))
