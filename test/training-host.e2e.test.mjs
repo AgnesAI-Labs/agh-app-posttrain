@@ -418,12 +418,13 @@ test('actual Host code bridge reports cloud preparation blockers without creatin
       signal: new AbortController().signal,
       tools: { list: () => [prepare], invoke: (name, args) => session.invoke(name, args) },
     })
-    for (code of [
+    const blockers = [
       'EXECUTION_NOT_FOUND',
       'BENCHMARK_DATASET_FORMAT_REQUIRED',
       'BENCHMARK_SCORER_NOT_AVAILABLE',
       'ORIGINAL_OPERATION_MUST_BE_RESOLVED',
-    ]) {
+    ]
+    for (code of blockers) {
       const result = await bridge({
         jsonrpc: '2.0',
         id: code,
@@ -443,15 +444,22 @@ test('actual Host code bridge reports cloud preparation blockers without creatin
       assert.equal(result.error, undefined)
       assert.equal(result.result.code, code, JSON.stringify(result))
       if (code === 'BENCHMARK_DATASET_FORMAT_REQUIRED') assert.equal(result.result.recovery, undefined)
+      assert.equal(result.result.status, 'blocked')
       assert.equal(result.result.remoteWriteDispatched, false)
       assert.doesNotMatch(JSON.stringify(result), /PRIVATE|internal bridge error|TOOL_OUTCOME_UNKNOWN/)
     }
     const effects = await session.effects()
-    assert.ok(
-      effects
-        .filter((event) => event.type === 'effect/settled')
-        .every((event) => event.data.outcome === 'ok'),
-    )
+    const intents = effects.filter((event) => event.type === 'effect/intent')
+    const settled = effects.filter((event) => event.type === 'effect/settled')
+    assert.equal(intents.length, blockers.length)
+    assert.equal(settled.length, intents.length)
+    for (const { data } of intents) {
+      assert.equal(data.tool.name, prepare.name)
+      const receipts = settled.filter((event) => event.data.effectId === data.effectId)
+      assert.equal(receipts.length, 1)
+      // Older Hosts record a returned blocker as a completed call. Newer Hosts preserve isError.
+      assert.ok(['ok', 'error'].includes(receipts[0].data.outcome))
+    }
   } finally {
     await kit.dispose()
   }
