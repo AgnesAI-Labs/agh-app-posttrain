@@ -1,9 +1,8 @@
 node_modules/
-dist/
+/dist/*
+!/dist/index.js
 artifacts/
 .agh/
-client/index.js
-client/agnes.client.json
 *.tsbuildinfo
 .env
 .env.*

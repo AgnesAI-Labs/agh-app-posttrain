@@ -1,0 +1,53 @@
+{
+  "client": {
+    "id": "posttrain-workbench",
+    "entry": "./index.js",
+    "lifetime": "profile",
+    "supportsAdditiveUi": true,
+    "homeEntries": [
+      {
+        "id": "posttrain-workbench",
+        "placement": "primary"
+      }
+    ],
+    "handoffs": [
+      {
+        "id": "assist",
+        "workspace": "Post-training",
+        "agent": "@agh/posttrain-plugin#task-assistant",
+        "prepare": "posttrain.assist.preparehandoff",
+        "start": "posttrain.assist.start"
+      }
+    ],
+    "services": [
+      "posttrain.assist.preparehandoff",
+      "posttrain.assist.recoverhandoff",
+      "posttrain.assist.start",
+      "posttrain.assist.retry",
+      "posttrain.assist.launch",
+      "posttrain.assist.inbox",
+      "posttrain.auth.status",
+      "posttrain.auth.accounts",
+      "posttrain.auth.history",
+      "posttrain.auth.challenge",
+      "posttrain.auth.login",
+      "posttrain.auth.logout",
+      "posttrain.auth.receipt",
+      "posttrain.experiments.read",
+      "posttrain.experiments.save",
+      "posttrain.workbench.read",
+      "posttrain.ui.catalog",
+      "posttrain.ui.bind",
+      "posttrain.ui.ingest",
+      "posttrain.ui.local",
+      "posttrain.ui.execute",
+      "posttrain.console.open",
+      "posttrain.console.selectproject",
+      "posttrain.console.read",
+      "posttrain.console.catalog",
+      "posttrain.console.lookup",
+      "posttrain.console.bind",
+      "posttrain.console.ingest"
+    ]
+  }
+}

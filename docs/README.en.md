@@ -19,16 +19,16 @@ Fine-tune a model on your own data, deploy it for inference, and compare it with
 
 `@agh/posttrain-plugin` connects AGH to a **hosted platform for training, deployment, and evaluation**. You need a platform access token and permission to use the relevant project resources. Model weights and compute are provided separately.
 
-Use an AGH build compatible with Extension API `^5.30.0`. We recommend API `5.32.0` for on-demand tool discovery and custom task cards. Start with a plugin archive (`.tgz`) or [build one from source](source-build.md).
+Use AGH with Extension API `^5.30.0`. We recommend API `5.32.0` for on-demand tool discovery and custom task cards. The main branch includes the runtime files, so you can install directly from Git.
 
-1. In AGH, open **Plugins → Add plugin**. Choose **Local file** and enter the absolute path to the `.tgz` archive on the machine running AGH. Selecting **Folder or archive path** hides the interface approval option in the plugin details.
+1. Open **Plugins → Add plugin**, select **Git** and enter `https://github.com/AgnesAI-Labs/agh-app-posttrain.git`. For an archive, choose **Local file** and enter the absolute path to the `.tgz` file on the AGH host.
 2. Review the source and permissions. If you trust the package, enable it and allow it to add its interface to the current workbench.
 3. Open **Post-training workbench** in the sidebar. Enter your token on the sign-in page and select a project. Use **Project management** to create a project or accept an invitation.
 
-You can also install from the command line on the AGH host. Replace the example path with the path to your archive.
+You can also install from the AGH host’s command line. To pin a revision, append `#` and its full commit SHA to the Git URL.
 
 ```sh
-agh plugins add /path/to/posttrain-plugin.tgz
+agh plugins add https://github.com/AgnesAI-Labs/agh-app-posttrain.git
 ```
 
 If the sidebar entry is missing, open the plugin details and select **Review and add interface**. You’ll need to approve the interface again after an upgrade.
