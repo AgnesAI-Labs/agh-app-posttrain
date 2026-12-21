@@ -19,7 +19,7 @@ Fine-tune a model on your own data, deploy it for inference, and compare it with
 
 `@agh/posttrain-plugin` connects AGH to a **hosted platform for training, deployment, and evaluation**. You need a platform access token and permission to use the relevant project resources. Model weights and compute are provided separately.
 
-Use AGH with Extension API `^5.30.0`. We recommend API `5.32.0` for on-demand tool discovery and custom task cards. The main branch includes the runtime files, so you can install directly from Git.
+Use AGH with Extension API `^5.31.0`. We recommend API `5.32.0` for on-demand tool discovery and custom task cards. The main branch includes the runtime files, so you can install directly from Git.
 
 1. Open **Plugins → Add plugin**, select **Git** and enter `https://github.com/AgnesAI-Labs/agh-app-posttrain.git`. For an archive, choose **Local file** and enter the absolute path to the `.tgz` file on the AGH host.
 2. Review the source and permissions. If you trust the package, enable it and allow it to add its interface to the current workbench.

@@ -63,7 +63,7 @@
       {
         "id": "ext:agh-posttrain/main",
         "export": "main",
-        "apiRange": "^5.30.0",
+        "apiRange": "^5.31.0",
         "runtime": "in-process",
         "inject": [
           "tools",
@@ -211,7 +211,7 @@
       {
         "id": "ext:agh-posttrain/task-card",
         "export": "cardUi",
-        "apiRange": "^5.30.0",
+        "apiRange": "^5.31.0",
         "runtime": "in-process",
         "inject": [],
         "capabilities": { "ui": true }
