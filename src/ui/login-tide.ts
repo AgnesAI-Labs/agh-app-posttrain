@@ -56,7 +56,7 @@ export function createLoginTide(canvas: HTMLCanvasElement) {
   }
 }
 
-function drawTide(ctx: CanvasRenderingContext2D, width: number, height: number, t: number) {
+export function drawTide(ctx: CanvasRenderingContext2D, width: number, height: number, t: number) {
   ctx.clearRect(0, 0, width, height)
   const colors = ctx.createLinearGradient(0, 0, width * 0.76, 0)
   colors.addColorStop(0, '#54ddcb00')

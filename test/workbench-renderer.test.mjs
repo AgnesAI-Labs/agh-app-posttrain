@@ -167,7 +167,9 @@ test('native workbench renders supplied facts safely and preserves reading posit
       await host.render('posttrain-workbench')
       assert.match(
         host.container.textContent,
-        language === 'en' ? /From data preparation to model delivery/ : /从数据准备到模型交付/,
+        language === 'en'
+          ? /Post-training workbench.*List viewLive monitor/
+          : /后训练工作台.*列表视图实时监控/,
       )
       assert.match(host.container.textContent, language === 'en' ? /My training/ : /我的训练/)
       assert.doesNotMatch(
@@ -2657,6 +2659,21 @@ test('task center uses only measured progress and scoped asset identities', asyn
   assert.equal(showProgress('expired', true, { percent: 40 }), false)
   assert.equal(observedProgress({ observation: { progress: { completed: 0, total: 80 } } }).percent, 0)
   assert.equal(observedProgress({ observation: { progress: { completed: 4, total: 0 } } }).percent, null)
+  const prepared = { runId: 'local-set', specDigest: 'digest', phase: 'prepared' }
+  const ready = { ...prepared, phase: 'ready', registry: 'posttrain-local', independentReady: true }
+  const listedPhase = (receipt, row = prepared) =>
+    taskRows({ refs: { benchmarks: [row] } }, 'A', 'data', [], [receipt])[0].phase
+  assert.equal(listedPhase(ready), 'ready')
+  for (const mismatch of [
+    { runId: 'other' },
+    { specDigest: 'changed' },
+    { registry: 'eval-local' },
+    { independentReady: false },
+    { phase: 'failed' },
+  ]) {
+    assert.equal(listedPhase({ ...ready, ...mismatch }), 'prepared')
+  }
+  assert.equal(listedPhase(ready, { ...prepared, phase: 'failed' }), 'failed')
   const rows = taskRows(
     { refs: { training: [{ kind: 'training', runId: 'local', remoteId: 'remote', projectId: 'A' }] } },
     'A',

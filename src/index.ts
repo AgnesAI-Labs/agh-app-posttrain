@@ -71,6 +71,11 @@ export const main = defineAgnesPlugin({
       },
     })
     const getRuntime = () => resource.get()
+    ctx.hooks.register('turn_end', async ({ turn, reason }, c) => {
+      if (c.replayed || c.signal.aborted) return
+      const runtime = await getRuntime()
+      if (!c.signal.aborted && runtime.auth.status().authenticated) runtime.monitor.turnEnded(c, turn, reason)
+    })
     // Discovery changes the model request only. Keep the complete registered catalog,
     // classifiers, approval metadata and the UI operation definitions intact.
     const initial = new Set([

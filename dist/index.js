@@ -16027,7 +16027,7 @@ async function workloadQuery(name2, input2, get2, signal) {
 init_define_POSTTRAIN_REPLY_SECTIONS();
 init_define_POSTTRAIN_SKILLS();
 init_define_POSTTRAIN_WATCH_GUIDES();
-var VERSION = "0.23.28";
+var VERSION = "0.23.32";
 var PUBLIC_API = Object.freeze({
   baseUrl: "https://aicloud.agnes-ai.cn/api/agh-eval",
   contractVersion: "1.4.30",
@@ -16901,6 +16901,8 @@ var TaskMonitor = class {
   timer;
   cycle;
   stopped = false;
+  // Scoped to this login. A read alone must never acknowledge delivery.
+  reports = /* @__PURE__ */ new Map();
   prefix(c) {
     if (!c.session?.key || !c.session.lane) throw Error("ASSIST_ACCESS_DENIED");
     return "task-watch:" + hash([c.session.key, c.session.lane]) + ":";
@@ -17086,9 +17088,38 @@ var TaskMonitor = class {
       terminal: observation.terminal === true
     };
   }
+  reportingCard(c, view) {
+    const turn = c.session.turn;
+    if (turn === void 0 || !view.watchId || !view.terminal || view.state !== "completed") return;
+    const key4 = this.key(c, view.task);
+    const row = this.get(key4);
+    const observed = signature(view.observation);
+    if (!row || row.id !== view.watchId || row.state !== "completed" || row.error || row.signature === observed || row.event?.signature === observed || signature(row.observation) !== observed)
+      return;
+    const previous = this.reports.get(key4);
+    if (previous && sameWatch(previous, row) && previous.signature === observed) return;
+    this.reports.set(key4, {
+      id: row.id,
+      generation: row.generation,
+      signature: observed,
+      turn,
+      expires: Date.now() + 6e4,
+      completed: false
+    });
+  }
+  turnEnded(c, turn, reason) {
+    if (!this.reports.size) return;
+    const prefix4 = this.prefix(c);
+    for (const [key4, report] of this.reports) {
+      if (!key4.startsWith(prefix4) || report.turn !== turn) continue;
+      if (reason === "completed" && Date.now() < report.expires) report.completed = true;
+      else this.reports.delete(key4);
+    }
+  }
   stop(c, watchId, target) {
     const { key: key4, row } = this.choose(c, watchId, target);
     if (!row) throw Error("ASSIST_WATCH_NOT_FOUND");
+    this.reports.delete(key4);
     row.state = "stopped";
     row.generation++;
     row.event = null;
@@ -17132,6 +17163,18 @@ var TaskMonitor = class {
         if (!row.event && row.state === "tracking" && row.observation.outputVerification === "unconfirmed")
           continue;
         const nextSignature = signature(row.observation, row.error);
+        const report = this.reports.get(key4);
+        if (report && !row.event) {
+          if (sameWatch(row, report) && row.state === "completed" && report.signature === nextSignature) {
+            if (!report.completed && Date.now() < report.expires) continue;
+            if (report.completed) {
+              row.signature = nextSignature;
+              this.put(key4, row);
+            }
+          }
+          this.reports.delete(key4);
+          if (row.signature === nextSignature) continue;
+        }
         const firstMetricWindow = !row.error && row.metricWindowNotified === false && hasWindow(row.observation);
         if (!row.event && (nextSignature !== row.signature || firstMetricWindow)) {
           row.event = {
@@ -17180,6 +17223,7 @@ var TaskMonitor = class {
           fresh.signature = pending.signature;
           fresh.event = null;
         } else if (receipt.state === "refused") {
+          this.reports.delete(key4);
           fresh.error = "ASSIST_WAKE_REFUSED";
           fresh.state = "stopped";
           fresh.event = null;
@@ -17208,6 +17252,7 @@ var TaskMonitor = class {
   }
   async close() {
     this.stopped = true;
+    this.reports.clear();
     this.controller.abort();
     clearTimeout(this.timer);
     await this.cycle?.catch(() => {
@@ -17297,18 +17342,23 @@ function assistanceTools(runtime, guides = {}, customCards = false) {
         if ([x.task, x.watchId, x.assistanceId].filter((v) => v !== void 0).length > 1)
           throw Error("ASSIST_TARGET_AMBIGUOUS");
         const rt = await runtime();
+        if (action === "status") {
+          const view = x.assistanceId ? await rt.assist.status(c, true, c.signal, x.assistanceId, x.locale) : await rt.monitor.status(c, c.signal, x.watchId, x.task, x.locale);
+          const response2 = report(view);
+          c.signal.throwIfAborted();
+          if ("details" in response2 && response2.details) rt.monitor.reportingCard(c, view);
+          return response2;
+        }
         if (x.assistanceId)
           return report(
-            action === "watch" ? await rt.assist.watch(c, c.wake, c.signal, x.assistanceId, x.locale) : action === "status" ? await rt.assist.status(c, true, c.signal, x.assistanceId, x.locale) : await rt.assist.stopFromSession(c, x.assistanceId),
+            action === "watch" ? await rt.assist.watch(c, c.wake, c.signal, x.assistanceId, x.locale) : await rt.assist.stopFromSession(c, x.assistanceId),
             action === "watch"
           );
         if (action === "watch") {
           if (!x.task) throw Error("ASSIST_TASK_REQUIRED");
           return report(await rt.monitor.watch(c, c.wake, c.signal, taskTarget(x.task), x.locale), true);
         }
-        return report(
-          action === "status" ? await rt.monitor.status(c, c.signal, x.watchId, x.task, x.locale) : rt.monitor.stop(c, x.watchId, x.task)
-        );
+        return report(rt.monitor.stop(c, x.watchId, x.task));
       }
     })
   );
@@ -37403,6 +37453,7 @@ function consoleRecord(record2) {
     }
   } else
     Object.assign(out, {
+      configuration: { name: r.name, caseCount: r.caseCount },
       caseCount: r.caseCount,
       versionId: r.versionId,
       snapshotDigest: r.snapshotDigest,
@@ -37623,6 +37674,15 @@ function cloudReviewFields(tool2, request, body = {}, assist = false) {
     label: label2("Agent \u534F\u52A9", "Agent assistance"),
     value: assist ? label2("\u5F00\u542F\uFF0C\u4F7F\u7528\u6A21\u578B\u989D\u5EA6", "On, uses model quota") : label2("\u5173\u95ED", "Off")
   };
+  if (tool2 === "posttrain_eval_import")
+    return {
+      title: label2("\u5BFC\u5165\u672C\u5730\u8BC4\u6D4B\u9898\u96C6", "Import local benchmark"),
+      reviewFields: [
+        field("\u9898\u96C6\u540D\u79F0", "Benchmark name", request.name),
+        field("\u9898\u6570", "Cases", request.caseCount),
+        { label: label2("\u5199\u5165\u8303\u56F4", "Scope"), value: label2("\u4EC5\u4FDD\u5B58\u5230\u672C\u5730\u9898\u5E93", "Save only to local library") }
+      ].filter((f) => f.value)
+    };
   if (tool2 === "posttrain_upload_execute")
     return {
       title: request.purpose === "evaluation" ? label2("\u4E0A\u4F20\u8BC4\u6D4B\u6570\u636E", "Upload evaluation data") : label2("\u4E0A\u4F20\u8BAD\u7EC3\u6570\u636E", "Upload training data"),
@@ -38757,6 +38817,11 @@ var main = defineAgnesPlugin({
       }
     });
     const getRuntime = () => resource.get();
+    ctx.hooks.register("turn_end", async ({ turn, reason }, c) => {
+      if (c.replayed || c.signal.aborted) return;
+      const runtime = await getRuntime();
+      if (!c.signal.aborted && runtime.auth.status().authenticated) runtime.monitor.turnEnded(c, turn, reason);
+    });
     const initial = /* @__PURE__ */ new Set([
       "posttrain_framework_status",
       "posttrain_project_read",

@@ -1,5 +1,12 @@
 /** Plugin-owned presentation catalog. Business values are passed separately as variables. */
 export const messages: Record<string, string> = {
+  列表视图: 'List view',
+  实时监控: 'Live monitor',
+  查看监控: 'Monitor',
+  训练损失: 'Training loss',
+  '训练损失 · 按步数': 'Training loss by step',
+  '监控数据可能已过期，请刷新数据。': 'Monitoring data may be stale. Refresh to try again.',
+  '任务提交到平台后可查看监控。': 'Monitoring is available after submission to the platform.',
   当前页没有可选服务: 'No selectable services on this page',
   '暂无可用租约，可留空': 'No available leases. Leave this blank.',
   '正在核验训练资格…': 'Checking training eligibility…',
@@ -429,6 +436,7 @@ export const messages: Record<string, string> = {
     'For multiple-choice questions. Match the option labels in the reference and model output.',
   '题集创建后评分规则固定。如需更换，请用同一份数据创建新题集。':
     'Scoring rules are fixed for each version. Create another version to change them.',
+  写入范围: 'Scope',
   仅保存到本地题库: 'Save only to local library',
   '仅保存到本机。以后从「本地题库」创建云端题集时再选择评分器。':
     'Save only on this device. Choose a scorer when creating a cloud benchmark from the local library.',
@@ -1509,7 +1517,10 @@ export const messages: Record<string, string> = {
     'The workbench could not connect. Retry; your existing data is retained.',
   后训练工作台: 'Post-training workbench',
   '开发与训练 / 独立工作台': 'Development & training / Workbench',
-  '从数据准备到模型交付，在一个工作台完成。': 'From data preparation to model delivery, in one workspace.',
+  排序方式: 'Sort by',
+  默认排序: 'Default order',
+  最近更新: 'Last updated',
+  按名称: 'Name',
   重新连接: 'Reconnect',
   '正在重新读取工作台数据…': 'Reloading workbench data…',
   '正在加载工作台…': 'Loading workbench…',

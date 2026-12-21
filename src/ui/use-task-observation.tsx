@@ -213,7 +213,7 @@ export function useTaskObservation({
             receivedAt: new Date().toISOString(),
           })
           setFailed(false)
-          enrichLogs({ id, projectId, key, round: incoming.round_id ?? round })
+          if (tab !== 'preview') enrichLogs({ id, projectId, key, round: incoming.round_id ?? round })
         } catch {
           if (live && scope.active) {
             if (source === 'trainer') setTrainerRead({ scope, round, attempt, count: '读取失败' })

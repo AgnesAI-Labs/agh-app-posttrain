@@ -11,6 +11,8 @@ const parts: [string, Piece][] = [
   [headings + ' > :first-child', [0, 288, -28, 2]],
   [headings + ' > :last-child', [32, 304, 38, 2]],
   ['.pt-task-subnav:not(:empty),.xp>.xp-tabs,.rc-nav,.pm-tabs', [94, 322, -22, 10]],
+  ['.pt-training-picker', [110, 366, -48, 16, -0.45]],
+  ['.pt-training-preview', [165, 425, 60, 40, 0.45]],
   ['.pt-task-list>.pt-task-filters,.pt-compute-panel>.rc-bar', [104, 346, -48, 16, -0.45]],
   ['.pt-task-list>:is(.pt-task-table-scroll,.pt-task-empty),.pm-list,.pm-picker', [165, 425, 60, 40, 0.45]],
   ['.pt-task-list>.pt-task-pagination,.pm-shell>details', [250, 500, -86, 73, -0.45]],

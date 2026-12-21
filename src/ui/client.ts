@@ -11,6 +11,8 @@ import { PosttrainBrandIcon, brandIconCss } from './brand-icon.js'
 import { homeNavigation, type ClientContext } from '@agnes/web-client'
 import { followWorkbench, followConsole, type Snapshot } from './follow.js'
 import consoleCss from './console.css'
+import { drawTide } from './login-tide.js'
+import workspaceCss from './workspace.css'
 import selectCss from './select.css'
 import { LoginPage, Logout, useLogin, ConnectionNotice } from './login.js'
 import { parseTaskTarget, type TaskTarget } from '../task-target.js'
@@ -207,11 +209,19 @@ function ConsoleContent({
   const [spaceId, setSpaceId] = useState(''),
     [message, setMessage] = useState(''),
     [attempt, setAttempt] = useState(0),
-    [received, setReceived] = useState<{ id: string; binding: typeof binding; value: Snapshot | null }>()
+    [received, setReceived] = useState<{
+      id: string
+      binding: typeof binding
+      target: typeof target
+      value: Snapshot | null
+    }>()
   const selected = useRef<string>(),
     follower = useRef<ReturnType<typeof followConsole>>(),
     operation = useRef(crypto.randomUUID())
-  const snapshot = received?.id === spaceId && received.binding === binding ? received.value : undefined
+  const snapshot =
+    received?.id === spaceId && received.binding === binding && received.target === target
+      ? received.value
+      : undefined
   // Start project lookup alongside the first workspace snapshot. Never share a
   // result with another login, activation, destination or later refresh.
   const initialProjects = useMemo(() => {
@@ -307,7 +317,7 @@ function ConsoleContent({
       },
       spaceId,
       () => selected.current,
-      (value) => setReceived({ id: spaceId, binding, value }),
+      (value) => setReceived({ id: spaceId, binding, target, value }),
       (value) =>
         target && initialProjects && value && !selected.current && !value.controls?.pending?.length
           ? 12000
@@ -320,12 +330,11 @@ function ConsoleContent({
     }
   }, [ctx, binding, spaceId, initialProjects, target])
   if (binding?.availability !== 'active') return null
-  return h(
-    'section',
-    { className: 'pt-console', 'data-theme': theme, lang: language, 'aria-label': t('后训练工作台') },
+  const heading = (projectControls?: React.ReactNode) =>
     h(
       'header',
       { className: 'pt-console-heading' },
+      h(HeadingTide),
       h(
         'div',
         { className: 'pt-console-heading-inner' },
@@ -338,12 +347,21 @@ function ConsoleContent({
             null,
             h('p', { className: 'pt-console-breadcrumb' }, 'AGH / POST-TRAINING'),
             h('h1', null, t('后训练工作台')),
-            h('p', null, t('从数据准备到模型交付，在一个工作台完成。')),
           ),
         ),
+        projectControls,
         h(Logout, { ctx }),
       ),
-    ),
+    )
+  return h(
+    'section',
+    {
+      className: 'pt-console pt-workbench',
+      'data-theme': theme,
+      lang: language,
+      'aria-label': t('后训练工作台'),
+    },
+    message || !spaceId || !snapshot ? heading() : null,
     message
       ? h(
           'div',
@@ -371,6 +389,7 @@ function ConsoleContent({
             'div',
             { className: 'pt-console-content' },
             h(TaskCenter, {
+              heading,
               key: JSON.stringify([spaceId, target]),
               target,
               initialDirectory: initialProjects?.take,
@@ -385,6 +404,17 @@ function ConsoleContent({
             }),
           ),
   )
+}
+
+// Paint the shared wave once. An idle workbench needs no canvas render loop.
+function HeadingTide() {
+  const ref = useRef<HTMLCanvasElement>(null)
+  useEffect(() => {
+    const canvas = ref.current
+    const context = canvas?.getContext('2d')
+    if (canvas && context) drawTide(context, canvas.width, canvas.height, 0)
+  }, [])
+  return h('canvas', { ref, width: 2200, height: 640, className: 'pt-heading-tide', 'aria-hidden': true })
 }
 
 export function ConsolePage({ ctx, selection }: { ctx: ClientContext; selection?: unknown }) {
@@ -445,7 +475,9 @@ export function apply(ctx: ClientContext) {
   ctx.effect(() => followAssistanceLaunches(ctx))
   ctx.effect(() => {
     const sheet = new CSSStyleSheet()
-    sheet.replaceSync(consoleCss + '\n' + selectCss + '\n' + brandIconCss + '\n' + loadingCss)
+    sheet.replaceSync(
+      consoleCss + '\n' + selectCss + '\n' + brandIconCss + '\n' + loadingCss + '\n' + workspaceCss,
+    )
     document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet]
     return () => {
       document.adoptedStyleSheets = document.adoptedStyleSheets.filter((s) => s !== sheet)

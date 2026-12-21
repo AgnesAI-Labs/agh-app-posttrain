@@ -65,6 +65,14 @@ export function useVisualWorkspace({
   const [trainingSubmission, setTrainingSubmission] = useState<SubmissionState>(),
     trainingAttempt = useRef<{ live: boolean; phase: SubmissionPhase; operationId?: string }>()
 
+  // Only the drawer's preparation is cancellable. Once handed to native approval,
+  // the receipt belongs to the workspace even if the drawer disappears.
+  const preparation = useRef<{ cancelled: boolean }>()
+  function beginPreparation() {
+    const pending = { cancelled: false }
+    preparation.current = pending
+    return pending
+  }
   const trainingPhase = (phase: SubmissionPhase) => {
     if (trainingAttempt.current?.live) {
       trainingAttempt.current.phase = phase
@@ -78,10 +86,12 @@ export function useVisualWorkspace({
   const pendingFile = useRef<File>(),
     [pickedFile, setPickedFile] = useState<File>()
   const [messageVars, setMessageVars] = useState<Record<string, string | number>>()
+  const drawerNotice = useRef(false)
   const noticeOwner = useRef<string>(),
     [messageTaskId, setMessageTaskId] = useState<string>()
   const [assistSession, setAssistSession] = useState<string>()
   const setNotice = useCallback((source: string, vars?: Record<string, string | number>) => {
+    drawerNotice.current = false
     setAssistSession(undefined)
     setMessage(source)
     setMessageVars(vars)
@@ -107,6 +117,29 @@ export function useVisualWorkspace({
     [message, setMessage] = useState(''),
     [lastResult, setLastResult] = useState<Row | null | undefined>(null),
     [nativeApproval, setNativeApproval] = useState(false)
+  // Bridge only the gap between an approved import and the next workspace snapshot.
+  const [importReceipts, setImportReceipts] = useState<Row[]>([])
+  function rememberImport(result: Row) {
+    const value = result.structured ?? result
+    if (result.isError || value.phase !== 'ready' || !value.runId || !value.specDigest) return
+    const { runId, specDigest, phase, registry, independentReady } = value
+    setImportReceipts((rows) =>
+      [
+        ...rows.filter((r) => r.runId !== runId),
+        { runId, specDigest, phase, registry, independentReady },
+      ].slice(-64),
+    )
+  }
+  useEffect(() => {
+    if (!importReceipts.length || !state?.refs?.benchmarks) return
+    const pending = importReceipts.filter(
+      (r) =>
+        !state.refs?.benchmarks?.some(
+          (b) => b.runId === r.runId && b.specDigest === r.specDigest && b.phase !== 'prepared',
+        ),
+    )
+    if (pending.length !== importReceipts.length) setImportReceipts(pending)
+  }, [state?.refs?.benchmarks, importReceipts])
   const [downloads, setDownloads] = useState<DownloadLink[]>([])
   const dismissDownload = (id: string) => setDownloads((rows) => rows.filter((row) => row.id !== id))
   useEffect(() => {
@@ -437,18 +470,18 @@ export function useVisualWorkspace({
       request.service === approvalService
         ? { taskId, tool: name, ticketId: bound.ticketId, operationId: bound.operationId }
         : undefined
+    await awaitConnection()
+    if (!guard()) throw Error('TRAINING_SUBMISSION_STOPPED')
     if (recovery) {
+      preparation.current = undefined
       retain(recovery, true)
       form.current?.closest('dialog')?.close()
       setNativeApproval(true)
     }
-    await awaitConnection()
-    if (!guard()) throw Error('TRAINING_SUBMISSION_STOPPED')
     const initial = await ctx.profile.services.effect(request.service, request.input, {
       operationId: request.operationId,
     })
-    const localFileCheck = name === 'posttrain_upload_prepare' || name === 'posttrain_eval_prepare'
-    return await finish(request, initial, recovery, 'submit', localFileCheck ? guard : valid)
+    return await finish(request, initial, recovery, 'submit', recovery ? valid : guard)
   }
   async function resume(recovery: Recovery, background = false) {
     if (busyRef.current || !valid() || resolved.current.has(recovery.operationId)) return
@@ -492,6 +525,7 @@ export function useVisualWorkspace({
       if (valid() && !output?.assistancePending) {
         const result = output?.result ?? output,
           value = result?.structured ?? result
+        if (recovery.tool === 'posttrain_eval_import' && result) rememberImport(result)
         setLastResult(result)
         if (
           recovery.taskId === edit.current.selected &&
@@ -728,7 +762,13 @@ export function useVisualWorkspace({
     if (busyRef.current || conflict) return
     const fileFlow = name === 'posttrain_upload_prepare' || name === 'posttrain_eval_prepare'
     const generation = fileGeneration.current
-    const current = () => valid() && (!fileFlow || fileGeneration.current === generation)
+    const pending =
+      ['posttrain_cloud_prepare', 'posttrain_cloud_execute'].includes(name) &&
+      ['deployment', 'evaluation'].includes(edit.current.args.request?.operation ?? '')
+        ? beginPreparation()
+        : undefined
+    const current = () =>
+      valid() && !pending?.cancelled && (!fileFlow || fileGeneration.current === generation)
     if (fileFlow) {
       if (
         (name === 'posttrain_eval_prepare' || input.purpose === 'evaluation') &&
@@ -802,10 +842,18 @@ export function useVisualWorkspace({
         }
         if (output.result?.structured?.revision && name === 'posttrain_plan')
           planRevision.current = output.result.structured.revision
-        setLastResult(output.result ?? output)
-        if (!output.assistance && !output.assistancePending)
-          setNotice(operationMessage(name, output.result ?? output))
-        return output.result ?? output
+        const result = output.result ?? output
+        if (name === 'posttrain_eval_import') rememberImport(result)
+        setLastResult(result)
+        if (!output.assistance && !output.assistancePending) {
+          setNotice(operationMessage(name, result))
+          drawerNotice.current =
+            !!pending &&
+            name === 'posttrain_cloud_prepare' &&
+            !result.isError &&
+            (result.structured ?? result).phase === 'prepared'
+        }
+        return result
       }
     } catch (error) {
       if (current() && fileFlow) {
@@ -817,6 +865,7 @@ export function useVisualWorkspace({
         )
       } else if (current()) report(error)
     } finally {
+      if (pending && preparation.current === pending) preparation.current = undefined
       if (!fileFlow || generation === fileGeneration.current) {
         if (fileFlow) filePreparing.current = false
         busyRef.current = false
@@ -944,18 +993,18 @@ export function useVisualWorkspace({
       if (valid()) refresh()
     }
   }
-  function cancelTraining() {
-    const attempt = trainingAttempt.current
-    if (attempt) attempt.live = false
-    setTrainingSubmission((previous) =>
-      previous?.active
-        ? {
-            ...previous,
-            active: false,
-            outcome: ['approval', 'submitting', 'handoff'].includes(previous.phase) ? 'uncertain' : 'stopped',
-          }
-        : previous,
-    )
+  function cancelPreparation() {
+    const pending = preparation.current
+    if (!pending) {
+      if (drawerNotice.current) setNotice('')
+      return
+    }
+    pending.cancelled = true
+    if (trainingAttempt.current?.live) {
+      trainingAttempt.current.live = false
+      setTrainingSubmission(undefined)
+    }
+    setNotice('')
   }
   async function submitTraining() {
     if (
@@ -977,6 +1026,7 @@ export function useVisualWorkspace({
       setNotice('请填写业务目标和验收条件')
       return
     }
+    const pending = beginPreparation()
     const attempt = { live: true, phase: 'checking' as SubmissionPhase }
     trainingAttempt.current = attempt
     const current = () => attempt.live && trainingAttempt.current === attempt && valid(),
@@ -1179,6 +1229,7 @@ export function useVisualWorkspace({
       if (!submitted.output.assistance && !submitted.output.assistancePending)
         setNotice(operationMessage('posttrain_training_submit', submitted.result))
     } catch (error) {
+      if (pending.cancelled && valid() && !identity.current.failed) return
       if (mountedHere()) {
         const code = error instanceof Error ? error.message : ''
         if (['TRAINING_SUBMISSION_STOPPED', 'CONSOLE_WORKSPACE_CHANGED'].includes(code))
@@ -1225,6 +1276,7 @@ export function useVisualWorkspace({
         setNotice(reason)
       }
     } finally {
+      if (preparation.current === pending) preparation.current = undefined
       attempt.live = false
       busyRef.current = false
       if (mountedHere()) {
@@ -1537,7 +1589,7 @@ export function useVisualWorkspace({
         }
       : trainingSubmission,
     submitTraining,
-    cancelTraining,
+    cancelPreparation,
     connectionFailed: connection.failed,
     reconnect: connection.refresh,
     assistAvailable,
@@ -1558,6 +1610,7 @@ export function useVisualWorkspace({
     busy: busy || connection.failed,
     message: t(message, messageVars),
     lastResult,
+    importReceipts,
     form,
     pending,
     change,

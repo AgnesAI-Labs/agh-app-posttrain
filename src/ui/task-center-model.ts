@@ -152,11 +152,25 @@ export function evaluationTitle(r: Row, t: import('./messages.js').Copy) {
     .filter(Boolean)
     .join(' · ')
 }
-export function taskRows(state: Row, project: string, area: Area, remote: Row[]) {
+export function taskRows(state: Row, project: string, area: Area, remote: Row[], imports: Row[] = []) {
   const local = [
     ...(state.refs?.training ?? []),
     ...(state.refs?.cloud ?? []).map((r: Row) => ({ ...r, kind: 'cloud' })),
-    ...(state.refs?.benchmarks ?? []).map((r: Row) => ({ ...r, kind: 'benchmark' })),
+    ...(state.refs?.benchmarks ?? []).map((r: Row) => {
+      const ready =
+        r.phase === 'prepared' &&
+        r.runId &&
+        r.specDigest &&
+        imports.some(
+          (receipt) =>
+            receipt.runId === r.runId &&
+            receipt.specDigest === r.specDigest &&
+            receipt.phase === 'ready' &&
+            receipt.registry === 'posttrain-local' &&
+            receipt.independentReady === true,
+        )
+      return { ...r, kind: 'benchmark', phase: ready ? 'ready' : r.phase }
+    }),
   ]
     .filter((r) => (!r.projectId || r.projectId === project) && recordArea(r) === area)
     .map((r) => ({

@@ -310,6 +310,13 @@ import { useSyncExternalStore } from "react";
 
 // src/ui/messages.ts
 var messages = {
+  \u5217\u8868\u89C6\u56FE: "List view",
+  \u5B9E\u65F6\u76D1\u63A7: "Live monitor",
+  \u67E5\u770B\u76D1\u63A7: "Monitor",
+  \u8BAD\u7EC3\u635F\u5931: "Training loss",
+  "\u8BAD\u7EC3\u635F\u5931 \xB7 \u6309\u6B65\u6570": "Training loss by step",
+  "\u76D1\u63A7\u6570\u636E\u53EF\u80FD\u5DF2\u8FC7\u671F\uFF0C\u8BF7\u5237\u65B0\u6570\u636E\u3002": "Monitoring data may be stale. Refresh to try again.",
+  "\u4EFB\u52A1\u63D0\u4EA4\u5230\u5E73\u53F0\u540E\u53EF\u67E5\u770B\u76D1\u63A7\u3002": "Monitoring is available after submission to the platform.",
   \u5F53\u524D\u9875\u6CA1\u6709\u53EF\u9009\u670D\u52A1: "No selectable services on this page",
   "\u6682\u65E0\u53EF\u7528\u79DF\u7EA6\uFF0C\u53EF\u7559\u7A7A": "No available leases. Leave this blank.",
   "\u6B63\u5728\u6838\u9A8C\u8BAD\u7EC3\u8D44\u683C\u2026": "Checking training eligibility\u2026",
@@ -693,6 +700,7 @@ var messages = {
   "\u9002\u5408 GSM8K \u683C\u5F0F\u7684\u6570\u5B66\u9898\uFF0C\u6309\u6700\u7EC8\u6570\u503C\u7B54\u6848\u8BC4\u5206\u3002": "For GSM8K math problems. Scores the final numerical answer.",
   "\u9002\u5408\u9009\u62E9\u9898\uFF0C\u8BF7\u786E\u4FDD\u53C2\u8003\u7B54\u6848\u548C\u6A21\u578B\u8F93\u51FA\u4F7F\u7528\u4E00\u81F4\u7684\u9009\u9879\u6807\u8BC6\u3002": "For multiple-choice questions. Match the option labels in the reference and model output.",
   "\u9898\u96C6\u521B\u5EFA\u540E\u8BC4\u5206\u89C4\u5219\u56FA\u5B9A\u3002\u5982\u9700\u66F4\u6362\uFF0C\u8BF7\u7528\u540C\u4E00\u4EFD\u6570\u636E\u521B\u5EFA\u65B0\u9898\u96C6\u3002": "Scoring rules are fixed for each version. Create another version to change them.",
+  \u5199\u5165\u8303\u56F4: "Scope",
   \u4EC5\u4FDD\u5B58\u5230\u672C\u5730\u9898\u5E93: "Save only to local library",
   "\u4EC5\u4FDD\u5B58\u5230\u672C\u673A\u3002\u4EE5\u540E\u4ECE\u300C\u672C\u5730\u9898\u5E93\u300D\u521B\u5EFA\u4E91\u7AEF\u9898\u96C6\u65F6\u518D\u9009\u62E9\u8BC4\u5206\u5668\u3002": "Save only on this device. Choose a scorer when creating a cloud benchmark from the local library.",
   \u521B\u5EFA\u9898\u96C6: "Create benchmark",
@@ -1625,7 +1633,10 @@ var messages = {
   "\u5DE5\u4F5C\u53F0\u6682\u65F6\u65E0\u6CD5\u8FDE\u63A5\uFF0C\u8BF7\u91CD\u8BD5\u3002\u5DF2\u6709\u6570\u636E\u4ECD\u4FDD\u7559\u3002": "The workbench could not connect. Retry; your existing data is retained.",
   \u540E\u8BAD\u7EC3\u5DE5\u4F5C\u53F0: "Post-training workbench",
   "\u5F00\u53D1\u4E0E\u8BAD\u7EC3 / \u72EC\u7ACB\u5DE5\u4F5C\u53F0": "Development & training / Workbench",
-  "\u4ECE\u6570\u636E\u51C6\u5907\u5230\u6A21\u578B\u4EA4\u4ED8\uFF0C\u5728\u4E00\u4E2A\u5DE5\u4F5C\u53F0\u5B8C\u6210\u3002": "From data preparation to model delivery, in one workspace.",
+  \u6392\u5E8F\u65B9\u5F0F: "Sort by",
+  \u9ED8\u8BA4\u6392\u5E8F: "Default order",
+  \u6700\u8FD1\u66F4\u65B0: "Last updated",
+  \u6309\u540D\u79F0: "Name",
   \u91CD\u65B0\u8FDE\u63A5: "Reconnect",
   "\u6B63\u5728\u91CD\u65B0\u8BFB\u53D6\u5DE5\u4F5C\u53F0\u6570\u636E\u2026": "Reloading workbench data\u2026",
   "\u6B63\u5728\u52A0\u8F7D\u5DE5\u4F5C\u53F0\u2026": "Loading workbench\u2026",
@@ -2089,7 +2100,7 @@ function useCopy(ctx) {
 }
 
 // src/ui/client.ts
-import { createElement as h28, useEffect as useEffect26, useMemo as useMemo5, useRef as useRef22, useState as useState32, useSyncExternalStore as useSyncExternalStore4 } from "react";
+import { createElement as h28, useEffect as useEffect26, useMemo as useMemo6, useRef as useRef22, useState as useState32, useSyncExternalStore as useSyncExternalStore4 } from "react";
 import { homeNavigation } from "@agnes/web-client";
 
 // src/contracts/required.ts
@@ -2184,6 +2195,105 @@ function followConsole(source, workspaceId, selectedTaskId, notify, delay = 2e3,
 
 // src/ui/console.css
 var console_default = '.pt-console {\n  --pt-text: var(--agnes-text-primary, #202c39);\n  --pt-muted: var(--agnes-text-secondary, #73808d);\n  --pt-line: var(--agnes-line-primary, #dde5e9);\n  --pt-card: var(--agnes-bg-surface, #fff);\n  --pt-soft: var(--agnes-bg-subtle, #f5f8f9);\n  --pt-accent: #157c70;\n  --pt-accent-soft: #eaf5f1;\n  display: block;\n  box-sizing: border-box;\n  width: 100%;\n  min-width: 0;\n  height: 100%;\n  overflow: auto;\n  color: var(--pt-text);\n  background: var(--agnes-bg-page, #f7f9fb);\n  font:\n    14px / 1.6 -apple-system,\n    BlinkMacSystemFont,\n    "Segoe UI",\n    "PingFang SC",\n    sans-serif;\n}\n.pt-console[data-theme="dark"] {\n  --pt-accent: #7bc5b5;\n  --pt-accent-soft: #183c3d;\n}\n.pt-console * {\n  box-sizing: border-box;\n}\n.pt-console-heading {\n  display: block;\n  width: 100%;\n  padding: 28px 40px;\n  margin: 0;\n  border-bottom: 1px solid var(--pt-line);\n  background: linear-gradient(\n    115deg,\n    color-mix(in srgb, var(--pt-accent-soft) 35%, var(--pt-card)),\n    var(--pt-card) 65%\n  );\n}\n.pt-console-heading-inner {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 24px;\n  max-width: 1400px;\n  margin: 0 auto;\n}\n.pt-console-heading-title {\n  display: flex;\n  align-items: center;\n  gap: 16px;\n  min-width: 0;\n}\n.pt-console-mark {\n  display: grid;\n  place-items: center;\n  flex: 0 0 46px;\n  height: 46px;\n  border: 1px solid color-mix(in srgb, var(--pt-accent) 17%, var(--pt-line));\n  border-radius: 14px;\n  background: var(--pt-card);\n  color: var(--pt-accent);\n  box-shadow: 0 3px 10px #1c6b7305;\n}\n.pt-console-heading .pt-console-breadcrumb {\n  font-size: 9px;\n  font-weight: 600;\n  letter-spacing: 1.7px;\n  color: var(--pt-accent);\n  margin: 0 0 5px;\n}\n.pt-console-heading h1 {\n  font-size: 25px;\n  line-height: 1.35;\n  letter-spacing: -0.7px;\n  font-weight: 680;\n  margin: 0 0 5px;\n  color: var(--pt-text);\n}\n.pt-console-heading p {\n  font-size: 12px;\n  line-height: 1.8;\n  color: var(--pt-muted);\n  margin: 0;\n}\n.pt-console-content {\n  display: block;\n  width: 100%;\n  min-width: 0;\n  max-width: 1480px;\n  margin: 0 auto;\n  padding: 28px 40px 44px;\n  container: pt-workspace / inline-size;\n}\n.pt-console-status {\n  padding: 48px 40px;\n  min-height: 180px;\n  color: var(--pt-muted);\n}\n.pt-console-status button,\n.pt-console-open {\n  font: inherit;\n  font-size: 12px;\n  border: 1px solid var(--pt-line, #dde5e9);\n  border-radius: 8px;\n  background: var(--pt-card, #fff);\n  color: var(--pt-text, #202c39);\n  padding: 8px 12px;\n  cursor: pointer;\n}\n.pt-console-status button {\n  margin-inline-start: 16px;\n}\n.pt-console-progress {\n  display: block;\n  margin-top: 24px;\n  padding: 17px 20px;\n  border: 1px solid var(--pt-line);\n  border-radius: 12px;\n  background: var(--pt-card);\n  color: var(--pt-muted);\n  font-size: 12px;\n}\n.pt-console-progress > summary {\n  cursor: pointer;\n  font-weight: 550;\n  color: var(--pt-text);\n}\n.pt-console-progress > div {\n  margin-top: 20px;\n}\n.pt-console-heading .pt-login-account > span:not([role="alert"]) {\n  display: flex;\n  align-items: center;\n  gap: 6px;\n  font-size: 11px;\n}\n.pt-console-heading .pt-login-account > span:not([role="alert"])::before {\n  content: "";\n  width: 6px;\n  height: 6px;\n  border-radius: 50%;\n  background: var(--pt-accent);\n}\n@media (max-width: 700px) {\n  .pt-console-heading {\n    padding: 22px 24px;\n  }\n  .pt-console-content {\n    padding: 22px 24px 32px;\n  }\n  .pt-console-heading h1 {\n    font-size: 22px;\n  }\n  .pt-console-heading-inner {\n    align-items: flex-start;\n    gap: 15px;\n    flex-wrap: wrap;\n  }\n  .pt-console-heading-title {\n    gap: 12px;\n  }\n  .pt-console-mark {\n    flex-basis: 38px;\n    height: 38px;\n    border-radius: 11px;\n  }\n  .pt-console-heading .pt-login-account {\n    margin-inline-start: 50px;\n  }\n}\n@media (max-width: 400px) {\n  .pt-console-heading {\n    padding: 20px 16px;\n  }\n  .pt-console-content {\n    padding: 20px 16px 28px;\n  }\n  .pt-console-heading h1 {\n    font-size: 20px;\n  }\n  .pt-console-heading-title {\n    align-items: flex-start;\n  }\n  .pt-console-heading p {\n    font-size: 11px;\n  }\n  .pt-console-progress {\n    padding: 15px;\n  }\n}\n\n/* Login is entirely plugin-owned. Scope controls so Host-wide form styles cannot reshape them. */\n.pt-console .pt-login {\n  position: relative;\n  isolation: isolate;\n  display: flex;\n  flex-direction: column;\n  min-height: 100%;\n  width: 100%;\n  padding: clamp(18px, 10vh - 56px, 32px) clamp(24px, 5vw, 72px);\n  overflow: hidden;\n  container: pt-login / inline-size;\n  background: var(--pt-card);\n  color: var(--pt-text);\n}\n.pt-console:not([data-theme="dark"]) main.pt-login {\n  background: linear-gradient(121deg, #fbfffe 20%, #f2faff 53%, #f9f9ff 80%);\n}\n.pt-login .pt-login-tide {\n  position: absolute;\n  top: 50%;\n  left: 50%;\n  width: min(115%, 1460px);\n  height: min(100%, 830px);\n  transform: translate(-46%, -50%);\n  pointer-events: none;\n  z-index: -1;\n  --pt-tide-fade: 33%;\n  mask-image: linear-gradient(\n    90deg,\n    transparent 7%,\n    #0001 26%,\n    #0003 var(--pt-tide-fade),\n    black calc(var(--pt-tide-fade) + 8%),\n    black 68%,\n    #0004\n  );\n}\n.pt-login .pt-login-tide:lang(en) {\n  --pt-tide-fade: 38%;\n}\n.pt-console[data-theme="dark"] .pt-login-tide {\n  opacity: 0.65;\n}\n.pt-login .pt-login-brand,\n.pt-login .pt-login-footer {\n  width: 100%;\n  max-width: 1120px;\n  margin-inline: auto;\n}\n.pt-login::before,\n.pt-login::after {\n  content: "";\n  position: absolute;\n  pointer-events: none;\n  z-index: -1;\n  border-radius: 50%;\n  width: 680px;\n  height: 680px;\n  opacity: 0.48;\n  will-change: transform;\n  @media (prefers-reduced-motion: no-preference) {\n    animation: pt-login-aura 20s ease-in-out infinite alternate;\n  }\n}\n.pt-login::before {\n  left: -280px;\n  top: -300px;\n  background: radial-gradient(circle, #d9f2ef 0%, #eaf6f540 48%, transparent 68%);\n}\n.pt-login::after {\n  opacity: 0.4;\n  right: -250px;\n  bottom: -320px;\n  background: radial-gradient(circle, #e4e4ff 0%, #eeeeff40 46%, transparent 68%);\n  animation-delay: -10s;\n  animation-direction: alternate-reverse;\n}\n.pt-login .pt-login-brand {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 16px;\n  flex-shrink: 0;\n}\n.pt-login-brand > div,\n.pt-login-brand > div > span:last-child {\n  display: flex;\n  align-items: center;\n  gap: 10px;\n}\n.pt-login .pt-login-logo {\n  display: grid;\n  place-items: center;\n  width: 36px;\n  height: 36px;\n  border: 1px solid var(--pt-line);\n  border-radius: 11px;\n  background: var(--pt-card);\n  color: var(--pt-accent);\n  box-shadow: 0 3px 8px #213f4b05;\n}\n.pt-login-brand > div > span:last-child {\n  font-weight: 700;\n  font-size: 15px;\n  letter-spacing: 0.4px;\n}\n.pt-login .pt-login-brand-divider {\n  width: 1px;\n  height: 14px;\n  background: var(--pt-line);\n  margin: 0 3px;\n}\n.pt-login .pt-login-brand-name {\n  font-size: 13px;\n  font-weight: 500;\n  letter-spacing: 0;\n  color: var(--pt-muted);\n}\n.pt-login .pt-login-access {\n  display: flex;\n  align-items: center;\n  gap: 6px;\n  font-size: 9px;\n  font-weight: 600;\n  letter-spacing: 1.6px;\n  color: var(--pt-muted);\n}\n.pt-login .pt-login-layout {\n  display: grid;\n  grid-template-columns: minmax(0, 1fr) clamp(355px, 38cqw, 432px);\n  gap: clamp(24px, 4cqw, 46px);\n  align-items: center;\n  flex: 1;\n  width: 100%;\n  max-width: 1120px;\n  margin: clamp(18px, 17vh - 116px, 48px) auto;\n}\n.pt-login .pt-login-story {\n  padding: 12px 0 12px min(1cqw, 12px);\n  min-width: 0;\n}\n.pt-login .pt-login-badge {\n  display: inline-flex;\n  gap: 7px;\n  align-items: center;\n  border: 1px solid #c9ebe4;\n  border-radius: 20px;\n  background: #effaf7d9;\n  color: var(--pt-accent);\n  font-size: 11px;\n  padding: 5px 10px;\n  margin-bottom: 28px;\n  @media (prefers-reduced-motion: no-preference) {\n    animation: pt-login-fade 640ms ease-out backwards;\n  }\n}\n.pt-login .pt-login-story h1 {\n  font-size: clamp(40px, 5.12cqw, 60px);\n  line-height: 1.25;\n  letter-spacing: -0.032em;\n  font-weight: 720;\n  margin: 0 0 22px;\n  color: var(--pt-text);\n  --pt-letter-time: 730ms;\n  --pt-second-start: 1210ms;\n  --pt-second-stagger: 624ms;\n  --pt-reveal-end: calc(var(--pt-second-start) + var(--pt-second-stagger) + var(--pt-letter-time));\n}\n.pt-login-story:lang(en) h1 {\n  font-size: clamp(36px, 4.55cqw, 55px);\n}\n.pt-login-line {\n  position: relative;\n  display: inline-block;\n  max-width: 100%;\n}\n.pt-login .pt-login-gradient {\n  --pt-start: var(--pt-second-start);\n  --pt-stagger: var(--pt-second-stagger);\n  --pt-glint-delay: 340ms;\n  --pt-glint-color: #66dce6;\n}\n.pt-login-gradient .pt-login-glyph {\n  color: #417dc1;\n  background: linear-gradient(105deg, #16978f 5%, #377dc5 38%, #785bcc 70%, #16978f 100%);\n  background-size: 2200% 100%;\n  background-position: calc(42% * var(--pt-progress)) 50%;\n  background-clip: text;\n  -webkit-background-clip: text;\n  -webkit-text-fill-color: transparent;\n}\n/* Cover Latin glyph overhang without shifting the text relative to the full-line sweep. */\n.pt-login-gradient:lang(en) .pt-login-glyph {\n  padding-inline: 0.12em;\n  margin-inline: -0.12em;\n}\n.pt-login-window {\n  overflow: clip;\n  overflow-clip-margin: 8px;\n}\n@media (prefers-reduced-motion: no-preference) {\n  .pt-login-glyph {\n    --pt-reveal: pt-login-fade var(--pt-letter-time) cubic-bezier(0.29, 0.05, 0.34, 1)\n      calc(var(--pt-start, 160ms) + var(--pt-stagger, 780ms) * var(--pt-progress)) backwards;\n    animation: var(--pt-reveal);\n  }\n  .pt-login-gradient .pt-login-glyph {\n    animation:\n      var(--pt-reveal),\n      pt-login-gradient 12s ease-in-out infinite alternate;\n  }\n  .pt-login-details {\n    --pt-offset: translateY(calc(100% + 10px));\n    --pt-duration: 1800ms;\n    --pt-delay: 840ms;\n  }\n  .pt-login .pt-login-card {\n    --pt-offset: translateX(calc(100% + max(8vw, 50vw - 540px)));\n    --pt-duration: 2080ms;\n    --pt-delay: 390ms;\n  }\n  .pt-login .pt-login-card,\n  .pt-login-details {\n    animation:\n      pt-login-slide var(--pt-duration) cubic-bezier(0.17, 0.78, 0.22, 1) var(--pt-delay) backwards,\n      pt-login-fade calc(var(--pt-duration) * 0.54) cubic-bezier(0.25, 0.1, 0.35, 1) var(--pt-delay) backwards;\n  }\n}\n@media (prefers-reduced-motion: no-preference) and (forced-colors: none) {\n  /* Sweep a single highlight across each line after the last letter has appeared. */\n  .pt-login-line::after {\n    content: attr(data-text);\n    position: absolute;\n    inset: 0;\n    pointer-events: none;\n    user-select: none;\n    color: transparent;\n    background:\n      linear-gradient(\n        108deg,\n        transparent 39%,\n        #29bfcc66 46%,\n        var(--pt-glint-color, #49c2c1) 50%,\n        #619fff73 54%,\n        transparent 61%\n      )\n      100% 50% / 240% 100% no-repeat;\n    background-clip: text;\n    animation: pt-login-sweep 4.8s cubic-bezier(0.36, 0.1, 0.28, 1)\n      calc(var(--pt-reveal-end) + 140ms + var(--pt-glint-delay, 0ms)) infinite;\n  }\n  .pt-console[data-theme="dark"] .pt-login-line {\n    --pt-glint-color: #a3fffa;\n  }\n  .pt-console[data-theme="dark"] .pt-login-gradient {\n    --pt-glint-color: #e0fffc;\n  }\n  @supports (mask-composite: exclude) and (width: 1cqh) {\n    /* The mask follows the card even when account management changes its height. */\n    .pt-login-orbit {\n      position: absolute;\n      inset: -1px;\n      overflow: clip;\n      pointer-events: none;\n      border-radius: inherit;\n      padding: 2px;\n      container-type: size;\n      mask:\n        linear-gradient(#fff 0 0) content-box,\n        linear-gradient(#fff 0 0);\n      mask-composite: exclude;\n      animation: pt-login-fade 600ms ease-out calc(var(--pt-duration) + var(--pt-delay)) backwards;\n    }\n    .pt-login-orbit::after {\n      content: "";\n      position: absolute;\n      top: 50%;\n      left: 50%;\n      width: max(150cqw, 150cqh);\n      aspect-ratio: 1;\n      translate: -50% -50%;\n      background: conic-gradient(\n        from -55deg,\n        transparent 0deg,\n        #646ae578 24deg,\n        #3686e6 40deg,\n        #15baa9 51deg,\n        #87fff1 56deg,\n        #15baa999 59deg,\n        transparent 66deg\n      );\n      animation: pt-login-orbit 7s linear calc(var(--pt-duration) + var(--pt-delay)) infinite;\n    }\n  }\n}\n.pt-login .pt-login-story-copy {\n  font-size: 14px;\n  line-height: 1.9;\n  color: var(--pt-muted);\n  margin: 0 0 45px;\n  max-width: 75%;\n}\n.pt-login .pt-login-features {\n  display: grid;\n  grid-template-columns: repeat(2, minmax(0, 1fr));\n  gap: 20px 22px;\n  max-width: 444px;\n}\n.pt-login .pt-login-feature {\n  display: flex;\n  align-items: center;\n  gap: 11px;\n  min-width: 0;\n}\n.pt-login-feature:nth-child(2) {\n  --feature-ink: #397fc6;\n  --feature-line: #d2e5f9;\n  --feature-tint: #eaf4ff;\n}\n.pt-login-feature:nth-child(3) {\n  --feature-ink: #516dbf;\n  --feature-line: #d8defb;\n  --feature-tint: #edf0ff;\n}\n.pt-login-feature:nth-child(4) {\n  --feature-ink: #735bc6;\n  --feature-line: #e1dcfc;\n  --feature-tint: #f3eeff;\n}\n.pt-console[data-theme="dark"] .pt-login-feature {\n  --feature-ink: #92c9d1;\n  --feature-line: var(--pt-line);\n  --feature-tint: var(--pt-soft);\n}\n.pt-login-feature > span {\n  display: grid;\n  place-items: center;\n  flex: 0 0 36px;\n  height: 36px;\n  color: var(--feature-ink, #277f88);\n  border: 1px solid var(--feature-line, #cbe4e7);\n  border-radius: 10px;\n  background: linear-gradient(145deg, var(--pt-card), var(--feature-tint, #e5f6f5));\n  transition:\n    transform 0.2s,\n    color 0.2s,\n    border-color 0.2s;\n}\n@media (prefers-reduced-motion: no-preference) {\n  .pt-login-feature {\n    --pt-step: 1.8s;\n    --pt-lift-delay: calc(var(--pt-delay) + var(--pt-duration) + var(--pt-order, 0) * var(--pt-step));\n    animation: pt-login-lift calc(4 * var(--pt-step)) ease-in-out var(--pt-lift-delay) infinite;\n  }\n  .pt-login-feature:nth-child(2) {\n    --pt-order: 1;\n  }\n  .pt-login-feature:nth-child(3) {\n    --pt-order: 2;\n  }\n  .pt-login-feature:nth-child(4) {\n    --pt-order: 3;\n  }\n  .pt-login-feature > span {\n    animation: pt-login-lift-shadow calc(4 * var(--pt-step)) ease-in-out var(--pt-lift-delay) infinite;\n  }\n}\n.pt-login-feature:hover > span {\n  transform: translateY(-3px);\n  color: var(--pt-accent);\n  border-color: var(--pt-accent);\n}\n.pt-login .pt-login-feature strong {\n  font-size: 13px;\n  font-weight: 600;\n  color: var(--pt-text);\n}\n.pt-login .pt-login-story-note {\n  font-size: 11px;\n  color: var(--pt-muted);\n  margin: 30px 0 0;\n}\n.pt-login .pt-login-card {\n  position: relative;\n  min-width: 0;\n  width: 100%;\n  max-width: 440px;\n  margin-left: auto;\n  padding: 36px;\n  border: 1px solid var(--pt-line);\n  border-radius: 22px;\n  background: color-mix(in srgb, var(--pt-card) 94%, transparent);\n  box-shadow:\n    0 24px 68px -22px #23406b22,\n    0 4px 15px -6px #3d466411;\n  backdrop-filter: blur(12px);\n}\n.pt-login .pt-login-card-icon {\n  display: grid;\n  place-items: center;\n  width: 46px;\n  height: 46px;\n  margin-bottom: 22px;\n  border-radius: 14px;\n  background: linear-gradient(135deg, #e0f2f0, #e8edfa);\n  color: #377d90;\n  box-shadow: inset 0 0 0 1px #7eb1b51a;\n}\n.pt-login .pt-login-eyebrow {\n  font-size: 9px;\n  letter-spacing: 2.2px;\n  font-weight: 600;\n  color: var(--pt-muted);\n  margin: 0 0 8px;\n}\n.pt-login .pt-login-intro {\n  font-size: 12px;\n  line-height: 1.8;\n  color: var(--pt-muted);\n  margin: 0 0 30px;\n}\n.pt-login .pt-login-form {\n  display: block;\n  width: 100%;\n  margin: 0;\n  padding: 0;\n}\n.pt-login .pt-login-token {\n  display: flex;\n  align-items: center;\n  gap: 9px;\n  min-height: 48px;\n  padding: 0 13px;\n  border: 1px solid var(--pt-line);\n  border-radius: 10px;\n  background: var(--pt-soft);\n  transition:\n    box-shadow 0.2s,\n    border-color 0.2s,\n    background 0.2s;\n}\n.pt-login .pt-login-token > svg {\n  flex-shrink: 0;\n  color: var(--pt-muted);\n}\n.pt-login .pt-login-token:focus-within {\n  border-color: #4d9aab;\n  background: var(--pt-card);\n  box-shadow: 0 0 0 4px #4d9aab12;\n}\n.pt-login .pt-login-token input::placeholder {\n  color: var(--pt-muted);\n  opacity: 0.75;\n}\n.pt-login .pt-login-token button:hover {\n  background: var(--pt-card);\n  color: var(--pt-text);\n}\n.pt-login .pt-login-submit {\n  position: relative;\n  display: flex;\n  align-items: center;\n  justify-content: center;\n  gap: 10px;\n  width: 100%;\n  height: 46px;\n  margin: 18px 0 0;\n  overflow: hidden;\n  border: 0;\n  border-radius: 10px;\n  padding: 0 16px;\n  background: linear-gradient(110deg, #187f83, #426bb2);\n  color: #fff;\n  font-family: inherit;\n  font-size: 13px;\n  font-weight: 600;\n  letter-spacing: 0.3px;\n  box-shadow: 0 5px 16px #2b7d9a22;\n  cursor: pointer;\n  transition:\n    transform 0.2s,\n    box-shadow 0.2s,\n    opacity 0.2s;\n}\n.pt-login .pt-login-submit > svg {\n  @media (prefers-reduced-motion: no-preference) {\n    transition: transform 0.25s;\n  }\n}\n.pt-login .pt-login-submit:not(:disabled):hover {\n  transform: translateY(-2px);\n  box-shadow: 0 8px 22px #2b7d9a35;\n}\n.pt-login .pt-login-submit:not(:disabled):active {\n  transform: translateY(0);\n}\n.pt-login .pt-login-submit::after {\n  content: "";\n  position: absolute;\n  inset: -50% -80%;\n  pointer-events: none;\n  background: linear-gradient(105deg, transparent 42%, #ffffff26 50%, transparent 58%);\n  transform: translateX(-65%);\n  @media (prefers-reduced-motion: no-preference) {\n    transition: transform 0.8s;\n  }\n}\n.pt-login .pt-login-submit:not(:disabled):hover::after {\n  transform: translateX(65%);\n}\n.pt-login button:disabled {\n  cursor: not-allowed;\n}\n.pt-login .pt-login-submit:disabled {\n  opacity: 0.55;\n  box-shadow: none;\n}\n.pt-login .pt-login-privacy {\n  display: flex;\n  align-items: flex-start;\n  gap: 8px;\n  margin-top: 23px;\n  padding: 13px 12px;\n  background: var(--pt-soft);\n  border: 1px solid color-mix(in srgb, var(--pt-line) 55%, transparent);\n  border-radius: 9px;\n  color: var(--pt-muted);\n}\n.pt-login .pt-login-privacy > svg {\n  flex: 0 0 17px;\n  margin-top: 1px;\n  color: var(--pt-accent);\n}\n.pt-login .pt-login-submit:not(:disabled):hover > svg {\n  transform: translateX(3px);\n}\n.pt-login .pt-login-privacy strong {\n  display: block;\n  font-size: 11px;\n  line-height: 1.5;\n  font-weight: 550;\n  color: var(--pt-text);\n}\n.pt-login .pt-login-footnote {\n  font-size: 10px;\n  line-height: 1.8;\n  text-align: center;\n  color: var(--pt-muted);\n  padding-top: 21px;\n  margin: 21px 0 0;\n  border-top: 1px solid var(--pt-line);\n}\n.pt-login .pt-login-error {\n  font-size: 12px;\n  line-height: 1.7;\n  color: var(--agnes-status-error, #b73535);\n  margin: 12px 0;\n}\n.pt-login .pt-login-notice {\n  font-size: 12px;\n  line-height: 1.7;\n  color: var(--pt-muted);\n  margin: 12px 0;\n}\n.pt-login .pt-login-footer {\n  display: flex;\n  justify-content: space-between;\n  gap: 16px;\n  flex-shrink: 0;\n  color: var(--pt-muted);\n  font-size: 10px;\n  letter-spacing: 0.3px;\n}\n.pt-login-footer > span:first-child {\n  font-size: 9px;\n  letter-spacing: 1.8px;\n  opacity: 0.6;\n}\n.pt-login button:focus-visible,\n.pt-login input:not(.pt-login-token input):focus-visible {\n  outline: 2px solid #478db6;\n  outline-offset: 3px;\n}\n.pt-login-spinner {\n  @media (prefers-reduced-motion: no-preference) {\n    animation: pt-login-spin 1s linear infinite;\n  }\n}\n.pt-login[data-paused="true"],\n.pt-login[data-paused="true"] *,\n.pt-login[data-paused="true"] *::after,\n.pt-login[data-paused="true"]::before,\n.pt-login[data-paused="true"]::after {\n  animation-play-state: paused;\n}\n.pt-console[data-theme="dark"] .pt-login-badge {\n  background: #173e3e55;\n  border-color: #79c5b52b;\n}\n.pt-console[data-theme="dark"] .pt-login-card {\n  box-shadow: 0 20px 70px #0002;\n}\n.pt-console[data-theme="dark"] .pt-login-card-icon {\n  background: linear-gradient(135deg, #254246, #2c3654);\n  color: #92c9d1;\n}\n.pt-console[data-theme="dark"] .pt-login-gradient .pt-login-glyph {\n  background-image: linear-gradient(105deg, #6cd4c0 5%, #81b1ed 38%, #b49be9 70%, #6cd4c0 100%);\n}\n.pt-login-account {\n  display: flex;\n  align-items: center;\n  gap: 12px;\n  color: var(--pt-accent);\n  font-size: 12px;\n}\n.pt-login-account > button {\n  background: transparent;\n  color: var(--pt-muted);\n  border: 1px solid var(--pt-line);\n  padding: 7px 12px;\n  border-radius: 7px;\n  font: inherit;\n  cursor: pointer;\n}\n.pt-login-required {\n  padding: 24px;\n  font: 14px / 1.6 system-ui;\n  color: var(--agnes-text-secondary, #73808d);\n}\n.pt-login-required button {\n  border: 1px solid var(--agnes-line-primary, #dde5e9);\n  border-radius: 6px;\n  padding: 8px 12px;\n  background: var(--agnes-bg-surface, #fff);\n  color: var(--agnes-text-primary, #202c39);\n  cursor: pointer;\n}\n.pt-login .pt-login-token button {\n  display: grid;\n  place-items: center;\n  flex: 0 0 28px;\n  width: 28px;\n  height: 30px;\n  min-width: 0;\n  min-height: 0;\n  border: 0;\n  border-radius: 6px;\n  padding: 0;\n  background: transparent;\n  color: var(--pt-muted);\n  cursor: pointer;\n  transition:\n    background 0.2s,\n    color 0.2s;\n}\n.pt-console-heading .pt-login-account > button {\n  white-space: nowrap;\n  font-size: 11px;\n  padding: 7px 11px;\n  border-radius: 8px;\n  background: var(--pt-card);\n}\n@keyframes pt-login-fade {\n  from {\n    opacity: 0;\n  }\n}\n@keyframes pt-login-slide {\n  from {\n    transform: var(--pt-offset);\n  }\n}\n@keyframes pt-login-aura {\n  to {\n    transform: translate(60px, 40px) scale(1.12);\n  }\n}\n@keyframes pt-login-gradient {\n  to {\n    background-position: calc(58% + 42% * var(--pt-progress)) 50%;\n  }\n}\n/* Each feature uses one quarter of the cycle, starting after the entrance slide. */\n@keyframes pt-login-lift {\n  0%,\n  25%,\n  100% {\n    transform: translateY(0);\n  }\n  12.5% {\n    transform: translateY(-6px);\n  }\n}\n@keyframes pt-login-lift-shadow {\n  0%,\n  25%,\n  100% {\n    box-shadow: none;\n  }\n  12.5% {\n    box-shadow: 0 6px 12px color-mix(in srgb, var(--pt-accent) 17%, transparent);\n  }\n}\n@keyframes pt-login-sweep {\n  0% {\n    background-position: 100% 50%;\n  }\n  52%,\n  100% {\n    background-position: 0% 50%;\n  }\n}\n@keyframes pt-login-orbit {\n  to {\n    transform: rotate(1turn);\n  }\n}\n@keyframes pt-login-spin {\n  to {\n    transform: rotate(360deg);\n  }\n}\n@media (max-height: 790px) and (min-width: 700px) {\n  .pt-login .pt-login-card {\n    padding-block: 28px;\n  }\n  .pt-login .pt-login-intro {\n    margin-bottom: 20px;\n  }\n  .pt-login .pt-login-footnote {\n    padding-top: 16px;\n    margin-top: 17px;\n  }\n}\n@container pt-login (max-width: 970px) {\n  .pt-login .pt-login-tide:lang(en),\n  .pt-login .pt-login-tide {\n    --pt-tide-fade: 42%;\n  }\n  .pt-login .pt-login-card {\n    padding: 28px;\n  }\n  .pt-login .pt-login-features {\n    gap: 19px 10px;\n  }\n  .pt-login .pt-login-feature {\n    gap: 8px;\n  }\n}\n@media (forced-colors: active) {\n  .pt-login .pt-login-tide {\n    display: none;\n  }\n}\n@container pt-login (max-width: 760px) {\n  .pt-login .pt-login-tide {\n    display: none;\n  }\n  .pt-login .pt-login-layout {\n    grid-template-columns: minmax(0, 1fr);\n    max-width: 440px;\n    gap: 0;\n    margin: 40px auto;\n  }\n  .pt-login .pt-login-story {\n    display: none;\n  }\n  .pt-login .pt-login-card {\n    max-width: none;\n    margin: 0;\n  }\n  .pt-login .pt-login-access {\n    display: none;\n  }\n}\n@media (max-width: 600px) {\n  .pt-console .pt-login {\n    padding: 22px 20px;\n  }\n  .pt-login .pt-login-layout {\n    grid-template-columns: minmax(0, 1fr);\n    gap: 0;\n    margin: 32px auto;\n    max-width: 440px;\n  }\n  .pt-login .pt-login-story {\n    display: none;\n  }\n  .pt-login .pt-login-card {\n    padding: 28px 24px;\n    border-radius: 18px;\n  }\n  .pt-login .pt-login-card h2 {\n    font-size: 22px;\n  }\n  .pt-login .pt-login-access {\n    display: none;\n  }\n  .pt-login .pt-login-footer {\n    font-size: 9px;\n    gap: 8px;\n  }\n  .pt-login-footer > span:first-child {\n    font-size: 8px;\n    letter-spacing: 1px;\n  }\n}\n@media (prefers-reduced-motion: reduce) {\n  .pt-login,\n  .pt-login *,\n  .pt-login::before,\n  .pt-login::after,\n  .pt-login *::after {\n    animation: none;\n    transition: none;\n  }\n  .pt-login .pt-login-submit:not(:disabled):hover,\n  .pt-login-feature:hover > span {\n    transform: none;\n  }\n  .pt-login::before,\n  .pt-login::after {\n    will-change: auto;\n  }\n}\n\n.pt-console .pt-switch {\n  width: min(430px, 92vw);\n  padding: 0;\n  border-radius: 18px;\n  border: 1px solid var(--pt-line);\n  background: var(--pt-card);\n  color: var(--pt-text);\n  box-shadow: 0 16px 60px #001c3026;\n}\n.pt-switch::backdrop {\n  background: #0b18244d;\n  backdrop-filter: blur(3px);\n}\n.pt-console .pt-switch .pt-login {\n  padding: 28px;\n  min-height: 0;\n  background: var(--pt-card);\n  animation: none;\n}\n.pt-switch .pt-login::before,\n.pt-switch .pt-login::after {\n  display: none;\n}\n.pt-console[data-theme="dark"] .pt-login::before {\n  background: radial-gradient(circle, #1a494c55, transparent 68%);\n}\n.pt-console[data-theme="dark"] .pt-login::after {\n  background: radial-gradient(circle, #45396b66, transparent 68%);\n}\n.pt-switch h2 {\n  margin: 0 0 10px;\n  font-size: 20px;\n}\n.pt-login .pt-login-card h2 {\n  font-size: 24px;\n  line-height: 1.4;\n  letter-spacing: -0.7px;\n  font-weight: 650;\n  color: var(--pt-text);\n  margin: 0 0 8px;\n}\n.pt-switch .pt-login .pt-login-form {\n  margin-top: 20px;\n}\n.pt-switch .pt-login .pt-switch-cancel {\n  width: 100%;\n  margin-top: 10px;\n  font: inherit;\n  font-size: 13px;\n  min-height: 38px;\n  cursor: pointer;\n  border-radius: 9px;\n  border: 1px solid var(--pt-line);\n  background: var(--pt-card);\n  color: var(--pt-muted);\n}\n.pt-login-account {\n  flex-wrap: wrap;\n}\n.pt-console-heading .pt-login-account {\n  flex-shrink: 0;\n  gap: 10px;\n}\n.pt-console-heading .pt-login-account {\n  max-width: 100%;\n}\n\n/* Task space controls reuse the console theme and remain usable on narrow screens. */\n\n.pt-assist-opt-in {\n  padding: 16px;\n  border: 1px solid var(--pt-line);\n  border-radius: 10px;\n  background: var(--pt-soft);\n  margin: 18px 0;\n}\n.pt-assist-opt-in label {\n  display: flex;\n  align-items: center;\n  gap: 10px;\n  cursor: pointer;\n}\n.pt-login .pt-login-form > label {\n  display: block;\n  font-size: 12px;\n  line-height: 1.5;\n  font-weight: 600;\n  color: var(--pt-text);\n  margin: 0 0 8px;\n  padding: 0;\n}\n.pt-assist-opt-in input {\n  accent-color: var(--pt-accent);\n  width: 17px;\n  height: 17px;\n}\n.pt-login .pt-login-token input {\n  display: block;\n  flex: 1;\n  width: 0;\n  min-width: 0;\n  height: 46px;\n  border: 0;\n  border-radius: 0;\n  outline: 0;\n  box-shadow: none;\n  padding: 0;\n  background: transparent;\n  color: var(--pt-text);\n  font-family: inherit;\n  font-size: 12px;\n  line-height: 1.5;\n  letter-spacing: 0.2px;\n}\n.pt-assist-opt-in p {\n  margin: 7px 0;\n  color: var(--pt-text);\n  font-size: 13px;\n}\n.pt-assist-opt-in small {\n  color: var(--pt-muted);\n}\n\n.pt-console-shell {\n  display: flex;\n  flex-direction: column;\n  height: 100%;\n  min-height: 0;\n}\n.pt-console-shell > .pt-console {\n  flex: 1;\n  min-height: 0;\n}\n.pt-connection-notice {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 12px;\n  padding: 12px 20px;\n  background: var(--agnes-bg-subtle);\n  color: var(--agnes-text-primary);\n  border-bottom: 1px solid var(--agnes-line-primary);\n}\n\n.pt-login .pt-history {\n  font-size: 13px;\n  color: var(--pt-text);\n}\n.pt-history :is(.pt-history-head, .pt-history-row, .pt-history-other, .pt-history-edit > div) {\n  display: flex;\n  align-items: center;\n  gap: 8px;\n}\n.pt-history .pt-history-head {\n  justify-content: space-between;\n  margin-bottom: 8px;\n}\n.pt-history :is(.pt-history-head, .pt-history-row, .pt-history-edit, p) button,\n.pt-history button.pt-history-other {\n  background: none;\n  color: var(--pt-accent);\n  font: inherit;\n  border: 0;\n  padding: 4px 0;\n  cursor: pointer;\n}\n.pt-history button:disabled {\n  cursor: default;\n}\n.pt-history .pt-history-rows {\n  max-height: 266px;\n  overflow: auto;\n  padding: 3px;\n  margin: -3px;\n}\n.pt-history .pt-history-row {\n  width: 100%;\n  text-align: left;\n  background: var(--pt-card);\n  color: inherit;\n  border: 1px solid var(--pt-line);\n  border-radius: 11px;\n  padding: 9px 10px;\n  min-height: 59px;\n  font: inherit;\n  line-height: 1.5;\n}\n.pt-history .pt-history-row + .pt-history-row {\n  margin-top: 7px;\n}\n.pt-history button.pt-history-row:enabled {\n  cursor: pointer;\n}\n.pt-history button.pt-history-row:enabled:hover,\n.pt-history button.pt-history-row[aria-pressed="true"] {\n  border-color: var(--pt-accent);\n  background: var(--pt-accent-soft);\n}\n.pt-history button.pt-history-row[aria-pressed="true"] {\n  box-shadow: inset 0 0 0 1px var(--pt-accent);\n}\n.pt-history .pt-history-avatar {\n  display: grid;\n  place-items: center;\n  flex: none;\n  width: 32px;\n  height: 32px;\n  border-radius: 50%;\n  background: var(--pt-accent-soft);\n  color: var(--pt-accent);\n}\n.pt-history .pt-history-copy {\n  min-width: 0;\n  flex: 1;\n}\n.pt-history .pt-history-copy > * {\n  display: block;\n  white-space: nowrap;\n  overflow: hidden;\n  text-overflow: ellipsis;\n}\n.pt-history small,\n.pt-history > p:not(.pt-login-error),\n.pt-history-edit p {\n  color: var(--pt-muted);\n  font-size: 11.5px;\n  line-height: 1.6;\n}\n.pt-switch .pt-login > p {\n  font-size: 13px;\n}\n.pt-login .pt-login-privacy p {\n  font-size: 10px;\n  line-height: 1.7;\n  margin: 3px 0 0;\n  color: var(--pt-muted);\n}\n.pt-login .pt-login-feature p {\n  font-size: 11px;\n  line-height: 1.6;\n  color: var(--pt-muted);\n  margin: 1px 0 0;\n}\n.pt-history .pt-history-state {\n  font-size: 11px;\n  border-radius: 7px;\n  background: var(--pt-soft);\n  color: var(--pt-muted);\n  padding: 3px 6px;\n}\n.pt-history .pt-history-state.quick {\n  color: var(--pt-accent);\n  background: var(--pt-accent-soft);\n}\n.pt-history button.pt-history-other {\n  margin: 10px auto 12px;\n  font-weight: 600;\n}\n.pt-login .pt-history label.pt-history-alias,\n.pt-login .pt-history label.pt-history-opt {\n  margin: 14px 0 8px;\n}\n.pt-history .pt-history-alias input {\n  box-sizing: border-box;\n  display: block;\n  width: 100%;\n  margin-top: 6px;\n  background: var(--pt-soft);\n  border: 1px solid var(--pt-line);\n  border-radius: 10px;\n  padding: 10px 12px;\n  color: inherit;\n  font: inherit;\n  font-weight: 400;\n}\n.pt-login .pt-history label.pt-history-opt {\n  display: flex;\n  gap: 7px;\n  align-items: center;\n  cursor: pointer;\n}\n.pt-history .pt-history-opt input {\n  width: 15px;\n  height: 15px;\n  margin: 0;\n  accent-color: var(--pt-accent);\n}\n.pt-history .pt-history-edit {\n  margin-top: 12px;\n  background: var(--pt-soft);\n  padding: 12px;\n  border-radius: 10px;\n  overflow-wrap: anywhere;\n}\n.pt-history .pt-history-edit > div {\n  justify-content: flex-end;\n  gap: 16px;\n}\n.pt-history :is(button, input):focus-visible {\n  outline: 2px solid var(--pt-accent);\n  outline-offset: 1px;\n}\n.pt-login .pt-login-card:has(.pt-history) :is(.pt-login-eyebrow, .pt-login-card-icon) {\n  display: none;\n}\n.pt-login .pt-login-card:has(.pt-history-rows) .pt-login-footnote {\n  display: none;\n}\n.pt-login .pt-login-card:has(.pt-history) .pt-login-intro {\n  margin-bottom: 18px;\n}\n.pt-history button.pt-history-row:enabled:hover:not([aria-pressed="true"]) {\n  background: var(--pt-soft);\n  border-color: var(--pt-line);\n}\n.pt-console .pt-switch {\n  max-height: 90dvh;\n  overflow: auto;\n  width: min(470px, 94vw);\n}\n@media (max-width: 480px) {\n  .pt-history .pt-history-avatar {\n    display: none;\n  }\n  .pt-console .pt-switch .pt-login {\n    padding: 18px;\n  }\n}\n';
+
+// src/ui/login-tide.ts
+function createLoginTide(canvas) {
+  if (typeof ResizeObserver === "undefined" || typeof window.matchMedia !== "function") return;
+  const context = canvas.getContext("2d");
+  if (!context) return;
+  const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
+  let width = 0;
+  let height = 0;
+  let paused = true;
+  let frame = 0;
+  let elapsed = 0;
+  let previous = 0;
+  const tick = (now) => {
+    if (now - previous >= 44) {
+      elapsed += now - previous;
+      previous = now;
+      drawTide(context, width, height, elapsed * 22e-5);
+    }
+    frame = requestAnimationFrame(tick);
+  };
+  const sync = () => {
+    cancelAnimationFrame(frame);
+    if (paused || !width || !height) return;
+    drawTide(context, width, height, elapsed * 22e-5);
+    if (!motion.matches) {
+      previous = performance.now();
+      frame = requestAnimationFrame(tick);
+    }
+  };
+  const resize = () => {
+    width = canvas.clientWidth;
+    height = canvas.clientHeight;
+    const scale = Math.min(window.devicePixelRatio || 1, 2);
+    canvas.width = Math.round(width * scale);
+    canvas.height = Math.round(height * scale);
+    context.setTransform(scale, 0, 0, scale, 0, 0);
+    sync();
+  };
+  const observer = new ResizeObserver(resize);
+  observer.observe(canvas);
+  motion.addEventListener("change", sync);
+  return {
+    setPaused(value2) {
+      if (value2 === paused) return;
+      paused = value2;
+      sync();
+    },
+    dispose() {
+      paused = true;
+      observer.disconnect();
+      motion.removeEventListener("change", sync);
+      cancelAnimationFrame(frame);
+    }
+  };
+}
+function drawTide(ctx, width, height, t) {
+  ctx.clearRect(0, 0, width, height);
+  const colors = ctx.createLinearGradient(0, 0, width * 0.76, 0);
+  colors.addColorStop(0, "#54ddcb00");
+  colors.addColorStop(0.18, "#41cabc24");
+  colors.addColorStop(0.27, "#27baba38");
+  colors.addColorStop(0.39, "#1cbbb2ad");
+  colors.addColorStop(0.48, "#4c94ebda");
+  colors.addColorStop(0.59, "#9371eaaa");
+  colors.addColorStop(0.96, "#6c7ae517");
+  ctx.strokeStyle = colors;
+  ctx.fillStyle = colors;
+  const swell = Math.sin(t * 0.7) * 0.52;
+  const ripple = Math.sin(t * 0.65) * 0.6;
+  const spread = Math.sin(t * 0.4) * 0.5;
+  const twist = Math.sin(t) * 1.4;
+  const y = (x, row) => height * (0.445 + 0.15 * Math.sin((x - 0.18) * 10 + swell) + 0.066 * Math.sin(x * 17 + ripple) + (row - 0.5) * (0.33 + 0.22 * Math.sin((x - 0.44) * 15 + 2.7 + spread)) + 0.075 * Math.sin(row * 5 + x * 18 + twist));
+  for (let i = 0; i <= 56; i++) {
+    const row = i / 56;
+    ctx.lineWidth = i % 9 === 0 ? 1 : 0.68;
+    ctx.globalAlpha = 0.32 + 0.41 * Math.sin(row * Math.PI) ** 2;
+    ctx.beginPath();
+    for (let j = 0; j <= 220; j++) {
+      const x = j / 220;
+      ctx.lineTo(x * width, y(x, row));
+    }
+    ctx.stroke();
+    if (i % 3 !== 0) continue;
+    ctx.globalAlpha = 0.86;
+    ctx.beginPath();
+    for (let j = 0; j < 172; j++) {
+      const x = (j + t * 0.77 % 1) / 172;
+      const top = y(x, row);
+      const radius = 0.9 + 0.42 * Math.sin(x * 23 + row * 3);
+      ctx.moveTo(width * x + radius, top);
+      ctx.arc(width * x, top, radius, 0, Math.PI * 2);
+    }
+    ctx.fill();
+  }
+}
+
+// src/ui/workspace.css
+var workspace_default = '/* Signed-in workbench only. The host and sign-in screen retain their own tokens. */\n.pt-console.pt-workbench {\n  --pt-canvas: color-mix(in srgb, var(--pt-card) 55%, #e7eff8);\n  --pt-line: color-mix(in srgb, var(--pt-card) 85%, #255d96);\n  --pt-accent: #007e77;\n  --pt-accent-soft: #e6f6f3;\n  --pt-blue: #2865d7;\n  --pt-text: color-mix(in srgb, var(--agnes-text-primary, #192437) 75%, #173559);\n  --pt-muted: color-mix(in srgb, var(--agnes-text-secondary, #56677d) 65%, #587097);\n  --pt-shadow: 0 6px 22px #233e6610;\n  background: var(--pt-canvas);\n}\n.pt-console.pt-workbench[data-theme="dark"] {\n  --pt-canvas: color-mix(in srgb, var(--pt-card) 70%, #071422);\n  --pt-line: color-mix(in srgb, var(--pt-card) 82%, #abc3e3);\n  --pt-text: var(--agnes-text-primary, #edf3fe);\n  --pt-muted: var(--agnes-text-secondary, #b6c6da);\n  --pt-accent: #71dace;\n  --pt-accent-soft: color-mix(in srgb, var(--pt-card) 87%, var(--pt-accent));\n  --pt-blue: #93baff;\n  --pt-shadow: 0 5px 20px #0002;\n}\n.pt-workbench .pt-console-content {\n  max-width: none;\n  padding: 0 0 36px;\n}\n.pt-workbench .pt-task-center {\n  --gutter: max(clamp(14px, 3.1cqi, 42px), (100cqi - 1400px) / 2);\n  padding-inline: var(--gutter);\n}\n.pt-workbench .pt-console-heading {\n  position: relative;\n  padding: 17px var(--gutter, 3%);\n  border: 0;\n  background: linear-gradient(\n    114deg,\n    var(--pt-accent-soft),\n    var(--pt-canvas) 32%,\n    color-mix(in srgb, var(--pt-card) 91%, #529df3) 62%,\n    color-mix(in srgb, var(--pt-card) 93%, #8978ef)\n  );\n}\n.pt-workbench .pt-task-center > :is(.pt-console-heading, .pt-task-nav) {\n  margin-inline: calc(-1 * var(--gutter));\n  padding-inline: var(--gutter);\n  width: auto;\n}\n.pt-heading-tide {\n  position: absolute;\n  inset: 0;\n  height: 100%;\n  width: 100%;\n  pointer-events: none;\n  object-fit: cover;\n  object-position: center 44%;\n  mask-image: linear-gradient(90deg, transparent 17%, #0009 30%, black 43%, #0004 57%, transparent 71%);\n}\n.pt-workbench .pt-console-heading-inner {\n  position: relative;\n  flex-flow: row wrap;\n  align-items: center;\n  gap: 12px 20px;\n}\n.pt-workbench .pt-console-heading-title {\n  gap: 12px;\n  margin-inline-end: auto;\n  align-items: center;\n}\n.pt-workbench .pt-console-heading h1 {\n  margin: 0;\n  font-size: clamp(19px, 2cqi, 24px);\n  letter-spacing: -0.5px;\n}\n.pt-workbench .pt-console-mark {\n  height: 49px;\n  flex-basis: 49px;\n  box-shadow: 0 4px 12px #0966630a;\n}\n.pt-workbench .pt-console-heading .pt-task-project {\n  margin: 0;\n  gap: 8px;\n  --pt-select-height: 36px;\n  --pt-select-padding-block: 6px;\n}\n.pt-workbench .pt-task-project label {\n  gap: 8px;\n  white-space: nowrap;\n}\n.pt-workbench .pt-task-project .pt-load-select {\n  min-width: 0;\n  max-width: clamp(148px, 18cqi, 260px);\n}\n.pt-workbench .pt-task-project select:not([multiple]):not([size]) {\n  font-weight: 600;\n  text-overflow: ellipsis;\n  max-width: 100%;\n}\n.pt-workbench .pt-console-heading .pt-login-account {\n  gap: 8px;\n  margin: 0;\n}\n.pt-workbench .pt-console-heading :is(.pt-login-account > button, .pt-task-btn) {\n  min-height: 36px;\n  padding: 6px 11px;\n  font-size: 12px;\n  border-radius: 9px;\n}\n.pt-workbench .pt-task-center .pt-task-nav {\n  display: grid;\n  grid-template-columns: repeat(7, minmax(0, 1fr));\n  gap: 4px;\n  margin-bottom: 20px;\n  background: var(--pt-card);\n  box-shadow: 0 2px 7px #182b4e03;\n}\n.pt-workbench .pt-task-center .pt-nav-line {\n  inset-inline: 12%;\n  height: 3px;\n  background: linear-gradient(90deg, #11bba5, #238fd0);\n  border-radius: 4px 4px 0 0;\n}\n.pt-workbench :is(.pt-task-heading, .rc-head, .pm-heading, .xp > .xp-line) {\n  align-items: center;\n  flex-wrap: wrap;\n  gap: 12px;\n  margin-bottom: 14px;\n}\n.pt-workbench :is(.pt-task-heading, .rc-head, .pm-heading, .xp) h2 {\n  font-size: 21px;\n  line-height: 1.4;\n  letter-spacing: -0.4px;\n  font-weight: 680;\n}\n.pt-workbench .pt-task-heading p {\n  margin-top: 3px;\n}\n.pt-workbench\n  :is(.pt-task-list, .xp-card, .pm-list, .rc-grid > article, .pt-task-card, .ptx-box, .ptx-summary) {\n  border-color: var(--pt-line);\n  border-radius: 15px;\n  box-shadow: var(--pt-shadow);\n  background-color: var(--pt-card);\n}\n.pt-workbench .pt-task-list .pt-task-card {\n  box-shadow: none;\n}\n.pt-workbench .pt-task-btn {\n  border-radius: 9px;\n  min-height: 37px;\n  font-size: 12px;\n  font-weight: 600;\n}\n.pt-workbench .pt-task-btn.is-primary {\n  background: linear-gradient(115deg, #00897f, #087987);\n  border-color: transparent;\n  color: #fff;\n  box-shadow: 0 3px 8px #0d817821;\n}\n.pt-workbench .pt-task-btn.is-primary:hover:enabled {\n  filter: brightness(0.94);\n}\n.pt-workbench :is(.pt-task-list, .pm-list, .xp-card, .pt-compute-panel) th {\n  background: var(--pt-canvas);\n  padding-block: 10px;\n  font-weight: 600;\n}\n.pt-workbench .pt-task-list td {\n  padding: 11px 16px;\n  overflow-wrap: anywhere;\n}\n.pt-workbench .pt-task-list .pt-task-name {\n  font-weight: 650;\n  font-size: 13px;\n}\n.pt-workbench .pt-task-list .pt-task-link {\n  font-weight: 550;\n}\n.pt-workbench .pt-task-list :is(td, th):last-child {\n  text-align: end;\n}\n.pt-workbench .pt-task-list td:last-child .pt-task-link {\n  margin-inline-start: auto;\n  min-height: 28px;\n  padding-block: 2px;\n}\n.pt-workbench .pt-task-filters {\n  padding: 12px 18px;\n  gap: 10px;\n}\n.pt-list-query {\n  display: flex;\n  align-items: center;\n  gap: 10px;\n  min-width: 0;\n  --pt-select-height: 35px;\n  --pt-select-padding-block: 6px;\n}\n.pt-workbench .pt-list-query select:not([multiple]):not([size]) {\n  width: auto;\n  font-size: 12px;\n  flex: none;\n}\n.pt-training-split small {\n  display: block;\n  color: var(--pt-muted);\n  font-size: 11px;\n  margin-top: 4px;\n}\n.pt-workbench .pt-task-segments button small {\n  display: inline;\n  margin-inline-start: 6px;\n  font-size: 10px;\n  color: inherit;\n  font-variant-numeric: tabular-nums;\n}\n.pt-workbench .pt-task-list .pt-task-filters input[type="search"] {\n  min-width: 0;\n  width: 210px;\n  height: 35px;\n  padding-block: 5px;\n  border-radius: 9px;\n  min-height: 34px;\n}\n.pt-workbench .pt-task-status {\n  background: color-mix(in srgb, currentColor 9%, var(--pt-card));\n  padding: 3px 9px;\n  border-radius: 7px;\n  font-size: 11px;\n  font-weight: 600;\n  gap: 6px;\n}\n.pt-workbench .pt-task-status:is(.is-running, .is-uploading, .is-preparing, .is-starting, .is-importing) {\n  color: var(--pt-blue);\n}\n.pt-workbench .pt-task-status:is(.is-ready, .is-succeeded, .is-completed) {\n  color: var(--pt-accent);\n}\n.pt-workbench .pt-task-status:is(.is-unknown, .is-invalid, .is-failed, .is-rejected, .is-blocked) {\n  color: light-dark(#b8491b, #ffb38c);\n}\n.pt-work-actions,\n.pt-view-switch,\n.pt-snapshot {\n  display: flex;\n  align-items: center;\n  gap: 10px;\n}\n.pt-work-actions {\n  flex-wrap: wrap;\n}\n.pt-view-switch {\n  border-radius: 10px;\n  background: var(--pt-card);\n  padding: 3px;\n  border: 1px solid var(--pt-line);\n  gap: 2px;\n}\n.pt-snapshot {\n  font-variant-numeric: tabular-nums;\n  white-space: nowrap;\n}\n.pt-snapshot svg {\n  color: var(--pt-blue);\n}\n.pt-progress-track {\n  height: 5px;\n  width: 70px;\n  background: var(--pt-line);\n  border-radius: 8px;\n}\n.pt-progress-track span {\n  display: block;\n  height: 100%;\n  border-radius: inherit;\n  background: linear-gradient(90deg, #12bca8, #548aff);\n}\n.pt-training-split {\n  display: grid;\n  grid-template-columns: minmax(0, 37fr) minmax(0, 63fr);\n  gap: 18px;\n  background: var(--pt-canvas);\n  padding: 16px;\n  align-items: start;\n}\n.pt-training-picker,\n.pt-training-preview {\n  background: var(--pt-card);\n  border-radius: 13px;\n  border: 1px solid var(--pt-line);\n  min-width: 0;\n  overflow-wrap: anywhere;\n}\n.pt-training-picker {\n  margin: 0;\n  padding: 0;\n  overflow: auto;\n  max-height: 540px;\n}\n.pt-training-picker button,\n.pt-training-preview header {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 10px;\n}\n.pt-training-picker button {\n  background: transparent;\n  border: 0;\n  width: 100%;\n  padding: 13px 16px;\n  text-align: start;\n  color: var(--pt-text);\n  cursor: pointer;\n}\n.pt-training-picker button + button {\n  border-top: 1px solid var(--pt-line);\n}\n.pt-training-picker button:hover {\n  background: var(--pt-canvas);\n}\n.pt-training-picker button[aria-pressed="true"] {\n  background: linear-gradient(105deg, var(--pt-accent-soft), var(--pt-canvas));\n  box-shadow: inset 3px 0 #09bca9;\n}\n.pt-workbench .pt-view-switch button {\n  background: none;\n  border: 0;\n  color: var(--pt-muted);\n  font-size: 12px;\n  padding: 5px 12px;\n  border-radius: 7px;\n  cursor: pointer;\n}\n.pt-view-switch button[aria-pressed="true"] {\n  color: var(--pt-accent);\n  background: var(--pt-accent-soft);\n  font-weight: 650;\n}\n.pt-workbench .pt-task-segments button {\n  font-size: 12px;\n  border-radius: 8px;\n  cursor: pointer;\n}\n.pt-workbench .pt-task-segments button[aria-pressed="true"] {\n  font-weight: 600;\n}\n.pt-workbench .pt-task-center .pt-task-nav > button {\n  justify-content: center;\n  min-width: 0;\n  padding: 9px 3px;\n  min-height: 51px;\n  line-height: 1.35;\n  white-space: normal;\n  overflow-wrap: anywhere;\n  cursor: pointer;\n  font-weight: 550;\n}\n.pt-workbench .pt-task-nav > button svg {\n  flex-shrink: 0;\n}\n.pt-workbench .pt-task-nav > button:hover {\n  color: var(--pt-accent);\n  background: var(--pt-canvas);\n}\n.pt-workbench .pt-task-center .pt-task-nav > button[aria-current="page"] {\n  color: var(--pt-accent);\n  font-weight: 650;\n  background: linear-gradient(transparent, var(--pt-accent-soft));\n}\n.pt-training-preview {\n  display: grid;\n  gap: 12px;\n  padding: 16px;\n  grid-template-columns: minmax(0, 1fr);\n}\n.pt-workbench .pt-training-preview .pt-task-chart {\n  padding: 12px;\n  margin: 0;\n  --pt-accent: var(--pt-blue);\n}\n.pt-workbench .pt-training-preview .pt-task-chart svg {\n  height: clamp(135px, 14cqi, 194px);\n  min-height: 0;\n}\n.pt-workbench .pt-training-preview .ptx-summary {\n  margin: 0;\n  display: grid;\n  grid-template-columns: repeat(4, minmax(0, 1fr));\n  background: none;\n  border: 0;\n  box-shadow: none;\n  padding: 0;\n  gap: 10px;\n}\n.pt-training-preview .ptx-summary > div + div {\n  border-inline-start: 1px solid var(--pt-line);\n  padding-inline-start: 12px;\n}\n.pt-training-preview footer {\n  text-align: end;\n}\n.pt-workbench :is(.pt-task-nav, .pt-training-picker) button:focus-visible {\n  outline-offset: -3px;\n}\n@container pt-workspace (max-width: 1150px) {\n  .pt-workbench .pt-console-heading-inner {\n    gap: 10px;\n  }\n  .pt-workbench .pt-console-heading-title {\n    flex: 1 1 250px;\n  }\n  .pt-workbench .pt-console-heading .pt-task-project {\n    order: 3;\n    width: 100%;\n  }\n  .pt-workbench .pt-task-project .pt-load-select {\n    max-width: 260px;\n  }\n  .pt-workbench .pt-task-center .pt-task-nav > button {\n    font-size: 12px;\n    gap: 5px;\n  }\n}\n@container pt-workspace (max-width: 900px) {\n  .pt-workbench .pt-task-center .pt-task-nav {\n    grid-template-columns: repeat(12, minmax(0, 1fr));\n  }\n  .pt-workbench .pt-task-center .pt-task-nav > button:nth-child(n + 5) {\n    grid-column: span 4;\n  }\n  .pt-workbench .pt-task-center .pt-task-nav > button {\n    grid-column: span 3;\n    min-height: 42px;\n  }\n  .pt-training-split {\n    grid-template-columns: minmax(0, 1fr);\n    gap: 12px;\n    padding: 10px;\n  }\n  .pt-training-picker {\n    max-height: 230px;\n  }\n  .pt-heading-tide {\n    opacity: 0.45;\n  }\n}\n@container pt-workspace (max-width: 610px) {\n  .pt-heading-tide {\n    display: none;\n  }\n  .pt-workbench .pt-console-heading-inner {\n    flex-direction: column;\n    align-items: stretch;\n  }\n  .pt-workbench .pt-console-heading-title {\n    flex: auto;\n  }\n  .pt-workbench .pt-console-heading .pt-login-account {\n    flex-wrap: wrap;\n  }\n  .pt-workbench .pt-console-heading .pt-task-project {\n    flex-wrap: nowrap;\n  }\n  .pt-workbench .pt-task-project label {\n    flex: 1;\n    width: auto;\n  }\n  .pt-workbench .pt-task-project .pt-task-btn {\n    flex: none;\n  }\n  .pt-workbench .pt-task-center .pt-task-nav {\n    grid-template-columns: repeat(12, minmax(0, 1fr));\n    gap: 0;\n  }\n  .pt-workbench .pt-task-center .pt-task-nav > button {\n    flex-direction: column;\n    gap: 3px;\n    padding: 7px 2px;\n  }\n  .pt-workbench .pt-training-preview .ptx-summary {\n    grid-template-columns: repeat(2, minmax(0, 1fr));\n  }\n  .pt-workbench .pt-task-heading {\n    align-items: flex-start;\n  }\n  .pt-workbench .pt-task-segments {\n    display: grid;\n    grid-template-columns: repeat(2, 1fr);\n    width: 100%;\n  }\n  .pt-list-query {\n    width: 100%;\n    gap: 6px;\n    flex-wrap: wrap;\n  }\n  .pt-workbench .pt-task-list .pt-task-filters input[type="search"] {\n    flex: 1 1 125px;\n    max-width: none;\n  }\n  .pt-training-preview {\n    padding: 12px;\n  }\n  .pt-workbench .pt-task-list table {\n    min-width: 740px;\n  }\n}\n@media (forced-colors: active) {\n  .pt-workbench .pt-task-center .pt-nav-line {\n    background: Highlight;\n  }\n  .pt-training-picker button[aria-pressed="true"],\n  .pt-view-switch button[aria-pressed="true"] {\n    outline: 2px solid Highlight;\n    outline-offset: -3px;\n  }\n}\n\n/* Size top-level lists against the host slot. Headers, notices and pagination\n   take their natural height, including flex wraps and translated labels. */\n.pt-workbench\n.pt-console-content:has(.pt-module-stage > :is(.pt-directory, .pt-compute-panel, .xp, .pm-shell)) {\n  height: 100%;\n  padding-bottom: 16px;\n  container: pt-workspace pt-lists / size;\n}\n.pt-workbench\n  .pt-task-center:has(> .pt-module-stage > :is(.pt-directory, .pt-compute-panel, .xp, .pm-shell)) {\n  display: flex;\n  flex-direction: column;\n  height: 100%;\n}\n.pt-workbench .pt-task-center > :not(.pt-module-stage) {\n  flex-shrink: 0;\n}\n.pt-workbench .pt-task-center > .pt-module-stage {\n  flex: 1;\n  min-height: 0;\n}\n.pt-module-stage > :is(.pt-directory, .pt-compute-panel, .xp, .pm-shell) {\n  max-height: 100%;\n}\n.pt-module-stage > :is(.xp, .pm-shell) {\n  overflow: auto;\n  overscroll-behavior: contain;\n}\n.pt-module-stage > :is(.pt-directory, .pt-compute-panel),\n.pt-workbench .pt-task-list {\n  display: flex;\n  flex-direction: column;\n}\n.pt-module-stage > :is(.pt-directory, .pt-compute-panel) > :not(.pt-task-list, .rc-grid),\n.pt-workbench .pt-task-list > :not(.pt-task-table-scroll, .pt-task-empty, .pt-training-split) {\n  flex-shrink: 0;\n}\n.pt-workbench .pt-task-list {\n  min-height: 0;\n  overflow: auto;\n}\n.pt-workbench .pt-compute-panel {\n  overflow: auto;\n}\n.pt-workbench .pt-directory > .pt-task-subnav {\n  max-width: 100%;\n}\n.pt-workbench .pt-task-list > :is(.pt-task-table-scroll, .pt-task-empty, .pt-training-split),\n.pt-module-stage .pt-compute-panel > .rc-grid {\n  overflow: auto;\n  overscroll-behavior: contain;\n}\n.pt-workbench .pt-task-list > .pt-task-table-scroll {\n  min-height: 100px;\n  max-height: min(560px, 60cqh);\n}\n.pt-workbench .pt-task-list > .pt-task-empty {\n  min-height: 98px;\n  padding-block: 18px;\n}\n.pt-workbench .pt-task-list > .pt-training-split {\n  min-height: 145px;\n}\n@container pt-lists (min-width: 901px) {\n  .pt-workbench .pt-training-split {\n    grid-template-rows: minmax(0, 1fr);\n  }\n  .pt-workbench .pt-training-picker,\n  .pt-workbench .pt-training-preview {\n    max-height: 100%;\n    overflow: auto;\n  }\n}\n@container pt-lists (max-width: 900px) or (max-height: 660px) {\n  .pt-workbench .pt-console-heading {\n    padding-block: 9px;\n  }\n  .pt-workbench .pt-task-center .pt-task-nav {\n    margin-bottom: 10px;\n  }\n  .pt-workbench .pt-task-center .pt-task-nav > button {\n    min-height: 39px;\n    padding-block: 6px;\n  }\n  .pt-workbench .pt-directory > .pt-task-heading {\n    margin-bottom: 9px;\n    gap: 7px;\n  }\n  .pt-workbench .pt-directory > .pt-task-heading p {\n    display: none;\n  }\n  .pt-workbench .pt-task-subnav {\n    margin-bottom: 8px;\n  }\n  .pt-workbench .pt-task-filters {\n    padding: 8px 12px;\n    gap: 6px;\n  }\n  .pt-workbench .pt-task-pagination {\n    padding: 8px 12px;\n    gap: 6px;\n  }\n}\n@container pt-lists (max-width: 610px) {\n  .pt-workbench .pt-console-heading-inner {\n    gap: 6px;\n  }\n  .pt-workbench .pt-task-center .pt-task-nav {\n    display: flex;\n    flex-wrap: nowrap;\n    overflow-x: auto;\n  }\n  .pt-workbench .pt-task-center .pt-task-nav > button {\n    flex: 0 0 auto;\n    flex-direction: row;\n    white-space: nowrap;\n    padding-inline: 8px;\n  }\n  .pt-workbench .pt-directory > .pt-task-heading {\n    flex-direction: row;\n    align-items: center;\n  }\n  .pt-workbench .pt-directory > .pt-task-subnav {\n    gap: 12px;\n    flex-wrap: nowrap;\n    overflow-x: auto;\n  }\n  .pt-workbench .pt-task-subnav > * {\n    flex: none;\n    white-space: nowrap;\n  }\n  .pt-workbench .pt-task-subnav > .pt-task-actions {\n    width: auto;\n    flex-wrap: nowrap;\n  }\n  .pt-workbench .pt-task-heading h2 {\n    font-size: 18px;\n  }\n  .pt-workbench .pt-task-heading .pt-task-actions {\n    display: grid;\n    grid-template-columns: 1fr 1fr;\n    gap: 6px;\n  }\n  .pt-workbench .pt-task-heading .pt-task-btn {\n    padding: 4px 8px;\n    min-height: 34px;\n  }\n  .pt-workbench .pt-task-segments {\n    display: flex;\n    flex-wrap: nowrap;\n    overflow-x: auto;\n    gap: 3px;\n  }\n  .pt-workbench .pt-task-segments button {\n    white-space: nowrap;\n    flex: 1 0 auto;\n    padding: 4px;\n    min-height: 32px;\n  }\n  .pt-workbench .pt-task-list .pt-task-pagination:has(.pt-task-page-controls) {\n    display: grid;\n    grid-template-columns: minmax(0, 1fr) auto;\n  }\n  .pt-workbench .pt-task-page-controls {\n    display: contents;\n  }\n  .pt-workbench .pt-task-page-controls nav {\n    grid-column: 1 / -1;\n    flex-wrap: nowrap;\n    overflow-x: auto;\n  }\n  .pt-workbench .pt-task-page-controls .pt-task-btn {\n    min-width: 28px;\n    min-height: 34px;\n    padding: 4px;\n    white-space: nowrap;\n  }\n}\n';
 
 // src/ui/select.css
 var select_default = '/* One visual family for native selects and the richer model combobox. */\n:is(.pt-console, .pt-studio, .pt-task-drawer) {\n  --pt-select-height: 44px;\n  --pt-select-padding-block: 10px;\n  --pt-select-radius: 8px;\n}\n:is(.pt-studio, .pt-task-form) {\n  --pt-select-height: 52px;\n  --pt-select-padding-block: 13px;\n}\n.pt-task-page-controls {\n  --pt-select-height: 40px;\n  --pt-select-padding-block: 8px;\n}\n:is(.pt-console, .pt-studio, .pt-task-drawer)\n  :is(select:not([multiple]):not([size]), button.pt-model-picker-trigger) {\n  box-sizing: border-box;\n  min-width: 0;\n  min-height: var(--pt-select-height, 44px);\n  padding: var(--pt-select-padding-block, 10px) 14px;\n  border: 1px solid var(--pt-line);\n  border-radius: var(--pt-select-radius, 8px);\n  background-color: var(--pt-card);\n  color: var(--pt-text);\n  font-family: inherit;\n  font-size: 12px;\n  font-weight: 500;\n  line-height: 1.5;\n  box-shadow: none;\n  cursor: pointer;\n  transition:\n    border-color 0.15s,\n    box-shadow 0.15s;\n}\n:is(.pt-console, .pt-studio, .pt-task-drawer) select:not([multiple]):not([size]) {\n  appearance: none;\n  -webkit-appearance: none;\n  padding-inline-end: 40px;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n  color-scheme: light;\n  /* CSS strokes keep the chevron theme-aware without external images or CSP changes. */\n  background-image:\n    linear-gradient(45deg, transparent 41%, var(--pt-muted) 43%, var(--pt-muted) 57%, transparent 59%),\n    linear-gradient(135deg, transparent 41%, var(--pt-muted) 43%, var(--pt-muted) 57%, transparent 59%);\n  background-size:\n    5px 5px,\n    5px 5px;\n  background-position:\n    right 19px center,\n    right 14px center;\n  background-repeat: no-repeat;\n}\n:is(.pt-console, .pt-studio, .pt-task-drawer) select option {\n  background: var(--pt-card);\n  color: var(--pt-text);\n}\n:is(.pt-console[data-theme="dark"], .pt-studio[data-theme="dark"], .pt-task-drawer[data-theme="dark"])\n  select:not([multiple]):not([size]) {\n  color-scheme: dark;\n}\n:is(.pt-console, .pt-studio, .pt-task-drawer)\n  :is(select:not([multiple]):not([size]), button.pt-model-picker-trigger):hover:not(:disabled) {\n  border-color: color-mix(in srgb, var(--pt-accent) 45%, var(--pt-line));\n}\n:is(.pt-console, .pt-studio, .pt-task-drawer)\n  :is(select:not([multiple]):not([size]), button.pt-model-picker-trigger):focus:not(:disabled) {\n  border-color: var(--pt-accent);\n  box-shadow: none;\n}\n:is(.pt-console, .pt-studio, .pt-task-drawer)\n  :is(select:not([multiple]):not([size]), button.pt-model-picker-trigger):focus-visible:not(:disabled) {\n  outline: 2px solid var(--pt-accent);\n  outline-offset: 2px;\n  box-shadow: 0 0 0 3px color-mix(in srgb, var(--pt-accent) 9%, transparent);\n}\n:is(.pt-console, .pt-studio, .pt-task-drawer)\n  :is(select:not([multiple]):not([size]), button.pt-model-picker-trigger):disabled {\n  opacity: 0.55;\n  cursor: not-allowed;\n  box-shadow: none;\n}\n:is(.pt-console, .pt-studio, .pt-task-drawer) select:is([aria-invalid="true"], :user-invalid) {\n  border-color: var(--agnes-status-danger, #b73333);\n}\n@media (prefers-reduced-motion: reduce) {\n  :is(.pt-console, .pt-studio, .pt-task-drawer)\n    :is(select:not([multiple]):not([size]), button.pt-model-picker-trigger) {\n    transition: none;\n  }\n}\n@media (forced-colors: active) {\n  :is(.pt-console, .pt-studio, .pt-task-drawer) select:not([multiple]):not([size]) {\n    appearance: auto;\n    -webkit-appearance: auto;\n    background-image: none;\n  }\n}\n\n/* Keep the native keyboard, label and form behavior. Style the popup itself where supported. */\n:is(.pt-console, .pt-studio, .pt-task-drawer) {\n  --pt-menu-border: 1px solid var(--pt-accent);\n  --pt-menu-shadow: 0 8px 24px rgb(0 0 0 / 10%);\n  --pt-menu-selected: color-mix(in srgb, var(--pt-accent) 30%, var(--pt-line));\n  --pt-menu-radius: 5px;\n}\n@supports (appearance: base-select) and selector(::picker(select)) {\n  @media (forced-colors: none) {\n    :is(.pt-console, .pt-studio, .pt-task-drawer) select:not([multiple]):not([size]),\n    :is(.pt-console, .pt-studio, .pt-task-drawer) select::picker(select) {\n      appearance: base-select;\n    }\n    @media (prefers-reduced-motion: no-preference) {\n      :is(.pt-console, .pt-studio, .pt-task-drawer) select:open::picker(select),\n      .pt-model-picker-panel {\n        animation: pt-load-show 0.14s ease-out;\n      }\n    }\n    :is(.pt-console, .pt-studio, .pt-task-drawer) select::picker-icon {\n      display: none;\n    }\n    :is(.pt-console, .pt-studio, .pt-task-drawer) select:open {\n      border-color: var(--pt-accent);\n    }\n    :is(.pt-console, .pt-studio, .pt-task-drawer) select::picker(select) {\n      box-sizing: border-box;\n      width: anchor-size(width);\n      max-width: calc(100vw - 24px);\n      max-height: min(320px, 45dvh);\n      overflow: auto;\n      overscroll-behavior: contain;\n      padding: 6px;\n      margin-block: 6px;\n      border: var(--pt-menu-border);\n      border-radius: var(--pt-select-radius);\n      box-shadow: var(--pt-menu-shadow);\n      background: var(--pt-card);\n      color: var(--pt-text);\n      font: inherit;\n    }\n    :is(.pt-console, .pt-studio, .pt-task-drawer) select option:not([hidden]) {\n      display: flex;\n      align-items: center;\n      justify-content: space-between;\n      gap: 10px;\n      box-sizing: border-box;\n      min-height: 40px;\n      padding: 9px 10px;\n      border: 1px solid transparent;\n      border-radius: var(--pt-menu-radius);\n      white-space: normal;\n      overflow-wrap: anywhere;\n      line-height: 1.55;\n      font-size: 12px;\n      font-weight: 500;\n      cursor: pointer;\n    }\n    :is(.pt-console, .pt-studio, .pt-task-drawer) select option::checkmark {\n      order: 1;\n      color: var(--pt-accent);\n    }\n    :is(.pt-console, .pt-studio, .pt-task-drawer) select option:enabled:is(:hover, :focus, :checked) {\n      background: var(--pt-accent-soft);\n    }\n    :is(.pt-console, .pt-studio, .pt-task-drawer) select option:enabled:checked {\n      color: var(--pt-accent);\n      border-color: var(--pt-menu-selected);\n      font-weight: 600;\n    }\n    :is(.pt-console, .pt-studio, .pt-task-drawer) select option:focus-visible {\n      outline: 2px solid var(--pt-accent);\n      outline-offset: -2px;\n    }\n    :is(.pt-console, .pt-studio, .pt-task-drawer) select option:disabled {\n      color: var(--pt-muted);\n      cursor: not-allowed;\n    }\n  }\n}\n';
@@ -2465,102 +2575,6 @@ function AccountPicker({ ctx, status, failed, cancel, accept, seal, effect }) {
     /* @__PURE__ */ React2.createElement("span", null, t(busy ? "\u6B63\u5728\u9A8C\u8BC1\u8FDE\u63A5\u2026" : cancel ? "\u786E\u8BA4\u5207\u6362" : "\u767B\u5F55\u5DE5\u4F5C\u53F0")),
     busy ? /* @__PURE__ */ React2.createElement(Spinner, null) : /* @__PURE__ */ React2.createElement(Icon, { name: "arrow-right", size: 18 })
   ), cancel && /* @__PURE__ */ React2.createElement("button", { type: "button", className: "pt-switch-cancel", disabled: busy, onClick: cancel }, t("\u53D6\u6D88\u5207\u6362")));
-}
-
-// src/ui/login-tide.ts
-function createLoginTide(canvas) {
-  if (typeof ResizeObserver === "undefined" || typeof window.matchMedia !== "function") return;
-  const context = canvas.getContext("2d");
-  if (!context) return;
-  const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
-  let width = 0;
-  let height = 0;
-  let paused = true;
-  let frame = 0;
-  let elapsed = 0;
-  let previous = 0;
-  const tick = (now) => {
-    if (now - previous >= 44) {
-      elapsed += now - previous;
-      previous = now;
-      drawTide(context, width, height, elapsed * 22e-5);
-    }
-    frame = requestAnimationFrame(tick);
-  };
-  const sync = () => {
-    cancelAnimationFrame(frame);
-    if (paused || !width || !height) return;
-    drawTide(context, width, height, elapsed * 22e-5);
-    if (!motion.matches) {
-      previous = performance.now();
-      frame = requestAnimationFrame(tick);
-    }
-  };
-  const resize = () => {
-    width = canvas.clientWidth;
-    height = canvas.clientHeight;
-    const scale = Math.min(window.devicePixelRatio || 1, 2);
-    canvas.width = Math.round(width * scale);
-    canvas.height = Math.round(height * scale);
-    context.setTransform(scale, 0, 0, scale, 0, 0);
-    sync();
-  };
-  const observer = new ResizeObserver(resize);
-  observer.observe(canvas);
-  motion.addEventListener("change", sync);
-  return {
-    setPaused(value2) {
-      if (value2 === paused) return;
-      paused = value2;
-      sync();
-    },
-    dispose() {
-      paused = true;
-      observer.disconnect();
-      motion.removeEventListener("change", sync);
-      cancelAnimationFrame(frame);
-    }
-  };
-}
-function drawTide(ctx, width, height, t) {
-  ctx.clearRect(0, 0, width, height);
-  const colors = ctx.createLinearGradient(0, 0, width * 0.76, 0);
-  colors.addColorStop(0, "#54ddcb00");
-  colors.addColorStop(0.18, "#41cabc24");
-  colors.addColorStop(0.27, "#27baba38");
-  colors.addColorStop(0.39, "#1cbbb2ad");
-  colors.addColorStop(0.48, "#4c94ebda");
-  colors.addColorStop(0.59, "#9371eaaa");
-  colors.addColorStop(0.96, "#6c7ae517");
-  ctx.strokeStyle = colors;
-  ctx.fillStyle = colors;
-  const swell = Math.sin(t * 0.7) * 0.52;
-  const ripple = Math.sin(t * 0.65) * 0.6;
-  const spread = Math.sin(t * 0.4) * 0.5;
-  const twist = Math.sin(t) * 1.4;
-  const y = (x, row) => height * (0.445 + 0.15 * Math.sin((x - 0.18) * 10 + swell) + 0.066 * Math.sin(x * 17 + ripple) + (row - 0.5) * (0.33 + 0.22 * Math.sin((x - 0.44) * 15 + 2.7 + spread)) + 0.075 * Math.sin(row * 5 + x * 18 + twist));
-  for (let i = 0; i <= 56; i++) {
-    const row = i / 56;
-    ctx.lineWidth = i % 9 === 0 ? 1 : 0.68;
-    ctx.globalAlpha = 0.32 + 0.41 * Math.sin(row * Math.PI) ** 2;
-    ctx.beginPath();
-    for (let j = 0; j <= 220; j++) {
-      const x = j / 220;
-      ctx.lineTo(x * width, y(x, row));
-    }
-    ctx.stroke();
-    if (i % 3 !== 0) continue;
-    ctx.globalAlpha = 0.86;
-    ctx.beginPath();
-    for (let j = 0; j < 172; j++) {
-      const x = (j + t * 0.77 % 1) / 172;
-      const top = y(x, row);
-      const radius = 0.9 + 0.42 * Math.sin(x * 23 + row * 3);
-      ctx.moveTo(width * x + radius, top);
-      ctx.arc(width * x, top, radius, 0, Math.PI * 2);
-    }
-    ctx.fill();
-  }
 }
 
 // src/ui/login.ts
@@ -3141,6 +3155,8 @@ var parts = [
   [headings + " > :first-child", [0, 288, -28, 2]],
   [headings + " > :last-child", [32, 304, 38, 2]],
   [".pt-task-subnav:not(:empty),.xp>.xp-tabs,.rc-nav,.pm-tabs", [94, 322, -22, 10]],
+  [".pt-training-picker", [110, 366, -48, 16, -0.45]],
+  [".pt-training-preview", [165, 425, 60, 40, 0.45]],
   [".pt-task-list>.pt-task-filters,.pt-compute-panel>.rc-bar", [104, 346, -48, 16, -0.45]],
   [".pt-task-list>:is(.pt-task-table-scroll,.pt-task-empty),.pm-list,.pm-picker", [165, 425, 60, 40, 0.45]],
   [".pt-task-list>.pt-task-pagination,.pm-shell>details", [250, 500, -86, 73, -0.45]],
@@ -4068,7 +4084,7 @@ function deploymentModelOptions(state, projectId, t) {
 }
 
 // src/ui/task-center.ts
-import { createElement as h27, useEffect as useEffect25, useMemo as useMemo4, useRef as useRef21, useState as useState31, useSyncExternalStore as useSyncExternalStore3 } from "react";
+import { createElement as h27, useEffect as useEffect25, useMemo as useMemo5, useRef as useRef21, useState as useState31, useSyncExternalStore as useSyncExternalStore3 } from "react";
 import { Icon as Icon9 } from "@agnes/web-ui";
 
 // src/ui/file-ingest.ts
@@ -4618,6 +4634,12 @@ function useVisualWorkspace({
   const t = useCopy(ctx), connection = useLogin(ctx), assistAvailable = canLaunchAssistance(ctx);
   const [agentAssist, setAgentAssist] = useState8(false), assistRef = useRef7(false);
   const [trainingSubmission, setTrainingSubmission] = useState8(), trainingAttempt = useRef7();
+  const preparation = useRef7();
+  function beginPreparation() {
+    const pending2 = { cancelled: false };
+    preparation.current = pending2;
+    return pending2;
+  }
   const trainingPhase = (phase) => {
     if (trainingAttempt.current?.live) {
       trainingAttempt.current.phase = phase;
@@ -4628,9 +4650,11 @@ function useVisualWorkspace({
   const fileGeneration = useRef7(0), filePreparing = useRef7(false), [fileError, setFileError] = useState8("");
   const pendingFile = useRef7(), [pickedFile, setPickedFile] = useState8();
   const [messageVars, setMessageVars] = useState8();
+  const drawerNotice = useRef7(false);
   const noticeOwner = useRef7(), [messageTaskId, setMessageTaskId] = useState8();
   const [assistSession, setAssistSession] = useState8();
   const setNotice = useCallback3((source, vars) => {
+    drawerNotice.current = false;
     setAssistSession(void 0);
     setMessage(source);
     setMessageVars(vars);
@@ -4641,6 +4665,27 @@ function useVisualWorkspace({
   identity.current = { ready, loginEpoch, failed: connection.failed };
   const [recoverable, setRecoverable] = useState8([]), resolved = useRef7(/* @__PURE__ */ new Set()), replayed = useRef7(/* @__PURE__ */ new Set());
   const [catalog2, setCatalog] = useState8([]), [catalogStatus, setCatalogStatus] = useState8("loading"), [selected, setSelected] = useState8(""), [tool, setTool] = useState8("posttrain_plan"), [args, setArgs] = useState8({ action: "start" }), [revision, setRevision] = useState8(0), [dirty, setDirty] = useState8(false), [conflict, setConflict] = useState8(null), [busy, setBusy] = useState8(false), [message, setMessage] = useState8(""), [lastResult, setLastResult] = useState8(null), [nativeApproval, setNativeApproval] = useState8(false);
+  const [importReceipts, setImportReceipts] = useState8([]);
+  function rememberImport(result) {
+    const value2 = result.structured ?? result;
+    if (result.isError || value2.phase !== "ready" || !value2.runId || !value2.specDigest) return;
+    const { runId, specDigest, phase, registry, independentReady } = value2;
+    setImportReceipts(
+      (rows) => [
+        ...rows.filter((r) => r.runId !== runId),
+        { runId, specDigest, phase, registry, independentReady }
+      ].slice(-64)
+    );
+  }
+  useEffect8(() => {
+    if (!importReceipts.length || !state?.refs?.benchmarks) return;
+    const pending2 = importReceipts.filter(
+      (r) => !state.refs?.benchmarks?.some(
+        (b) => b.runId === r.runId && b.specDigest === r.specDigest && b.phase !== "prepared"
+      )
+    );
+    if (pending2.length !== importReceipts.length) setImportReceipts(pending2);
+  }, [state?.refs?.benchmarks, importReceipts]);
   const [downloads, setDownloads] = useState8([]);
   const dismissDownload = (id) => setDownloads((rows) => rows.filter((row) => row.id !== id));
   useEffect8(() => {
@@ -4903,18 +4948,18 @@ function useVisualWorkspace({
     if (action === "invoke" && trainingAttempt.current?.live && ["posttrain_plan", "posttrain_training_prepare", "posttrain_training_submit"].includes(name))
       trainingAttempt.current.operationId = operationId;
     const recovery = request.service === approvalService ? { taskId, tool: name, ticketId: bound.ticketId, operationId: bound.operationId } : void 0;
+    await awaitConnection();
+    if (!guard()) throw Error("TRAINING_SUBMISSION_STOPPED");
     if (recovery) {
+      preparation.current = void 0;
       retain(recovery, true);
       form.current?.closest("dialog")?.close();
       setNativeApproval(true);
     }
-    await awaitConnection();
-    if (!guard()) throw Error("TRAINING_SUBMISSION_STOPPED");
     const initial2 = await ctx.profile.services.effect(request.service, request.input, {
       operationId: request.operationId
     });
-    const localFileCheck = name === "posttrain_upload_prepare" || name === "posttrain_eval_prepare";
-    return await finish(request, initial2, recovery, "submit", localFileCheck ? guard : valid3);
+    return await finish(request, initial2, recovery, "submit", recovery ? valid3 : guard);
   }
   async function resume(recovery, background = false) {
     if (busyRef.current || !valid3() || resolved.current.has(recovery.operationId)) return;
@@ -4952,6 +4997,7 @@ function useVisualWorkspace({
       }
       if (valid3() && !output?.assistancePending) {
         const result = output?.result ?? output, value2 = result?.structured ?? result;
+        if (recovery.tool === "posttrain_eval_import" && result) rememberImport(result);
         setLastResult(result);
         if (recovery.taskId === edit.current.selected && edit.current.tool === "posttrain_training_prepare" && (value2?.remoteId || ["accepted", "pending", "queued", "running", "starting", "succeeded", "completed"].includes(
           value2?.phase ?? ""
@@ -5147,7 +5193,8 @@ function useVisualWorkspace({
     if (busyRef.current || conflict) return;
     const fileFlow = name === "posttrain_upload_prepare" || name === "posttrain_eval_prepare";
     const generation = fileGeneration.current;
-    const current = () => valid3() && (!fileFlow || fileGeneration.current === generation);
+    const pending2 = ["posttrain_cloud_prepare", "posttrain_cloud_execute"].includes(name) && ["deployment", "evaluation"].includes(edit.current.args.request?.operation ?? "") ? beginPreparation() : void 0;
+    const current = () => valid3() && !pending2?.cancelled && (!fileFlow || fileGeneration.current === generation);
     if (fileFlow) {
       if ((name === "posttrain_eval_prepare" || input.purpose === "evaluation") && input.inputFormat !== "benchmark-cases-v1") {
         setFileError("\u8BF7\u91CD\u65B0\u9009\u62E9\u6807\u51C6\u8BC4\u6D4B\u7528\u4F8B\u6587\u4EF6\u3002");
@@ -5208,10 +5255,14 @@ function useVisualWorkspace({
         }
         if (output.result?.structured?.revision && name === "posttrain_plan")
           planRevision.current = output.result.structured.revision;
-        setLastResult(output.result ?? output);
-        if (!output.assistance && !output.assistancePending)
-          setNotice(operationMessage(name, output.result ?? output));
-        return output.result ?? output;
+        const result = output.result ?? output;
+        if (name === "posttrain_eval_import") rememberImport(result);
+        setLastResult(result);
+        if (!output.assistance && !output.assistancePending) {
+          setNotice(operationMessage(name, result));
+          drawerNotice.current = !!pending2 && name === "posttrain_cloud_prepare" && !result.isError && (result.structured ?? result).phase === "prepared";
+        }
+        return result;
       }
     } catch (error) {
       if (current() && fileFlow) {
@@ -5221,6 +5272,7 @@ function useVisualWorkspace({
         );
       } else if (current()) report(error);
     } finally {
+      if (pending2 && preparation.current === pending2) preparation.current = void 0;
       if (!fileFlow || generation === fileGeneration.current) {
         if (fileFlow) filePreparing.current = false;
         busyRef.current = false;
@@ -5316,16 +5368,18 @@ function useVisualWorkspace({
       if (valid3()) refresh();
     }
   }
-  function cancelTraining() {
-    const attempt = trainingAttempt.current;
-    if (attempt) attempt.live = false;
-    setTrainingSubmission(
-      (previous) => previous?.active ? {
-        ...previous,
-        active: false,
-        outcome: ["approval", "submitting", "handoff"].includes(previous.phase) ? "uncertain" : "stopped"
-      } : previous
-    );
+  function cancelPreparation() {
+    const pending2 = preparation.current;
+    if (!pending2) {
+      if (drawerNotice.current) setNotice("");
+      return;
+    }
+    pending2.cancelled = true;
+    if (trainingAttempt.current?.live) {
+      trainingAttempt.current.live = false;
+      setTrainingSubmission(void 0);
+    }
+    setNotice("");
   }
   async function submitTraining() {
     if (busyRef.current || conflict || catalogStatus !== "ready" || !valid3() || !["posttrain_plan", "posttrain_training_prepare"].includes(edit.current.tool))
@@ -5338,6 +5392,7 @@ function useVisualWorkspace({
       setNotice("\u8BF7\u586B\u5199\u4E1A\u52A1\u76EE\u6807\u548C\u9A8C\u6536\u6761\u4EF6");
       return;
     }
+    const pending2 = beginPreparation();
     const attempt = { live: true, phase: "checking" };
     trainingAttempt.current = attempt;
     const current = () => attempt.live && trainingAttempt.current === attempt && valid3(), check = () => {
@@ -5506,6 +5561,7 @@ function useVisualWorkspace({
       if (!submitted.output.assistance && !submitted.output.assistancePending)
         setNotice(operationMessage("posttrain_training_submit", submitted.result));
     } catch (error) {
+      if (pending2.cancelled && valid3() && !identity.current.failed) return;
       if (mountedHere()) {
         const code = error instanceof Error ? error.message : "";
         if (["TRAINING_SUBMISSION_STOPPED", "CONSOLE_WORKSPACE_CHANGED"].includes(code))
@@ -5541,6 +5597,7 @@ function useVisualWorkspace({
         setNotice(reason);
       }
     } finally {
+      if (preparation.current === pending2) preparation.current = void 0;
       attempt.live = false;
       busyRef.current = false;
       if (mountedHere()) {
@@ -5811,7 +5868,7 @@ function useVisualWorkspace({
       retryingRecipe: retrying(trainingAttempt.current?.operationId)
     } : trainingSubmission,
     submitTraining,
-    cancelTraining,
+    cancelPreparation,
     connectionFailed: connection.failed,
     reconnect: connection.refresh,
     assistAvailable,
@@ -5832,6 +5889,7 @@ function useVisualWorkspace({
     busy: busy || connection.failed,
     message: t(message, messageVars),
     lastResult,
+    importReceipts,
     form,
     pending,
     change,
@@ -9900,7 +9958,7 @@ function OperationForm({
       type: "button",
       className: `pt-task-btn${primary ? " is-primary" : ""}`,
       "aria-busy": primary && w.busy && !w.connectionFailed,
-      disabled: text2 === "\u5173\u95ED" && (w.trainingSubmission?.active || spec.file && !run) ? false : w.busy || w.trainingSubmission?.active || blocked,
+      disabled: text2 === "\u5173\u95ED" && (w.trainingSubmission?.active || spec.file && !run || ["deployment", "evaluation"].includes(workflow)) ? false : w.busy || w.trainingSubmission?.active || blocked,
       onClick: fn
     },
     primary && w.busy && !w.connectionFailed && !w.nativeApproval && w.trainingSubmission?.phase !== "approval" ? h15(Spinner) : null,
@@ -10525,7 +10583,14 @@ function OperationForm({
         "section",
         { className: "pt-task-card" },
         h15("h3", null, t("\u56FA\u5B9A\u8BF7\u6C42")),
-        ["upload", "freeze", "evaluation", "deployment", "stop"].includes(workflow) ? h15(
+        w.tool === "posttrain_eval_prepare" ? h15(Info, {
+          t,
+          items: [
+            ["\u9898\u96C6\u540D\u79F0", status.name ?? frozen?.name],
+            ["\u9898\u6570", status.caseCount ?? frozen?.caseCount],
+            ["\u5199\u5165\u8303\u56F4", t("\u4EC5\u4FDD\u5B58\u5230\u672C\u5730\u9898\u5E93")]
+          ]
+        }) : ["upload", "freeze", "evaluation", "deployment", "stop"].includes(workflow) ? h15(
           Fragment7,
           null,
           h15(Info, {
@@ -10749,11 +10814,16 @@ function evaluationTitle(r, t) {
     id?.slice(0, 8)
   ].filter(Boolean).join(" \xB7 ");
 }
-function taskRows(state, project, area, remote) {
+function taskRows(state, project, area, remote, imports = []) {
   const local = [
     ...state.refs?.training ?? [],
     ...(state.refs?.cloud ?? []).map((r) => ({ ...r, kind: "cloud" })),
-    ...(state.refs?.benchmarks ?? []).map((r) => ({ ...r, kind: "benchmark" }))
+    ...(state.refs?.benchmarks ?? []).map((r) => {
+      const ready = r.phase === "prepared" && r.runId && r.specDigest && imports.some(
+        (receipt) => receipt.runId === r.runId && receipt.specDigest === r.specDigest && receipt.phase === "ready" && receipt.registry === "posttrain-local" && receipt.independentReady === true
+      );
+      return { ...r, kind: "benchmark", phase: ready ? "ready" : r.phase };
+    })
   ].filter((r) => (!r.projectId || r.projectId === project) && recordArea(r) === area).map((r) => ({
     ...r,
     key: `local:${r.kind}:${r.operation ?? ""}:${r.runId}`,
@@ -14272,7 +14342,7 @@ function useTaskObservation({
             receivedAt: (/* @__PURE__ */ new Date()).toISOString()
           });
           setFailed(false);
-          enrichLogs({ id, projectId, key, round: incoming.round_id ?? round });
+          if (tab !== "preview") enrichLogs({ id, projectId, key, round: incoming.round_id ?? round });
         } catch {
           if (live && scope.active) {
             if (source === "trainer") setTrainerRead({ scope, round, attempt, count: "\u8BFB\u53D6\u5931\u8D25" });
@@ -15229,8 +15299,146 @@ function metric(label, value2) {
   return h26("div", { key: label }, h26("span", null, label), h26("strong", null, displayValue(value2)));
 }
 
+// src/ui/training-split.tsx
+import * as React14 from "react";
+function lossSamples(trainer) {
+  return (trainer.trend ?? []).flatMap(
+    ({ step, loss }) => typeof step === "number" && Number.isFinite(step) && typeof loss === "number" && Number.isFinite(loss) ? [{ x: step, y: loss }] : []
+  ).sort((a, b) => a.x - b.x);
+}
+function lastLoss(trainer, points2) {
+  const loss = trainer.last_loss;
+  return typeof loss === "number" && Number.isFinite(loss) ? loss : points2.at(-1)?.y;
+}
+function tableSummary(row) {
+  const observation = row.observation ?? row;
+  const { percent } = observedProgress({ ...row, observation });
+  const trainer = observation.trainer_summary ?? {};
+  const points2 = lossSamples(trainer);
+  return { percent, loss: lastLoss(trainer, points2), points: points2 };
+}
+function hasTrainingMetrics(row) {
+  const { percent, loss } = tableSummary(row);
+  return percent != null || loss != null;
+}
+function TrainingTableMetrics({ row }) {
+  const { percent, loss, points: points2 } = tableSummary(row);
+  const samples = points2.slice(-48);
+  const first = samples.at(0), last = samples.at(-1);
+  const values2 = samples.map((p) => p.y);
+  const low = Math.min(...values2), high = Math.max(...values2);
+  return /* @__PURE__ */ React14.createElement(React14.Fragment, null, /* @__PURE__ */ React14.createElement("td", null, percent == null ? "\u2014" : /* @__PURE__ */ React14.createElement("div", { className: "pt-snapshot" }, /* @__PURE__ */ React14.createElement("span", { className: "pt-progress-track" }, /* @__PURE__ */ React14.createElement("span", { style: { width: percent + "%" } })), displayValue(percent), "%")), /* @__PURE__ */ React14.createElement("td", null, /* @__PURE__ */ React14.createElement("div", { className: "pt-snapshot" }, first && last && last.x > first.x && /* @__PURE__ */ React14.createElement("svg", { viewBox: "0 0 80 26", "aria-hidden": "true", width: "80", height: "26" }, /* @__PURE__ */ React14.createElement(
+    "polyline",
+    {
+      fill: "none",
+      stroke: "currentColor",
+      strokeLinejoin: "round",
+      strokeWidth: "1.6",
+      points: samples.map(
+        (p) => [
+          1 + 78 * (p.x - first.x) / (last.x - first.x),
+          high === low ? 13 : 23 - 20 * (p.y - low) / (high - low)
+        ].join(",")
+      ).join(" ")
+    }
+  )), loss == null ? "\u2014" : displayValue(loss))));
+}
+function TrainingPreview({
+  row,
+  ctx,
+  workspaceId,
+  readQuery,
+  generation,
+  t,
+  recordName,
+  openDetail
+}) {
+  const {
+    phase,
+    pendingDetail,
+    stale,
+    failed,
+    trainer,
+    progress: progress2,
+    terminal,
+    aggregate,
+    observation,
+    lastAt,
+    trainerSamples
+  } = useTaskObservation({
+    row,
+    ctx,
+    workspaceId,
+    readQuery,
+    generation,
+    tab: "preview",
+    offset: 0,
+    round: "",
+    attempt: "",
+    reload: 0,
+    windowMinutes: 60,
+    stepSeconds: 60,
+    metricFilter: ""
+  });
+  const points2 = React14.useMemo(() => lossSamples(trainer), [trainer]);
+  const loss = lastLoss(trainer, points2);
+  const start = Date.parse(aggregate.createdAt ?? observation.createdAt ?? row.createdAt ?? "");
+  const end = Date.parse(
+    aggregate.finishedAt ?? observation.finishedAt ?? row.finishedAt ?? (!terminal ? lastAt : void 0) ?? ""
+  );
+  const steps = progress2.completed ?? trainer.global_step ?? points2.at(-1)?.x;
+  const unavailable = failed || trainerSamples === "\u8BFB\u53D6\u5931\u8D25";
+  return /* @__PURE__ */ React14.createElement("section", { className: "pt-training-preview", "aria-label": t("\u5B9E\u65F6\u76D1\u63A7") }, /* @__PURE__ */ React14.createElement("header", null, /* @__PURE__ */ React14.createElement("div", null, /* @__PURE__ */ React14.createElement("h3", null, recordName(row)), /* @__PURE__ */ React14.createElement("small", null, row.modelName ?? row.model_name ?? row.datasetName)), /* @__PURE__ */ React14.createElement("span", { className: "pt-task-status is-" + phase }, t(statusLabel(phase)))), unavailable || stale ? /* @__PURE__ */ React14.createElement("p", { className: "pt-task-notice", role: "status" }, t(unavailable ? "\u8BFB\u53D6\u5931\u8D25" : "\u76D1\u63A7\u6570\u636E\u53EF\u80FD\u5DF2\u8FC7\u671F\uFF0C\u8BF7\u5237\u65B0\u6570\u636E\u3002")) : null, !row.remoteId ? /* @__PURE__ */ React14.createElement("p", null, t("\u4EFB\u52A1\u63D0\u4EA4\u5230\u5E73\u53F0\u540E\u53EF\u67E5\u770B\u76D1\u63A7\u3002")) : pendingDetail && !failed ? /* @__PURE__ */ React14.createElement(Loading, { t, label: t("\u6B63\u5728\u8BFB\u53D6\u4EFB\u52A1\u8BE6\u60C5\u2026") }) : /* @__PURE__ */ React14.createElement(React14.Fragment, null, /* @__PURE__ */ React14.createElement(
+    Stats,
+    {
+      t,
+      items: [
+        ["\u8BAD\u7EC3\u8FDB\u5EA6", progress2.percent == null ? "\u2014" : displayValue(progress2.percent) + "%"],
+        [
+          "\u8BAD\u7EC3\u6B65\u6570",
+          steps == null ? "\u2014" : progress2.total == null ? steps : steps + " / " + progress2.total
+        ],
+        ["\u8BAD\u7EC3\u635F\u5931", loss == null ? "\u2014" : displayValue(loss)],
+        ["\u4EFB\u52A1\u8017\u65F6", end >= start ? duration2(Math.floor((end - start) / 1e3), t) : "\u2014"]
+      ]
+    }
+  ), /* @__PURE__ */ React14.createElement(
+    SampleChart,
+    {
+      t,
+      variant: "area",
+      title: t("\u8BAD\u7EC3\u635F\u5931 \xB7 \u6309\u6B65\u6570"),
+      points: points2,
+      live: !terminal && !stale && !unavailable,
+      complete: terminal,
+      emptyCopy: unavailable ? void 0 : t("\u7B49\u5F85\u5E73\u53F0\u4E0A\u62A5\u65B0\u7684\u8BAD\u7EC3\u6B65\u6570\u548C Loss \u91C7\u6837\u3002")
+    }
+  )), /* @__PURE__ */ React14.createElement("footer", null, /* @__PURE__ */ React14.createElement("button", { type: "button", className: "pt-task-btn is-primary", onClick: () => openDetail(row) }, t("\u67E5\u770B\u8BE6\u60C5"))));
+}
+function TrainingSplit({
+  rows,
+  previewKey,
+  select,
+  ...props
+}) {
+  const current = rows.find((row) => row.key === previewKey) ?? rows[0];
+  if (!current) return null;
+  return /* @__PURE__ */ React14.createElement("div", { className: "pt-training-split" }, /* @__PURE__ */ React14.createElement("fieldset", { className: "pt-training-picker", "aria-label": props.t("\u8BAD\u7EC3\u4EFB\u52A1") }, rows.map((row) => /* @__PURE__ */ React14.createElement("button", { type: "button", key: row.key, "aria-pressed": current === row, onClick: () => select(row.key) }, /* @__PURE__ */ React14.createElement("span", null, /* @__PURE__ */ React14.createElement("strong", null, props.recordName(row)), /* @__PURE__ */ React14.createElement("small", null, [
+    row.modelName ?? row.model_name ?? row.datasetName,
+    String(row.remoteId ?? row.id ?? "").slice(0, 8)
+  ].filter(Boolean).join(" \xB7 "))), /* @__PURE__ */ React14.createElement("span", { className: "pt-task-status is-" + row.phase }, props.t(statusLabel(row.phase ?? "unknown")))))), /* @__PURE__ */ React14.createElement(
+    TrainingPreview,
+    {
+      ...props,
+      key: JSON.stringify([current.projectId, current.key, current.runId, current.remoteId]),
+      row: current
+    }
+  ));
+}
+
 // src/ui/task-center.ts
 function TaskCenter({
+  heading,
   ctx,
   state = {},
   workspaceId,
@@ -15243,7 +15451,7 @@ function TaskCenter({
   const w = useVisualWorkspace({ ctx, state, onSelect, refresh, workspaceId }), read = useLatestEvent(w.readQuery);
   const [area, setArea] = useState31(
     target?.kind === "deployment" ? "models" : target?.kind ?? "training"
-  ), [project, setProject] = useState31(""), [projects, setProjects] = useState31([]), [remote, setRemote] = useState31({}), [catalogs, setCatalogs] = useState31([]), [selected, setSelected] = useState31(target === void 0 ? void 0 : "navigation"), [filter, setFilter] = useState31("all"), [search, setSearch] = useState31(""), [kind, setKind] = useState31("all"), [workflow, setWorkflow] = useState31(), [blocks, setBlocks] = useState31({}), [paging, setPaging] = useState31(), [error, setError] = useState31(""), [generation, setGeneration] = useState31(0);
+  ), [project, setProject] = useState31(""), [projects, setProjects] = useState31([]), [remote, setRemote] = useState31({}), [catalogs, setCatalogs] = useState31([]), [selected, setSelected] = useState31(target === void 0 ? void 0 : "navigation"), [monitor, setMonitor] = useState31(false), [previewKey, setPreviewKey] = useState31(), [filter, setFilter] = useState31("all"), [search, setSearch] = useState31(""), [sort, setSort] = useState31("default"), [kind, setKind] = useState31("all"), [workflow, setWorkflow] = useState31(), [blocks, setBlocks] = useState31({}), [paging, setPaging] = useState31(), [error, setError] = useState31(""), [generation, setGeneration] = useState31(0);
   const [linkedRow, setLinkedRow] = useState31(), [linkError, setLinkError] = useState31("");
   const linked = selected === "navigation" ? target : void 0;
   const linkedView = useRef21(null);
@@ -15251,7 +15459,7 @@ function TaskCenter({
   const [outputRequests, setOutputRequests] = useState31({}), [outputRefresh, setOutputRefresh] = useState31(0);
   const [scaleInfo, setScaleInfo] = useState31();
   const [evaluationOptions2, setEvaluationOptions] = useState31({});
-  const optionCache = useMemo4(() => createOptionCache(), []);
+  const optionCache = useMemo5(() => createOptionCache(), []);
   const optionScope = { loginEpoch: w.loginEpoch, workspaceId, projectId: project, generation };
   useEffect25(() => {
     if (w.lastResult || w.connectionFailed) optionCache.clear();
@@ -15348,7 +15556,7 @@ function TaskCenter({
     return shared.current.read(name, args, fetch);
   }
   const linkedRead = useRef21();
-  const cardRead = useMemo4(() => {
+  const cardRead = useMemo5(() => {
     if (!linked || linked.kind === "training" || !initialDirectory) return;
     let pending;
     const consumed = /* @__PURE__ */ new Set();
@@ -15567,7 +15775,8 @@ function TaskCenter({
     state,
     project,
     area,
-    linkedRow && linked ? [linkedRow] : Object.entries(remote).flatMap(([name, value2]) => remoteRows(name, value2, project))
+    linkedRow && linked ? [linkedRow] : Object.entries(remote).flatMap(([name, value2]) => remoteRows(name, value2, project)),
+    w.importReceipts
   ).filter(
     (r) => kind === "all" || category(area, r) === kind || area === "data" && kind === "benchmark" && category(area, r) === "cloud"
   );
@@ -15594,10 +15803,30 @@ function TaskCenter({
   const linkedLocal = linked && linkedRow && rows.find(
     (r) => r.projectId === linked.projectId && r.remoteId === linked.taskId && (r.operation ?? r.kind) === linked.kind
   );
-  const current = linked ? linkedLocal ?? linkedRow : rows.find((r) => r.key === selected), visible = rows.filter(
-    (r) => !hidden2.includes(r) && (filter === "all" || filter === "running" && activeStates.has(r.phase ?? "") || filter === "done" && ["ready", "succeeded", "completed", "deleted", "released", "retired"].includes(r.phase ?? "") || filter === "attention" && ["failed", "unknown", "rejected", "blocked", "invalid"].includes(r.phase ?? "")) && (!search || `${r.name ?? ""} ${r.id} ${r.sourceJobId ?? ""} ${r.datasetId ?? ""} ${r.modelVersionId ?? ""} ${r.benchmarkVersionId ?? ""} ${r.benchmarkName ?? ""} ${r.targetId ?? ""} ${r.format ?? ""} ${r.datasetName ?? ""} ${trainingOutputId(r) ?? ""}`.toLowerCase().includes(search.toLowerCase()))
+  const current = linked ? linkedLocal ?? linkedRow : rows.find((r) => r.key === selected), matching = rows.filter(
+    (r) => !hidden2.includes(r) && (!search || `${r.name ?? ""} ${r.id} ${r.sourceJobId ?? ""} ${r.datasetId ?? ""} ${r.modelVersionId ?? ""} ${r.benchmarkVersionId ?? ""} ${r.benchmarkName ?? ""} ${r.targetId ?? ""} ${r.format ?? ""} ${r.datasetName ?? ""} ${trainingOutputId(r) ?? ""}`.toLowerCase().includes(search.toLowerCase()))
   );
-  const pageScope = JSON.stringify([workspaceId, project, area, kind, filter, search]), page = listPage(visible, displayPage.scope === pageScope ? displayPage.index : 1, pageSize);
+  const benchmarks = cached(identityState, "list_project_benchmarks", project)?.items;
+  const services = cached(identityState, "list_deployments", project)?.items;
+  const recordName = (r) => r.operation === "evaluation" ? evaluationTitle(
+    {
+      ...r,
+      benchmarkName: r.benchmarkName ?? (r.benchmarkVersionId ? benchmarks?.find((b) => b.benchmarkVersionId === r.benchmarkVersionId)?.name : void 0)
+    },
+    t
+  ) : r.operation === "deployment" && r.remoteId ? deploymentTitle(r, t) : r.name && r.name !== r.operation ? r.name : t(
+    r.operation === "artifact-sign" ? "\u4EA7\u7269\u7B7E\u540D" : r.operation === "artifact-download" ? "\u4E0B\u8F7D\u6A21\u578B\u4EA7\u7269" : r.operation === "model-import" ? "\u5BFC\u5165\u5E73\u53F0\u57FA\u6A21" : r.operation === "model-download" ? "\u4ECE\u5730\u5740\u4E0B\u8F7D" : r.operation === "deployment" ? "\u6A21\u578B\u670D\u52A1" : r.operation === "benchmark-archive-retry" ? "\u91CD\u8BD5\u9898\u96C6\u5F52\u6863" : r.operation === "freeze-benchmark" ? "\u4E91\u7AEF\u9898\u96C6" : r.kind === "benchmark" ? "\u672C\u5730\u9898\u96C6" : r.kind === "upload" ? category("data", r) === "benchmark" ? "\u8BC4\u6D4B\u6570\u636E" : "\u4E0A\u4F20\u8BAD\u7EC3\u6570\u636E" : r.kind === "training" ? "\u6A21\u578B\u8BAD\u7EC3" : r.operation === "stop-deployment" ? "\u505C\u6B62\u670D\u52A1\u8BF7\u6C42" : "\u6A21\u578B\u8D44\u4EA7"
+  );
+  const matchesFilter = (r, id) => id === "all" || id === "running" && activeStates.has(r.phase ?? "") || id === "done" && ["ready", "succeeded", "completed", "deleted", "released", "retired"].includes(r.phase ?? "") || id === "attention" && ["failed", "unknown", "rejected", "blocked", "invalid"].includes(r.phase ?? "");
+  const visible = matching.filter((row) => matchesFilter(row, filter));
+  const updated = (row) => row.observedAt ?? row.updatedAt ?? (typeof row.updated_at === "string" ? row.updated_at : row.createdAt);
+  if (sort === "updated")
+    visible.sort((a, b) => (Date.parse(updated(b) ?? "") || 0) - (Date.parse(updated(a) ?? "") || 0));
+  if (sort === "name") {
+    const collator = new Intl.Collator(ctx.locale.getSnapshot(), { numeric: true });
+    visible.sort((a, b) => collator.compare(recordName(a), recordName(b)));
+  }
+  const pageScope = JSON.stringify([workspaceId, project, area, kind, filter, search, sort]), page = listPage(visible, displayPage.scope === pageScope ? displayPage.index : 1, pageSize);
   useEffect25(() => {
     setDisplayPage(
       (old) => old.scope === pageScope && old.index === page.index ? old : { scope: pageScope, index: page.index }
@@ -15745,7 +15974,7 @@ function TaskCenter({
     navigation.current++;
     setDataSource(void 0);
     if (workflow && workflows[workflow].file) w.closeFileForm();
-    w.cancelTraining();
+    w.cancelPreparation();
     if (workflow && w.tool === workflows[workflow].tool)
       formMemo.current[workflow] = {
         args: JSON.parse(JSON.stringify(w.args)),
@@ -15838,17 +16067,6 @@ function TaskCenter({
     setOutputRequests((old) => ({ ...old, [JSON.stringify([project, r.remoteId])]: true }));
     setOutputRefresh((n) => n + 1);
   };
-  const benchmarks = cached(identityState, "list_project_benchmarks", project)?.items;
-  const services = cached(identityState, "list_deployments", project)?.items;
-  const recordName = (r) => r.operation === "evaluation" ? evaluationTitle(
-    {
-      ...r,
-      benchmarkName: r.benchmarkName ?? (r.benchmarkVersionId ? benchmarks?.find((b) => b.benchmarkVersionId === r.benchmarkVersionId)?.name : void 0)
-    },
-    t
-  ) : r.operation === "deployment" && r.remoteId ? deploymentTitle(r, t) : r.name && r.name !== r.operation ? r.name : t(
-    r.operation === "artifact-sign" ? "\u4EA7\u7269\u7B7E\u540D" : r.operation === "artifact-download" ? "\u4E0B\u8F7D\u6A21\u578B\u4EA7\u7269" : r.operation === "model-import" ? "\u5BFC\u5165\u5E73\u53F0\u57FA\u6A21" : r.operation === "model-download" ? "\u4ECE\u5730\u5740\u4E0B\u8F7D" : r.operation === "deployment" ? "\u6A21\u578B\u670D\u52A1" : r.operation === "benchmark-archive-retry" ? "\u91CD\u8BD5\u9898\u96C6\u5F52\u6863" : r.operation === "freeze-benchmark" ? "\u4E91\u7AEF\u9898\u96C6" : r.kind === "benchmark" ? "\u672C\u5730\u9898\u96C6" : r.kind === "upload" ? category("data", r) === "benchmark" ? "\u8BC4\u6D4B\u6570\u636E" : "\u4E0A\u4F20\u8BAD\u7EC3\u6570\u636E" : r.kind === "training" ? "\u6A21\u578B\u8BAD\u7EC3" : r.operation === "stop-deployment" ? "\u505C\u6B62\u670D\u52A1\u8BF7\u6C42" : "\u6A21\u578B\u8D44\u4EA7"
-  );
   const blockLabels = {
     list_training_jobs: "\u8BAD\u7EC3\u4EFB\u52A1",
     list_datasets: "\u8BAD\u7EC3\u6570\u636E",
@@ -15861,7 +16079,7 @@ function TaskCenter({
   const nav = (next) => {
     goToPage(1);
     if (workflow && workflows[workflow].file) w.closeFileForm();
-    w.cancelTraining();
+    w.cancelPreparation();
     if (workflow && w.tool === workflows[workflow].tool)
       formMemo.current[workflow] = {
         args: JSON.parse(JSON.stringify(w.args)),
@@ -15882,6 +16100,7 @@ function TaskCenter({
   const chooseProject = (nextProject) => {
     if (nextProject === activeProject.current) return;
     if (activeProject.current) w.clearNotice();
+    setPreviewKey(void 0);
     rememberProject(nextProject);
     goToPage(1);
     epoch.current++;
@@ -15916,6 +16135,11 @@ function TaskCenter({
       )
     )
   );
+  const showTrainingMetrics = area === "training" && page.items.some(hasTrainingMetrics);
+  const openDetail = (row) => {
+    navigation.current++;
+    setSelected(row.key);
+  };
   const refreshProjectList = () => {
     goToPage(1);
     setRemote(
@@ -15928,6 +16152,14 @@ function TaskCenter({
   return h27(
     "div",
     { className: "pt-task-center" },
+    heading(
+      area === "management" ? null : h27(
+        "div",
+        { className: "pt-task-project" },
+        projectPicker,
+        action("\u5237\u65B0\u6570\u636E", refreshProjectList, false, directoryBusy)
+      )
+    ),
     h27(
       "nav",
       { "aria-label": t("\u540E\u8BAD\u7EC3\u529F\u80FD\u5206\u533A"), className: "pt-task-nav" },
@@ -15946,12 +16178,6 @@ function TaskCenter({
           area === a.id ? h27("span", { className: "pt-nav-line", "aria-hidden": true }) : null
         )
       )
-    ),
-    area === "management" ? null : h27(
-      "div",
-      { className: "pt-task-project" },
-      projectPicker,
-      action("\u5237\u65B0\u6570\u636E", refreshProjectList, false, directoryBusy)
     ),
     w.downloads.length ? h27(
       "div",
@@ -16184,7 +16410,7 @@ function TaskCenter({
         recordName
       }) : h27(
         "div",
-        null,
+        { className: "pt-directory" },
         area === "data" ? h27(
           "header",
           { className: "pt-task-heading" },
@@ -16220,13 +16446,33 @@ function TaskCenter({
             ),
             h27("p", null, t("\u4EFB\u52A1\u4E0E\u8D44\u4EA7\u6309\u9879\u76EE\u7BA1\u7406\uFF0C\u70B9\u51FB\u8BB0\u5F55\u67E5\u770B\u8BE6\u60C5\u3002"))
           ),
-          action(
-            area === "training" ? "\u65B0\u5EFA\u8BAD\u7EC3" : area === "models" ? "\u90E8\u7F72\u6A21\u578B" : "\u65B0\u5EFA\u8BC4\u6D4B",
-            () => void open(
-              area === "training" ? "training" : area === "models" ? "deployment" : "evaluation"
-            ),
-            true,
-            !project
+          h27(
+            "div",
+            { className: "pt-work-actions" },
+            area === "training" ? h27(
+              "div",
+              { className: "pt-view-switch", role: "group", "aria-label": t("\u8BAD\u7EC3\u4EFB\u52A1") },
+              ...["\u5217\u8868\u89C6\u56FE", "\u5B9E\u65F6\u76D1\u63A7"].map(
+                (label, index) => h27(
+                  "button",
+                  {
+                    key: label,
+                    type: "button",
+                    "aria-pressed": monitor === (index === 1),
+                    onClick: () => setMonitor(index === 1)
+                  },
+                  t(label)
+                )
+              )
+            ) : null,
+            action(
+              area === "training" ? "\u65B0\u5EFA\u8BAD\u7EC3" : area === "models" ? "\u90E8\u7F72\u6A21\u578B" : "\u65B0\u5EFA\u8BC4\u6D4B",
+              () => void open(
+                area === "training" ? "training" : area === "models" ? "deployment" : "evaluation"
+              ),
+              true,
+              !project
+            )
           )
         ),
         h27(
@@ -16294,20 +16540,43 @@ function TaskCenter({
                       setFilter(id);
                     }
                   },
-                  t(label)
+                  t(label),
+                  h27(
+                    "small",
+                    { "aria-hidden": true },
+                    matching.filter((row) => matchesFilter(row, id)).length
+                  )
                 )
               )
             ),
-            h27("input", {
-              type: "search",
-              value: search,
-              placeholder: t("\u641C\u7D22\u5DF2\u52A0\u8F7D\u8BB0\u5F55"),
-              "aria-label": t("\u641C\u7D22\u4EFB\u52A1"),
-              onChange: (e) => {
-                goToPage(1);
-                setSearch(e.target.value);
-              }
-            })
+            h27(
+              "div",
+              { className: "pt-list-query" },
+              h27("input", {
+                type: "search",
+                value: search,
+                placeholder: t("\u641C\u7D22\u5DF2\u52A0\u8F7D\u8BB0\u5F55"),
+                "aria-label": t("\u641C\u7D22\u4EFB\u52A1"),
+                onChange: (e) => {
+                  goToPage(1);
+                  setSearch(e.target.value);
+                }
+              }),
+              h27(
+                "select",
+                {
+                  "aria-label": t("\u6392\u5E8F\u65B9\u5F0F"),
+                  value: sort,
+                  onChange: (e) => {
+                    goToPage(1);
+                    setSort(e.target.value);
+                  }
+                },
+                h27("option", { value: "default" }, t("\u9ED8\u8BA4\u6392\u5E8F")),
+                h27("option", { value: "updated" }, t("\u6700\u8FD1\u66F4\u65B0")),
+                h27("option", { value: "name" }, t("\u6309\u540D\u79F0"))
+              )
+            )
           ),
           hidden2.length ? h27(
             "div",
@@ -16316,7 +16585,19 @@ function TaskCenter({
             action("\u5168\u90E8\u5C55\u5F00", () => setFolded([]))
           ) : null,
           initialReading && visible.length ? h27(Loading, { t, label: t("\u6B63\u5728\u540C\u6B65\u76EE\u5F55\u2026") }) : null,
-          visible.length || initialReading ? h27(
+          area === "training" && monitor && page.items.length ? h27(TrainingSplit, {
+            key: JSON.stringify([workspaceId, w.loginEpoch, project]),
+            ctx,
+            workspaceId,
+            generation,
+            readQuery: query,
+            t,
+            rows: page.items,
+            recordName,
+            previewKey,
+            select: setPreviewKey,
+            openDetail
+          }) : visible.length || initialReading ? h27(
             "div",
             {
               className: "pt-task-table-scroll",
@@ -16338,6 +16619,7 @@ function TaskCenter({
                     "\u540D\u79F0",
                     "\u72B6\u6001",
                     area === "training" ? "\u8BAD\u7EC3\u6570\u636E\u4E0E\u8F93\u51FA\u7248\u672C" : area === "data" ? "\u7528\u9014\u3001\u89C4\u6A21\u4E0E\u8BC4\u5206" : area === "models" ? "\u7248\u672C\u4E0E\u6765\u6E90" : "\u9898\u96C6\u4E0E\u7ED3\u679C",
+                    ...showTrainingMetrics ? ["\u8BAD\u7EC3\u8FDB\u5EA6", "\u8BAD\u7EC3\u635F\u5931"] : [],
                     "\u66F4\u65B0\u65F6\u95F4",
                     "\u64CD\u4F5C"
                   ].map((k) => h27("th", { key: k, scope: "col" }, t(k)))
@@ -16359,19 +16641,19 @@ function TaskCenter({
                         {
                           type: "button",
                           className: "pt-task-name",
-                          onClick: () => {
-                            navigation.current++;
-                            setSelected(r.key);
-                          }
+                          onClick: () => openDetail(r)
                         },
                         recordName(r)
                       ),
                       h27(
                         "small",
                         { title: r.remoteId ?? r.id },
-                        r.kind === "training" || ["evaluation", "deployment"].includes(r.operation ?? "") ? t(r.local && !r.remoteId ? "\u672C\u5730\u8BF7\u6C42 \xB7 {id}" : "\u4EFB\u52A1 ID \xB7 {id}", {
-                          id: String(r.remoteId ?? r.id).slice(0, 8)
-                        }) : r.datasetName ?? r.format ?? r.remoteId ?? r.id
+                        r.kind === "training" || ["evaluation", "deployment"].includes(r.operation ?? "") ? t(
+                          r.local && !r.remoteId ? "\u672C\u5730\u8BF7\u6C42 \xB7 {id}" : "\u4EFB\u52A1 ID \xB7 {id}",
+                          {
+                            id: String(r.remoteId ?? r.id).slice(0, 8)
+                          }
+                        ) : r.datasetName ?? r.format ?? r.remoteId ?? r.id
                       )
                     ),
                     h27(
@@ -16437,26 +16719,36 @@ function TaskCenter({
                       ) : rowSummary(r, t),
                       area === "data" && typeof r.scorer === "string" ? h27("small", null, scorerLabel(r.scorer, t)) : null
                     ),
+                    showTrainingMetrics ? h27(TrainingTableMetrics, { row: r }) : null,
                     h27(
                       "td",
                       null,
-                      r.observedAt || r.updatedAt || r.createdAt ? new Date(
-                        r.observedAt ?? r.updatedAt ?? r.createdAt ?? ""
-                      ).toLocaleString(ctx.locale.getSnapshot()) : "\u2014"
+                      updated(r) ? new Date(updated(r) ?? "").toLocaleString(
+                        ctx.locale.getSnapshot()
+                      ) : "\u2014"
                     ),
                     h27(
                       "td",
                       null,
                       area === "data" ? dataAction(r) : null,
-                      h27(
+                      area === "training" && r.remoteId ? h27(
                         "button",
                         {
                           type: "button",
                           className: "pt-task-link",
                           onClick: () => {
-                            navigation.current++;
-                            setSelected(r.key);
+                            setPreviewKey(r.key);
+                            setMonitor(true);
                           }
+                        },
+                        t("\u67E5\u770B\u76D1\u63A7")
+                      ) : null,
+                      h27(
+                        "button",
+                        {
+                          type: "button",
+                          className: "pt-task-link",
+                          onClick: () => openDetail(r)
                         },
                         t("\u67E5\u770B\u8BE6\u60C5")
                       ),
@@ -16973,8 +17265,8 @@ function ConsoleContent({
   }, []);
   const [spaceId, setSpaceId] = useState32(""), [message, setMessage] = useState32(""), [attempt, setAttempt] = useState32(0), [received, setReceived] = useState32();
   const selected = useRef22(), follower = useRef22(), operation2 = useRef22(crypto.randomUUID());
-  const snapshot = received?.id === spaceId && received.binding === binding ? received.value : void 0;
-  const initialProjects = useMemo5(() => {
+  const snapshot = received?.id === spaceId && received.binding === binding && received.target === target ? received.value : void 0;
+  const initialProjects = useMemo6(() => {
     if (!spaceId || !loginEpoch || target === null || target?.kind === "training" || binding?.availability !== "active")
       return;
     let value2;
@@ -17060,7 +17352,7 @@ function ConsoleContent({
       },
       spaceId,
       () => selected.current,
-      (value2) => setReceived({ id: spaceId, binding, value: value2 }),
+      (value2) => setReceived({ id: spaceId, binding, target, value: value2 }),
       (value2) => target && initialProjects && value2 && !selected.current && !value2.controls?.pending?.length ? 12e3 : 2e3
     );
     follower.current = watch;
@@ -17070,30 +17362,37 @@ function ConsoleContent({
     };
   }, [ctx, binding, spaceId, initialProjects, target]);
   if (binding?.availability !== "active") return null;
-  return h28(
-    "section",
-    { className: "pt-console", "data-theme": theme, lang: language, "aria-label": t("\u540E\u8BAD\u7EC3\u5DE5\u4F5C\u53F0") },
+  const heading = (projectControls) => h28(
+    "header",
+    { className: "pt-console-heading" },
+    h28(HeadingTide),
     h28(
-      "header",
-      { className: "pt-console-heading" },
+      "div",
+      { className: "pt-console-heading-inner" },
       h28(
         "div",
-        { className: "pt-console-heading-inner" },
+        { className: "pt-console-heading-title" },
+        h28("span", { className: "pt-console-mark" }, h28(PosttrainBrandIcon, { size: 24 })),
         h28(
           "div",
-          { className: "pt-console-heading-title" },
-          h28("span", { className: "pt-console-mark" }, h28(PosttrainBrandIcon, { size: 24 })),
-          h28(
-            "div",
-            null,
-            h28("p", { className: "pt-console-breadcrumb" }, "AGH / POST-TRAINING"),
-            h28("h1", null, t("\u540E\u8BAD\u7EC3\u5DE5\u4F5C\u53F0")),
-            h28("p", null, t("\u4ECE\u6570\u636E\u51C6\u5907\u5230\u6A21\u578B\u4EA4\u4ED8\uFF0C\u5728\u4E00\u4E2A\u5DE5\u4F5C\u53F0\u5B8C\u6210\u3002"))
-          )
-        ),
-        h28(Logout, { ctx })
-      )
-    ),
+          null,
+          h28("p", { className: "pt-console-breadcrumb" }, "AGH / POST-TRAINING"),
+          h28("h1", null, t("\u540E\u8BAD\u7EC3\u5DE5\u4F5C\u53F0"))
+        )
+      ),
+      projectControls,
+      h28(Logout, { ctx })
+    )
+  );
+  return h28(
+    "section",
+    {
+      className: "pt-console pt-workbench",
+      "data-theme": theme,
+      lang: language,
+      "aria-label": t("\u540E\u8BAD\u7EC3\u5DE5\u4F5C\u53F0")
+    },
+    message || !spaceId || !snapshot ? heading() : null,
     message ? h28(
       "div",
       { className: "pt-console-status", role: "status" },
@@ -17117,6 +17416,7 @@ function ConsoleContent({
       "div",
       { className: "pt-console-content" },
       h28(TaskCenter, {
+        heading,
         key: JSON.stringify([spaceId, target]),
         target,
         initialDirectory: initialProjects?.take,
@@ -17132,8 +17432,17 @@ function ConsoleContent({
     )
   );
 }
+function HeadingTide() {
+  const ref = useRef22(null);
+  useEffect26(() => {
+    const canvas = ref.current;
+    const context = canvas?.getContext("2d");
+    if (canvas && context) drawTide(context, canvas.width, canvas.height, 0);
+  }, []);
+  return h28("canvas", { ref, width: 2200, height: 640, className: "pt-heading-tide", "aria-hidden": true });
+}
 function ConsolePage({ ctx, selection }) {
-  const target = useMemo5(
+  const target = useMemo6(
     () => selection && typeof selection === "object" && ("taskId" in selection || "kind" in selection) ? parseTaskTarget(selection) ?? null : void 0,
     [selection]
   );
@@ -17181,7 +17490,9 @@ function apply(ctx) {
   ctx.effect(() => followAssistanceLaunches(ctx));
   ctx.effect(() => {
     const sheet = new CSSStyleSheet();
-    sheet.replaceSync(console_default + "\n" + select_default + "\n" + brandIconCss + "\n" + loading_default);
+    sheet.replaceSync(
+      console_default + "\n" + select_default + "\n" + brandIconCss + "\n" + loading_default + "\n" + workspace_default
+    );
     document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
     return () => {
       document.adoptedStyleSheets = document.adoptedStyleSheets.filter((s) => s !== sheet);

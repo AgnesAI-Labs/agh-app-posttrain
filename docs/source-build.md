@@ -64,7 +64,7 @@ node tools/toolchain/run.mjs --dir "$PLUGIN" run test:browser --monitor-only --l
 | 5.32.0 | `a979fa5f5cedcd36704e79ec55a8ea857031d62e` | 当前编译版本，支持自定义卡片 |
 
 ```sh
-ARCHIVE="/path/to/posttrain-0.23.28.tgz"
+ARCHIVE="/path/to/posttrain-0.23.32.tgz"
 node tools/toolchain/run.mjs --dir "$PLUGIN" run check:compatibility "$ARCHIVE" "/path/to/sdk-531" "$SDK"
 ```
 

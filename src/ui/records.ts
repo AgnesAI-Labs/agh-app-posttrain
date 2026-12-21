@@ -158,6 +158,7 @@ export function consoleRecord(record: RunRecord | CloudRecord | EvalBenchmarkRec
     }
   } else
     Object.assign(out, {
+      configuration: { name: r.name, caseCount: r.caseCount },
       caseCount: r.caseCount,
       versionId: r.versionId,
       snapshotDigest: r.snapshotDigest,

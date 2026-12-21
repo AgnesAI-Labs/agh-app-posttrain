@@ -48,7 +48,9 @@ import computeCss from './compute.css'
 import experimentCss from './experiment.css'
 import { TaskDetail } from './task-detail.js'
 import { unwrap } from './view-data.js'
+import { TrainingSplit, TrainingTableMetrics, hasTrainingMetrics } from './training-split.js'
 export function TaskCenter({
+  heading,
   ctx,
   state = {},
   workspaceId,
@@ -57,6 +59,7 @@ export function TaskCenter({
   target,
   initialDirectory,
 }: {
+  heading: (projectControls?: React.ReactNode) => React.ReactNode
   ctx: ClientContext
   target?: TaskTarget | null
   initialDirectory?: () => Promise<Row | undefined> | undefined
@@ -77,8 +80,11 @@ export function TaskCenter({
     [remote, setRemote] = useState<Record<string, Row>>({}),
     [catalogs, setCatalogs] = useState<(Row & { value?: Row })[]>([]),
     [selected, setSelected] = useState<string | undefined>(target === undefined ? undefined : 'navigation'),
+    [monitor, setMonitor] = useState(false),
+    [previewKey, setPreviewKey] = useState<string>(),
     [filter, setFilter] = useState('all'),
     [search, setSearch] = useState(''),
+    [sort, setSort] = useState('default'),
     [kind, setKind] = useState('all'),
     [workflow, setWorkflow] = useState<string>(),
     [blocks, setBlocks] = useState<Record<string, string>>({}),
@@ -472,6 +478,7 @@ export function TaskCenter({
     linkedRow && linked
       ? [linkedRow]
       : Object.entries(remote).flatMap(([name, value]) => remoteRows(name, value, project)),
+    w.importReceipts,
   ).filter(
     (r) =>
       kind === 'all' ||
@@ -527,21 +534,76 @@ export function TaskCenter({
         (r.operation ?? r.kind) === linked.kind,
     )
   const current = linked ? (linkedLocal ?? linkedRow) : rows.find((r) => r.key === selected),
-    visible = rows.filter(
+    matching = rows.filter(
       (r) =>
         !hidden.includes(r) &&
-        (filter === 'all' ||
-          (filter === 'running' && activeStates.has(r.phase ?? '')) ||
-          (filter === 'done' &&
-            ['ready', 'succeeded', 'completed', 'deleted', 'released', 'retired'].includes(r.phase ?? '')) ||
-          (filter === 'attention' &&
-            ['failed', 'unknown', 'rejected', 'blocked', 'invalid'].includes(r.phase ?? ''))) &&
         (!search ||
           `${r.name ?? ''} ${r.id} ${r.sourceJobId ?? ''} ${r.datasetId ?? ''} ${r.modelVersionId ?? ''} ${r.benchmarkVersionId ?? ''} ${r.benchmarkName ?? ''} ${r.targetId ?? ''} ${r.format ?? ''} ${r.datasetName ?? ''} ${trainingOutputId(r) ?? ''}`
             .toLowerCase()
             .includes(search.toLowerCase())),
     )
-  const pageScope = JSON.stringify([workspaceId, project, area, kind, filter, search]),
+  const benchmarks = cached(identityState, 'list_project_benchmarks', project)?.items
+  const services = cached(identityState, 'list_deployments', project)?.items
+  const recordName = (r: Row) =>
+    r.operation === 'evaluation'
+      ? evaluationTitle(
+          {
+            ...r,
+            benchmarkName:
+              r.benchmarkName ??
+              (r.benchmarkVersionId
+                ? benchmarks?.find((b: Row) => b.benchmarkVersionId === r.benchmarkVersionId)?.name
+                : undefined),
+          },
+          t,
+        )
+      : r.operation === 'deployment' && r.remoteId
+        ? deploymentTitle(r, t)
+        : r.name && r.name !== r.operation
+          ? r.name
+          : t(
+              r.operation === 'artifact-sign'
+                ? '产物签名'
+                : r.operation === 'artifact-download'
+                  ? '下载模型产物'
+                  : r.operation === 'model-import'
+                    ? '导入平台基模'
+                    : r.operation === 'model-download'
+                      ? '从地址下载'
+                      : r.operation === 'deployment'
+                        ? '模型服务'
+                        : r.operation === 'benchmark-archive-retry'
+                          ? '重试题集归档'
+                          : r.operation === 'freeze-benchmark'
+                            ? '云端题集'
+                            : r.kind === 'benchmark'
+                              ? '本地题集'
+                              : r.kind === 'upload'
+                                ? category('data', r) === 'benchmark'
+                                  ? '评测数据'
+                                  : '上传训练数据'
+                                : r.kind === 'training'
+                                  ? '模型训练'
+                                  : r.operation === 'stop-deployment'
+                                    ? '停止服务请求'
+                                    : '模型资产',
+            )
+  const matchesFilter = (r: Row, id: string) =>
+    id === 'all' ||
+    (id === 'running' && activeStates.has(r.phase ?? '')) ||
+    (id === 'done' &&
+      ['ready', 'succeeded', 'completed', 'deleted', 'released', 'retired'].includes(r.phase ?? '')) ||
+    (id === 'attention' && ['failed', 'unknown', 'rejected', 'blocked', 'invalid'].includes(r.phase ?? ''))
+  const visible = matching.filter((row) => matchesFilter(row, filter))
+  const updated = (row: Row) =>
+    row.observedAt ?? row.updatedAt ?? (typeof row.updated_at === 'string' ? row.updated_at : row.createdAt)
+  if (sort === 'updated')
+    visible.sort((a, b) => (Date.parse(updated(b) ?? '') || 0) - (Date.parse(updated(a) ?? '') || 0))
+  if (sort === 'name') {
+    const collator = new Intl.Collator(ctx.locale.getSnapshot(), { numeric: true })
+    visible.sort((a, b) => collator.compare(recordName(a), recordName(b)))
+  }
+  const pageScope = JSON.stringify([workspaceId, project, area, kind, filter, search, sort]),
     page = listPage(visible, displayPage.scope === pageScope ? displayPage.index : 1, pageSize)
   useEffect(() => {
     setDisplayPage((old) =>
@@ -734,7 +796,7 @@ export function TaskCenter({
     navigation.current++
     setDataSource(undefined)
     if (workflow && workflows[workflow].file) w.closeFileForm()
-    w.cancelTraining()
+    w.cancelPreparation()
     if (workflow && w.tool === workflows[workflow].tool)
       formMemo.current[workflow] = {
         args: JSON.parse(JSON.stringify(w.args)),
@@ -848,52 +910,6 @@ export function TaskCenter({
     setOutputRequests((old) => ({ ...old, [JSON.stringify([project, r.remoteId])]: true }))
     setOutputRefresh((n) => n + 1)
   }
-  const benchmarks = cached(identityState, 'list_project_benchmarks', project)?.items
-  const services = cached(identityState, 'list_deployments', project)?.items
-  const recordName = (r: Row) =>
-    r.operation === 'evaluation'
-      ? evaluationTitle(
-          {
-            ...r,
-            benchmarkName:
-              r.benchmarkName ??
-              (r.benchmarkVersionId
-                ? benchmarks?.find((b: Row) => b.benchmarkVersionId === r.benchmarkVersionId)?.name
-                : undefined),
-          },
-          t,
-        )
-      : r.operation === 'deployment' && r.remoteId
-        ? deploymentTitle(r, t)
-        : r.name && r.name !== r.operation
-          ? r.name
-          : t(
-              r.operation === 'artifact-sign'
-                ? '产物签名'
-                : r.operation === 'artifact-download'
-                  ? '下载模型产物'
-                  : r.operation === 'model-import'
-                    ? '导入平台基模'
-                    : r.operation === 'model-download'
-                      ? '从地址下载'
-                      : r.operation === 'deployment'
-                        ? '模型服务'
-                        : r.operation === 'benchmark-archive-retry'
-                          ? '重试题集归档'
-                          : r.operation === 'freeze-benchmark'
-                            ? '云端题集'
-                            : r.kind === 'benchmark'
-                              ? '本地题集'
-                              : r.kind === 'upload'
-                                ? category('data', r) === 'benchmark'
-                                  ? '评测数据'
-                                  : '上传训练数据'
-                                : r.kind === 'training'
-                                  ? '模型训练'
-                                  : r.operation === 'stop-deployment'
-                                    ? '停止服务请求'
-                                    : '模型资产',
-            )
   const blockLabels: Record<string, string> = {
     list_training_jobs: '训练任务',
     list_datasets: '训练数据',
@@ -906,7 +922,7 @@ export function TaskCenter({
   const nav = (next: Area) => {
     goToPage(1)
     if (workflow && workflows[workflow].file) w.closeFileForm()
-    w.cancelTraining()
+    w.cancelPreparation()
     if (workflow && w.tool === workflows[workflow].tool)
       formMemo.current[workflow] = {
         args: JSON.parse(JSON.stringify(w.args)),
@@ -931,6 +947,7 @@ export function TaskCenter({
   const chooseProject = (nextProject: string) => {
     if (nextProject === activeProject.current) return
     if (activeProject.current) w.clearNotice()
+    setPreviewKey(undefined)
     rememberProject(nextProject)
     goToPage(1)
     epoch.current++
@@ -966,6 +983,11 @@ export function TaskCenter({
       ),
     ),
   )
+  const showTrainingMetrics = area === 'training' && page.items.some(hasTrainingMetrics)
+  const openDetail = (row: Row) => {
+    navigation.current++
+    setSelected(row.key)
+  }
   const refreshProjectList = () => {
     goToPage(1)
     setRemote((old) =>
@@ -978,6 +1000,16 @@ export function TaskCenter({
   return h(
     'div',
     { className: 'pt-task-center' },
+    heading(
+      area === 'management'
+        ? null
+        : h(
+            'div',
+            { className: 'pt-task-project' },
+            projectPicker,
+            action('刷新数据', refreshProjectList, false, directoryBusy),
+          ),
+    ),
     h(
       'nav',
       { 'aria-label': t('后训练功能分区'), className: 'pt-task-nav' },
@@ -997,14 +1029,6 @@ export function TaskCenter({
         ),
       ),
     ),
-    area === 'management'
-      ? null
-      : h(
-          'div',
-          { className: 'pt-task-project' },
-          projectPicker,
-          action('刷新数据', refreshProjectList, false, directoryBusy),
-        ),
     w.downloads.length
       ? h(
           'div',
@@ -1302,7 +1326,7 @@ export function TaskCenter({
                   })
                 : h(
                     'div',
-                    null,
+                    { className: 'pt-directory' },
                     area === 'data'
                       ? h(
                           'header',
@@ -1344,18 +1368,40 @@ export function TaskCenter({
                             ),
                             h('p', null, t('任务与资产按项目管理，点击记录查看详情。')),
                           ),
-                          action(
-                            area === 'training' ? '新建训练' : area === 'models' ? '部署模型' : '新建评测',
-                            () =>
-                              void open(
-                                area === 'training'
-                                  ? 'training'
-                                  : area === 'models'
-                                    ? 'deployment'
-                                    : 'evaluation',
-                              ),
-                            true,
-                            !project,
+                          h(
+                            'div',
+                            { className: 'pt-work-actions' },
+                            area === 'training'
+                              ? h(
+                                  'div',
+                                  { className: 'pt-view-switch', role: 'group', 'aria-label': t('训练任务') },
+                                  ...['列表视图', '实时监控'].map((label, index) =>
+                                    h(
+                                      'button',
+                                      {
+                                        key: label,
+                                        type: 'button',
+                                        'aria-pressed': monitor === (index === 1),
+                                        onClick: () => setMonitor(index === 1),
+                                      },
+                                      t(label),
+                                    ),
+                                  ),
+                                )
+                              : null,
+                            action(
+                              area === 'training' ? '新建训练' : area === 'models' ? '部署模型' : '新建评测',
+                              () =>
+                                void open(
+                                  area === 'training'
+                                    ? 'training'
+                                    : area === 'models'
+                                      ? 'deployment'
+                                      : 'evaluation',
+                                ),
+                              true,
+                              !project,
+                            ),
                           ),
                         ),
                     h(
@@ -1431,21 +1477,46 @@ export function TaskCenter({
                                 },
                               },
                               t(label),
+                              h(
+                                'small',
+                                { 'aria-hidden': true },
+                                matching.filter((row) => matchesFilter(row, id)).length,
+                              ),
                             ),
                           ),
                         ),
-                        h('input', {
-                          type: 'search',
-                          value: search,
-                          placeholder: t('搜索已加载记录'),
-                          'aria-label': t('搜索任务'),
-                          onChange: (
-                            e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>,
-                          ) => {
-                            goToPage(1)
-                            setSearch(e.target.value)
-                          },
-                        }),
+                        h(
+                          'div',
+                          { className: 'pt-list-query' },
+                          h('input', {
+                            type: 'search',
+                            value: search,
+                            placeholder: t('搜索已加载记录'),
+                            'aria-label': t('搜索任务'),
+                            onChange: (
+                              e: React.ChangeEvent<
+                                HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement
+                              >,
+                            ) => {
+                              goToPage(1)
+                              setSearch(e.target.value)
+                            },
+                          }),
+                          h(
+                            'select',
+                            {
+                              'aria-label': t('排序方式'),
+                              value: sort,
+                              onChange: (e: React.ChangeEvent<HTMLSelectElement>) => {
+                                goToPage(1)
+                                setSort(e.target.value)
+                              },
+                            },
+                            h('option', { value: 'default' }, t('默认排序')),
+                            h('option', { value: 'updated' }, t('最近更新')),
+                            h('option', { value: 'name' }, t('按名称')),
+                          ),
+                        ),
                       ),
                       hidden.length
                         ? h(
@@ -1456,229 +1527,256 @@ export function TaskCenter({
                           )
                         : null,
                       initialReading && visible.length ? h(Loading, { t, label: t('正在同步目录…') }) : null,
-                      visible.length || initialReading
-                        ? h(
-                            'div',
-                            {
-                              className: 'pt-task-table-scroll',
-                              ref: tableScroll,
-                              tabIndex: 0,
-                              role: 'region',
-                              'aria-label': t('任务表格'),
-                            },
-                            h(
-                              'table',
-                              null,
+                      area === 'training' && monitor && page.items.length
+                        ? h(TrainingSplit, {
+                            key: JSON.stringify([workspaceId, w.loginEpoch, project]),
+                            ctx,
+                            workspaceId,
+                            generation,
+                            readQuery: query,
+                            t,
+                            rows: page.items,
+                            recordName,
+                            previewKey,
+                            select: setPreviewKey,
+                            openDetail,
+                          })
+                        : visible.length || initialReading
+                          ? h(
+                              'div',
+                              {
+                                className: 'pt-task-table-scroll',
+                                ref: tableScroll,
+                                tabIndex: 0,
+                                role: 'region',
+                                'aria-label': t('任务表格'),
+                              },
                               h(
-                                'thead',
+                                'table',
                                 null,
                                 h(
-                                  'tr',
+                                  'thead',
                                   null,
-                                  ...[
-                                    '名称',
-                                    '状态',
-                                    area === 'training'
-                                      ? '训练数据与输出版本'
-                                      : area === 'data'
-                                        ? '用途、规模与评分'
-                                        : area === 'models'
-                                          ? '版本与来源'
-                                          : '题集与结果',
-                                    '更新时间',
-                                    '操作',
-                                  ].map((k) => h('th', { key: k, scope: 'col' }, t(k))),
-                                ),
-                              ),
-                              h(
-                                'tbody',
-                                null,
-                                !visible.length
-                                  ? h(Loading, { shape: 'table', rows: 4, t, label: t('正在同步目录…') })
-                                  : null,
-                                ...page.items.map((r) =>
                                   h(
                                     'tr',
-                                    { key: r.key, 'data-training-output-id': trainingOutputId(r) },
+                                    null,
+                                    ...[
+                                      '名称',
+                                      '状态',
+                                      area === 'training'
+                                        ? '训练数据与输出版本'
+                                        : area === 'data'
+                                          ? '用途、规模与评分'
+                                          : area === 'models'
+                                            ? '版本与来源'
+                                            : '题集与结果',
+                                      ...(showTrainingMetrics ? ['训练进度', '训练损失'] : []),
+                                      '更新时间',
+                                      '操作',
+                                    ].map((k) => h('th', { key: k, scope: 'col' }, t(k))),
+                                  ),
+                                ),
+                                h(
+                                  'tbody',
+                                  null,
+                                  !visible.length
+                                    ? h(Loading, { shape: 'table', rows: 4, t, label: t('正在同步目录…') })
+                                    : null,
+                                  ...page.items.map((r) =>
                                     h(
-                                      'td',
-                                      null,
+                                      'tr',
+                                      { key: r.key, 'data-training-output-id': trainingOutputId(r) },
                                       h(
-                                        'button',
-                                        {
-                                          type: 'button',
-                                          className: 'pt-task-name',
-                                          onClick: () => {
-                                            navigation.current++
-                                            setSelected(r.key)
+                                        'td',
+                                        null,
+                                        h(
+                                          'button',
+                                          {
+                                            type: 'button',
+                                            className: 'pt-task-name',
+                                            onClick: () => openDetail(r),
                                           },
-                                        },
-                                        recordName(r),
+                                          recordName(r),
+                                        ),
+                                        h(
+                                          'small',
+                                          { title: r.remoteId ?? r.id },
+                                          r.kind === 'training' ||
+                                            ['evaluation', 'deployment'].includes(r.operation ?? '')
+                                            ? t(
+                                                r.local && !r.remoteId ? '本地请求 · {id}' : '任务 ID · {id}',
+                                                {
+                                                  id: String(r.remoteId ?? r.id).slice(0, 8),
+                                                },
+                                              )
+                                            : (r.datasetName ?? r.format ?? r.remoteId ?? r.id),
+                                        ),
                                       ),
                                       h(
-                                        'small',
-                                        { title: r.remoteId ?? r.id },
-                                        r.kind === 'training' ||
-                                          ['evaluation', 'deployment'].includes(r.operation ?? '')
-                                          ? t(r.local && !r.remoteId ? '本地请求 · {id}' : '任务 ID · {id}', {
-                                              id: String(r.remoteId ?? r.id).slice(0, 8),
-                                            })
-                                          : (r.datasetName ?? r.format ?? r.remoteId ?? r.id),
+                                        'td',
+                                        null,
+                                        h(
+                                          'span',
+                                          { className: `pt-task-status is-${r.phase}` },
+                                          t(statusLabel(r.phase ?? 'unknown')),
+                                        ),
                                       ),
-                                    ),
-                                    h(
-                                      'td',
-                                      null,
                                       h(
-                                        'span',
-                                        { className: `pt-task-status is-${r.phase}` },
-                                        t(statusLabel(r.phase ?? 'unknown')),
-                                      ),
-                                    ),
-                                    h(
-                                      'td',
-                                      null,
-                                      r.kind === 'training'
-                                        ? h(
-                                            'div',
-                                            { className: 'pt-training-output' },
-                                            h('span', null, r.datasetName ?? '—'),
-                                            trainingOutputId(r)
-                                              ? h(
-                                                  'details',
-                                                  null,
-                                                  h(
-                                                    'summary',
+                                        'td',
+                                        null,
+                                        r.kind === 'training'
+                                          ? h(
+                                              'div',
+                                              { className: 'pt-training-output' },
+                                              h('span', null, r.datasetName ?? '—'),
+                                              trainingOutputId(r)
+                                                ? h(
+                                                    'details',
                                                     null,
-                                                    t('输出版本'),
-                                                    ' · ',
                                                     h(
-                                                      'code',
+                                                      'summary',
                                                       null,
-                                                      modelShortId(
-                                                        trainingOutputId(r) ?? '',
-                                                        identityState,
-                                                        project,
-                                                      ),
-                                                    ),
-                                                  ),
-                                                  h(
-                                                    'code',
-                                                    { className: 'pt-full-output-id' },
-                                                    trainingOutputId(r),
-                                                  ),
-                                                )
-                                              : h(
-                                                  'div',
-                                                  null,
-                                                  r.outputState === 'loading'
-                                                    ? h(Loading, { t, label: t('正在读取输出版本…') })
-                                                    : h(
-                                                        'small',
+                                                      t('输出版本'),
+                                                      ' · ',
+                                                      h(
+                                                        'code',
                                                         null,
-                                                        t(
-                                                          r.outputState === 'unavailable'
-                                                            ? '输出版本读取失败，可刷新重试'
-                                                            : '尚未取得输出版本',
+                                                        modelShortId(
+                                                          trainingOutputId(r) ?? '',
+                                                          identityState,
+                                                          project,
                                                         ),
                                                       ),
-                                                  ['succeeded', 'completed'].includes(r.phase ?? '')
-                                                    ? h(
-                                                        'button',
-                                                        {
-                                                          type: 'button',
-                                                          className: 'pt-task-link',
-                                                          disabled: r.outputState === 'loading',
-                                                          onClick: () => requestOutput(r),
-                                                        },
-                                                        t('读取输出版本'),
-                                                      )
-                                                    : null,
-                                                ),
-                                          )
-                                        : rowSummary(r, t),
-                                      area === 'data' && typeof r.scorer === 'string'
-                                        ? h('small', null, scorerLabel(r.scorer, t))
-                                        : null,
-                                    ),
-                                    h(
-                                      'td',
-                                      null,
-                                      r.observedAt || r.updatedAt || r.createdAt
-                                        ? new Date(
-                                            r.observedAt ?? r.updatedAt ?? r.createdAt ?? '',
-                                          ).toLocaleString(ctx.locale.getSnapshot())
-                                        : '—',
-                                    ),
-                                    h(
-                                      'td',
-                                      null,
-                                      area === 'data' ? dataAction(r) : null,
-                                      h(
-                                        'button',
-                                        {
-                                          type: 'button',
-                                          className: 'pt-task-link',
-                                          onClick: () => {
-                                            navigation.current++
-                                            setSelected(r.key)
-                                          },
-                                        },
-                                        t('查看详情'),
+                                                    ),
+                                                    h(
+                                                      'code',
+                                                      { className: 'pt-full-output-id' },
+                                                      trainingOutputId(r),
+                                                    ),
+                                                  )
+                                                : h(
+                                                    'div',
+                                                    null,
+                                                    r.outputState === 'loading'
+                                                      ? h(Loading, { t, label: t('正在读取输出版本…') })
+                                                      : h(
+                                                          'small',
+                                                          null,
+                                                          t(
+                                                            r.outputState === 'unavailable'
+                                                              ? '输出版本读取失败，可刷新重试'
+                                                              : '尚未取得输出版本',
+                                                          ),
+                                                        ),
+                                                    ['succeeded', 'completed'].includes(r.phase ?? '')
+                                                      ? h(
+                                                          'button',
+                                                          {
+                                                            type: 'button',
+                                                            className: 'pt-task-link',
+                                                            disabled: r.outputState === 'loading',
+                                                            onClick: () => requestOutput(r),
+                                                          },
+                                                          t('读取输出版本'),
+                                                        )
+                                                      : null,
+                                                  ),
+                                            )
+                                          : rowSummary(r, t),
+                                        area === 'data' && typeof r.scorer === 'string'
+                                          ? h('small', null, scorerLabel(r.scorer, t))
+                                          : null,
                                       ),
-                                      r.phase === 'prepared' &&
-                                        ['data', 'models', 'evaluation'].includes(area)
-                                        ? h(
-                                            'button',
-                                            {
-                                              type: 'button',
-                                              className: 'pt-task-link',
-                                              onClick: () => setFolded((old) => [...old, r.key ?? '']),
-                                            },
-                                            t('暂时收起'),
-                                          )
-                                        : null,
-                                      trainingOutputId(r)
-                                        ? h(
-                                            'button',
-                                            {
-                                              type: 'button',
-                                              className: 'pt-task-link',
-                                              disabled: w.busy,
-                                              onClick: () =>
-                                                void open('deployment', {
-                                                  request: {
-                                                    operation: 'deployment',
-                                                    projectId: project,
-                                                    modelVersionId: trainingOutputId(r),
-                                                    ttlSec: 1800,
-                                                  },
-                                                }),
-                                            },
-                                            t('部署此版本'),
-                                          )
-                                        : null,
+                                      showTrainingMetrics ? h(TrainingTableMetrics, { row: r }) : null,
+                                      h(
+                                        'td',
+                                        null,
+                                        updated(r)
+                                          ? new Date(updated(r) ?? '').toLocaleString(
+                                              ctx.locale.getSnapshot(),
+                                            )
+                                          : '—',
+                                      ),
+                                      h(
+                                        'td',
+                                        null,
+                                        area === 'data' ? dataAction(r) : null,
+                                        area === 'training' && r.remoteId
+                                          ? h(
+                                              'button',
+                                              {
+                                                type: 'button',
+                                                className: 'pt-task-link',
+                                                onClick: () => {
+                                                  setPreviewKey(r.key)
+                                                  setMonitor(true)
+                                                },
+                                              },
+                                              t('查看监控'),
+                                            )
+                                          : null,
+                                        h(
+                                          'button',
+                                          {
+                                            type: 'button',
+                                            className: 'pt-task-link',
+                                            onClick: () => openDetail(r),
+                                          },
+                                          t('查看详情'),
+                                        ),
+                                        r.phase === 'prepared' &&
+                                          ['data', 'models', 'evaluation'].includes(area)
+                                          ? h(
+                                              'button',
+                                              {
+                                                type: 'button',
+                                                className: 'pt-task-link',
+                                                onClick: () => setFolded((old) => [...old, r.key ?? '']),
+                                              },
+                                              t('暂时收起'),
+                                            )
+                                          : null,
+                                        trainingOutputId(r)
+                                          ? h(
+                                              'button',
+                                              {
+                                                type: 'button',
+                                                className: 'pt-task-link',
+                                                disabled: w.busy,
+                                                onClick: () =>
+                                                  void open('deployment', {
+                                                    request: {
+                                                      operation: 'deployment',
+                                                      projectId: project,
+                                                      modelVersionId: trainingOutputId(r),
+                                                      ttlSec: 1800,
+                                                    },
+                                                  }),
+                                              },
+                                              t('部署此版本'),
+                                            )
+                                          : null,
+                                      ),
                                     ),
                                   ),
                                 ),
                               ),
-                            ),
-                          )
-                        : Object.values(blocks).includes('unavailable') && !rows.length
-                          ? null
-                          : h(
-                              'div',
-                              { className: 'pt-task-empty', role: 'status' },
-                              h(Icon, {
-                                name: required(
-                                  areas.find((a) => a.id === area),
-                                  'MISSING_RECORD',
-                                ).icon,
-                                size: 48,
-                              }),
-                              h('h3', null, t(project ? '还没有匹配的任务或资产' : '选择项目以查看任务')),
-                              h('p', null, t('新建操作与已有任务分别管理，普通输入不会自动保存。')),
-                            ),
+                            )
+                          : Object.values(blocks).includes('unavailable') && !rows.length
+                            ? null
+                            : h(
+                                'div',
+                                { className: 'pt-task-empty', role: 'status' },
+                                h(Icon, {
+                                  name: required(
+                                    areas.find((a) => a.id === area),
+                                    'MISSING_RECORD',
+                                  ).icon,
+                                  size: 48,
+                                }),
+                                h('h3', null, t(project ? '还没有匹配的任务或资产' : '选择项目以查看任务')),
+                                h('p', null, t('新建操作与已有任务分别管理，普通输入不会自动保存。')),
+                              ),
                       initialReading && !visible.length
                         ? null
                         : h(TaskPagination, {
