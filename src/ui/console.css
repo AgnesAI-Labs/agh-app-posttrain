@@ -240,9 +240,6 @@
   justify-content: space-between;
   gap: 16px;
   flex-shrink: 0;
-  @media (prefers-reduced-motion: no-preference) {
-    animation: pt-login-enter 0.7s both;
-  }
 }
 .pt-login-brand > div,
 .pt-login-brand > div > span:last-child {
@@ -313,7 +310,7 @@
   padding: 5px 10px;
   margin-bottom: 28px;
   @media (prefers-reduced-motion: no-preference) {
-    animation: pt-login-enter 0.8s 0.06s both;
+    animation: pt-login-fade 640ms ease-out backwards;
   }
 }
 .pt-login .pt-login-story h1 {
@@ -323,19 +320,50 @@
   font-weight: 720;
   margin: 0 0 22px;
   color: var(--pt-text);
-  @media (prefers-reduced-motion: no-preference) {
-    animation: pt-login-enter 0.8s 0.14s both;
-  }
 }
 .pt-login .pt-login-gradient {
+  --pt-start: 1210ms;
+  --pt-stagger: 624ms;
+}
+.pt-login-gradient .pt-login-glyph {
   color: #417dc1;
   background: linear-gradient(105deg, #16978f 5%, #377dc5 38%, #785bcc 70%, #16978f 100%);
-  background-size: 220% 100%;
+  background-size: 2200% 100%;
+  background-position: calc(42% * var(--pt-progress)) 50%;
   background-clip: text;
   -webkit-background-clip: text;
   -webkit-text-fill-color: transparent;
-  @media (prefers-reduced-motion: no-preference) {
-    animation: pt-login-gradient 12s ease-in-out infinite alternate;
+}
+.pt-login-window {
+  overflow: clip;
+  overflow-clip-margin: 8px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .pt-login-glyph {
+    --pt-reveal: pt-login-fade 730ms cubic-bezier(0.29, 0.05, 0.34, 1)
+      calc(var(--pt-start, 160ms) + var(--pt-stagger, 780ms) * var(--pt-progress)) backwards;
+    animation: var(--pt-reveal);
+  }
+  .pt-login-gradient .pt-login-glyph {
+    animation:
+      var(--pt-reveal),
+      pt-login-gradient 12s ease-in-out infinite alternate;
+  }
+  .pt-login-details {
+    --pt-offset: translateY(calc(100% + 10px));
+    --pt-duration: 1800ms;
+    --pt-delay: 840ms;
+  }
+  .pt-login .pt-login-card {
+    --pt-offset: translateX(calc(100% + max(8vw, 50vw - 540px)));
+    --pt-duration: 2080ms;
+    --pt-delay: 390ms;
+  }
+  .pt-login .pt-login-card,
+  .pt-login-details {
+    animation:
+      pt-login-slide var(--pt-duration) cubic-bezier(0.17, 0.78, 0.22, 1) var(--pt-delay) backwards,
+      pt-login-fade calc(var(--pt-duration) * 0.54) cubic-bezier(0.25, 0.1, 0.35, 1) var(--pt-delay) backwards;
   }
 }
 .pt-login .pt-login-story-copy {
@@ -343,9 +371,6 @@
   line-height: 1.9;
   color: var(--pt-muted);
   margin: 0 0 32px;
-  @media (prefers-reduced-motion: no-preference) {
-    animation: pt-login-enter 0.8s 0.22s both;
-  }
 }
 .pt-login .pt-login-features {
   display: grid;
@@ -358,10 +383,6 @@
   align-items: center;
   gap: 11px;
   min-width: 0;
-  @media (prefers-reduced-motion: no-preference) {
-    animation: pt-login-enter 0.7s both;
-  }
-  animation-delay: calc(0.3s + var(--pt-order) * 0.07s);
 }
 .pt-login-feature > span {
   display: grid;
@@ -391,9 +412,6 @@
   font-size: 11px;
   color: var(--pt-muted);
   margin: 30px 0 0;
-  @media (prefers-reduced-motion: no-preference) {
-    animation: pt-login-enter 0.8s 0.65s both;
-  }
 }
 .pt-login .pt-login-card {
   position: relative;
@@ -409,9 +427,6 @@
     0 20px 70px #263d5b0a,
     0 3px 16px #263d5b04;
   backdrop-filter: blur(12px);
-  @media (prefers-reduced-motion: no-preference) {
-    animation: pt-login-enter 0.85s 0.2s both;
-  }
 }
 .pt-login .pt-login-card-icon {
   display: grid;
@@ -588,9 +603,6 @@
   color: var(--pt-muted);
   font-size: 10px;
   letter-spacing: 0.3px;
-  @media (prefers-reduced-motion: no-preference) {
-    animation: pt-login-enter 1s 0.6s both;
-  }
 }
 .pt-login-footer > span:first-child {
   font-size: 9px;
@@ -624,7 +636,7 @@
   background: linear-gradient(135deg, #254246, #2c3654);
   color: #92c9d1;
 }
-.pt-console[data-theme="dark"] .pt-login-gradient {
+.pt-console[data-theme="dark"] .pt-login-gradient .pt-login-glyph {
   background-image: linear-gradient(105deg, #6cd4c0 5%, #81b1ed 38%, #b49be9 70%, #6cd4c0 100%);
 }
 .pt-login-account {
@@ -681,14 +693,14 @@
   border-radius: 8px;
   background: var(--pt-card);
 }
-@keyframes pt-login-enter {
+@keyframes pt-login-fade {
   from {
     opacity: 0;
-    transform: translateY(16px);
   }
-  to {
-    opacity: 1;
-    transform: translateY(0);
+}
+@keyframes pt-login-slide {
+  from {
+    transform: var(--pt-offset);
   }
 }
 @keyframes pt-login-aura {
@@ -698,7 +710,7 @@
 }
 @keyframes pt-login-gradient {
   to {
-    background-position: 100% 50%;
+    background-position: calc(58% + 42% * var(--pt-progress)) 50%;
   }
 }
 @keyframes pt-login-spin {

@@ -48,7 +48,7 @@ export function loginTool<T extends ToolDef>(tool: T, runtime: Runtime): T {
       try {
         return await auth.request((s) => {
           return tool.execute(outward ? unbind(input, s.epoch) : input, scoped(c, s))
-        })
+        }, 'agent')
       } catch (error) {
         c.signal.throwIfAborted()
         if (!isRequestError(error)) throw error
@@ -99,39 +99,42 @@ export function loginService(service: ServiceDef, runtime: Runtime): ServiceDef 
                 ...prepared,
                 resourceRevision: JSON.stringify([s.epoch, prepared.resourceRevision ?? null]),
               }
-            })
+            }, 'query')
           },
         }
       : {}),
     async handler(input, c) {
       const auth = (await runtime()).auth
-      return auth.request(async (s) => {
-        if (profileEffect) {
-          const admission = c.admission
-          if (!admission?.prepared.resourceRevision) throw Error('POSTTRAIN_LOGIN_CHANGED')
-          let binding: unknown
-          try {
-            binding = JSON.parse(admission.prepared.resourceRevision)
-          } catch {
-            throw Error('POSTTRAIN_LOGIN_CHANGED')
+      return auth.request(
+        async (s) => {
+          if (profileEffect) {
+            const admission = c.admission
+            if (!admission?.prepared.resourceRevision) throw Error('POSTTRAIN_LOGIN_CHANGED')
+            let binding: unknown
+            try {
+              binding = JSON.parse(admission.prepared.resourceRevision)
+            } catch {
+              throw Error('POSTTRAIN_LOGIN_CHANGED')
+            }
+            if (
+              !Array.isArray(binding) ||
+              binding.length !== 2 ||
+              binding[0] !== s.epoch ||
+              (binding[1] !== null && typeof binding[1] !== 'string')
+            )
+              throw Error('POSTTRAIN_LOGIN_CHANGED')
+            c = {
+              ...c,
+              admission: {
+                ...admission,
+                prepared: { ...admission.prepared, resourceRevision: binding[1] ?? undefined },
+              },
+            }
           }
-          if (
-            !Array.isArray(binding) ||
-            binding.length !== 2 ||
-            binding[0] !== s.epoch ||
-            (binding[1] !== null && typeof binding[1] !== 'string')
-          )
-            throw Error('POSTTRAIN_LOGIN_CHANGED')
-          c = {
-            ...c,
-            admission: {
-              ...admission,
-              prepared: { ...admission.prepared, resourceRevision: binding[1] ?? undefined },
-            },
-          }
-        }
-        return service.handler(sessionEffect ? unbind(input, s.epoch) : input, scoped(c, s))
-      })
+          return service.handler(sessionEffect ? unbind(input, s.epoch) : input, scoped(c, s))
+        },
+        service.kind === 'query' ? 'query' : 'effect',
+      )
     },
   }
 }

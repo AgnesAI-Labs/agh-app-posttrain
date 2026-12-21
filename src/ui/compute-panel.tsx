@@ -1,6 +1,6 @@
 import * as React from 'react'
 import { Facts } from './facts.js'
-import { remoteRows } from './task-center-model.js'
+import { deploymentTitle, remoteRows, workloadPrice } from './task-center-model.js'
 import { statusLabel, type Row } from './visual-model.js'
 import type { Copy } from './messages.js'
 import {
@@ -32,7 +32,10 @@ const sources: Record<string, string> = {
 }
 const empty = { site: '', from: '', to: '' }
 type Filters = typeof empty
-type Props = Omit<Context, 'auto'> & { detail: (r: Row, back: () => void) => React.ReactNode }
+type Props = Omit<Context, 'auto'> & {
+  evaluationName: (r: Row) => string
+  detail: (r: Row, back: () => void) => React.ReactNode
+}
 function description(raw: unknown) {
   const v = raw as { message?: string; code?: string }
   return typeof v === 'string' ? v : [v?.message, v?.code].filter((a) => typeof a === 'string').join(' · ')
@@ -78,8 +81,8 @@ export function WorkloadSnapshot({ row: r, t, aggregate }: { row: Row; t: Copy; 
           ['创建时间', time(r.createdAt)],
           ['观测时间', time(r.observedAt)],
           ['GPU ID', r.gpuIds?.join(' · ')],
-          ['平台报价', quote(r.price, t)],
-          ['报价时间', time(r.price?.updatedAt)],
+          ['平台报价', quote(workloadPrice(r), t)],
+          ['报价时间', time(workloadPrice(r)?.updatedAt)],
           ['排队状态', q.state && t(statusLabel(q.state))],
           ['排队范围', q.scope],
           ['排队位置', q.position],
@@ -150,7 +153,7 @@ function TaskList({
   paging,
   focusId,
 }: {
-  ctx: Context
+  ctx: Context & Pick<Props, 'evaluationName'>
   kind: string
   status: string
   filters: Filters
@@ -179,7 +182,7 @@ function TaskList({
     time(filters.to) && t('创建时间至') + ' ' + time(filters.to),
   ].filter(Boolean)
   const metrics = Object.entries({ total: '任务总数', ...states }).filter(([k]) => numeric(summary?.[k]))
-  const hasResources = items.some((r) => allocation(r) || quote(r.price, t) || r.gpuIds?.length)
+  const hasResources = items.some((r) => allocation(r) || quote(workloadPrice(r), t) || r.gpuIds?.length)
   const hasTime = items.some((r) => time(r.createdAt))
   const focus = React.useRef<HTMLButtonElement>(null),
     restored = React.useRef(false)
@@ -305,10 +308,20 @@ function TaskList({
                   {items.map((r) => (
                     <tr key={(r.kind ?? '') + (r.workloadId ?? '')}>
                       <td>
-                        <b>{r.name || r.workloadId}</b>
+                        <b>
+                          {r.kind === 'evaluation'
+                            ? ctx.evaluationName(r)
+                            : r.kind === 'deployment'
+                              ? deploymentTitle(r, t)
+                              : r.name || r.workloadId}
+                        </b>
                         <small title={r.workloadId}>
                           {t(kinds[r.kind ?? ''])}
-                          {r.name ? ' · ' + r.workloadId?.slice(0, 8) : ''}
+                          {r.kind === 'deployment' && r.name && r.name !== r.workloadId
+                            ? ' · ' + r.name
+                            : r.name && r.kind !== 'evaluation' && r.kind !== 'deployment'
+                              ? ' · ' + r.workloadId?.slice(0, 8)
+                              : ''}
                         </small>
                       </td>
                       <td>
@@ -322,7 +335,7 @@ function TaskList({
                       {hasResources && (
                         <td>
                           {allocation(r)}
-                          <small>{quote(r.price, t)}</small>
+                          <small>{quote(workloadPrice(r), t)}</small>
                           {!!r.gpuIds?.length && (
                             <details>
                               <summary>GPU ID</summary>

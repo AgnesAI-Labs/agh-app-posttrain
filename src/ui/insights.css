@@ -172,7 +172,7 @@
 }
 .ptx-mini {
   display: grid;
-  grid-template-columns: 115px minmax(55px, 1fr) 73px 73px;
+  grid-template-columns: 115px minmax(45px, 1fr) 94px 94px;
   gap: 12px;
   text-align: right;
   align-items: center;
@@ -393,7 +393,7 @@
 }
 @container (max-width: 465px) {
   .ptx-mini {
-    grid-template-columns: 95px minmax(38px, 1fr) 63px 63px;
+    grid-template-columns: minmax(70px, 1fr) minmax(38px, 1fr) 78px 78px;
     gap: 5px;
   }
   .ptx-mini .ptx-label {
@@ -416,9 +416,9 @@
     padding: 0;
   }
 }
-@container (max-width: 305px) {
+@container (max-width: 330px) {
   .ptx-mini {
-    grid-template-columns: 1fr 65px 65px;
+    grid-template-columns: minmax(0, 1fr) 76px 76px;
   }
   .ptx-mini .ptx-canvas {
     grid-column: 1 / -1;
@@ -467,6 +467,26 @@
   display: inline-flex;
   align-items: center;
   gap: 8px;
+}
+.ptx-compact .pt-monitor-filters label {
+  white-space: nowrap;
+  flex: 1 1 210px;
+  min-width: 0;
+  flex-wrap: wrap;
+}
+.ptx-compact .pt-monitor-filters label > * {
+  flex: 1 1 110px;
+  min-width: 0;
+  max-width: 100%;
+}
+.ptx-mini.ptx-plot > :nth-last-child(-n + 2) {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+@container (max-width: 465px) {
+  .ptx-mini.ptx-plot > :nth-last-child(-n + 2) {
+    font-size: 12px;
+  }
 }
 .ptx-compact .pt-task-detail-grid:empty,
 .ptx-pair:empty,

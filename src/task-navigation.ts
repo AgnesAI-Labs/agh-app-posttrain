@@ -217,9 +217,11 @@ export function taskCard(
           components: [
             {
               id: 'task',
-              kind: '@agh/posttrain-plugin/task-card@2' as const,
+              kind: zh
+                ? ('@agh/posttrain-plugin/task-card-zh@1' as const)
+                : ('@agh/posttrain-plugin/task-card-en@1' as const),
               dataKey: 'summary',
-              fallback: '请打开工作台查看任务详情。 / Open the workbench for task details.',
+              fallback: zh ? '请打开工作台查看任务详情。' : 'Open the workbench for task details.',
               actionIds: [],
             },
           ],

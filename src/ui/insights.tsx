@@ -82,22 +82,25 @@ export function Lifetime({ expiresAt, t }: { expiresAt: string; t: Copy }) {
   )
 }
 export function ServiceOverview({
+  preparation: p = {},
   data: d,
   config: c,
   t,
   locale,
   phase,
+  times,
   probe,
 }: {
+  preparation?: Row
   data: Row
   config: Row
   t: Copy
   locale: string
   phase?: string
+  times: ReturnType<typeof import('./task-center-model.js').taskTimes>
   probe?: Row
 }) {
-  const p = d.weightPreparation ?? d.progress ?? {},
-    managed = d.accessScope === 'managed_benchmark_runner'
+  const managed = d.accessScope === 'managed_benchmark_runner'
   const expires = d.queue?.requestExpiresAt ?? d.expiresAt ?? d.aggregate?.expiresAt
   const url =
     typeof d.inferenceUrl === 'string' && /^https:\/\/aicloud\.agnes-ai\.cn\/[^?#]*$/.test(d.inferenceUrl)
@@ -115,24 +118,42 @@ export function ServiceOverview({
         ]}
       />
       <div className="ptx-pair">
-        <Fields
-          title="服务接入"
-          t={t}
-          items={[
-            ['模型名称', d.endpoint?.modelName],
-            ['调用协议', d.endpoint?.protocol === 'openai_chat' ? 'OpenAI Chat' : d.endpoint?.protocol],
-            ['调用地址', managed ? undefined : url],
-            ['访问范围', managed ? t('托管评测') : d.accessScope],
-            ['到期时间', localTime(expires, locale)],
-            ['健康探测耗时', Number.isFinite(probe?.latencyMs) ? probe?.latencyMs + ' ms' : undefined],
-            ['探测时间', localTime(probe?.observedAt, locale)],
-          ]}
-        >
-          {phase && expires && !['expired', 'released', 'deleted', 'failed', 'stopped'].includes(phase) ? (
-            <Lifetime key={expires} expiresAt={expires} t={t} />
-          ) : null}
-          {managed && <p className="ptx-note">{t('此服务由平台托管。请通过工作台提供的入口调用。')}</p>}
-        </Fields>
+        {phase && ['stopped', 'expired', 'released', 'deleted'].includes(phase) ? (
+          <Fields
+            title="资源回收"
+            t={t}
+            items={[
+              ['服务状态', t(phase === 'expired' ? '已到期' : phase === 'released' ? '已释放' : '已停止')],
+              ['结束时间', localTime(times.finish, locale)],
+              ['资源释放时间', localTime(times.release, locale)],
+              [
+                '终态观测时间',
+                !times.finish && !times.release ? localTime(times.observed, locale) : undefined,
+              ],
+              ['原定到期时间', localTime(expires, locale)],
+              ['服务 ID', d.deploymentId ?? d.aggregate?.workloadId ?? c.deploymentId],
+            ]}
+          />
+        ) : (
+          <Fields
+            title="服务接入"
+            t={t}
+            items={[
+              ['模型名称', d.endpoint?.modelName],
+              ['调用协议', d.endpoint?.protocol === 'openai_chat' ? 'OpenAI Chat' : d.endpoint?.protocol],
+              ['调用地址', managed ? undefined : url],
+              ['访问范围', managed ? t('托管评测') : d.accessScope],
+              ['到期时间', localTime(expires, locale)],
+              ['健康探测耗时', Number.isFinite(probe?.latencyMs) ? probe?.latencyMs + ' ms' : undefined],
+              ['探测时间', localTime(probe?.observedAt, locale)],
+            ]}
+          >
+            {phase && expires && !['expired', 'released', 'deleted', 'failed', 'stopped'].includes(phase) ? (
+              <Lifetime key={expires} expiresAt={expires} t={t} />
+            ) : null}
+            {managed && <p className="ptx-note">{t('此服务由平台托管。请通过工作台提供的入口调用。')}</p>}
+          </Fields>
+        )}
         <Fields
           title="运行配置"
           t={t}
@@ -141,13 +162,8 @@ export function ServiceOverview({
             ['上下文长度', d.modelContextLimit],
             ['资源规格', d.resourceProfile ?? c.resourceProfile],
             ['服务目标', d.targetId ?? c.targetId],
-            ['权重大小', byteSize(p.totalBytes)],
-            [
-              '已传输',
-              (p.bytes ?? p.downloadedBytes) !== p.totalBytes
-                ? byteSize(p.bytes ?? p.downloadedBytes)
-                : undefined,
-            ],
+            ['权重大小', byteSize(p.total)],
+            ['已传输', p.completed !== p.total ? byteSize(p.completed) : undefined],
             ['权重校验', p.phase === 'verified' ? t('已通过') : undefined],
             ['传输速度', Number.isFinite(p.speedBps) ? byteSize(p.speedBps) + '/s' : undefined],
           ]}
@@ -155,6 +171,16 @@ export function ServiceOverview({
       </div>
     </>
   )
+}
+export function scoreValue(key: string, value: unknown) {
+  if (
+    typeof value === 'number' &&
+    value >= 0 &&
+    value <= 1 &&
+    ['accuracy', 'exact_match', 'pass_rate'].includes(key)
+  )
+    return Number((value * 100).toFixed(2)) + '%'
+  return value
 }
 const scoreLabels: Record<string, string> = {
   accuracy: '准确率',
@@ -200,7 +226,7 @@ export function EvaluationOverview({
           ['已完成题数', progress.completed],
           ['总题数', progress.total],
           ['任务耗时', elapsed],
-          ...Object.entries(m).map(([k, v]): Pair => [scoreLabels[k] ?? k, v]),
+          ...Object.entries(m).map(([k, v]): Pair => [scoreLabels[k] ?? k, scoreValue(k, v)]),
         ]}
       />
       {!terminal && (

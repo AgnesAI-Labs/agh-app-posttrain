@@ -7,7 +7,7 @@ import { PlacementSelector } from './placement-selector.js'
 import { TrainingModelPicker } from './training-model-picker.js'
 import { SubmissionProgress, submissionTitles } from './training-submission.js'
 import { ModelSelection } from './model-selection.js'
-import { createElement as h, useEffect, useRef, useState } from 'react'
+import { Fragment, createElement as h, useEffect, useRef, useState } from 'react'
 import { Icon } from '@agnes/web-ui'
 import type { ClientContext } from '@agnes/web-client'
 import {
@@ -19,6 +19,9 @@ import {
   benchmarkFields,
   benchmarkHint,
 } from './data-workflow.js'
+import { conversationHref } from './assist.js'
+import { capacityItems } from './compute-pools.js'
+import { Info } from './compute-shared.js'
 import { Field } from './visual.js'
 import { RecipeSelector } from './recipe-selector.js'
 import {
@@ -79,7 +82,7 @@ export function OperationForm({
   workflow: string
   onClose(): void
   onViewRun?(runId: string): void
-  onOptions?(query: string, append?: boolean): void
+  onOptions?(query: string, append?: boolean, ensure?: boolean): void
 }) {
   const t = useCopy(ctx),
     dialog = useRef<HTMLDialogElement>(null),
@@ -388,7 +391,12 @@ export function OperationForm({
       })
     const query =
         name === 'resourceProfile' && workflow === 'deployment' ? 'read_serving_profiles' : sourceQuery(name),
-      status = query ? state.evaluationOptions?.[query] : undefined,
+      directoryStatus = query ? state.evaluationOptions?.[query] : undefined,
+      verifying =
+        name === 'datasetId' &&
+        workflow === 'training' &&
+        state.evaluationOptions?.read_training_inputs === 'loading',
+      status = verifying ? 'loading' : directoryStatus,
       source = query ? cached(state, query, payload.projectId) : undefined
     if (
       (['member-role', 'member-remove'].includes(workflow) && name === 'subject') ||
@@ -411,11 +419,16 @@ export function OperationForm({
         required: workflow === 'training' && ['goal', 'successCriteria'].includes(name),
         labelOverride: name === 'name' && workflow === 'project-create' ? t('项目名称') : undefined,
         value: values[name],
+        defaultLabel:
+          name === 'resourceProfile' && workflow === 'evaluation' && preferred
+            ? t('默认规格') + ' · ' + preferred
+            : undefined,
         schema: fieldSchema(name),
         state,
         args: w.args,
         disabled:
           w.busy ||
+          status === 'unavailable' ||
           (status === 'loading' && !(name === 'modelVersionId' && workflow === 'deployment')) ||
           (!!pendingUpload && name === 'path'),
         emptyLabel: !query
@@ -424,19 +437,29 @@ export function OperationForm({
             ? '正在读取项目资源…'
             : status === 'unavailable'
               ? '读取失败，请重试'
-              : name === 'deploymentId'
-                ? '当前项目尚无模型服务'
-                : name === 'benchmarkVersionId'
-                  ? '当前项目尚无云端题集'
-                  : name === 'datasetId' || name === 'datasetVersionId'
-                    ? '当前页没有数据，请刷新或加载更多'
-                    : name === 'modelId' || name === 'modelVersionId'
-                      ? '当前项目尚无可用模型'
-                      : '暂无可选项，请刷新或先准备资产',
+              : name === 'leaseId' && status === 'ready'
+                ? '暂无可用租约，可留空'
+                : name === 'deploymentId'
+                  ? '当前项目尚无模型服务'
+                  : name === 'benchmarkVersionId'
+                    ? '当前项目尚无云端题集'
+                    : name === 'datasetId' || name === 'datasetVersionId'
+                      ? '当前页没有数据，请刷新或加载更多'
+                      : name === 'modelId' || name === 'modelVersionId'
+                        ? '当前项目尚无可用模型'
+                        : '暂无可选项，请刷新或先准备资产',
         onChange: (value: unknown) => change(name, value),
       }),
       name === 'datasetId'
-        ? h('small', null, t('不可选的数据会标注原因；请核对配方格式、就绪状态与平台训练资格。'))
+        ? h(
+            'small',
+            { role: 'status' },
+            t(
+              verifying
+                ? '正在核验训练资格…'
+                : '不可选的数据会标注原因；请核对配方格式、就绪状态与平台训练资格。',
+            ),
+          )
         : null,
       name === 'modelVersionId' && workflow === 'deployment'
         ? h(ModelSelection, {
@@ -475,7 +498,12 @@ export function OperationForm({
                 className: 'pt-task-link',
                 disabled: w.busy || status === 'loading',
                 onClick: () => {
-                  if (name === 'datasetId') onOptions?.('read_training_inputs')
+                  if (name === 'datasetId')
+                    onOptions?.(
+                      'read_training_inputs',
+                      false,
+                      state.evaluationOptions?.read_training_inputs === 'ready',
+                    )
                   onOptions?.(query)
                 },
               },
@@ -629,6 +657,29 @@ export function OperationForm({
     options = recipesUnavailable ? {} : (recipe?.options ?? {}),
     defaults = recipeDefaults(recipe)
   const status = w.lastResult?.structured ?? w.lastResult
+  const capacity = cached(state, 'read_capacity', payload.projectId)
+  const submitted =
+    !!status?.remoteId &&
+    status.operation === spec.operation &&
+    ['evaluation', 'deployment', 'stop'].includes(workflow) &&
+    !w.dirty &&
+    (!run?.runId || status.runId === run.runId) &&
+    !status.lastError &&
+    !['failed', 'rejected', 'unknown'].includes(status.phase ?? '')
+  const frozen = status?.review ?? status?.spec ?? run?.configuration ?? status?.input
+  const reviewService = status?.deploymentId ?? frozen?.deploymentId
+  const reviewBook = status?.benchmarkVersionId ?? frozen?.benchmarkVersionId
+  const serviceName =
+    status?.serviceName ??
+    (reviewService &&
+      cached(state, 'list_deployments', payload.projectId)?.items?.find(
+        (r) => r.deploymentId === reviewService,
+      )?.name)
+  const bookName =
+    reviewBook &&
+    cached(state, 'list_project_benchmarks', payload.projectId)?.items?.find(
+      (r) => r.benchmarkVersionId === reviewBook,
+    )?.name
   const missingRequirements =
     workflow === 'training' && w.tool === 'posttrain_plan'
       ? ['goal', 'successCriteria'].filter((key) => !String(payload[key] ?? '').trim())
@@ -639,6 +690,8 @@ export function OperationForm({
       : w.tool === 'posttrain_plan'
         ? !missingRequirements.length &&
           !recipesUnavailable &&
+          !['loading', 'unavailable'].includes(state.evaluationOptions?.read_training_inputs ?? '') &&
+          !['loading', 'unavailable'].includes(state.evaluationOptions?.list_datasets ?? '') &&
           !!recipe &&
           !!payload.modelId &&
           !!payload.datasetId
@@ -735,6 +788,13 @@ export function OperationForm({
                 : spec.title,
           ),
         ),
+        evaluationFile || (workflow === 'freeze' && dataSource === 'uploaded')
+          ? h(
+              'strong',
+              { className: 'pt-step-note' },
+              t(evaluationFile ? '第 1 步，共 2 步 · 上传评测文件' : '第 2 步，共 2 步 · 登记题集'),
+            )
+          : null,
         h(
           'p',
           null,
@@ -973,12 +1033,13 @@ export function OperationForm({
                 ),
           )
         : null,
-      ['resources', 'evaluation'].includes(workflow) && cached(state, 'read_capacity', payload.projectId)
+      ['resources', 'evaluation'].includes(workflow) && capacity
         ? h(
             'details',
             null,
             h('summary', null, t('当前评测容量')),
-            h(Facts, { value: cached(state, 'read_capacity', payload.projectId), t }),
+            h(Info, { items: capacityItems(capacity), t }),
+            h('details', null, h('summary', null, t('容量技术详情')), h(Facts, { value: capacity, t })),
           )
         : null,
       spec.file && !run && fileSource === 'browser' && w.pickedFile
@@ -1281,7 +1342,12 @@ export function OperationForm({
               (spec.advanced?.length ?? 0) > 0
                 ? h(
                     'details',
-                    null,
+                    {
+                      onToggle: (event: React.SyntheticEvent<HTMLDetailsElement>) => {
+                        if (workflow === 'evaluation' && event.currentTarget.open)
+                          onOptions?.('list_benchmark_leases', false, true)
+                      },
+                    },
                     h('summary', null, t('更多设置')),
                     h(
                       'div',
@@ -1408,7 +1474,49 @@ export function OperationForm({
             'section',
             { className: 'pt-task-card' },
             h('h3', null, t('固定请求')),
-            h(Facts, { value: status.review ?? status.spec ?? run?.configuration ?? status.input, t }),
+            ['upload', 'freeze', 'evaluation', 'deployment', 'stop'].includes(workflow)
+              ? h(
+                  Fragment,
+                  null,
+                  h(Info, {
+                    t,
+                    items: [
+                      ['所属项目', frozen?.projectName ?? frozen?.projectId ?? status.projectId],
+                      ['名称', frozen?.name],
+                      ['文件字节数', frozen?.size],
+                      ['数据格式', frozen?.format],
+                      ['评测数据版本', workflow === 'freeze' ? frozen?.datasetVersionId : undefined],
+                      ['服务名称', serviceName],
+                      ['服务 ID', reviewService],
+                      ['模型版本', status.modelVersionId ?? frozen?.modelVersionId],
+                      ['题集名称', bookName],
+                      ['题集版本', reviewBook],
+                      [
+                        '评测范围',
+                        workflow === 'evaluation'
+                          ? frozen?.caseLimit
+                            ? t('{count} 题', { count: frozen.caseLimit })
+                            : t('全量题集')
+                          : undefined,
+                      ],
+                      ['评分器', frozen?.scorer],
+                      [
+                        '资源规格',
+                        status.resourceProfile ??
+                          frozen?.resourceProfile ??
+                          (workflow === 'evaluation' && preferred
+                            ? t('默认规格') + ' · ' + preferred
+                            : undefined),
+                      ],
+                      ['GPU 卡数', frozen?.gpuCount],
+                      ['站点', frozen?.site],
+                      ['推理框架', typeof frozen?.framework === 'string' ? frozen.framework : undefined],
+                      ['保留时长（秒）', status.ttlSec ?? frozen?.ttlSec],
+                    ],
+                  }),
+                  h('details', null, h('summary', null, t('请求技术详情')), h(Facts, { value: frozen, t })),
+                )
+              : h(Facts, { value: frozen, t }),
           )
         : null,
       status?.observation
@@ -1434,7 +1542,8 @@ export function OperationForm({
             h('button', { type: 'button', className: 'pt-task-link', onClick: w.reconnect }, t('重试连接')),
           )
         : null,
-      (!review || trainingFlow) &&
+      !submitted &&
+        (!review || trainingFlow) &&
         !status?.reason &&
         !status?.lastError &&
         !submissionActive &&
@@ -1460,6 +1569,20 @@ export function OperationForm({
     h(
       'footer',
       null,
+      submitted
+        ? h(
+            'div',
+            { role: 'status', className: 'pt-submit-receipt' },
+            h('span', null, w.message || t('平台已受理，请查看任务进度；受理不代表完成。')),
+            w.assistSession
+              ? h(
+                  'a',
+                  { className: 'pt-task-link', href: conversationHref(w.assistSession) },
+                  t('打开跟踪会话'),
+                )
+              : null,
+          )
+        : null,
       missingRequirements.length && !submissionActive
         ? h(
             'button',
@@ -1475,39 +1598,43 @@ export function OperationForm({
           )
         : null,
       button('关闭', onClose),
-      run?.runId && onViewRun
-        ? button(
-            run.remoteId && ['deployment', 'evaluation', 'training'].includes(workflow)
-              ? '查看任务详情'
-              : '查看请求详情',
-            () => run.runId && onViewRun(run.runId),
-          )
-        : null,
-      evaluationFile && pendingUpload
-        ? button('刷新校验结果', () => void continueUpload(pendingUpload, true, pendingUpload.id), true)
-        : trainingFlow
-          ? h(
-              'div',
-              { className: 'pt-training-submit-actions' },
-              !['accepted', 'uncertain'].includes(w.trainingSubmission?.outcome ?? '')
+      submitted && status?.runId && onViewRun
+        ? button('查看任务详情', () => status.runId && onViewRun(status.runId), true)
+        : run?.runId && onViewRun
+          ? button(
+              run.remoteId && ['deployment', 'evaluation', 'training'].includes(workflow)
+                ? '查看任务详情'
+                : '查看请求详情',
+              () => run.runId && onViewRun(run.runId),
+            )
+          : null,
+      submitted
+        ? null
+        : evaluationFile && pendingUpload
+          ? button('刷新校验结果', () => void continueUpload(pendingUpload, true, pendingUpload.id), true)
+          : trainingFlow
+            ? h(
+                'div',
+                { className: 'pt-training-submit-actions' },
+                !['accepted', 'uncertain'].includes(w.trainingSubmission?.outcome ?? '')
+                  ? button(
+                      w.trainingSubmission?.recipeUnavailable ? '重试提交' : '提交训练',
+                      () => void w.submitTraining(),
+                      true,
+                      !canSubmitTraining,
+                    )
+                  : null,
+              )
+            : run?.phase === 'prepared' && task?.canExecute && completion
+              ? button('确认本次操作', () => void confirmPrepared(), true)
+              : !run
                 ? button(
-                    w.trainingSubmission?.recipeUnavailable ? '重试提交' : '提交训练',
-                    () => void w.submitTraining(),
+                    evaluationFile ? '创建评测题集' : spec.cta,
+                    () => void (evaluationFile ? createFromFile() : w.invoke(w.tool, w.args)),
                     true,
-                    !canSubmitTraining,
+                    !!evaluationBlocked || !!fileHint || !!formHint,
                   )
                 : null,
-            )
-          : run?.phase === 'prepared' && task?.canExecute && completion
-            ? button('确认本次操作', () => void confirmPrepared(), true)
-            : !run
-              ? button(
-                  evaluationFile ? '创建评测题集' : spec.cta,
-                  () => void (evaluationFile ? createFromFile() : w.invoke(w.tool, w.args)),
-                  true,
-                  !!evaluationBlocked || !!fileHint || !!formHint,
-                )
-              : null,
     ),
   )
 }

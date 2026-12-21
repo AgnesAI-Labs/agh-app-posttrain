@@ -200,12 +200,29 @@ function EvaluationEvidence({ ctx, leaseId }: { ctx: Context; leaseId?: string }
     </details>
   )
 }
+export function capacityItems(row: Row): [string, React.ReactNode][] {
+  type Resources = { cpu?: number; memoryGb?: number; gpu?: number }
+  const r = row as Row & { allocated?: Resources; available?: Resources }
+  const memory = (n?: number) => numeric(n) && n + ' ' + (r.memoryUnit || 'GiB')
+  return [
+    ['服务提供方', r.provider],
+    ['观测时间', time(r.observedAt)],
+    ['CPU 总量', r.cpuTotal],
+    ['已分配 CPU', r.allocated?.cpu],
+    ['可用 CPU', r.available?.cpu],
+    ['总内存', memory(r.memoryTotalGb)],
+    ['已分配内存', memory(r.allocated?.memoryGb)],
+    ['可用内存', memory(r.available?.memoryGb)],
+    ['GPU 总量', r.gpuTotal],
+    ['已分配 GPU', r.allocated?.gpu],
+    ['可用 GPU', r.available?.gpu],
+  ]
+}
 function EvaluationRead({ ctx, leaseId }: { ctx: Context; leaseId?: string }) {
   const state = usePage(ctx, leaseId ? 'read_lease' : 'read_capacity', leaseId ? { leaseId } : {})
-  type Resources = { cpu?: number; memoryGb?: number; gpu?: number }
-  const r = state.page as (Row & { allocated?: Resources; available?: Resources }) | undefined,
+  const r = state.page,
     { t } = ctx
-  const memory = (n?: number) => numeric(n) && n + ' ' + (r?.memoryUnit || 'GiB')
+
   return (
     <>
       <Feedback shape="cards" state={state} t={t} />
@@ -227,19 +244,7 @@ function EvaluationRead({ ctx, leaseId }: { ctx: Context; leaseId?: string }) {
                   ['租约释放时间', time(r.releasedAt)],
                   ['评测 ID', r.cloudJobId],
                 ]
-              : [
-                  ['服务提供方', r.provider],
-                  ['观测时间', time(r.observedAt)],
-                  ['CPU 总量', r.cpuTotal],
-                  ['已分配 CPU', r.allocated?.cpu],
-                  ['可用 CPU', r.available?.cpu],
-                  ['总内存', memory(r.memoryTotalGb)],
-                  ['已分配内存', memory(r.allocated?.memoryGb)],
-                  ['可用内存', memory(r.available?.memoryGb)],
-                  ['GPU 总量', r.gpuTotal],
-                  ['已分配 GPU', r.allocated?.gpu],
-                  ['可用 GPU', r.available?.gpu],
-                ]
+              : capacityItems(r)
           }
         />
       )}

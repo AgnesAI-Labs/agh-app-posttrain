@@ -121,8 +121,31 @@ function SwitchAccount({ ctx, close }: { ctx: ClientContext; close(): void }) {
   )
 }
 
+function headlineLine(text: string, gradient = false) {
+  const letters = Array.from(text)
+  return h(
+    'span',
+    { key: text, className: gradient ? 'pt-login-gradient' : undefined, 'aria-hidden': true },
+    ...letters.map((letter, i) => {
+      const progress = i / Math.max(1, letters.length - 1)
+      return h(
+        'span',
+        {
+          key: progress,
+          className: 'pt-login-glyph',
+          style: { '--pt-progress': progress } as React.CSSProperties,
+        },
+        letter,
+      )
+    }),
+  )
+}
+
 export function LoginPage({ ctx, status, refresh, failed }: LoginProps) {
   const t = useCopy(ctx)
+  const locale = ctx.locale.getSnapshot()
+  const firstLine = t('让模型能力，')
+  const secondLine = t('更进一步。')
   const stage = useRef<HTMLElement>(null)
   useEffect(() => {
     let visible = true
@@ -145,7 +168,7 @@ export function LoginPage({ ctx, status, refresh, failed }: LoginProps) {
   }, [])
   return h(
     'main',
-    { className: 'pt-login', ref: stage, lang: ctx.locale.getSnapshot() },
+    { className: 'pt-login', ref: stage, lang: locale },
     h(
       'header',
       { className: 'pt-login-brand' },
@@ -182,39 +205,50 @@ export function LoginPage({ ctx, status, refresh, failed }: LoginProps) {
         ),
         h(
           'h1',
-          null,
-          t('让模型能力，'),
+          { 'aria-label': [firstLine, secondLine].join(locale === 'zh-CN' ? '' : ' ') },
+          headlineLine(firstLine),
           h('br'),
-          h('span', { className: 'pt-login-gradient' }, t('更进一步。')),
-        ),
-        h(
-          'p',
-          { className: 'pt-login-story-copy' },
-          t('从数据准备到模型交付，'),
-          h('br'),
-          t('把每一次尝试，变成可见的进步。'),
+          headlineLine(secondLine, true),
         ),
         h(
           'div',
-          { className: 'pt-login-features' },
-          ...features.map((feature, i) =>
+          { className: 'pt-login-window' },
+          h(
+            'div',
+            { className: 'pt-login-details' },
+            h(
+              'p',
+              { className: 'pt-login-story-copy' },
+              t('从数据准备到模型交付，'),
+              h('br'),
+              t('把每一次尝试，变成可见的进步。'),
+            ),
             h(
               'div',
-              {
-                key: feature.title,
-                className: 'pt-login-feature',
-                style: { '--pt-order': i } as React.CSSProperties,
-              },
-              h('span', null, h(Icon, { name: feature.icon, size: 20 })),
-              h('div', null, h('strong', null, t(feature.title)), h('p', null, t(feature.detail))),
+              { className: 'pt-login-features' },
+              ...features.map((feature) =>
+                h(
+                  'div',
+                  { key: feature.title, className: 'pt-login-feature' },
+                  h('span', null, h(Icon, { name: feature.icon, size: 20 })),
+                  h('div', null, h('strong', null, t(feature.title)), h('p', null, t(feature.detail))),
+                ),
+              ),
             ),
+            h('p', { className: 'pt-login-story-note' }, t('按需开始，独立完成每一项任务。')),
           ),
         ),
-        h('p', { className: 'pt-login-story-note' }, t('按需开始，独立完成每一项任务。')),
       ),
       h(
         'section',
-        { className: 'pt-login-card', 'aria-labelledby': 'pt-login-title' },
+        {
+          className: 'pt-login-card',
+          'aria-labelledby': 'pt-login-title',
+          onFocus: (event: React.FocusEvent<HTMLElement>) => {
+            if (event.target.matches(':focus-visible'))
+              for (const animation of event.currentTarget.getAnimations()) animation.finish()
+          },
+        },
         h('div', { className: 'pt-login-card-icon' }, h(Icon, { name: 'key-round', size: 20 })),
         h('p', { className: 'pt-login-eyebrow' }, 'YOUR NEXT CHAPTER'),
         h('h2', { id: 'pt-login-title' }, t(failed && !status ? '正在连接后训练服务' : '登录后训练工作台')),

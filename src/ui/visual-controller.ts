@@ -1,3 +1,4 @@
+import { transientReads } from './lookup.js'
 import { ingestFile } from './file-ingest.js'
 import { required } from '../contracts/required.js'
 import { serviceReply, type DraftTask } from './view-data.js'
@@ -10,7 +11,7 @@ import {
   type SubmissionState,
   type SubmissionPhase,
 } from './training-submission.js'
-import { createReadPool } from './read-loading.js'
+import { shareReads } from './read-loading.js'
 import { canLaunchAssistance, handoffAcceptedTask, recoverAcceptedTask } from './assist.js'
 import { useLogin } from './login.js'
 import { operationMessage } from './operation-feedback.js'
@@ -62,8 +63,8 @@ export function useVisualWorkspace({
   const [agentAssist, setAgentAssist] = useState(false),
     assistRef = useRef(false)
   const [trainingSubmission, setTrainingSubmission] = useState<SubmissionState>(),
-    trainingAttempt = useRef<{ live: boolean; phase: SubmissionPhase; operationId?: string }>(),
-    recipeRead = useRef<string>()
+    trainingAttempt = useRef<{ live: boolean; phase: SubmissionPhase; operationId?: string }>()
+
   const trainingPhase = (phase: SubmissionPhase) => {
     if (trainingAttempt.current?.live) {
       trainingAttempt.current.phase = phase
@@ -231,7 +232,6 @@ export function useVisualWorkspace({
     initial: unknown,
     recovery?: Recovery,
     mode: 'submit' | 'background' | 'manual' = 'submit',
-    readOnly = false,
     stillCurrent = valid,
   ): Promise<Row> {
     const background = mode === 'background'
@@ -249,7 +249,6 @@ export function useVisualWorkspace({
         } else setNotice('操作处理中…')
       },
       onWait: (state) => {
-        if (readOnly) return
         if (state === 'approval-required') {
           form.current?.closest('dialog')?.close()
           setNativeApproval(true)
@@ -260,18 +259,9 @@ export function useVisualWorkspace({
       },
     })
     if (!stillCurrent()) throw Error('CONSOLE_WORKSPACE_CHANGED')
-    // Directory/observation reads cannot submit cloud work or create an Agent handoff.
-    // An unavailable read receipt belongs to the requesting section, never global write recovery.
-    if (readOnly) {
-      if (receipt?.state !== 'completed') throw Error('UI_READ_RECEIPT_UNAVAILABLE')
-      const output = unwrap(receipt)
-      if (output?.isError && output?.error) throw Error(output.error)
-      return output
-    }
     // A failed read leaves the last observed approval visible above the business drawer.
     // Restore the drawer only after a scoped receipt confirms that approval has ended.
-    if (receipt && !readOnly)
-      setNativeApproval(receipt.state === 'approval-required' && !approvalEnded(receipt))
+    if (receipt) setNativeApproval(receipt.state === 'approval-required' && !approvalEnded(receipt))
     const resolve = () => {
       if (recovery) retain(recovery, false)
     }
@@ -381,7 +371,7 @@ export function useVisualWorkspace({
       setSelected(taskId)
       edit.current = { ...edit.current, selected: taskId }
     }
-    if (name !== 'posttrain_project_read') noticeOwner.current = taskId
+    noticeOwner.current = taskId
     const requiresApproval =
       action === 'invoke' && catalog.some((item) => item.name === name && item.approval)
     const explicitlyReconciling = Boolean(
@@ -437,8 +427,6 @@ export function useVisualWorkspace({
       input: { ticketId: bound.ticketId },
       operationId: bound.operationId,
     }
-    if (action === 'invoke' && name === 'posttrain_project_read' && input.query === 'list_training_recipes')
-      recipeRead.current = operationId
     if (
       action === 'invoke' &&
       trainingAttempt.current?.live &&
@@ -460,14 +448,7 @@ export function useVisualWorkspace({
       operationId: request.operationId,
     })
     const localFileCheck = name === 'posttrain_upload_prepare' || name === 'posttrain_eval_prepare'
-    return await finish(
-      request,
-      initial,
-      recovery,
-      'submit',
-      name === 'posttrain_project_read',
-      localFileCheck ? guard : valid,
-    )
+    return await finish(request, initial, recovery, 'submit', localFileCheck ? guard : valid)
   }
   async function resume(recovery: Recovery, background = false) {
     if (busyRef.current || !valid() || resolved.current.has(recovery.operationId)) return
@@ -734,6 +715,12 @@ export function useVisualWorkspace({
     return true
   }
   async function invoke(name = tool, input = args) {
+    if (name === 'posttrain_project_read') {
+      const result: Row = {
+        structured: await readQuery(required(input.query, 'UI_INPUT_INVALID'), input.args ?? {}),
+      }
+      return result
+    }
     if (form.current?.querySelector(':invalid')) {
       setNotice('字段格式不正确，请先修正。')
       return
@@ -1262,7 +1249,7 @@ export function useVisualWorkspace({
     busyRef.current = true
     setBusy(true)
     try {
-      const read = createReadPool(readQuery, valid)
+      const read = shareReads(readQuery, valid)
       const results = await Promise.allSettled(
         queries.map((query) =>
           read(
@@ -1433,11 +1420,21 @@ export function useVisualWorkspace({
     setRevision(conflict.revision)
     setConflict(null)
   }
-  async function readQuery(query: string, input: Row = {}) {
-    const output = await command('invoke', 'posttrain_project_read', { query, args: input }, 0, {
-      taskId: crypto.randomUUID(),
-      revision: 0,
-    })
+  async function readQuery(query: string, input: Row = {}, target?: import('../task-target.js').TaskTarget) {
+    await awaitConnection()
+    if (!valid() || !loginEpoch) throw Error('CONSOLE_WORKSPACE_CHANGED')
+    if (!transientReads.includes(query)) throw Error('UI_INPUT_INVALID')
+    const output = unwrap(
+      await ctx.profile.services.query('posttrain.console.lookup', {
+        workspaceId,
+        loginEpoch,
+        query,
+        args: input,
+        ...(target ? { target } : {}),
+        sentAtMs: Date.now(),
+      }),
+    )
+    if (!valid()) throw Error('CONSOLE_WORKSPACE_CHANGED')
     const result = output.result ?? output
     if (result.isError) throw Error(result.structured?.code ?? 'QUERY_UNAVAILABLE')
     return (
@@ -1522,6 +1519,7 @@ export function useVisualWorkspace({
   const retrying = (id?: string) =>
     !!id && !!state?.pending?.some((row: Row) => row.operationId === id && row.retryingRecipe === true)
   return {
+    loginEpoch,
     clearNotice: () => {
       if (!busyRef.current) setNotice('')
     },
@@ -1531,7 +1529,6 @@ export function useVisualWorkspace({
     dismissDownload,
     messageTaskId,
     assistSession,
-    recipeReadRetrying: retrying(recipeRead.current),
     trainingSubmission: trainingSubmission?.active
       ? {
           ...trainingSubmission,

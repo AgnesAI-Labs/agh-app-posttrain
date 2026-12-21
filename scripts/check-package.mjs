@@ -96,6 +96,7 @@ assert.deepEqual(
         'posttrain.console.selectproject',
         'posttrain.console.read',
         'posttrain.console.catalog',
+        'posttrain.console.lookup',
         'posttrain.console.bind',
         'posttrain.console.ingest',
       ],

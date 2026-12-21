@@ -28,6 +28,7 @@ import { PhaseStream } from './phase-stream.js'
 import { WorkloadSnapshot } from './compute-panel.js'
 import { statusLabel, type Row } from './visual-model.js'
 import {
+  taskTimes,
   showProgress,
   activeStates,
   heartbeatActive,
@@ -53,6 +54,7 @@ export function TaskDetail({
   onAction,
   onRecordAction,
   busy,
+  checkingAccess,
   recordName,
   generation,
 }: Pick<Parameters<typeof TaskActions>[0], 'row' | 'onRefresh' | 'onAction'> &
@@ -69,6 +71,7 @@ export function TaskDetail({
     t: import('./messages.js').Copy
     onBack: () => void
     busy: boolean
+    checkingAccess?: boolean
     recordName: (row: Row) => string
     generation: number
   }) {
@@ -83,6 +86,7 @@ export function TaskDetail({
     [reload, setReload] = useState(0)
   const {
     probe,
+    overviewReady,
     pendingDetail,
     extra,
     failed,
@@ -96,6 +100,7 @@ export function TaskDetail({
     stale,
     reason,
     trainer,
+    trainerSamples,
     terminal,
     gpuState,
     refreshGpu,
@@ -115,7 +120,10 @@ export function TaskDetail({
     stepSeconds,
     metricFilter,
   })
+  const resultVersion =
+    detail.result?.versionId ?? detail.result?.platform?.model_version_id ?? trainingOutputId(row)
   const deliveryWaiting =
+    !resultVersion &&
     reason?.code === 'model_registration_unconfirmed' &&
     reason.category === 'waiting' &&
     reason.retryAction === 'poll' &&
@@ -285,11 +293,17 @@ export function TaskDetail({
   const summary =
       observation.summaryMetrics ?? (terminal && Number.isFinite(row.score) ? { score: row.score } : {}),
     partial = terminal && Object.keys(summary).length ? undefined : observation.partialMetrics,
-    lifetime = deploymentLifetime(observation),
-    resultVersion =
-      detail.result?.versionId ?? detail.result?.platform?.model_version_id ?? trainingOutputId(row)
+    lifetime = deploymentLifetime(observation)
+  const times = taskTimes(row, observation, phase)
+  const endAt = times.finish ?? times.release ?? times.observed
+  const syncedAt = detail.receivedAt ?? (row.local ? row.observedAt : undefined)
+  const history = terminal && (row.operation === 'deployment' || row.operation === 'evaluation')
   const waitForOverview = tab === 'overview' || (tab === 'monitor' && row.kind === 'training')
-  const detailRoot = useDetailAssembly(tab, failed || (waitForOverview ? !pendingDetail : !!extra), entry)
+  const detailRoot = useDetailAssembly(
+    tab,
+    failed || (waitForOverview ? !pendingDetail || (tab === 'overview' && overviewReady) : !!extra),
+    entry,
+  )
   return h(
     'section',
     { ref: detailRoot, className: workload ? 'pt-task-detail ptx-compact' : 'pt-task-detail' },
@@ -305,7 +319,20 @@ export function TaskDetail({
       h(
         'div',
         null,
-        h('h2', null, recordName(row)),
+        h(
+          'h2',
+          null,
+          recordName(
+            row.operation === 'evaluation'
+              ? {
+                  ...row,
+                  benchmarkName: row.benchmarkName ?? observation.benchmarkName,
+                  benchmarkVersionId: config.benchmarkVersionId,
+                  modelVersionId: config.modelVersionId,
+                }
+              : row,
+          ),
+        ),
         h(
           'p',
           null,
@@ -323,18 +350,32 @@ export function TaskDetail({
             { className: `pt-task-status is-${phase}` },
             t(deliveryWaiting ? '等待模型登记' : statusLabel(phase)),
           ),
-          h(
-            'span',
-            null,
-            lastAt ? new Date(lastAt).toLocaleString(ctx.locale.getSnapshot()) : t('尚未取得观测'),
-          ),
+          history
+            ? endAt
+              ? h(
+                  'span',
+                  null,
+                  t(times.finish ? '结束时间' : times.release ? '资源释放时间' : '终态观测时间'),
+                  ' ',
+                  new Date(endAt).toLocaleString(locale),
+                )
+              : null
+            : h('span', null, lastAt ? new Date(lastAt).toLocaleString(locale) : t('尚未取得观测')),
+          history && syncedAt
+            ? h('span', null, t('同步时间'), ' ', new Date(syncedAt).toLocaleString(locale))
+            : null,
         ),
       ),
       h(TaskActions, {
         row,
         detail,
         observation,
-        phase,
+        phase:
+          (pendingDetail || failed) &&
+          row.remoteId &&
+          (row.operation === 'evaluation' || row.operation === 'deployment')
+            ? 'checking'
+            : phase,
         resultVersion,
         deliveryWaiting,
         button,
@@ -392,6 +433,7 @@ export function TaskDetail({
       phase !== 'prepared' &&
       phase !== 'invalid' &&
       !(row.operation === 'evaluation' && terminal) &&
+      !(row.operation === 'deployment' && pendingDetail && progress.percent === null) &&
       showProgress(phase, terminal, progress)
       ? h(PhaseStream, {
           active: !terminal && heartbeatActive(phase, progress.phase) && !stale && !!lastAt,
@@ -438,6 +480,12 @@ export function TaskDetail({
           duration(lifetime.remaining, t),
         )
       : null,
+    !failed &&
+      (checkingAccess ||
+        (pendingDetail && overviewReady && evidence?.receivedAt && tab === 'overview') ||
+        (tab !== 'monitor' && extra?.refreshing))
+      ? h(Loading, { t, label: t('正在刷新，保留上次结果。') })
+      : null,
     tab !== 'overview' && extra?.unavailable
       ? h(
           'p',
@@ -461,7 +509,11 @@ export function TaskDetail({
           row.kind === 'model' && row.id && row.projectId
             ? h(ModelResult, { projectId: row.projectId, modelVersionId: row.id, query: readQuery, t })
             : null,
-          pendingDetail && !failed && (workload || !evidence)
+          pendingDetail &&
+            !failed &&
+            (row.remoteId && ['deployment', 'evaluation'].includes(row.operation ?? '')
+              ? !overviewReady
+              : !evidence?.receivedAt && (workload || !evidence))
             ? h(Loading, { t, shape: 'detail', label: t('正在读取任务详情…') })
             : row.kind === 'training'
               ? h(Stats, {
@@ -485,7 +537,16 @@ export function TaskDetail({
                   ],
                 })
               : row.operation === 'deployment'
-                ? h(ServiceOverview, { data: observation, config, t, locale, phase, probe })
+                ? h(ServiceOverview, {
+                    data: observation,
+                    preparation: progress.preparation,
+                    config,
+                    t,
+                    locale,
+                    phase,
+                    probe,
+                    times,
+                  })
                 : row.operation === 'evaluation'
                   ? phase === 'prepared'
                     ? h('p', null, t('待确认，尚未提交。'))
@@ -515,6 +576,38 @@ export function TaskDetail({
                         ),
                       )
                     : null,
+          row.operation === 'evaluation' && terminal && row.remoteId
+            ? h(
+                'div',
+                { className: 'pt-task-actions' },
+                button('查看未通过的题目', () => {
+                  clearExtra()
+                  setOffset(0)
+                  setCaseFilter('fail')
+                  setTab('cases')
+                }),
+              )
+            : null,
+          row.stopHistory?.length
+            ? h(
+                'details',
+                null,
+                h('summary', null, t('停止服务请求')),
+                ...row.stopHistory.map((stop) =>
+                  h(
+                    'p',
+                    { key: stop.runId },
+                    [
+                      t(statusLabel(stop.phase ?? '')),
+                      stop.updatedAt && new Date(stop.updatedAt).toLocaleString(locale),
+                      stop.runId,
+                    ]
+                      .filter(Boolean)
+                      .join(' · '),
+                  ),
+                ),
+              )
+            : null,
           row.kind === 'training' && resultVersion
             ? h(
                 'section',
@@ -627,8 +720,15 @@ export function TaskDetail({
                         field(k, typeof v === 'boolean' ? t(v ? '是' : '否') : v),
                       ),
                       detail.caseCount != null ? field('题数', detail.caseCount) : null,
-                      detail.artifactsState ? field('产物状态', detail.artifactsState) : null,
-                      detail.result?.versionId ? field('模型版本', detail.result.versionId) : null,
+                      detail.artifactsState
+                        ? field(
+                            '产物状态',
+                            resultVersion && detail.artifactsState === 'pending'
+                              ? 'ready'
+                              : detail.artifactsState,
+                          )
+                        : null,
+                      resultVersion ? field('模型版本', resultVersion) : null,
                       detail.resourceClosure ? field('资源收尾', detail.resourceClosure) : null,
                     ),
                   ),
@@ -672,11 +772,22 @@ export function TaskDetail({
                 }),
               ),
           detail.lastError
-            ? h('p', { role: 'status', className: 'pt-task-notice is-warning' }, detail.lastError)
+            ? h(
+                'p',
+                { role: 'status', className: 'pt-task-notice is-warning' },
+                [
+                  t('本地任务记录更新失败'),
+                  detail.observedAt && new Date(detail.observedAt).toLocaleString(locale),
+                  detail.lastError,
+                ]
+                  .filter(Boolean)
+                  .join(' · '),
+              )
             : null,
         )
       : tab === 'monitor'
         ? h(TaskMonitor, {
+            trainerSamples,
             row,
             observation,
             extra,

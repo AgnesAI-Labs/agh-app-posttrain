@@ -60,6 +60,22 @@ export function cloudResult(record: CloudRecord, workbench?: boolean) {
     operation: record.input.operation,
     phase: record.phase,
     review: record.input,
+    ...(!record.request || record.phase !== 'prepared'
+      ? {}
+      : record.input.operation === 'evaluation'
+        ? {
+            deploymentId: (record.request.body?.target as { deploymentId?: string })?.deploymentId,
+            benchmarkVersionId: record.request.body?.benchmarkVersionId,
+            resourceProfile: record.request.body?.resourceProfile,
+          }
+        : record.input.operation === 'stop-deployment'
+          ? {
+              deploymentId: record.request.path.split('/').at(-1),
+              serviceName: record.serviceName,
+            }
+          : record.input.operation === 'deployment'
+            ? { resourceProfile: record.request.body?.resource_profile, ttlSec: record.request.body?.ttl_sec }
+            : {}),
     projectId: record.input.projectId ?? null,
     modelVersionId: record.modelVersionId ?? null,
     remoteId: record.remoteId,

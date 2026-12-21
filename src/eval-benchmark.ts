@@ -2,6 +2,7 @@ import { required } from './contracts/required.js'
 import type { OperationContext as ToolContext } from './operations/context.js'
 import { randomUUID } from 'node:crypto'
 import { resolve } from 'node:path'
+import { benchmarkDirectory } from './operations/files.js'
 import { defineOperation as defineTool } from './operations/context.js'
 import { Type } from '@sinclair/typebox'
 import { source } from './training/tools.js'
@@ -217,12 +218,7 @@ export function evalBenchmarkTools(present: PresentWorkbench) {
             return show(context, existing)
           }
           const id = randomUUID()
-          const directory = resolve(
-            context.session?.workspaceRoot ?? `/posttrain-console/${sha(keyFor(context))}`,
-            'tmp/posttrain-eval',
-            sha(keyFor(context)).slice(0, 24),
-            id,
-          )
+          const directory = resolve(benchmarkDirectory(context), sha(keyFor(context)).slice(0, 24), id)
           const snapshotDigest = sha(`${canonical(manifest)}\n---\n${cases}\n---\n`)
           const now = new Date().toISOString()
           const record: EvalBenchmarkRecord = {

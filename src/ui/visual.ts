@@ -51,6 +51,7 @@ export function Field({
   loading = false,
   t,
   emptyLabel,
+  defaultLabel,
   modelSource = 'all',
   required = false,
   labelOverride,
@@ -65,6 +66,7 @@ export function Field({
   loading?: boolean
   t: import('./messages.js').Copy
   emptyLabel?: string
+  defaultLabel?: string
   modelSource?: 'base' | 'project' | 'all'
   required?: boolean
   labelOverride?: string
@@ -128,11 +130,13 @@ export function Field({
         { value: '' },
         loading
           ? t('正在读取项目资源…')
-          : options.length || choices.length
-            ? t('请选择')
-            : name === 'projectId'
-              ? t('请先刷新项目')
-              : t(emptyLabel ?? '暂无可选项，请刷新或先准备资产'),
+          : name === 'deploymentId' && options.length && options.every((o) => o.disabled)
+            ? t('当前页没有可选服务')
+            : options.length || choices.length
+              ? (defaultLabel ?? t('请选择'))
+              : name === 'projectId'
+                ? t('请先刷新项目')
+                : t(emptyLabel ?? '暂无可选项，请刷新或先准备资产'),
       ),
       ...(value && !choices.some((o: Row) => String(o.value) === String(value))
         ? [h('option', { key: 'saved', value }, t('已选 · {value}', { value: String(value).slice(0, 12) }))]

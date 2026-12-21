@@ -1,3 +1,4 @@
+import { formLookups } from './lookup.js'
 import type { Area } from './visual-model.js'
 const queries: Record<Area, string[]> = {
   compute: [],
@@ -25,19 +26,12 @@ export const directorySources = (area: Area, kind: string) =>
         : true,
   )
 export const prerequisites: Record<string, string[]> = {
-  training: [
-    'list_training_resources',
-    'list_training_recipes',
-    'read_training_inputs',
-    'list_datasets',
-    'list_base_models',
-    'list_project_models',
-  ],
+  training: formLookups.training.sources,
   upload: [],
   benchmark: [],
   freeze: ['list_benchmark_catalog', 'list_datasets'],
-  deployment: ['list_project_models', 'list_base_models', 'read_serving_profiles', 'read_capacity'],
-  evaluation: ['list_benchmark_resource_profiles', 'list_benchmark_leases'],
+  deployment: formLookups.deployment.sources,
+  evaluation: formLookups.evaluation.sources,
   import: ['list_model_import_sources'],
   download: [],
   resources: ['read_capacity', 'list_benchmark_resource_profiles'],

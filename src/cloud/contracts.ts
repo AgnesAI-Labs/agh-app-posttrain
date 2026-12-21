@@ -184,6 +184,7 @@ export interface CloudRecord {
   localBenchmarkSnapshotDigest?: string
   benchmarkImportId?: string
   modelVersionId?: string
+  serviceName?: string
   nativeJobId?: string
   file?: { path: string; name: string; size: number; sha256: string }
   cancellation?: 'dispatching' | 'requested' | 'unknown' | 'confirmed'
@@ -240,6 +241,7 @@ export const states: Record<string, string> = {
   cancelled: '已取消',
   canceled: '已取消',
   deleting: '正在停止',
+  stopped: '服务已停止',
   deleted: '服务已停止',
   expired: '已到期',
   blocked: '等待条件就绪',
@@ -253,6 +255,7 @@ export const done = (phase: string) =>
     'cancelled',
     'canceled',
     'deleted',
+    'stopped',
     'expired',
     'released',
     'retired',
@@ -306,6 +309,9 @@ export function projection(value: unknown): Record<string, unknown> {
     'traceId',
     'terminal',
     'pollAfterSeconds',
+    'createdAt',
+    'finishedAt',
+    'benchmarkName',
     'lastSuccessfulObservationAt',
     'resourceReleasedAt',
     'maxCompletionTokens',

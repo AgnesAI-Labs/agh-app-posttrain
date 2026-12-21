@@ -4,11 +4,12 @@ import { serviceMetrics } from './observation-board.js'
 import { archivePending } from '../contracts/benchmark-import.js'
 import { monitorTrainingGpu, type GpuBudget, type GpuSnapshot } from './training-gpu-state.js'
 import { mergeTrainingObservation, trainingStreamKey } from '../training/live-observation.js'
-import { useEffect, useRef, useState } from 'react'
+import { createTaskReads } from './task-reads.js'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import type { ClientContext } from '@agnes/web-client'
 import { pollDelay, pendingEvidence } from '../contracts/evidence.js'
 import type { Row } from './visual-model.js'
-import { activeStates, observedProgress } from './task-center-model.js'
+import { activeStates, observedProgress, workloadPhase, taskTimes } from './task-center-model.js'
 import { unwrap } from './view-data.js'
 type ObservationOptions = {
   ctx: ClientContext
@@ -41,8 +42,16 @@ export function useTaskObservation({
   stepSeconds,
   metricFilter,
 }: ObservationOptions) {
+  const [trainerRead, setTrainerRead] = useState<{
+    scope: object
+    round: string
+    attempt: string
+    count: number | '尚未上报' | '读取失败'
+  }>()
   const [probe, setProbe] = useState<Row>()
   const [pendingDetail, setPendingDetail] = useState(true)
+  const [overviewReady, setOverviewReady] = useState(false)
+  const localDetail = useRef<{ scope: object; data: Row }>()
   const [evidence, setEvidence] = useState<Row>(),
     [extra, setExtra] = useState<Row>(),
     [failed, setFailed] = useState(false)
@@ -54,6 +63,7 @@ export function useTaskObservation({
     [gpuReload, setGpuReload] = useState(0)
   // Parent renders can rebuild the display row. Restart only when the read target or input changes.
   const snapshotRow = useLatestEvent(() => row)
+  const snapshotDetail = useLatestEvent(() => evidence)
   const scope = useReadScope(
     JSON.stringify([
       workspaceId,
@@ -75,15 +85,36 @@ export function useTaskObservation({
       row.model_name,
     ]),
   )
+  const taskRead = useMemo(() => createTaskReads(read, () => scope.active), [read, scope])
   useEffect(() => {
     const row = snapshotRow()
+    if (row.remoteId && (row.operation === 'evaluation' || row.operation === 'deployment'))
+      setPendingDetail(true)
     let live = true,
       timer: ReturnType<typeof setTimeout>,
       logsPending = false,
       trainingPolling = false
     const trainingTimers = new Set<ReturnType<typeof setTimeout>>()
+    // Coalesce adjacent first paints, but don't let a slow secondary source hide valid data.
+    const arrived = new Set<string>()
+    let preview: ReturnType<typeof setTimeout> | undefined
+    const present = () => {
+      if (!live || !scope.active) return
+      setOverviewReady(true)
+      setPendingDetail(arrived.size < 2)
+    }
+    const settleOverview = (source: string) => {
+      if (tab !== 'overview' || !['aggregate', 'detail'].includes(source)) return
+      arrived.add(source)
+      if (arrived.size === 2) {
+        clearTimeout(preview)
+        present()
+      } else if (!preview) preview = setTimeout(present, 400)
+    }
+    const pageKey = JSON.stringify([tab, offset, round, attempt])
     setExtra((prev) =>
-      tab === 'monitor' && row.operation === 'deployment' && (prev?.series || prev?.devices)
+      (tab === 'monitor' && row.operation === 'deployment' && (prev?.series || prev?.devices)) ||
+      (prev?.pageKey === pageKey && prev.items)
         ? { ...prev, unavailable: false, refreshing: true }
         : undefined,
     )
@@ -163,6 +194,13 @@ export function useTaskObservation({
             },
             key = trainingStreamKey(incoming)
           const observation = mergeTrainingObservation(history.current.get(key) ?? retained, incoming)
+          if (source === 'trainer') {
+            // The merged chart also includes aggregate Loss points, which are not Trainer samples.
+            const summary = attempt
+              ? value.attempts?.find((item) => item.attempt_id === attempt)?.trainer_summary
+              : value.trainer_summary
+            setTrainerRead({ scope, round, attempt, count: summary?.trend?.length ?? '尚未上报' })
+          }
           lastObservation.current = observation
           history.current.set(key, observation)
           if (history.current.size > 8)
@@ -178,6 +216,7 @@ export function useTaskObservation({
           enrichLogs({ id, projectId, key, round: incoming.round_id ?? round })
         } catch {
           if (live && scope.active) {
+            if (source === 'trainer') setTrainerRead({ scope, round, attempt, count: '读取失败' })
             failures.add(source)
             setFailed(failures.size === 2)
           }
@@ -210,7 +249,7 @@ export function useTaskObservation({
           return
         }
         try {
-          const value = await read(
+          const { value, receivedAt } = await taskRead(
             source === 'aggregate' ? 'read_workload_observation' : 'read_evaluation',
             source === 'aggregate'
               ? { projectId, kind: 'evaluation', workloadId: id }
@@ -220,19 +259,32 @@ export function useTaskObservation({
           if (source === 'aggregate') aggregate = value
           else detail = value
           failures.delete(source)
+          const previous = snapshotDetail()?.observation
           const observation = {
             ...initial.observation,
+            ...previous,
             ...detail,
-            aggregate,
+            aggregate: aggregate ?? previous?.aggregate ?? initial.observation?.aggregate,
             evaluationState: ['completed', 'failed', 'cancelled', 'canceled'].includes(detail?.state ?? '')
               ? detail?.state
               : aggregate?.terminal
                 ? aggregate.state
                 : (detail?.state ?? aggregate?.state),
-            evaluationObservedAt: value.observedAt ?? new Date().toISOString(),
+            evaluationObservedAt: value.observedAt ?? previous?.evaluationObservedAt,
           }
-          setPendingDetail(false)
-          setEvidence({ ...initial, observation, receivedAt: new Date().toISOString() })
+          setEvidence({
+            ...initial,
+            lastError: undefined,
+            phase: workloadPhase(
+              'evaluation',
+              observation.evaluationState,
+              snapshotDetail()?.phase,
+              initial.phase,
+              row.phase,
+            ),
+            observation,
+            receivedAt,
+          })
           setFailed(false)
         } catch {
           if (live && scope.active) {
@@ -241,6 +293,8 @@ export function useTaskObservation({
           }
         } finally {
           if (live && scope.active) {
+            if (detail || aggregate) settleOverview(source)
+            else arrived.add(source)
             const terminal =
               aggregate?.terminal === true ||
               (detail && ['completed', 'failed', 'cancelled', 'canceled'].includes(detail.state ?? ''))
@@ -269,12 +323,19 @@ export function useTaskObservation({
       trainingPolling = true
       let aggregate: Row | undefined, detail: Row | undefined
       const failures = new Set<string>()
+      const current = snapshotDetail() ?? initial
+      const initialTimes = taskTimes(
+        row,
+        current.observation ?? {},
+        workloadPhase(kind, current.phase, row.phase) ?? '',
+      )
+      let anchor = initialTimes.finish ?? initialTimes.release ?? initialTimes.observed
+      let metricsRevision = 0
       const sources = [
         'aggregate',
         ...(tab === 'overview' ? ['detail'] : []),
         ...(tab === 'logs' ? ['logs'] : []),
         ...(tab === 'monitor' && kind === 'deployment' ? ['metrics'] : []),
-        ...(kind === 'evaluation' ? ['native'] : []),
         ...(tab === 'cases' ? ['cases'] : []),
       ]
       const poll = async (source: string) => {
@@ -290,6 +351,7 @@ export function useTaskObservation({
           schedule(2000)
           return
         }
+        const revision = metricsRevision
         try {
           const query =
             source === 'aggregate'
@@ -304,11 +366,11 @@ export function useTaskObservation({
                     : 'read_deployment_logs'
                   : source === 'metrics'
                     ? 'read_deployment_metrics'
-                    : source === 'native'
-                      ? 'read_evaluation_observations'
-                      : 'read_evaluation_cases'
+                    : 'read_evaluation_cases'
           const target = kind === 'evaluation' ? { cloudJobId: id } : { deploymentId: id },
-            now = new Date()
+            now = new Date(
+              source === 'metrics' && anchor ? Math.min(Date.now(), Date.parse(anchor)) : Date.now(),
+            )
           const args = {
             projectId,
             ...(source === 'aggregate' ? { kind, workloadId: id } : target),
@@ -322,37 +384,84 @@ export function useTaskObservation({
                 }
               : {}),
           }
-          const value = await read(query, args)
-          if (!(live && scope.active)) return
+          const { value, receivedAt } = await taskRead(query, args)
+          if (!(live && scope.active) || (source === 'metrics' && revision !== metricsRevision)) return
           failures.delete(source)
-          if (source === 'aggregate') aggregate = value
+          if (source === 'aggregate') {
+            aggregate = value
+            if (tab === 'monitor' && kind === 'deployment') {
+              const times = taskTimes(row, { aggregate }, aggregate.state ?? '')
+              const end =
+                times.finish ??
+                initialTimes.finish ??
+                times.release ??
+                initialTimes.release ??
+                anchor ??
+                times.observed
+              if (end && end !== anchor) {
+                anchor = end
+                metricsRevision++
+                void poll('metrics')
+              }
+            }
+          }
           if (source === 'detail') detail = value
-          if (source === 'detail' || source === 'aggregate') setPendingDetail(false)
+          if (tab !== 'overview' && source === 'aggregate') setPendingDetail(false)
           if (source === 'metrics') setProbe(value.readinessProbe)
-          if (['logs', 'metrics', 'cases'].includes(source)) setExtra(value)
+          if (['logs', 'metrics', 'cases'].includes(source))
+            setExtra(
+              source === 'metrics'
+                ? { ...value, rangeEnd: anchor ? args.to : undefined }
+                : { ...value, pageKey },
+            )
           else
             setEvidence((previous) => ({
               ...initial,
               ...previous,
+              ...(source === 'detail' || source === 'aggregate' ? { lastError: undefined } : {}),
+              phase: workloadPhase(
+                initial.operation,
+                aggregate?.state,
+                detail?.state,
+                previous?.phase,
+                initial.phase,
+                row.phase,
+              ),
               observation: {
                 ...initial.observation,
                 ...previous?.observation,
                 ...(source === 'aggregate' ? { aggregate } : value),
+                ...(kind === 'deployment' &&
+                source === 'aggregate' &&
+                !Number.isFinite(aggregate?.progress?.percent) &&
+                aggregate?.progress?.completed == null &&
+                previous?.observation?.aggregate?.progress
+                  ? { aggregate: { ...aggregate, progress: previous.observation.aggregate.progress } }
+                  : {}),
               },
-              receivedAt: new Date().toISOString(),
+              receivedAt,
             }))
           setFailed(failures.has('aggregate') && (tab !== 'overview' || failures.has('detail')))
         } catch {
-          if (live && scope.active) {
+          if (live && scope.active && (source !== 'metrics' || revision === metricsRevision)) {
             failures.add(source)
             if (['logs', 'metrics', 'cases'].includes(source))
               setExtra((previous) => ({ ...previous, refreshing: false, unavailable: true }))
             else setFailed(failures.has('aggregate') && (tab !== 'overview' || failures.has('detail')))
           }
         } finally {
-          if (live && scope.active) {
-            const phase = aggregate?.state ?? detail?.state ?? initial.phase
+          if (live && scope.active && (source !== 'metrics' || revision === metricsRevision)) {
+            if (detail || aggregate) settleOverview(source)
+            else arrived.add(source)
+            const phase = workloadPhase(
+              initial.operation,
+              aggregate?.state,
+              detail?.state,
+              initial.phase,
+              row.phase,
+            )
             if (
+              phase === 'deleting' ||
               (activeStates.has(phase ?? '') && aggregate?.terminal !== true) ||
               pendingEvidence(aggregate) ||
               pendingEvidence(detail)
@@ -361,7 +470,11 @@ export function useTaskObservation({
           }
         }
       }
-      for (const source of sources) void poll(source)
+      // A short grace period drops superseded tabs before they enter the Host queue.
+      for (const source of sources) {
+        if (tab === 'overview' || source === 'aggregate') void poll(source)
+        else timer = setTimeout(() => void poll(source), 80)
+      }
     }
     const load = async () => {
       if (!(live && scope.active)) return
@@ -372,11 +485,21 @@ export function useTaskObservation({
       let data: Row | undefined
       try {
         if (row.local) {
-          const raw = unwrap(
-            await ctx.profile.services.query('posttrain.console.read', { workspaceId, runId: row.runId }),
-          )
-          data = raw.controls?.detail
-          if (!data) throw Error('RECORD_UNAVAILABLE')
+          const cloud = !!row.remoteId && (row.operation === 'deployment' || row.operation === 'evaluation')
+          if (cloud && row.localSnapshot) data = row.localSnapshot
+          else if (cloud && localDetail.current?.scope === scope) data = localDetail.current.data
+          else {
+            const raw = unwrap(
+              await ctx.profile.services.query('posttrain.console.read', {
+                workspaceId,
+                runId: row.runId,
+                ...(cloud ? { cloudDetailOnly: true } : {}),
+              }),
+            )
+            data = raw.controls?.detail
+            if (!data) throw Error('RECORD_UNAVAILABLE')
+            if (cloud && live && scope.active) localDetail.current = { scope, data }
+          }
         } else
           data = {
             ...row,
@@ -455,11 +578,14 @@ export function useTaskObservation({
     return () => {
       live = false
       clearTimeout(timer)
+      clearTimeout(preview)
       for (const handle of trainingTimers) clearTimeout(handle)
     }
   }, [
     scope,
     snapshotRow,
+    snapshotDetail,
+    taskRead,
     read,
     ctx,
     workspaceId,
@@ -474,11 +600,21 @@ export function useTaskObservation({
   const detail = evidence ?? row,
     observation = detail.observation ?? {},
     aggregate = observation.aggregate ?? {},
-    progress = observedProgress(detail),
+    progress = observedProgress(
+      row.operation === 'deployment' && !detail.progress ? { ...detail, progress: row.progress } : detail,
+    ),
     phase =
       row.phase === 'invalid'
         ? 'invalid'
-        : (observation.evaluationState ?? aggregate.state ?? detail.phase ?? ''),
+        : row.operation === 'deployment' || row.operation === 'evaluation'
+          ? (workloadPhase(
+              row.operation,
+              observation.evaluationState,
+              aggregate.state,
+              detail.phase,
+              row.phase,
+            ) ?? '')
+          : (aggregate.state ?? detail.phase ?? ''),
     lastAt =
       row.kind === 'dataset' || row.kind === 'model' || row.kind === 'benchmark'
         ? (row.createdAt ?? row.updatedAt)
@@ -545,8 +681,14 @@ export function useTaskObservation({
     if (entry) entry.budget = { reads: 0 }
     setGpuReload((n) => n + 1)
   }
+  const trainerSamples =
+    trainerRead?.scope === scope && trainerRead.round === round && trainerRead.attempt === attempt
+      ? trainerRead.count
+      : '正在读取…'
   return {
+    trainerSamples,
     probe,
+    overviewReady,
     pendingDetail,
     extra,
     failed,

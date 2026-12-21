@@ -15,6 +15,7 @@ export type ModelGroup = {
   loading?: boolean
   unavailable?: boolean
   hasMore?: boolean
+  onVisit?(): void
   onRefresh?(): void
   onMore?(): void
 }
@@ -82,7 +83,14 @@ export function ModelPicker({
     onChange(option.value)
     close(true)
   }
+  const visited = useRef(new Set<string>())
+  const visit = (source?: ModelGroup) => {
+    if (!source || visited.current.has(source.id)) return
+    visited.current.add(source.id)
+    source.onVisit?.()
+  }
   const switchGroup = (next: string, focus = false) => {
+    visit(groups.find((g) => g.id === next))
     setGroupId(next)
     setSearch('')
     setActive(0)
@@ -124,6 +132,7 @@ export function ModelPicker({
       groups.find((g) => g.id === selectionGroup && g.options.some((o) => o.value === value)) ??
       groups.find((g) => g.options.some((o) => o.value === value))
     if (selectedGroup) setGroupId(selectedGroup.id)
+    visit(selectedGroup ?? group)
     setSearch('')
     setActive(0)
     setOpen(true)
@@ -353,8 +362,9 @@ export function ModelPicker({
                   {
                     type: 'button',
                     className: 'pt-task-link',
-                    disabled: disabled || group.loading,
-                    onClick: group.onRefresh,
+                    disabled,
+                    'aria-disabled': !!group.loading,
+                    onClick: group.loading ? undefined : group.onRefresh,
                   },
                   t('刷新选项'),
                 ),

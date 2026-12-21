@@ -1,5 +1,8 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
+import { mcpRoutes } from '../src/adapters/mcp-routes.ts'
+import { mcpArguments } from '../src/adapters/public-mcp.ts'
+import { workbenchRest } from '../src/adapters/workbench-rest.ts'
 import { PUBLIC_API } from '../src/providers.ts'
 import { projectReadTool } from '../src/project-tools.ts'
 import { invoke } from '../src/queries/project.ts'
@@ -52,6 +55,9 @@ function setup(options = {}) {
     calls = [],
     closed = []
   const connect = (token, signal) => ({
+    rest(path) {
+      return this.api(path)
+    },
     async api(path) {
       calls.push({ token, path, signal })
       signal.throwIfAborted()
@@ -372,6 +378,9 @@ test('switch retires workers, stale writes and watches, then restores only the v
       },
     },
     (token) => ({
+      rest(path) {
+        return this.api(path)
+      },
       async api(path) {
         calls.push([token, path])
         return { subject: token[0].repeat(64) }
@@ -942,4 +951,123 @@ test('one training report resolves a unique project, keeps measured charts and i
   ]) {
     assert.equal((await report(args)).structured.code, 'INVALID_ARGUMENTS')
   }
+})
+
+test('REST and MCP resolve each supported operation, query and replay key identically', async () => {
+  let wire
+  const rest = workbenchRest('synthetic', async (url, init) => {
+    wire = { url, ...init }
+    return json({ ok: true })
+  })
+  for (const row of mcpRoutes) {
+    const path = row.path.replace(/\{\w+\}/g, 'example')
+    const init = { method: row.method, ...(row.key ? { key: 'retry-123' } : {}) }
+    const { name, args } = await mcpArguments(path, init)
+    await rest(path, init)
+    assert.equal(name, 'agh.' + row.operation)
+    assert.equal(wire.url, PUBLIC_API.baseUrl + path)
+    assert.equal(wire.method, row.method)
+    assert.equal(wire.headers.get('Authorization'), 'Bearer synthetic')
+    assert.equal(wire.headers.get('Idempotency-Key'), args.idempotencyKey ?? null)
+    assert.equal(wire.redirect, 'error')
+  }
+  const path = '/v1/projects/alpha/datasets'
+  await rest(path + '?page=3')
+  assert.equal(wire.url, PUBLIC_API.baseUrl + path + '?page=3')
+  assert.deepEqual((await mcpArguments(path + '?page=3')).args, {
+    path: { projectId: 'alpha' },
+    query: { page: 3 },
+  })
+  const form = new FormData()
+  form.append('file', new Blob(['{}']), 'tiny.jsonl')
+  await rest(path, { method: 'POST', form })
+  assert.equal(wire.body, form)
+  assert.equal(wire.headers.has('Content-Type'), false)
+  const blocked = workbenchRest('synthetic', async () => {
+    throw Error('unexpected transport')
+  })
+  for (const invalid of [
+    path + '?page=1&page=2',
+    path + '?constructor=1',
+    '/v1/projects/./datasets',
+    'https://example.org/v1/projects',
+  ]) {
+    await assert.rejects(
+      blocked(invalid),
+      (e) =>
+        e.code === 'INVALID_ROUTE' ||
+        e.code === 'MCP_ARGUMENTS_INVALID' ||
+        e.code === 'PUBLIC_MCP_ROUTE_NOT_SUPPORTED',
+    )
+  }
+  await assert.rejects(blocked('/v1/projects', { method: 'POST' }), /INVALID_IDEMPOTENCY_KEY/)
+  const controller = new AbortController()
+  controller.abort()
+  await assert.rejects(blocked(path, { signal: controller.signal }), { name: 'AbortError' })
+  for (const response of [new Response('bad gateway', { status: 502 }), json([]), new Response('not json')]) {
+    const failed = workbenchRest('synthetic', async () => response)
+    await assert.rejects(
+      failed('/v1/projects', { method: 'POST', key: 'once', body: { name: 'test' } }),
+      (e) => e.outcome === 'unknown',
+    )
+  }
+})
+test('simultaneous service and tool reads stay separate, queries cannot write and stale replies cannot cross logins', async () => {
+  const x = setup(),
+    { auth } = x,
+    runtime = async () => ({ auth })
+  const ctx = {
+    store: x.store,
+    source: 'client-web',
+    actor: { id: 'human', org: 'local', role: 'user' },
+    signal: new AbortController().signal,
+  }
+  await auth.login('human', seal(auth, 'synthetic.previous'))
+  const started = Promise.withResolvers(),
+    finish = Promise.withResolvers()
+  auth.require().client.rest = workbenchRest('synthetic.previous', async (url, init) => {
+    started.resolve({ url, signal: init.signal })
+    return finish.promise
+  })
+  const query = loginService(
+    { scope: 'profile', kind: 'query', handler: (input) => auth.api('/v1/projects', input) },
+    runtime,
+  )
+  const tool = loginTool({ name: 'local', execute: () => auth.api('/v1/projects') }, runtime)
+  const pending = query.handler({}, ctx)
+  const { url, signal } = await started.promise
+  assert.equal(url, PUBLIC_API.baseUrl + '/v1/projects')
+  assert.deepEqual(await tool.execute({}, ctx), { subject: 'a'.repeat(64) })
+  await assert.rejects(query.handler({ method: 'POST', key: 'write' }, ctx), /REST_READ_ONLY/)
+  const effect = loginService(
+    {
+      kind: 'effect',
+      scope: 'profile',
+      handler: () => auth.api('/v1/projects', { method: 'POST', key: 'once', body: { name: 'test' } }),
+    },
+    runtime,
+  )
+  await assert.rejects(effect.handler({}, ctx), /POSTTRAIN_LOGIN_CHANGED/)
+  const prepared = await effect.prepare({}, ctx)
+  x.options.subject = 'b'.repeat(64)
+  await auth.login('human', seal(auth, 'synthetic.next'))
+  assert.equal(signal.aborted, true)
+  finish.resolve(json({ items: [{ id: 'previous' }] }))
+  await assert.rejects(pending, /POSTTRAIN_LOGIN_CHANGED/)
+  await assert.rejects(effect.handler({}, { ...ctx, admission: { prepared } }), /POSTTRAIN_LOGIN_CHANGED/)
+  const fresh = await effect.prepare({}, ctx)
+  auth.require().client.rest = workbenchRest('synthetic.next', async (_url, init) =>
+    json({ method: init.method, body: JSON.parse(init.body) }),
+  )
+  assert.deepEqual(await effect.handler({}, { ...ctx, admission: { prepared: fresh } }), {
+    method: 'POST',
+    body: { name: 'test' },
+  })
+  auth.require().client.rest = workbenchRest(
+    'synthetic.next',
+    async () => new Response('{"code":"EXPIRED"}', { status: 401 }),
+  )
+  await assert.rejects(query.handler({}, ctx), /EXPIRED/)
+  assert.equal(auth.status().authenticated, false)
+  await auth.close()
 })

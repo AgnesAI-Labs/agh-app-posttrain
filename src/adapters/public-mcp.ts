@@ -1,5 +1,5 @@
+import { timedCall } from './read-timing.js'
 import { required } from '../contracts/required.js'
-import { hasControl } from '../contracts/control-characters.js'
 import { publicEvidence } from '../contracts/evidence.js'
 import { CallToolResultSchema, type CallToolResult } from '@modelcontextprotocol/sdk/types.js'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
@@ -7,71 +7,30 @@ import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/
 import { AjvJsonSchemaValidator } from '@modelcontextprotocol/sdk/validation/ajv'
 import { PUBLIC_API, VERSION } from '../providers.js'
 import { RequestError, isRequestError, type RequestApi } from '../training/http.js'
-import { mcpRoutes } from './mcp-routes.js'
+import { publicRoute } from './public-route.js'
 
-/** Keep the durable REST-shaped request identity; only its transport becomes the equivalent public MCP operation. */
 export async function mcpArguments(path: string, init: Parameters<RequestApi>[1] = {}) {
-  const [pathname, search = ''] = path.split('?')
-  if (path.split('?').length > 2 || path.includes('..') || hasControl(path, false) || /[#\\ ]/.test(path))
-    throw new RequestError('INVALID_ROUTE', 'rejected')
-  const method = init.method ?? 'GET'
-  for (const route of mcpRoutes) {
-    if (route.method !== method) continue
-    const keys = [...route.path.matchAll(/\{(\w+)\}/g)].map((match) => match[1])
-    const expression = route.path
-      .replace(/[.*+?^$()|[\]\\]/g, '\\$&')
-      .replace(/\{\w+\}/g, '([a-zA-Z0-9_.-]+)')
-    const match = new RegExp(`^${expression}$`).exec(pathname)
-    if (!match) continue
-    const args: Record<string, unknown> = {}
-    if (keys.length) args.path = Object.fromEntries(keys.map((key, index) => [key, match[index + 1]]))
-    const query: Record<string, unknown> = {},
-      params = new URLSearchParams(search)
-    for (const key of new Set(params.keys())) {
-      const type = (route.query as Record<string, string>)[key],
-        values = params.getAll(key)
-      if (!type || (type !== 'array' && values.length !== 1))
-        throw new RequestError('MCP_ARGUMENTS_INVALID', 'rejected')
-      if (type === 'integer' && !/^\d+$/.test(values[0]))
-        throw new RequestError('MCP_ARGUMENTS_INVALID', 'rejected')
-      if (type === 'boolean' && !['true', 'false'].includes(values[0]))
-        throw new RequestError('MCP_ARGUMENTS_INVALID', 'rejected')
-      query[key] =
-        type === 'boolean'
-          ? values[0] === 'true'
-          : type === 'integer'
-            ? Number(values[0])
-            : type === 'array'
-              ? values
-              : values[0]
+  const { route, args } = publicRoute(path, init)
+  const method = route.method
+  if (init.form) {
+    if (
+      route.operation !== 'publishProjectDataset' ||
+      init.body !== undefined ||
+      [...init.form.keys()].some((key) => !['file', 'format'].includes(key)) ||
+      init.form.getAll('file').length !== 1 ||
+      init.form.getAll('format').length > 1
+    )
+      throw new RequestError('MCP_ARGUMENTS_INVALID', 'rejected')
+    const file = init.form.get('file')
+    if (!file || typeof file === 'string' || file.size > 512 * 1024)
+      throw new RequestError('MCP_INLINE_UPLOAD_LIMIT_512_KIB', 'rejected')
+    args.body = {
+      fileName: file.name,
+      fileBase64: Buffer.from(await file.arrayBuffer()).toString('base64'),
+      format: init.form.get('format') ?? 'alpaca-sft-v1',
     }
-    if (Object.keys(query).length) args.query = query
-    if (route.key) {
-      if (!init.key || !/^[a-zA-Z0-9_-]{1,128}$/.test(init.key))
-        throw new RequestError('INVALID_IDEMPOTENCY_KEY', 'rejected')
-      args.idempotencyKey = init.key
-    }
-    if (init.form) {
-      if (
-        route.operation !== 'publishProjectDataset' ||
-        init.body !== undefined ||
-        [...init.form.keys()].some((key) => !['file', 'format'].includes(key)) ||
-        init.form.getAll('file').length !== 1 ||
-        init.form.getAll('format').length > 1
-      )
-        throw new RequestError('MCP_ARGUMENTS_INVALID', 'rejected')
-      const file = init.form.get('file')
-      if (!file || typeof file === 'string' || file.size > 512 * 1024)
-        throw new RequestError('MCP_INLINE_UPLOAD_LIMIT_512_KIB', 'rejected')
-      args.body = {
-        fileName: file.name,
-        fileBase64: Buffer.from(await file.arrayBuffer()).toString('base64'),
-        format: init.form.get('format') ?? 'alpaca-sft-v1',
-      }
-    } else if (init.body !== undefined) args.body = init.body
-    return { name: `agh.${route.operation}`, args, write: method !== 'GET' }
-  }
-  throw new RequestError('PUBLIC_MCP_ROUTE_NOT_SUPPORTED', 'rejected')
+  } else if (init.body !== undefined) args.body = init.body
+  return { name: `agh.${route.operation}`, args, write: method !== 'GET' }
 }
 const problemCode = (data: unknown, fallback: string) => {
   if (!data || typeof data !== 'object') return fallback
@@ -195,10 +154,12 @@ export function createPublicMcp(
     if (!check(call.args).valid) throw new RequestError('MCP_ARGUMENTS_INVALID', 'rejected')
     let result: CallToolResult
     try {
-      result = await required(client, 'CLIENT_REQUIRED').request(
-        { method: 'tools/call', params: { name: call.name, arguments: call.args } },
-        CallToolResultSchema,
-        { signal: AbortSignal.any([signal, ...(init.signal ? [init.signal] : [])]), timeout: 120_000 },
+      result = await timedCall(() =>
+        required(client, 'CLIENT_REQUIRED').request(
+          { method: 'tools/call', params: { name: call.name, arguments: call.args } },
+          CallToolResultSchema,
+          { signal: AbortSignal.any([signal, ...(init.signal ? [init.signal] : [])]), timeout: 120_000 },
+        ),
       )
     } catch (error) {
       if (isRequestError(error))

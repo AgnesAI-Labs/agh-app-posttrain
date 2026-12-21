@@ -83,6 +83,10 @@ const listFields: Record<string, string[]> = {
     'state',
     'status',
     'targetId',
+    'finishedAt',
+    'releasedAt',
+    'resourceReleasedAt',
+    'observedAt',
     'expiresAt',
   ],
   list_benchmark_catalog: [

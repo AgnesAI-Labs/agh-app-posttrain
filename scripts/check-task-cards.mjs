@@ -160,7 +160,16 @@ try {
     const frames = page.locator('iframe')
     for (const [i, card] of cards.entries()) {
       const component = card.surface.components[0]
-      assert.equal(component.kind, defs[0].kind)
+      assert.equal(
+        component.kind,
+        cases[i][5] === 'zh-CN'
+          ? '@agh/posttrain-plugin/task-card-zh@1'
+          : '@agh/posttrain-plugin/task-card-en@1',
+      )
+      assert.equal(
+        component.fallback,
+        cases[i][5] === 'zh-CN' ? '请打开工作台查看任务详情。' : 'Open the workbench for task details.',
+      )
       const frame = frames.nth(i).contentFrame()
       await frame.getByText(cases[i][4], { exact: true }).waitFor({ timeout: 5000 })
       const [, , , , , , percent, secondary] = cases[i]

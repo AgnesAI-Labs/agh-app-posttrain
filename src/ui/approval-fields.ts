@@ -72,6 +72,23 @@ export function cloudReviewFields(
       ].filter((f) => f.value),
     }
   if (tool !== 'posttrain_cloud_execute') return fallback
+  if (request.operation === 'stop-deployment')
+    return {
+      title: label('停止模型服务', 'Stop model service'),
+      reviewFields: [
+        project,
+        field('服务名称', 'Service name', request.serviceName),
+        field('服务 ID', 'Service ID', request.deploymentId),
+        field('模型版本', 'Model version', request.modelVersionId),
+        {
+          label: label('停止影响', 'Impact'),
+          value: label(
+            '服务停止后将无法调用，正在使用该服务的评测可能中断。',
+            'The service will become unavailable. Evaluations using it may be interrupted.',
+          ),
+        },
+      ].filter((f) => f.value),
+    }
   if (request.operation === 'deployment')
     return {
       title: label('部署模型服务', 'Deploy model service'),
@@ -110,7 +127,11 @@ export function cloudReviewFields(
       reviewFields: [
         project,
         field('题集名称', 'Name', request.name),
-        field('数据版本', 'Dataset version', body.dataset_version_id),
+        field(
+          '评测数据版本',
+          'Evaluation dataset version',
+          body.dataset_version_id ?? request.datasetVersionId,
+        ),
         field('评分器', 'Scorer', body.scorer ?? request.scorer),
         field('最大输出 Token', 'Maximum output tokens', request.maxCompletionTokens),
       ].filter((f) => f.value),

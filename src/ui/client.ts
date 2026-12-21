@@ -1,4 +1,4 @@
-import { serviceReply } from './view-data.js'
+import { serviceReply, type Row } from './view-data.js'
 import { useReadScope } from './effect-scope.js'
 import { Loading } from './loading.js'
 import loadingCss from './loading.css'
@@ -185,11 +185,13 @@ function ProgressContent({ ctx }: { ctx: ClientContext }) {
 function ConsoleContent({
   ctx,
   loginEpoch,
+  defaultWorkspaceId,
   target,
 }: {
   ctx: ClientContext
   target?: TaskTarget | null
   loginEpoch: string
+  defaultWorkspaceId?: string
 }) {
   const t = useCopy(ctx)
   const binding = useBinding(ctx)
@@ -210,6 +212,53 @@ function ConsoleContent({
     follower = useRef<ReturnType<typeof followConsole>>(),
     operation = useRef(crypto.randomUUID())
   const snapshot = received?.id === spaceId && received.binding === binding ? received.value : undefined
+  // Start project lookup alongside the first workspace snapshot. Never share a
+  // result with another login, activation, destination or later refresh.
+  const initialProjects = useMemo(() => {
+    if (
+      !spaceId ||
+      !loginEpoch ||
+      target === null ||
+      target?.kind === 'training' ||
+      binding?.availability !== 'active'
+    )
+      return
+    let value: Promise<Row | undefined> | undefined
+    return {
+      start(valid: () => boolean) {
+        const load = async () => {
+          const result = serviceReply(
+            await ctx.profile.services.query('posttrain.console.lookup', {
+              workspaceId: spaceId,
+              loginEpoch,
+              query: 'list_projects',
+              args: {},
+              ...(target ? { target } : {}),
+              sentAtMs: Date.now(),
+            }),
+          ).result
+          if (valid() && !result?.isError) return result?.structured
+        }
+        value = load().catch(() => undefined)
+      },
+      take() {
+        const current = value
+        value = undefined
+        return current
+      },
+    }
+  }, [ctx, spaceId, loginEpoch, target, binding])
+  useEffect(() => {
+    let live = true
+    initialProjects?.start(
+      () => live && mounted.current && sameBinding(binding, ctx.availability.getSnapshot()),
+    )
+    return () => {
+      live = false
+    }
+  }, [initialProjects, ctx, binding])
+  // Use only this login's initial hint. Reconnects and explicit retries resolve the workspace again.
+  const initialSpace = useRef({ id: defaultWorkspaceId, binding })
   const opening = useReadScope(JSON.stringify([loginEpoch, attempt]))
   useEffect(() => {
     const operationId = operation.current
@@ -237,27 +286,39 @@ function ConsoleContent({
         if (valid()) setMessage('工作台暂时无法连接，请重试。已有数据仍保留。')
       }
     }
-    if (binding?.availability === 'active') void open()
+    if (binding?.availability === 'active') {
+      const initial = initialSpace.current
+      if (initial.id && initial.binding === binding && !attempt) setSpaceId(initial.id)
+      else void open()
+    }
     return () => {
       live = false
     }
-  }, [ctx, binding, opening])
+  }, [ctx, binding, opening, attempt])
   useEffect(() => {
     selected.current = undefined
     setReceived(undefined)
     if (!spaceId) return
     const watch = followConsole(
-      { availability: ctx.availability, profile: ctx.profile },
+      {
+        availability: ctx.availability,
+        profile: ctx.profile,
+        target: initialProjects ? (target ?? undefined) : undefined,
+      },
       spaceId,
       () => selected.current,
       (value) => setReceived({ id: spaceId, binding, value }),
+      (value) =>
+        target && initialProjects && value && !selected.current && !value.controls?.pending?.length
+          ? 12000
+          : 2000,
     )
     follower.current = watch
     return () => {
       watch.stop()
       follower.current = undefined
     }
-  }, [ctx, binding, spaceId])
+  }, [ctx, binding, spaceId, initialProjects, target])
   if (binding?.availability !== 'active') return null
   return h(
     'section',
@@ -312,6 +373,7 @@ function ConsoleContent({
             h(TaskCenter, {
               key: JSON.stringify([spaceId, target]),
               target,
+              initialDirectory: initialProjects?.take,
               ctx,
               workspaceId: spaceId,
               state: snapshot.controls,
@@ -349,7 +411,13 @@ export function ConsolePage({ ctx, selection }: { ctx: ClientContext; selection?
         'div',
         { className: 'pt-console-shell' },
         login.failed ? h(ConnectionNotice, { ctx, refresh: login.refresh }) : null,
-        h(ConsoleContent, { key: login.status.epoch, ctx, target, loginEpoch: login.status.epoch ?? '' }),
+        h(ConsoleContent, {
+          key: login.status.epoch,
+          ctx,
+          target,
+          loginEpoch: login.status.epoch ?? '',
+          defaultWorkspaceId: login.status.defaultWorkspaceId,
+        }),
       )
     : h('section', { className: 'pt-console', 'data-theme': theme }, h(LoginPage, { ctx, ...login }))
 }

@@ -79,13 +79,14 @@ export function followWorkbench(source: ReadSource, notify: (value: Snapshot | n
 /** Independent domain polling. Neither the selected conversation nor its readiness is consulted. */
 export function followConsole(
   source: {
+    target?: import('../task-target.js').TaskTarget
     availability: ReadSource['availability']
     profile: { services: { query(name: string, input: Record<string, unknown>): Promise<unknown> } }
   },
   workspaceId: string,
   selectedTaskId: () => string | undefined,
   notify: (value: Snapshot | null) => void,
-  delay = 2000,
+  delay: number | ((value?: Snapshot) => number) = 2000,
   visibility:
     | Pick<Document, 'hidden' | 'addEventListener' | 'removeEventListener'>
     | undefined = typeof document === 'undefined' ? undefined : document,
@@ -100,10 +101,12 @@ export function followConsole(
     if (!current() || busy) return
     clearTimeout(timer)
     if (visibility?.hidden) return
+    let snapshot: Snapshot | undefined
     busy = true
     try {
       const value = (await source.profile.services.query('posttrain.console.read', {
         workspaceId,
+        ...(source.target && !selectedTaskId() ? { target: source.target } : {}),
         ...(selectedTaskId() ? { taskId: selectedTaskId() } : {}),
       })) as Snapshot
       if (!current()) return
@@ -113,12 +116,14 @@ export function followConsole(
         typeof value.revision !== 'string'
       )
         throw Error('CONSOLE_READ_INVALID')
+      snapshot = value
       notify(value)
     } catch {
       if (current()) notify(null)
     } finally {
       busy = false
-      if (current() && !visibility?.hidden) timer = setTimeout(() => void refresh(), delay)
+      if (current() && !visibility?.hidden)
+        timer = setTimeout(() => void refresh(), typeof delay === 'function' ? delay(snapshot) : delay)
     }
   }
   const wake = () => {

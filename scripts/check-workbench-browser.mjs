@@ -444,6 +444,7 @@ import {createElement as h,createRoot} from 'react'; import {apply} from '/plugi
 document.documentElement.dataset.theme=new URL(location.href).searchParams.get('theme')==='dark'?'dark':'light';
 let loggedIn=!new URL(location.href).searchParams.has('login');let readiness={status:'ready',sessionId:'A',epoch:1};let binding={availability:'active',lifetime:'profile'};const bindingSubscribers=new Set();const subscribers=new Set();let nextRevision=1;let hold=false;let release;let entry;const disposed=[];
 const fixtureRead=(name,args)=>{
+ if(name==='list_projects'&&window.noProjectAccess)return {items:[]};
  if(name==='list_projects'&&window.multiProject)return {items:[{projectId:'${projectId}',name:'示例训练项目',role:'owner'},{projectId:'${modelId}',name:'只读示例项目',role:'viewer'}]};
  if(window.moduleReview&&name==='list_datasets')return {items:[
   {id:'${modelId}',name:'就绪训练样本',state:'ready',format:'alpaca-sft-v1',can_train:true},
@@ -461,6 +462,8 @@ const fixtureRead=(name,args)=>{
  if(name==='list_workloads')return {projectId:args.projectId,summary:{total:23},offset:args.offset??0,nextOffset:(args.offset??0)+args.limit<23?(args.offset??0)+args.limit:null,items:Array.from({length:Math.min(args.limit,23-(args.offset??0))},(_,i)=>({workloadId:'aaaaaaaa-aaaa-4aaa-8aaa-'+String((args.offset??0)+i).padStart(12,'0'),kind:args.kind??'training',name:'统一任务 '+((args.offset??0)+i+1),state:'running',gpuCount:1,site:'synthetic',gpuIds:['GPU-synthetic'],progress:{},queue:{}}))};
 
  const now=new Date().toISOString();
+ if(window.historicalReview && name==='read_workload_observation'&&args.kind==='deployment')return {kind:'deployment',workloadId:args.workloadId,state:'deleted',terminal:true,observedAt:now,finishedAt:'2025-01-01T10:00:00Z'};
+ if(window.historicalReview && name==='read_deployment')return {state:'deleted',finishedAt:'2025-01-01T10:00:00Z',expiresAt:'2025-01-01T11:00:00Z'};
  if(name==='list_training_jobs'&&window.experimentTest)return {items:[{id:'88888888-8888-4888-8888-888888888888',model_version_id:'11111111-1111-4111-8111-111111111111',name:'中文选择题 · SFT',state:'completed'}]};
  if(window.paginationTest&&name==='list_training_jobs'){if(args.page===2&&window.failTrainingNext)throw Error('SYNTHETIC_NEXT_PAGE_FAILURE');const start=args.page===2?(window.paginationCount??33)+1:1,count=args.page===2?7:window.paginationCount??33;return {items:Array.from({length:count},(_,i)=>{const n=start+i;return {id:'aaaaaaaa-aaaa-4aaa-8aaa-'+String(n).padStart(12,'0'),name:'训练任务 '+String(n).padStart(2,'0'),dataset_name:'客服问答训练数据集.jsonl',state:n%3===0?'running':'succeeded',created_at:new Date(Date.UTC(2026,11,10,12,0,0)-n*60000).toISOString()}}),next_page:args.page===2||!window.paginationMore?null:2};}
  if(name==='list_benchmark_catalog')return {items:[{catalogId:'gsm8k-test',name:'GSM8K',caseCount:1319,scorer:'gsm8k-v1'}],scorers:['exact-text-v1','gsm8k-v1','multiple-choice-v1']};
@@ -509,6 +512,8 @@ const fixtureRead=(name,args)=>{
  if(name==='list_evaluations'&&window.loadingTest)return {items:[{cloudJobId:args.offset?'cccccccc-cccc-4ccc-8ccc-cccccccccccc':'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',state:'completed',benchmarkVersionId:'bmv_existing'}],nextOffset:args.offset?null:200};
  if(name==='list_evaluations'&&window.experimentTest)return {items:[{cloudJobId:'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',state:'completed',benchmarkName:'中文数学选择题',totalCases:128,updatedAt:'2026-12-12T10:30:00Z',targetId:'agh-12345678',benchmarkVersionId:'bmv_existing'},{cloudJobId:'cccccccc-cccc-4ccc-8ccc-cccccccccccc',state:'completed',benchmarkName:'中文数学选择题',totalCases:128,updatedAt:'2026-12-14T10:30:00Z',targetId:'agh-87654321',benchmarkVersionId:'bmv_existing'}],nextOffset:null};
  if(name==='list_evaluations')return {items:[{cloudJobId:'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',name:'中文能力验证',state:'running',updatedAt:now}],nextOffset:null};
+ if(name==='read_evaluation'&&window.completedReview)return {cloudJobId:args.cloudJobId,leaseId:'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',state:'completed',completedCases:12,totalCases:12,summaryMetrics:{exact_match:8/12}};
+ if(name==='read_evaluation_cases'&&window.completedReview)return {items:[{caseId:'pass-01',verdict:'pass'},{caseId:'fail-02',verdict:'fail'}],nextOffset:null};
  if(name==='read_evaluation')return {state:'running',completedCases:24,totalCases:80,partialMetrics:{completedCases:24,totalCases:80,summaryMetrics:{accuracy:.75}}};
  if(name==='read_evaluation_cases')return {items:[{caseId:'case-01',verdict:'pass',responseText:'合成模型回答',latencyMs:128,usage:{total_tokens:40}}],nextOffset:args.offset===0?20:null};
  if(name==='list_project_benchmarks')return {items:[{benchmarkVersionId:'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',name:'中文测试题集',caseCount:12,snapshotDigest:'a'.repeat(64),scorer:'exact-text-v1'}],next_page:null};
@@ -535,6 +540,15 @@ window.completedTraining=()=>{
 };
 window.externalEdit=goal=>{const task=tasks.get(activeTaskId);if(!task)throw Error('No shared draft');task.args.goal=goal;task.revision++;task.source='visual';nextRevision++};
 let locale='zh-CN';const localeListeners=new Set(),localeCatalogs=new Map();window.setLocale=value=>{locale=value;for(const fn of localeListeners)fn()};let consoleEntry;const spaces=[{id:'C',title:'独立控制台任务'},{id:'D',title:'另一份任务'}];
+const readDirectory=async(t,input)=>{if(window.unknownRead===t.args.query){window.unknownReadHeld=true;await new Promise(resolve=>window.releaseUnknownRead=resolve);return {state:'unknown'}}window.readStarts??=[];window.readStarts.push({name:t.args.query,args:t.args.args});if(t.args.query==='list_training_jobs'&&t.args.args.page===2&&window.holdTrainingNext){window.trainingNextHeld=true;await new Promise(resolve=>window.releaseTrainingNext=resolve)}if(window.blockQueries?.[t.args.query])await new Promise((resolve,reject)=>(window.blockedReads??=[]).push({name:t.args.query,resolve,reject}));if(window.failQueries?.[t.args.query])throw Error('SYNTHETIC_READ_FAILURE');if(t.args.query==='read_training_result'&&window.holdTrainingResults){window.trainingResultsHeld=true;await new Promise(resolve=>(window.trainingResultReleases??=[]).push(resolve))}if(t.args.query==='list_project_members'&&window.holdMembers){window.membersHeld=true;await new Promise(resolve=>window.releaseMembers=resolve);window.membersHeld=false}if(t.args.query==='read_training_observations'&&window.holdTrainer)await new Promise(resolve=>window.releaseTrainer=resolve);if(t.args.query==='read_workload_observation'&&window.holdAggregate)await new Promise(resolve=>window.releaseAggregate=resolve);if(t.args.query==='read_training_logs'&&window.holdLogs)await new Promise(resolve=>window.releaseLogs=resolve);if(t.args.query==='read_training_gpu_metrics'&&window.holdGpu)await new Promise(resolve=>window.releaseGpu=resolve);const structured=fixtureRead(t.args.query,t.args.args)
+if(input.target && t.args.query==='list_projects' && structured.items?.some(p=>p.projectId===input.target.projectId)){
+ const {kind,taskId,projectId}=input.target
+ const observe=(name,args)=>{window.readStarts.push({name,args});return fixtureRead(name,args)}
+ return {state:'completed',output:{result:{structured:{...structured,
+ linkedObservation:observe('read_workload_observation',{kind,workloadId:taskId,projectId}),
+ linkedDetail:observe('read_'+kind,kind==='deployment'?{deploymentId:taskId,projectId}:{cloudJobId:taskId,projectId})}}}}
+}
+return {state:'completed',output:{result:{structured}}};}
 const ctx={agnes:{workspace:{list:async()=>({items:window.projects??[{path:'/synthetic/AGH',workspaceId:'route-project',name:'AGH',available:true}]}),ensure:async name=>{window.projects??=[];const workspace=window.projects.find(r=>r.name===name)??{path:'/synthetic/'+name,workspaceId:'post-training-project',name,available:true};if(!window.projects.includes(workspace))window.projects.push(workspace);return {workspace}}},session:{list:async({q})=>({items:window.chatSessions?.has(q.text)?[{sessionId:q.text,...window.chatTitles?.get(q.text)}]:[]}),rename:async(id,title)=>{window.chatTitles??=new Map();window.chatTitles.set(id,{title,titleSource:'user'});return {title,archived:false}}},createSession:async options=>{window.chatCreates??=[];window.chatCreates.push(options);window.chatSessions??=new Map();if(!window.chatSessions.has(options.sessionKey))window.chatSessions.set(options.sessionKey,{id:options.sessionKey});const session=window.chatSessions.get(options.sessionKey);session.followUp=async()=>{throw Error('USER_INPUT_MUST_NOT_BE_FABRICATED')};if(window.failCreation){window.failCreation=false;throw Error('SYNTHETIC_CREATE_RESPONSE_LOST')}return session},call:async()=>({decisions:window.nativeDecision?[{handle:{id:window.nativeDecision.id}}]:[]}),services:{call:async(name)=>{if(name==='posttrain.assist.session'&&!window.oldAssistant)return {protocol:'ordinary-v1',sessionId:readiness.sessionId};throw Error('SESSION_QUERY_NOT_ALLOWED_IN_CONSOLE')},effect:async(name,input,options)=>{window.effectCalls.push({name,input,session:true});if(name==='posttrain.assist.start'){window.chatAttempts.push({id:options.sessionId,input,...options});window.chatInputs.set(options.operationId,{id:options.sessionId,input,...options});if(window.failAssistance)throw Error('SYNTHETIC_LOST_RESPONSE');return {queued:true}}if(name==='posttrain.console.link'){const ticketId=crypto.randomUUID(),operationId=crypto.randomUUID();tickets.set(ticketId,{connect:input.workspaceId||'S-'+readiness.sessionId,sessionId:readiness.sessionId});if(window.holdLink){window.linkHeld=true;await new Promise(resolve=>window.releaseLink=resolve)}return {output:{ticketId,operationId,service:'posttrain.console.connect'}}};throw Error('UNEXPECTED_SESSION_EFFECT')}}},session:{readiness:{getSnapshot:()=>readiness,subscribe:fn=>{subscribers.add(fn);return()=>subscribers.delete(fn)}}},availability:{getSnapshot:()=>binding,subscribe:fn=>{bindingSubscribers.add(fn);return()=>bindingSubscribers.delete(fn)}},theme:{getSnapshot:()=>document.documentElement.dataset.theme||'light',subscribe:()=>()=>{}},locale:{t:(key,vars)=>{const catalogs=[...localeCatalogs.values()].reverse();const template=catalogs.map(c=>c[locale]?.[key]).find(v=>v!==undefined)??catalogs.map(c=>c.en?.[key]).find(v=>v!==undefined)??key;return template.replace(/\\{(\\w+)\\}/g,(match,name)=>vars&&Object.hasOwn(vars,name)?String(vars[name]):match)},getSnapshot:()=>locale,subscribe:fn=>{localeListeners.add(fn);return()=>localeListeners.delete(fn)},register:(namespace,catalog)=>{localeCatalogs.set(namespace,catalog);return()=>localeCatalogs.delete(namespace)},bind:namespace=>(key,vars)=>{const template=localeCatalogs.get(namespace)?.[locale]?.[key]??localeCatalogs.get(namespace)?.en?.[key]??key;return template.replace(/\\{(\\w+)\\}/g,(match,name)=>vars&&Object.hasOwn(vars,name)?String(vars[name]):match)}},effect:fn=>disposed.push(fn()),homeEntries:{register:value=>{consoleEntry=value;disposed.push(()=>consoleEntry=undefined);return()=>consoleEntry=undefined}},workbenchPanels:{register:value=>{entry=value;disposed.push(()=>{entry=undefined});return()=>{entry=undefined}}},profile:{services:{effect:async(name,input)=>{
 window.effectCalls.push({name,input});
 if(name==='posttrain.experiments.save'){
@@ -616,8 +630,7 @@ if(t.action==='invoke'&&(t.tool==='posttrain_training_submit'||t.tool==='posttra
  return acceptTraining(t);
 }
 const before=tasks.get(t.taskId);if((before?.revision??0)!==t.expectedRevision)return {state:'refused',code:'UI_REVISION_CONFLICT'};
-if(t.action==='invoke'&&t.tool==='posttrain_project_read'&&t.args.query==='list_project_members'&&window.memberFailure)return {state:'completed',output:{isError:true,error:'PROJECT_READ_FORBIDDEN'}};
-if(t.action==='invoke'&&t.tool==='posttrain_project_read'){if(window.unknownRead===t.args.query){window.unknownReadHeld=true;await new Promise(resolve=>window.releaseUnknownRead=resolve);return {state:'unknown'}}window.readStarts??=[];window.readStarts.push({name:t.args.query,args:t.args.args});if(t.args.query==='list_training_jobs'&&t.args.args.page===2&&window.holdTrainingNext){window.trainingNextHeld=true;await new Promise(resolve=>window.releaseTrainingNext=resolve)}if(window.blockQueries?.[t.args.query])await new Promise((resolve,reject)=>(window.blockedReads??=[]).push({name:t.args.query,resolve,reject}));if(window.failQueries?.[t.args.query])throw Error('SYNTHETIC_READ_FAILURE');if(t.args.query==='read_training_result'&&window.holdTrainingResults){window.trainingResultsHeld=true;await new Promise(resolve=>(window.trainingResultReleases??=[]).push(resolve))}if(t.args.query==='list_project_members'&&window.holdMembers){window.membersHeld=true;await new Promise(resolve=>window.releaseMembers=resolve);window.membersHeld=false}if(t.args.query==='read_training_observations'&&window.holdTrainer)await new Promise(resolve=>window.releaseTrainer=resolve);if(t.args.query==='read_workload_observation'&&window.holdAggregate)await new Promise(resolve=>window.releaseAggregate=resolve);if(t.args.query==='read_training_logs'&&window.holdLogs)await new Promise(resolve=>window.releaseLogs=resolve);if(t.args.query==='read_training_gpu_metrics'&&window.holdGpu)await new Promise(resolve=>window.releaseGpu=resolve);return {state:'completed',output:{result:{structured:fixtureRead(t.args.query,t.args.args)}}};}
+if(t.action==='invoke'&&t.tool==='posttrain_project_read')throw Error('READ_DISPATCHED_AS_EFFECT');
 if(t.action==='save'){const task={id:t.taskId,revision:t.expectedRevision+1,tool:t.tool,args:structuredClone(t.args),title:t.tool==='posttrain_eval_prepare'?'评测题集':'训练草案',source:'visual',session:t.session,updatedAt:new Date().toISOString()};if(t.tool==='posttrain_plan'){plan??={id:crypto.randomUUID(),revision:0};plan={...plan,id:!before&&t.args.action==='start'?crypto.randomUUID():plan.id,revision:plan.revision+1,phase:'draft-ready',blockers:['需要重新校验'],args:structuredClone(t.args)}}tasks.set(task.id,task);activeTaskId=task.id;nextRevision++;const savedPlanRevision=plan?.revision??null;if(window.prevalidatedRefresh&&t.tool==='posttrain_plan'){plan.revision+=3;plan.blockers=[];}return {state:'completed',output:{task,planRevision:savedPlanRevision}}}if(t.action==='invoke'&&t.tool==='posttrain_plan'&&plan){if(t.args.action!=='start'&&t.args.expectedRevision!==plan.revision)throw Error('POSTTRAIN_REVISION_CONFLICT');if((t.args.action!=='confirm'||window.holdSubmitConfirmation)&&window.holdSubmitCheck){t.retryingRecipe=window.coldRecipe;window.submitCheckHeld=true;await new Promise(resolve=>window.releaseSubmitCheck=resolve);t.retryingRecipe=false}
  if(t.args.action!=='confirm'){window.submitCheckValidated=true;if(window.refreshBindingOnCheck)binding={...binding,...(window.changeBindingIdentity?{activationId:'different-activation'}:{})};if(window.refreshBindingOnCheck&&!window.changeBindingIdentity)for(const notify of bindingSubscribers)notify();if(window.failSubmitCheck)throw Error('SYNTHETIC_VALIDATION_UNAVAILABLE');}
  const {action,confirmation,expectedRevision,...values}=t.args;plan={...plan,revision:plan.revision+1,phase:window.validationUnavailable||window.validationBlocked?'blocked':action==='confirm'?'confirmed-draft':'draft-ready',blockers:window.validationUnavailable?['平台查询未完成，尚无法判断训练配置是否有效；请重试或检查权限。']:window.validationBlocked?['基础模型版本未就绪或不在当前查询页；请核对页码']:[],missing:[],checks:[...(window.validationUnavailable?[{id:'project',label:'查询训练输入、数据与配方',state:'error',failure:{query:'list_training_recipes',code:window.coldRecipe?'recipe_observation_unavailable':'MCP_HTTP_ERROR',status:503}}]:[]),{id:'identity',label:'连接项目平台',state:'done'},{id:'validate',label:'校验版本与训练资格',state:window.validationUnavailable?'pending':window.validationBlocked?'error':'done'}],args:{...values,action:'update'}};
@@ -665,6 +678,26 @@ return {state:'completed',output:{result:{structured:{phase:'prepared'}}}}
  return ticket.receipt??{state:'approval-required',approvalStatus:ticket.answer===undefined?'pending':ticket.answer?'allowed':'rejected'}
 },query:async(name,input,scope)=>{
 window.queries.push({name,input,scope});
+if(name==='posttrain.console.lookup'){
+ if(!spaces.some(s=>s.id===input.workspaceId))throw Error('SCOPE_MISMATCH')
+ if(input.query==='list_project_members'&&window.memberFailure)return {result:{isError:true,structured:{code:'PROJECT_READ_FORBIDDEN'}}}
+ if(['read_training_form','read_deployment_form','read_evaluation_form'].includes(input.query)){
+  const {projectId,sources}=input.args
+  const parts=await Promise.all(sources.map(async query=>{
+   const paged=['list_project_models','list_datasets','list_deployments','list_project_benchmarks'].includes(query)
+   const args=query==='list_base_models'?{page:1,availability:input.query==='read_training_form'?'prepared':'deployable'}:paged?{projectId,page:1}:{projectId}
+   try{
+    const read=await readDirectory({args:{query,args}},input)
+    if(read.state==='completed')return [query,{value:read.output.result.structured}]
+   }catch{}
+   return [query,{code:'QUERY_UNAVAILABLE'}]
+  }))
+  return {result:{structured:Object.fromEntries(parts)}}
+ }
+ const read=await readDirectory({args:{query:input.query,args:input.args}},input)
+ if(read.state!=='completed')throw Error('READ_FAILED')
+ return read.output
+}
 if(name==='posttrain.auth.receipt'){
  if(input.receiptRef!==window.currentArtifactReceipt||input.workspaceId!=='C')throw Error('BAD_RECEIPT')
  window.currentArtifactReceipt=null
@@ -675,7 +708,10 @@ if(name==='posttrain.auth.receipt'){
  const data=await subtle.encrypt({name:'AES-GCM',iv,additionalData:enc.encode(input.receiptRef)},aes,enc.encode('https://synthetic.myqcloud.com/config.json'))
  return {kind:'download',key:base64(await subtle.encrypt({name:'RSA-OAEP'},pub,secret)),data:base64(data),iv:base64(iv),expiresAt:Date.now()+(window.expiredArtifact?-1000:300000)}
 }
-if(name==='posttrain.assist.inbox')return {items:window.assistance.filter(r=>r.unread||r.launchPending)};if(name==='posttrain.assist.read')return {items:window.assistance};if(name==='posttrain.console.list')return {workspaces:spaces};if(name==='posttrain.console.catalog')return {tools:formCatalog,queries:[]};
+if(name==='posttrain.assist.inbox')return {items:window.assistance.filter(r=>r.unread||r.launchPending)};if(name==='posttrain.assist.read')return {items:window.assistance};if(name==='posttrain.console.list')return {workspaces:spaces};if(name==='posttrain.console.catalog'){
+ if(window.holdCatalog)await new Promise(resolve=>window.releaseCatalog=resolve)
+ return {tools:formCatalog,queries:[]}
+}
 if(name==='posttrain.assist.recoverhandoff'){
  const ticket=tickets.get(input.ticketId)
  if(!ticket?.delayedAssistance||ticket.operationId!==input.operationId||ticket.session!==input.workspaceId)throw Error('UNEXPECTED_ASSISTANCE_RECOVERY')
@@ -702,9 +738,9 @@ if(name==='posttrain.experiments.read'){
  if(name==='posttrain.auth.status'&&window.holdLogin)await new Promise(resolve=>window.releaseLogin=resolve);
  if(name==='posttrain.auth.status'&&window.loginFailure)throw Error('SYNTHETIC_CONNECTION_LOST');
  if(name==='posttrain.auth.accounts')return {revision:crypto.randomUUID(),items:(window.historyRows||[]).map(row=>({...row,state:loggedIn?row.state:'verify'}))}
- if(name==='posttrain.auth.status')return {state:loggedIn?'authenticated':'logged-out',authenticated:loggedIn,subject:loggedIn?(window.alternateAccount?'b':'a').repeat(64):null,persistence:'memory',epoch:window.alternateAccount?'fixture-b':'fixture'};
+ if(name==='posttrain.auth.status')return {defaultWorkspaceId:window.resumeWorkspace, state:loggedIn?'authenticated':'logged-out',authenticated:loggedIn,subject:loggedIn?(window.alternateAccount?'b':'a').repeat(64):null,persistence:'memory',epoch:window.alternateAccount?'fixture-b':'fixture'};
 if(name==='posttrain.auth.challenge')return {challengeId:crypto.randomUUID(),publicKey:${safe(loginPublicKey)}};
-if(name==='posttrain.console.read'){window.selectedReadTask=input.taskId;const snapshot=makeSnapshot(input.workspaceId);snapshot.controls.lastProjectId=window.savedProjects?.[window.alternateAccount?"b":"a"];if(window.changePlanAfterValidation&&window.submitCheckValidated&&plan?.phase==='draft-ready'){plan.revision++;window.changePlanAfterValidation=false}if(input.runId)snapshot.controls.detail={runId:input.runId,kind:'training',phase:refs.training.find(r=>r.runId===input.runId)?.phase??'succeeded',result:refs.training.find(r=>r.runId===input.runId)?.phase==='succeeded'?{versionId:'${modelId}'}:null,projectId:'${projectId}',configuration:window.receiptTest?{projectId:'${projectId}',projectName:'示例训练项目',modelName:'示例模型',datasetName:'long-training-dataset-name-with-version-and-project-id.jsonl',recipeId:'sft-lora-v1',trainingObjective:'sft',updateMethod:'lora',goal:'提升客服回答一致性',successCriteria:'以真实评测结果核验',trainingOptions:{learning_rate:0,num_train_epochs:3,max_steps:50,lora_rank:8}}:{modelName:'示例模型',goal:'合成目标'}};if(window.contract1445&&input.runId==='abababab-abab-4bab-8bab-abababababab')snapshot.controls.detail={runId:input.runId,kind:'cloud',operation:'freeze-benchmark',phase:window.importReady?'ready':'downloading',projectId:'${projectId}',benchmarkImportId:'cdcdcdcd-cdcd-4dcd-8dcd-cdcdcdcdcdcd',observation:fixtureRead('read_benchmark_import',{importId:'cdcdcdcd-cdcd-4dcd-8dcd-cdcdcdcdcdcd'})};if(window.receiptTest&&snapshot.controls.detail)snapshot.controls.detail.result=window.receiptMissingResult?null:{versionId:'${modelId}',kind:'manifest-receipt',resourceReleased:false,platform:{model_version_id:'${modelId}'}};if(hold&&input.workspaceId==='C'){hold=false;window.held=true;await new Promise(resolve=>release=resolve)}return snapshot}
+if(name==='posttrain.console.read'){if(window.pauseFirstSnapshot){window.pauseFirstSnapshot=false;await new Promise(resolve=>window.continueSnapshot=resolve)}window.selectedReadTask=input.taskId;const snapshot=makeSnapshot(input.workspaceId);snapshot.controls.lastProjectId=window.savedProjects?.[window.alternateAccount?"b":"a"];if(window.changePlanAfterValidation&&window.submitCheckValidated&&plan?.phase==='draft-ready'){plan.revision++;window.changePlanAfterValidation=false}if(input.runId)snapshot.controls.detail={runId:input.runId,kind:'training',phase:refs.training.find(r=>r.runId===input.runId)?.phase??'succeeded',result:refs.training.find(r=>r.runId===input.runId)?.phase==='succeeded'?{versionId:'${modelId}'}:null,projectId:'${projectId}',configuration:window.receiptTest?{projectId:'${projectId}',projectName:'示例训练项目',modelName:'示例模型',datasetName:'long-training-dataset-name-with-version-and-project-id.jsonl',recipeId:'sft-lora-v1',trainingObjective:'sft',updateMethod:'lora',goal:'提升客服回答一致性',successCriteria:'以真实评测结果核验',trainingOptions:{learning_rate:0,num_train_epochs:3,max_steps:50,lora_rank:8}}:{modelName:'示例模型',goal:'合成目标'}};if(window.contract1445&&input.runId==='abababab-abab-4bab-8bab-abababababab')snapshot.controls.detail={runId:input.runId,kind:'cloud',operation:'freeze-benchmark',phase:window.importReady?'ready':'downloading',projectId:'${projectId}',benchmarkImportId:'cdcdcdcd-cdcd-4dcd-8dcd-cdcdcdcdcdcd',observation:fixtureRead('read_benchmark_import',{importId:'cdcdcdcd-cdcd-4dcd-8dcd-cdcdcdcdcdcd'})};if(window.receiptTest&&snapshot.controls.detail)snapshot.controls.detail.result=window.receiptMissingResult?null:{versionId:'${modelId}',kind:'manifest-receipt',resourceReleased:false,platform:{model_version_id:'${modelId}'}};if(hold&&input.workspaceId==='C'){hold=false;window.held=true;await new Promise(resolve=>release=resolve)}return snapshot}
 if(name!=='posttrain.workbench.read'||scope.sessionReads[0]!==input.sessionId)throw Error('UNEXPECTED_QUERY');window.selectedReadTask=input.taskId;const snapshot=makeSnapshot(input.sessionId);if(hold&&input.sessionId==='A'){hold=false;window.held=true;await new Promise(resolve=>release=resolve)}return snapshot
 }}}};
 for(const key of ['session','availability','profile']){const value=ctx[key];Object.defineProperty(ctx,key,{get:()=>value,enumerable:false})}
@@ -1007,7 +1043,11 @@ async function navigationChecks(page) {
   const nav = page.locator('.pt-task-nav [aria-current=page]')
   await page.evaluate(() => {
     window.holdAggregate = true
+    window.resumeWorkspace = 'C'
   })
+  const opens = () =>
+    page.evaluate(() => window.effectCalls.filter((call) => call.name === 'posttrain.console.open').length)
+  const beforeOpen = await opens()
   await open({ kind: 'training', projectId, taskId: deploymentId })
   await page.waitForFunction(() => typeof window.releaseAggregate === 'function')
   await page.evaluate(() => {
@@ -1018,6 +1058,11 @@ async function navigationChecks(page) {
     ['deployment', '模型资产', 'b2222222'],
     ['evaluation', '模型评测', 'c3333333'],
   ]) {
+    if (kind === 'evaluation')
+      await page.evaluate(() => {
+        window.holdCatalog = true
+        window.observationState = 'completed'
+      })
     await open({ kind, projectId, taskId: prefix + '-aaaa-4aaa-8aaa-000000000010' })
     await heading.filter({ hasText: prefix }).waitFor({ timeout: 8000 })
     if (kind === 'training') {
@@ -1048,16 +1093,127 @@ async function navigationChecks(page) {
         'Refreshing a direct link must not replay assembly',
       )
     }
+    if (kind === 'deployment' || kind === 'evaluation') {
+      await page.waitForFunction((type) => window.readStarts.some((r) => r.name === 'read_' + type), kind)
+      const reads = await page.evaluate(
+        (id) =>
+          window.readStarts.filter(
+            (r) => r.name === 'read_workload_observation' && r.args.workloadId?.startsWith(id),
+          ),
+        prefix,
+      )
+      assert.equal(reads.length, 1, 'Card validation and detail must share the same initial observation')
+      const overview = page.locator('.pt-task-detail')
+      if (kind === 'deployment') await overview.getByText('1 KiB', { exact: true }).first().waitFor()
+      else await overview.locator('.ptx-summary').getByText('75%', { exact: true }).waitFor()
+      const detailReads = await page.evaluate(
+        ({ prefix, kind }) =>
+          window.readStarts.filter(
+            (r) =>
+              r.name === 'read_' + kind && (r.args.deploymentId ?? r.args.cloudJobId)?.startsWith(prefix),
+          ).length,
+        { prefix, kind },
+      )
+      assert.equal(detailReads, 1, 'The initial overview must reuse the authorized card detail')
+    }
+    if (kind === 'evaluation') {
+      // A late action catalog must not discard an in-flight read for the same card.
+      await page.evaluate(() => {
+        window.blockQueries = { read_evaluation_cases: true }
+      })
+      await page.getByRole('button', { name: '逐题结果', exact: true }).click()
+      await page.waitForFunction(() => window.blockedReads?.some((r) => r.name === 'read_evaluation_cases'))
+      await page.evaluate(() => {
+        window.holdCatalog = false
+        window.releaseCatalog()
+      })
+      await page.evaluate(
+        () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))),
+      )
+      await page.evaluate(() => {
+        window.blockQueries = {}
+        for (const r of window.blockedReads.splice(0)) r.resolve()
+      })
+      const detail = page.locator('.pt-task-detail')
+      await detail.locator('td.pt-task-answer, [role=alert]').first().waitFor()
+      assert.equal(
+        await detail.locator('td.pt-task-answer').count(),
+        1,
+        'Late catalog discarded a valid case response',
+      )
+      const aggregateReads = () =>
+        page.evaluate(
+          () =>
+            window.readStarts.filter(
+              (r) => r.name === 'read_workload_observation' && r.args.workloadId?.startsWith('c3333333'),
+            ).length,
+        )
+      assert.equal(await aggregateReads(), 1, 'Switching to results repeated a terminal observation')
+      await page.getByRole('button', { name: '概览', exact: true }).click()
+      await page.evaluate(() => {
+        window.blockQueries = { read_evaluation_cases: true }
+      })
+      await page.getByRole('button', { name: '逐题结果', exact: true }).click()
+      await detail.locator('td.pt-task-answer').first().waitFor({ timeout: 2000 })
+      assert.equal(
+        await page.evaluate(() => window.blockedReads.length),
+        0,
+        'Revisiting the same page issued a redundant read',
+      )
+      await page.getByRole('button', { name: '刷新状态', exact: true }).click()
+      await page.waitForFunction(() => window.blockedReads.some((r) => r.name === 'read_evaluation_cases'))
+      await page.evaluate(() => {
+        window.blockQueries = {}
+        for (const r of window.blockedReads.splice(0)) r.resolve()
+        delete window.observationState
+      })
+      await detail.locator('td.pt-task-answer').first().waitFor()
+      await page.getByRole('button', { name: '概览', exact: true }).click()
+      await page.evaluate(() => {
+        window.blockQueries = { list_projects: true }
+      })
+      await page.getByRole('button', { name: '刷新状态', exact: true }).click()
+      await page.waitForFunction(() => window.blockedReads?.some((r) => r.name === 'list_projects'))
+      await page.locator('.pt-load-select[aria-busy=true]').first().waitFor({ timeout: 4000 })
+      assert.equal(await heading.isVisible(), true, 'Linked task disappeared during access revalidation')
+      assert.equal(
+        await page.getByRole('button', { name: '刷新状态', exact: true }).isDisabled(),
+        true,
+        'Actions enabled during access revalidation',
+      )
+      await page.evaluate(() => {
+        window.noProjectAccess = true
+        window.blockQueries = {}
+        for (const r of window.blockedReads.splice(0)) r.resolve()
+      })
+      await page.getByText('当前账号无法访问此项目', { exact: false }).waitFor()
+      assert.equal(await heading.count(), 0, 'Revoked project retained old task')
+      await page.evaluate(() => {
+        window.noProjectAccess = false
+      })
+      await page.locator('.pt-task-notice').getByRole('button', { name: '重试', exact: true }).click()
+      await heading.filter({ hasText: prefix }).waitFor()
+    }
     assert.equal(await nav.innerText(), label)
     assert.equal(await page.getByLabel('所属项目', { exact: true }).inputValue(), projectId)
   }
+  assert.equal(await opens(), beforeOpen, 'An existing authenticated space must not be opened again')
+  await page.evaluate(() => {
+    delete window.resumeWorkspace
+  })
   await page.locator('.pt-task-back').click()
   await page.locator('.pt-task-heading h2').filter({ hasText: '评测任务' }).waitFor()
   await open({ kind: 'training', projectId: modelId, taskId: deploymentId })
   await page.getByText('当前账号无法访问此项目', { exact: false }).waitFor()
   assert.equal(await heading.count(), 0)
   await open({ kind: 'training', projectId, taskId: 'invalid' })
+  await page.locator('select[aria-label="所属项目"]:enabled').waitFor()
   await page.getByText('任务入口无效', { exact: false }).waitFor()
+  assert.equal(
+    await page.getByLabel('所属项目', { exact: true }).inputValue(),
+    '',
+    'An invalid card must not silently restore a different project',
+  )
   await page.evaluate(() => {
     window.failObservations = true
   })
@@ -1166,14 +1322,16 @@ async function computeChecks(page, theme, width) {
   await page.getByRole('button', { name: '返回列表', exact: true }).click()
   await panel.getByText('统一任务 11', { exact: true }).waitFor()
   await field('任务类型').selectOption('deployment')
-  await panel.getByText('统一任务 1', { exact: true }).waitFor()
+  const serviceRow = panel.locator('tbody tr').first()
+  await serviceRow.getByText('模型服务 · aaaaaaaa', { exact: true }).waitFor()
+  await serviceRow.getByText('部署 · 统一任务 1', { exact: true }).waitFor()
   await panel.getByRole('button', { name: /站点与时间/ }).click()
   await field('创建时间从').fill('2026-01-02T00:00')
   await field('创建时间至').fill('2026-01-01T00:00')
   assert.equal(await button('应用筛选').isDisabled(), true)
   await field('创建时间至').fill('2026-01-03T00:00')
   await button('应用筛选').click()
-  await panel.getByText('统一任务 1', { exact: true }).waitFor()
+  await serviceRow.getByText('部署 · 统一任务 1', { exact: true }).waitFor()
   const request = await page.evaluate(
     () => window.readStarts.filter((r) => r.name === 'list_workloads').at(-1).args,
   )
@@ -2858,6 +3016,10 @@ try {
       })
       await page.getByRole('button', { name: '客服推理服务', exact: true }).click()
       await expectAssembly(page, '.pt-task-detail .ptx-pair .ptx-box')
+      await page
+        .locator('.pt-task-detail')
+        .getByText('正在刷新，保留上次结果。', { exact: true })
+        .waitFor({ timeout: 3000 })
       await page.waitForFunction(() => window.readStarts.some((r) => r.name === 'read_deployment'))
       await page
         .locator('.ptx-row')
@@ -3057,6 +3219,10 @@ try {
         await page.screenshot({ path: join(output, `${theme}-${width}-native-loss.png`), fullPage: true })
         await page.getByRole('button', { name: '训练监控', exact: true }).click()
         await expectAssembly(page, '.pt-task-detail .pt-training-monitor .ptx-box')
+        assert.match(
+          await page.locator('.pt-training-monitor .ptx-summary').first().textContent(),
+          /训练器采样数正在读取…/,
+        )
         await page.getByRole('slider', { name: 'GPU 利用率', exact: true }).waitFor()
         await page.locator('.ptx-more:not([open]) > summary').filter({ hasText: 'GPU 采样状态' }).click()
         await page.getByText('训练容器 NVIDIA-SMI', { exact: true }).waitFor()
@@ -3601,9 +3767,22 @@ try {
       try {
         await page.goto(`http://127.0.0.1:${server.address().port}/?theme=${theme}`)
         await page.waitForFunction(() => !!window.openConsole)
-        await page.evaluate(() => window.openConsole('C'))
+        await page.evaluate(() => {
+          window.pauseFirstSnapshot = true
+          window.openConsole('C')
+        })
+        await page.waitForFunction(
+          () => window.continueSnapshot && window.readStarts?.some((r) => r.name === 'list_projects'),
+          null,
+          { timeout: 4000 },
+        )
+        await page.evaluate(() => window.continueSnapshot())
         await page.getByLabel('所属项目', { exact: true }).selectOption(projectId)
         await page.getByRole('button', { name: '中文客服 · SFT', exact: true }).waitFor()
+        assert.equal(
+          await page.evaluate(() => window.readStarts.filter((r) => r.name === 'list_projects').length),
+          1,
+        )
         await checkNative('Project and pagination')
         await page.evaluate(() => {
           window.moduleReview = true
@@ -3711,22 +3890,88 @@ try {
         assert.equal(await data.inputValue(), modelId)
         await indicator.waitFor({ state: 'detached' })
         await page.getByRole('button', { name: '关闭操作面板', exact: true }).click()
+        await page.evaluate(() => {
+          window.blockQueries = { list_datasets: true }
+        })
+        await page.getByRole('button', { name: '新建训练', exact: true }).click()
+        await data.waitFor()
+        assert.equal(
+          await data.isEnabled(),
+          true,
+          'Reopening a fresh directory should not block on another read',
+        )
+        assert.equal(await data.inputValue(), modelId)
+        await page.evaluate(() => {
+          window.blockQueries = {}
+        })
+        await page.getByRole('button', { name: '关闭操作面板', exact: true }).click()
         const nav = page.getByRole('navigation', { name: '后训练功能分区' })
         await nav.getByRole('button', { name: '模型资产', exact: true }).click()
         await page.getByRole('button', { name: '部署模型', exact: true }).click()
         await page.getByText('更多设置', { exact: true }).click()
         await page.getByLabel('推理框架', { exact: true }).and(page.locator(':enabled')).waitFor()
         await checkNative('Deployment form')
+        const formCalls = (query) =>
+          page.evaluate(
+            (q) =>
+              window.queries
+                .filter((call) => call.name === 'posttrain.console.lookup' && call.input.query === q)
+                .map((call) => call.input.args),
+            query,
+          )
+        const deploymentCalls = await formCalls('read_deployment_form')
+        assert.equal(deploymentCalls.length, 1)
+        assert.equal(deploymentCalls[0].projectId, projectId)
+        assert.ok(deploymentCalls[0].sources.includes('list_base_models'))
+        assert.ok(deploymentCalls[0].sources.includes('read_serving_profiles'))
+        assert.equal((await formCalls('read_serving_profiles')).length, 0)
         await page.screenshot({
           animations: 'disabled',
           path: join(output, `${theme}-${width}-select-deployment.png`),
           fullPage: true,
+        })
+        const versions = page.locator('#pt-field-modelVersionId')
+        await versions.and(page.locator('[aria-busy=false]')).waitFor()
+        await page.evaluate(() => {
+          window.blockQueries = { list_project_models: true }
+          window.blockedReads = []
+        })
+        await page.getByRole('button', { name: '关闭操作面板', exact: true }).click()
+        await page.waitForFunction(() => window.blockedReads.some((r) => r.name === 'list_project_models'))
+        await page.getByRole('button', { name: '部署模型', exact: true }).click()
+        await versions.click()
+        await page
+          .locator('.pt-model-picker-list [role=option]:not([aria-disabled=true])')
+          .first()
+          .waitFor({ timeout: 3000 })
+        await page.evaluate(() => {
+          window.blockQueries = {}
+          window.failQueries = { list_project_models: true }
+          for (const r of window.blockedReads) r.resolve()
+        })
+        await versions.and(page.locator(':disabled')).waitFor({ timeout: 3000 })
+        await page.evaluate(() => {
+          window.failQueries = {}
         })
         await page.getByRole('button', { name: '关闭操作面板', exact: true }).click()
         await nav.getByRole('button', { name: '模型评测', exact: true }).click()
         await page.getByRole('button', { name: '新建评测', exact: true }).click()
         await page.getByLabel('评测范围', { exact: true }).waitFor()
         await checkNative('Evaluation form')
+        const evaluationCalls = await formCalls('read_evaluation_form')
+        assert.equal(evaluationCalls.length, 1)
+        assert.equal(evaluationCalls[0].projectId, projectId)
+        assert.ok(evaluationCalls[0].sources.includes('list_project_benchmarks'))
+        assert.ok(evaluationCalls[0].sources.includes('list_benchmark_resource_profiles'))
+        assert.ok(!evaluationCalls[0].sources.includes('list_benchmark_leases'))
+        assert.equal((await formCalls('list_benchmark_resource_profiles')).length, 0)
+        assert.equal(
+          await page.evaluate(() => window.readStarts.some((r) => r.name === 'list_benchmark_leases')),
+          false,
+        )
+        await page.getByText('更多设置', { exact: true }).click()
+        await page.waitForFunction(() => window.readStarts.some((r) => r.name === 'list_benchmark_leases'))
+        await page.getByLabel('评测租约 ID', { exact: true }).and(page.locator(':enabled')).waitFor()
         await page.getByRole('button', { name: '关闭操作面板', exact: true }).click()
         await nav.getByRole('button', { name: '实验对比', exact: true }).click()
         await page.getByLabel('基线评测', { exact: true }).waitFor()
@@ -3803,11 +4048,68 @@ try {
         await page.waitForFunction(() => !!window.openConsole)
         await page.evaluate(() => {
           window.completedTraining()
-          window.blockQueries = { list_project_models: true }
+          window.blockQueries = {
+            list_training_jobs: true,
+            read_training_inputs: true,
+            list_base_models: true,
+            list_datasets: true,
+            list_training_resources: true,
+            list_project_models: true,
+          }
           window.openConsole('C')
         })
         await page.getByLabel('所属项目', { exact: true }).selectOption(projectId)
+        await page.waitForFunction(() => window.blockedReads?.some((r) => r.name === 'list_training_jobs'))
         await page.getByRole('button', { name: '新建训练', exact: true }).click()
+        await page.waitForFunction(() => window.blockedReads?.length === 5)
+        const reads = await page.evaluate(() =>
+          window.queries.filter((q) => q.name === 'posttrain.console.lookup').map((q) => q.input),
+        )
+        assert.deepEqual(
+          reads.filter((q) => q.query === 'read_training_form').map((q) => q.args),
+          [
+            {
+              projectId,
+              sources: [
+                'list_training_recipes',
+                'read_training_inputs',
+                'list_base_models',
+                'list_datasets',
+                'list_training_resources',
+              ],
+            },
+          ],
+        )
+        assert.ok(
+          !reads.some((q) =>
+            [
+              'list_training_recipes',
+              'read_training_inputs',
+              'list_base_models',
+              'list_datasets',
+              'list_training_resources',
+            ].includes(q.query),
+          ),
+        )
+        assert.deepEqual(
+          await page.evaluate(() => window.blockedReads.map((r) => r.name).sort()),
+          [
+            'list_base_models',
+            'list_datasets',
+            'list_training_jobs',
+            'list_training_resources',
+            'read_training_inputs',
+          ],
+          'All five directories share one query, independently of history. No speculative project read.',
+        )
+        await page.evaluate(() => {
+          window.blockQueries = { list_project_models: true }
+          for (const row of window.blockedReads.splice(0)) row.resolve()
+        })
+        await page
+          .getByLabel('训练配方', { exact: true })
+          .and(page.locator(':enabled'))
+          .waitFor({ timeout: 4000 })
         const field = page.getByRole('combobox', { name: '基础模型', exact: true })
         assert.equal(
           await page.getByLabel('模型来源', { exact: true }).count(),
@@ -3827,11 +4129,22 @@ try {
           .waitFor()
         await list.getByRole('option', { name: new RegExp(modelId) }).click()
         assert.equal(await field.getAttribute('data-selected-id'), modelId)
+        assert.equal(
+          await page.evaluate(() => window.readStarts.some((r) => r.name === 'list_project_models')),
+          false,
+          'No project model request before choosing that tab',
+        )
         const selectedLabel = await field.innerText()
         await field.click()
         await tabs.getByRole('tab', { name: '项目模型', exact: true }).click()
         await page.waitForFunction(() => window.blockedReads?.some((r) => r.name === 'list_project_models'))
         await list.and(page.locator('[aria-busy=true]')).waitFor()
+        assert.equal(
+          await page.evaluate(
+            () => window.blockedReads.filter((r) => r.name === 'list_project_models').length,
+          ),
+          1,
+        )
         assert.equal(
           await field.getAttribute('data-selected-id'),
           modelId,
@@ -3973,6 +4286,7 @@ try {
       })
       await page.getByLabel('所属项目', { exact: true }).selectOption(projectId)
       await page.getByRole('button', { name: '新建训练', exact: true }).click()
+      await page.getByLabel('训练配方', { exact: true }).and(page.locator(':enabled')).waitFor()
       const picker = page.getByLabel('训练配方', { exact: true }),
         before = await page.evaluate(() => window.effectCalls.length)
       await picker.selectOption('sft-lora-v1')
@@ -4496,6 +4810,32 @@ try {
     await page.evaluate(() => window.openConsole('C'))
     await page.getByRole('heading', { name: '登录后训练工作台' }).waitFor()
     assert.equal(await page.locator('#posttrain-login-token').getAttribute('type'), 'password')
+    if (width === 1280) {
+      await page.getByRole('heading', { name: '让模型能力，更进一步。', exact: true }).waitFor()
+      const motion = await page.locator('.pt-login').evaluate((root) => {
+        const animations = root.getAnimations({ subtree: true })
+        const sample = (ms) => {
+          for (const animation of animations) animation.currentTime = ms
+          const offset = (selector) => new DOMMatrix(getComputedStyle(root.querySelector(selector)).transform)
+          const card = offset('.pt-login-card')
+          const details = offset('.pt-login-details')
+          const letters = [...root.querySelectorAll('h1 .pt-login-glyph')].map(
+            (letter) => +getComputedStyle(letter).opacity,
+          )
+          return { card: [card.e, card.f], details: [details.e, details.f], letters }
+        }
+        return [sample(1200), sample(2640)]
+      })
+      const [during, after] = motion
+      assert.ok(during.card[0] > 0 && during.card[1] === 0)
+      assert.ok(during.details[0] === 0 && during.details[1] > 0)
+      assert.equal(during.letters[0], 1)
+      assert.ok(during.letters.some((opacity) => opacity > 0 && opacity < 1))
+      assert.equal(during.letters.at(-1), 0)
+      assert.deepEqual(after.card, [0, 0])
+      assert.deepEqual(after.details, [0, 0])
+      assert.ok(after.letters.every((opacity) => opacity === 1))
+    }
     assert.equal(await page.locator('html').evaluate((e) => e.scrollWidth > e.clientWidth), false)
     assert.equal((await page.evaluate(() => window.effectCalls)).length, 0)
     await page.waitForFunction(
@@ -4508,6 +4848,16 @@ try {
     const beforeLanguage = await page.evaluate(() => window.effectCalls.length)
     await page.evaluate(() => window.setLocale('en'))
     await page.getByRole('heading', { name: 'Sign in to your workbench', exact: true }).waitFor()
+    if (width === 1280) {
+      await page.getByRole('heading', { name: 'Take your model one step further.', exact: true }).waitFor()
+      const letters = await page.locator('h1 .pt-login-glyph').evaluateAll((glyphs) => {
+        const animations = glyphs.flatMap((glyph) => glyph.getAnimations())
+        for (const animation of animations) animation.currentTime = 1200
+        return glyphs.map((glyph) => +getComputedStyle(glyph).opacity)
+      })
+      assert.equal(letters[0], 1)
+      assert.equal(letters.at(-1), 0)
+    }
     assert.equal(
       await page.getByLabel('Access Token', { exact: true }).inputValue(),
       'synthetic-browser-token',
@@ -5096,6 +5446,32 @@ try {
       animations: 'disabled',
       path: join(output, `${theme}-${width}-evaluation-cases.png`),
     })
+    await page.evaluate(() => {
+      window.completedReview = true
+    })
+    await page.getByRole('button', { name: '概览', exact: true }).click()
+    await page.locator('.ptx-summary').getByText('66.67%', { exact: true }).waitFor()
+    assert.equal(await page.getByRole('button', { name: /取消评测|调整并发/ }).count(), 0)
+    await page.evaluate(() => {
+      window.blockQueries = { read_evaluation: true, read_workload_observation: true }
+    })
+    await page.getByRole('button', { name: '刷新状态', exact: true }).click()
+    await page.waitForFunction(() => window.blockedReads?.some((r) => r.name === 'read_evaluation'))
+    assert.equal(
+      await page.getByText('66.67%', { exact: true }).isVisible(),
+      true,
+      'Lost verified score while refreshing',
+    )
+    await page.evaluate(() => {
+      window.blockQueries = {}
+      for (const r of window.blockedReads.splice(0)) r.resolve()
+    })
+    await page.getByRole('button', { name: '查看未通过的题目', exact: true }).click()
+    await page.getByText('fail-02', { exact: true }).waitFor()
+    assert.equal(await page.getByText('pass-01', { exact: true }).count(), 0)
+    await page.evaluate(() => {
+      window.completedReview = false
+    })
     await nav.getByRole('button', { name: '模型资产', exact: true }).click()
     await page.getByRole('button', { name: '客服推理服务', exact: true }).click()
     await page.getByRole('heading', { name: '运行配置', exact: true }).waitFor()
@@ -5108,6 +5484,23 @@ try {
       5,
     )
     await page.screenshot({ animations: 'disabled', path: join(output, `${theme}-${width}-deployment.png`) })
+    await page.evaluate(() => {
+      window.historicalReview = true
+    })
+    await page.getByRole('button', { name: '概览', exact: true }).click()
+    await page.getByRole('heading', { name: '资源回收', exact: true }).waitFor({ timeout: 5000 })
+    assert.equal(await page.getByRole('heading', { name: '服务接入', exact: true }).count(), 0)
+    const previousReads = await page.evaluate(() => window.readStarts.length)
+    await page.getByRole('button', { name: '资源监控', exact: true }).click()
+    await page.waitForFunction(
+      (i) => window.readStarts.slice(i).some((r) => r.name === 'read_deployment_metrics'),
+      previousReads,
+    )
+    const range = await page.evaluate(
+      () => window.readStarts.filter((r) => r.name === 'read_deployment_metrics').at(-1).args,
+    )
+    assert.equal(range.to, '2025-01-01T10:00:00.000Z')
+    assert.equal(range.from, '2025-01-01T09:00:00.000Z')
     assert.equal(await savedCount(), beforeInputs, 'Navigation and inspection never save form input')
     assert.equal(await page.locator('html').evaluate((e) => e.scrollWidth > e.clientWidth), false)
     await page.reload()

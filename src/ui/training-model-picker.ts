@@ -15,7 +15,7 @@ export function TrainingModelPicker({
   args: Row
   busy: boolean
   onChange(value?: string): void
-  onOptions?(query: string, append?: boolean): void
+  onOptions?(query: string, append?: boolean, ensure?: boolean): void
   t: Copy
 }) {
   const base = (state.catalogs ?? []).find(
@@ -56,8 +56,11 @@ export function TrainingModelPicker({
       loading: status === 'loading' || inputs === 'loading',
       unavailable: status === 'unavailable' || inputs === 'unavailable',
       hasMore: source.catalog?.next_page != null,
+      onVisit: () => {
+        if (source.id === 'project' && status !== 'loading') onOptions?.(source.query, false, true)
+      },
       onRefresh: () => {
-        onOptions?.('read_training_inputs')
+        onOptions?.('read_training_inputs', false, inputs === 'ready')
         onOptions?.(source.query)
       },
       onMore: () => onOptions?.(source.query, true),
