@@ -9,7 +9,7 @@ import { keyFor } from '../planning/state.js'
 import {
   CloudInput,
   ConversationCloudInput,
-  needsConsoleReceipt,
+  workbenchOnly,
   Id,
   done,
   isRetiredCloudOperation,
@@ -122,7 +122,7 @@ export function cloudTools(
         try {
           const engine = await getEngine()
           const scope = keyFor(context)
-          if (needsConsoleReceipt(input.operation) && (surface === 'conversation' || context.session)) {
+          if (workbenchOnly(input.operation) && (surface === 'conversation' || context.session)) {
             throw Error('CONSOLE_RECEIPT_REQUIRED')
           }
           const localSource =
@@ -169,7 +169,7 @@ export function cloudTools(
         const scope = keyFor(context)
         if (
           (surface === 'conversation' || context.session) &&
-          needsConsoleReceipt(engine.get(scope, input.runId).input.operation)
+          workbenchOnly(engine.get(scope, input.runId).input.operation)
         ) {
           return cloudPreparationFailure(Error('CONSOLE_RECEIPT_REQUIRED'))
         }

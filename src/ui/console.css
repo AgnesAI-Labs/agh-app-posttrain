@@ -201,11 +201,46 @@
   flex-direction: column;
   min-height: 100%;
   width: 100%;
-  padding: 32px clamp(24px, 5vw, 72px);
+  padding: clamp(18px, 10vh - 56px, 32px) clamp(24px, 5vw, 72px);
   overflow: hidden;
   container: pt-login / inline-size;
   background: var(--pt-card);
   color: var(--pt-text);
+}
+.pt-console:not([data-theme="dark"]) main.pt-login {
+  background: linear-gradient(121deg, #fbfffe 20%, #f2faff 53%, #f9f9ff 80%);
+}
+.pt-login .pt-login-tide {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: min(115%, 1460px);
+  height: min(100%, 830px);
+  transform: translate(-46%, -50%);
+  pointer-events: none;
+  z-index: -1;
+  --pt-tide-fade: 33%;
+  mask-image: linear-gradient(
+    90deg,
+    transparent 7%,
+    #0001 26%,
+    #0003 var(--pt-tide-fade),
+    black calc(var(--pt-tide-fade) + 8%),
+    black 68%,
+    #0004
+  );
+}
+.pt-login .pt-login-tide:lang(en) {
+  --pt-tide-fade: 38%;
+}
+.pt-console[data-theme="dark"] .pt-login-tide {
+  opacity: 0.65;
+}
+.pt-login .pt-login-brand,
+.pt-login .pt-login-footer {
+  width: 100%;
+  max-width: 1120px;
+  margin-inline: auto;
 }
 .pt-login::before,
 .pt-login::after {
@@ -216,7 +251,7 @@
   border-radius: 50%;
   width: 680px;
   height: 680px;
-  opacity: 0.65;
+  opacity: 0.48;
   will-change: transform;
   @media (prefers-reduced-motion: no-preference) {
     animation: pt-login-aura 20s ease-in-out infinite alternate;
@@ -228,6 +263,7 @@
   background: radial-gradient(circle, #d9f2ef 0%, #eaf6f540 48%, transparent 68%);
 }
 .pt-login::after {
+  opacity: 0.4;
   right: -250px;
   bottom: -320px;
   background: radial-gradient(circle, #e4e4ff 0%, #eeeeff40 46%, transparent 68%);
@@ -286,25 +322,25 @@
 }
 .pt-login .pt-login-layout {
   display: grid;
-  grid-template-columns: minmax(0, 1.1fr) minmax(320px, 0.9fr);
-  gap: clamp(40px, 6vw, 96px);
+  grid-template-columns: minmax(0, 1fr) clamp(355px, 38cqw, 432px);
+  gap: clamp(24px, 4cqw, 46px);
   align-items: center;
   flex: 1;
   width: 100%;
   max-width: 1120px;
-  margin: 48px auto;
+  margin: clamp(18px, 17vh - 116px, 48px) auto;
 }
 .pt-login .pt-login-story {
-  padding: 12px 0;
+  padding: 12px 0 12px min(1cqw, 12px);
   min-width: 0;
 }
 .pt-login .pt-login-badge {
   display: inline-flex;
   gap: 7px;
   align-items: center;
-  border: 1px solid #72b8bd36;
+  border: 1px solid #c9ebe4;
   border-radius: 20px;
-  background: #e7f7f070;
+  background: #effaf7d9;
   color: var(--pt-accent);
   font-size: 11px;
   padding: 5px 10px;
@@ -314,16 +350,30 @@
   }
 }
 .pt-login .pt-login-story h1 {
-  font-size: clamp(36px, 4.3vw, 60px);
-  line-height: 1.3;
-  letter-spacing: -2px;
+  font-size: clamp(40px, 5.12cqw, 60px);
+  line-height: 1.25;
+  letter-spacing: -0.032em;
   font-weight: 720;
   margin: 0 0 22px;
   color: var(--pt-text);
+  --pt-letter-time: 730ms;
+  --pt-second-start: 1210ms;
+  --pt-second-stagger: 624ms;
+  --pt-reveal-end: calc(var(--pt-second-start) + var(--pt-second-stagger) + var(--pt-letter-time));
+}
+.pt-login-story:lang(en) h1 {
+  font-size: clamp(36px, 4.55cqw, 55px);
+}
+.pt-login-line {
+  position: relative;
+  display: inline-block;
+  max-width: 100%;
 }
 .pt-login .pt-login-gradient {
-  --pt-start: 1210ms;
-  --pt-stagger: 624ms;
+  --pt-start: var(--pt-second-start);
+  --pt-stagger: var(--pt-second-stagger);
+  --pt-glint-delay: 340ms;
+  --pt-glint-color: #66dce6;
 }
 .pt-login-gradient .pt-login-glyph {
   color: #417dc1;
@@ -334,13 +384,18 @@
   -webkit-background-clip: text;
   -webkit-text-fill-color: transparent;
 }
+/* Cover Latin glyph overhang without shifting the text relative to the full-line sweep. */
+.pt-login-gradient:lang(en) .pt-login-glyph {
+  padding-inline: 0.12em;
+  margin-inline: -0.12em;
+}
 .pt-login-window {
   overflow: clip;
   overflow-clip-margin: 8px;
 }
 @media (prefers-reduced-motion: no-preference) {
   .pt-login-glyph {
-    --pt-reveal: pt-login-fade 730ms cubic-bezier(0.29, 0.05, 0.34, 1)
+    --pt-reveal: pt-login-fade var(--pt-letter-time) cubic-bezier(0.29, 0.05, 0.34, 1)
       calc(var(--pt-start, 160ms) + var(--pt-stagger, 780ms) * var(--pt-progress)) backwards;
     animation: var(--pt-reveal);
   }
@@ -366,17 +421,85 @@
       pt-login-fade calc(var(--pt-duration) * 0.54) cubic-bezier(0.25, 0.1, 0.35, 1) var(--pt-delay) backwards;
   }
 }
+@media (prefers-reduced-motion: no-preference) and (forced-colors: none) {
+  /* Sweep a single highlight across each line after the last letter has appeared. */
+  .pt-login-line::after {
+    content: attr(data-text);
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    user-select: none;
+    color: transparent;
+    background:
+      linear-gradient(
+        108deg,
+        transparent 39%,
+        #29bfcc66 46%,
+        var(--pt-glint-color, #49c2c1) 50%,
+        #619fff73 54%,
+        transparent 61%
+      )
+      100% 50% / 240% 100% no-repeat;
+    background-clip: text;
+    animation: pt-login-sweep 4.8s cubic-bezier(0.36, 0.1, 0.28, 1)
+      calc(var(--pt-reveal-end) + 140ms + var(--pt-glint-delay, 0ms)) infinite;
+  }
+  .pt-console[data-theme="dark"] .pt-login-line {
+    --pt-glint-color: #a3fffa;
+  }
+  .pt-console[data-theme="dark"] .pt-login-gradient {
+    --pt-glint-color: #e0fffc;
+  }
+  @supports (mask-composite: exclude) and (width: 1cqh) {
+    /* The mask follows the card even when account management changes its height. */
+    .pt-login-orbit {
+      position: absolute;
+      inset: -1px;
+      overflow: clip;
+      pointer-events: none;
+      border-radius: inherit;
+      padding: 2px;
+      container-type: size;
+      mask:
+        linear-gradient(#fff 0 0) content-box,
+        linear-gradient(#fff 0 0);
+      mask-composite: exclude;
+      animation: pt-login-fade 600ms ease-out calc(var(--pt-duration) + var(--pt-delay)) backwards;
+    }
+    .pt-login-orbit::after {
+      content: "";
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      width: max(150cqw, 150cqh);
+      aspect-ratio: 1;
+      translate: -50% -50%;
+      background: conic-gradient(
+        from -55deg,
+        transparent 0deg,
+        #646ae578 24deg,
+        #3686e6 40deg,
+        #15baa9 51deg,
+        #87fff1 56deg,
+        #15baa999 59deg,
+        transparent 66deg
+      );
+      animation: pt-login-orbit 7s linear calc(var(--pt-duration) + var(--pt-delay)) infinite;
+    }
+  }
+}
 .pt-login .pt-login-story-copy {
   font-size: 14px;
   line-height: 1.9;
   color: var(--pt-muted);
-  margin: 0 0 32px;
+  margin: 0 0 45px;
+  max-width: 75%;
 }
 .pt-login .pt-login-features {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 20px 22px;
-  max-width: 450px;
+  max-width: 444px;
 }
 .pt-login .pt-login-feature {
   display: flex;
@@ -384,19 +507,58 @@
   gap: 11px;
   min-width: 0;
 }
+.pt-login-feature:nth-child(2) {
+  --feature-ink: #397fc6;
+  --feature-line: #d2e5f9;
+  --feature-tint: #eaf4ff;
+}
+.pt-login-feature:nth-child(3) {
+  --feature-ink: #516dbf;
+  --feature-line: #d8defb;
+  --feature-tint: #edf0ff;
+}
+.pt-login-feature:nth-child(4) {
+  --feature-ink: #735bc6;
+  --feature-line: #e1dcfc;
+  --feature-tint: #f3eeff;
+}
+.pt-console[data-theme="dark"] .pt-login-feature {
+  --feature-ink: #92c9d1;
+  --feature-line: var(--pt-line);
+  --feature-tint: var(--pt-soft);
+}
 .pt-login-feature > span {
   display: grid;
   place-items: center;
   flex: 0 0 36px;
   height: 36px;
-  color: #5c7d91;
-  border: 1px solid var(--pt-line);
+  color: var(--feature-ink, #277f88);
+  border: 1px solid var(--feature-line, #cbe4e7);
   border-radius: 10px;
-  background: color-mix(in srgb, var(--pt-card) 70%, transparent);
+  background: linear-gradient(145deg, var(--pt-card), var(--feature-tint, #e5f6f5));
   transition:
     transform 0.2s,
     color 0.2s,
     border-color 0.2s;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .pt-login-feature {
+    --pt-step: 1.8s;
+    --pt-lift-delay: calc(var(--pt-delay) + var(--pt-duration) + var(--pt-order, 0) * var(--pt-step));
+    animation: pt-login-lift calc(4 * var(--pt-step)) ease-in-out var(--pt-lift-delay) infinite;
+  }
+  .pt-login-feature:nth-child(2) {
+    --pt-order: 1;
+  }
+  .pt-login-feature:nth-child(3) {
+    --pt-order: 2;
+  }
+  .pt-login-feature:nth-child(4) {
+    --pt-order: 3;
+  }
+  .pt-login-feature > span {
+    animation: pt-login-lift-shadow calc(4 * var(--pt-step)) ease-in-out var(--pt-lift-delay) infinite;
+  }
 }
 .pt-login-feature:hover > span {
   transform: translateY(-3px);
@@ -404,7 +566,7 @@
   border-color: var(--pt-accent);
 }
 .pt-login .pt-login-feature strong {
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 600;
   color: var(--pt-text);
 }
@@ -424,8 +586,8 @@
   border-radius: 22px;
   background: color-mix(in srgb, var(--pt-card) 94%, transparent);
   box-shadow:
-    0 20px 70px #263d5b0a,
-    0 3px 16px #263d5b04;
+    0 24px 68px -22px #23406b22,
+    0 4px 15px -6px #3d466411;
   backdrop-filter: blur(12px);
 }
 .pt-login .pt-login-card-icon {
@@ -621,6 +783,7 @@
 }
 .pt-login[data-paused="true"],
 .pt-login[data-paused="true"] *,
+.pt-login[data-paused="true"] *::after,
 .pt-login[data-paused="true"]::before,
 .pt-login[data-paused="true"]::after {
   animation-play-state: paused;
@@ -713,12 +876,82 @@
     background-position: calc(58% + 42% * var(--pt-progress)) 50%;
   }
 }
+/* Each feature uses one quarter of the cycle, starting after the entrance slide. */
+@keyframes pt-login-lift {
+  0%,
+  25%,
+  100% {
+    transform: translateY(0);
+  }
+  12.5% {
+    transform: translateY(-6px);
+  }
+}
+@keyframes pt-login-lift-shadow {
+  0%,
+  25%,
+  100% {
+    box-shadow: none;
+  }
+  12.5% {
+    box-shadow: 0 6px 12px color-mix(in srgb, var(--pt-accent) 17%, transparent);
+  }
+}
+@keyframes pt-login-sweep {
+  0% {
+    background-position: 100% 50%;
+  }
+  52%,
+  100% {
+    background-position: 0% 50%;
+  }
+}
+@keyframes pt-login-orbit {
+  to {
+    transform: rotate(1turn);
+  }
+}
 @keyframes pt-login-spin {
   to {
     transform: rotate(360deg);
   }
 }
+@media (max-height: 790px) and (min-width: 700px) {
+  .pt-login .pt-login-card {
+    padding-block: 28px;
+  }
+  .pt-login .pt-login-intro {
+    margin-bottom: 20px;
+  }
+  .pt-login .pt-login-footnote {
+    padding-top: 16px;
+    margin-top: 17px;
+  }
+}
+@container pt-login (max-width: 970px) {
+  .pt-login .pt-login-tide:lang(en),
+  .pt-login .pt-login-tide {
+    --pt-tide-fade: 42%;
+  }
+  .pt-login .pt-login-card {
+    padding: 28px;
+  }
+  .pt-login .pt-login-features {
+    gap: 19px 10px;
+  }
+  .pt-login .pt-login-feature {
+    gap: 8px;
+  }
+}
+@media (forced-colors: active) {
+  .pt-login .pt-login-tide {
+    display: none;
+  }
+}
 @container pt-login (max-width: 760px) {
+  .pt-login .pt-login-tide {
+    display: none;
+  }
   .pt-login .pt-login-layout {
     grid-template-columns: minmax(0, 1fr);
     max-width: 440px;
@@ -1025,7 +1258,7 @@
   color: var(--pt-muted);
 }
 .pt-login .pt-login-feature p {
-  font-size: 10px;
+  font-size: 11px;
   line-height: 1.6;
   color: var(--pt-muted);
   margin: 1px 0 0;

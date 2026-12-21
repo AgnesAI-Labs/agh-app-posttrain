@@ -1,3 +1,4 @@
+import { apiClient, pathFor, prepare } from '../src/api/client.ts'
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { mcpRoutes } from '../src/adapters/mcp-routes.ts'
@@ -960,7 +961,9 @@ test('REST and MCP resolve each supported operation, query and replay key identi
     return json({ ok: true })
   })
   for (const row of mcpRoutes) {
-    const path = row.path.replace(/\{\w+\}/g, 'example')
+    const params = Object.fromEntries([...row.path.matchAll(/\{(\w+)\}/g)].map((m) => [m[1], 'example']))
+    const path = pathFor(row.operation, params)
+    assert.equal(path, row.path.replace(/\{\w+\}/g, 'example'))
     const init = { method: row.method, ...(row.key ? { key: 'retry-123' } : {}) }
     const { name, args } = await mcpArguments(path, init)
     await rest(path, init)
@@ -1034,6 +1037,10 @@ test('simultaneous service and tool reads stay separate, queries cannot write an
     runtime,
   )
   const tool = loginTool({ name: 'local', execute: () => auth.api('/v1/projects') }, runtime)
+  await assert.rejects(
+    auth.request(() => auth.api('/v1/projects/11111111-1111-4111-8111-111111111111/tokens'), 'agent'),
+    /PUBLIC_MCP_ROUTE_NOT_SUPPORTED/,
+  )
   const pending = query.handler({}, ctx)
   const { url, signal } = await started.promise
   assert.equal(url, PUBLIC_API.baseUrl + '/v1/projects')
@@ -1070,4 +1077,41 @@ test('simultaneous service and tool reads stay separate, queries cannot write an
   await assert.rejects(query.handler({}, ctx), /EXPIRED/)
   assert.equal(auth.status().authenticated, false)
   await auth.close()
+})
+
+test('project queries reject a response carrying another project identity before projection', async () => {
+  const projectId = '11111111-1111-4111-8111-111111111111'
+  const foreign = '22222222-2222-4222-8222-222222222222'
+  await assert.rejects(
+    invoke('research', 'list_datasets', { projectId }, async () => ({
+      projectId: foreign,
+      items: [{ name: 'foreign' }],
+      next_page: null,
+    })),
+    /UPSTREAM_PROJECT_MISMATCH/,
+  )
+})
+
+test('typed client refuses a foreign row, project or operation on replay before dispatch', async () => {
+  const request = prepare('releaseProjectDeployment', { projectId: 'alpha', deploymentId: 'one' })
+  const client = apiClient(async () => {
+    throw Error('UNEXPECTED_DISPATCH')
+  })
+  for (const [operation, project] of [
+    ['releaseProjectDeployment', 'beta'],
+    ['cancelEvaluationInProject', 'alpha'],
+  ]) {
+    await assert.rejects(
+      client.replay(operation, project, request, 'stable', new AbortController().signal),
+      /CLOUD_SPEC_CHANGED/,
+    )
+  }
+  await assert.rejects(
+    apiClient(async () => ({ items: [{ project_id: 'beta' }] })).datasets.list({ projectId: 'alpha' }),
+    /UPSTREAM_PROJECT_MISMATCH/,
+  )
+  assert.throws(
+    () => pathFor('readProjectDeployment', { projectId: 'alpha', deploymentId: '../beta' }),
+    /INVALID_ROUTE/,
+  )
 })

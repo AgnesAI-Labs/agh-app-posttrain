@@ -1,7 +1,8 @@
+import { projectQuery } from '../api/query.js'
+import { readClient } from '../api/client.js'
 import { addTrainingGpu } from '../metric-replies.js'
 import { placementEvidence } from '../contracts/placement-evidence.js'
 import { recipeOptionBounds } from '../contracts/training-options.js'
-import { Value } from '@sinclair/typebox/value'
 import { Type, type TProperties } from '@sinclair/typebox'
 import { object } from '../contracts/queries.js'
 import { IntegrationError, type GetJson } from '../adapters/public-api.js'
@@ -114,41 +115,35 @@ const listFields: Record<string, string[]> = {
 }
 
 export async function cloudQuery(name: string, input: unknown, get: GetJson, signal?: AbortSignal) {
-  if (!(name in tools)) throw new IntegrationError('UNKNOWN_TOOL')
+  if (!Object.hasOwn(tools, name)) throw new IntegrationError('UNKNOWN_TOOL')
   const args = object(input)
-  const fields = { projectId: Id, ...tools[name as keyof typeof tools] }
-  if (!Value.Check(Type.Object(fields, { additionalProperties: false }), input))
-    throw new IntegrationError('INVALID_ARGUMENTS')
-  const projectId = String(args.projectId).toLowerCase()
-  const base = `/v1/projects/${projectId}`
-  const paths: Record<string, string> = {
-    list_failure_events: `${base}/failure-events${(() => {
-      const query = new URLSearchParams()
-      for (const key of ['traceId', 'workloadId', 'cursor', 'limit'])
-        if (args[key] !== undefined) query.set(key, String(args[key]))
-      return query.size ? '?' + query : ''
-    })()}`,
-    read_benchmark_generation_default: `${base}/benchmark/generation-defaults/${args.scorer}`,
-    read_model_quota: `${base}/model-quota?page=${args.page ?? 1}`,
-    list_model_import_sources: `${base}/model-import-sources`,
-    list_model_imports: `${base}/model-imports?page=${args.page ?? 1}`,
-    read_model_import: `${base}/model-imports/${args.importId}`,
-    list_training_recipes: `${base}/training-recipes`,
-    read_serving_profiles: `${base}/serving-profiles`,
-    list_deployments: `${base}/deployments?page=${args.page ?? 1}`,
-    list_benchmark_catalog: `${base}/benchmark/catalog`,
-    list_project_benchmarks: `${base}/benchmark/benchmarks?page=${args.page ?? 1}`,
-    read_deployment: `${base}/deployments/${args.deploymentId}`,
-    read_training_logs: `${base}/training-jobs/${args.jobId}/logs${args.round_id ? `?round_id=${args.round_id}` : ''}`,
-    read_training_gpu_metrics: `${base}/training-jobs/${args.jobId}/metrics${(() => {
-      const query = new URLSearchParams()
-      for (const key of ['round_id', 'attempt_id']) if (args[key]) query.set(key, String(args[key]))
-      return query.size ? '?' + query : ''
-    })()}`,
-    read_project_benchmark: `${base}/benchmark/benchmarks/${args.benchmarkId}`,
-    read_model_training_result: `${base}/benchmark/v1/model-versions/${args.modelVersionId}/training-result`,
-  }
-  const data = object(await get(paths[name], signal))
+  if (typeof args.projectId !== 'string') throw new IntegrationError('INVALID_ARGUMENTS')
+  const projectId = args.projectId.toLowerCase()
+  const dispatch = projectQuery(tools, name, { ...args, projectId }, signal)
+  const { monitoring, benchmarks, models, deployments, training } = readClient(get)
+  const paged = { projectId, page: Number(args.page ?? 1) }
+  const data = object(
+    await dispatch({
+      list_failure_events: monitoring.failures,
+      read_benchmark_generation_default: benchmarks.defaults,
+      read_model_quota: () => models.quota(paged, signal),
+      list_model_import_sources: models.sources,
+      list_model_imports: () => models.imports(paged, signal),
+      read_model_import: models.importStatus,
+      list_training_recipes: training.recipes,
+      read_serving_profiles: deployments.profiles,
+      list_deployments: () => deployments.list(paged, signal),
+      list_benchmark_catalog: benchmarks.catalog,
+      list_project_benchmarks: () => benchmarks.list(paged, signal),
+      read_deployment: deployments.get,
+      read_training_logs: training.logs,
+      read_training_gpu_metrics: training.metrics,
+      read_project_benchmark: ({ benchmarkId }) =>
+        benchmarks.get({ projectId, benchmarkVersionId: benchmarkId }, signal),
+      read_model_training_result: ({ modelVersionId }) =>
+        models.trainingResult({ projectId, versionId: modelVersionId }, signal),
+    }),
+  )
   if (name === 'list_failure_events') return failureEvents(data, projectId)
   if (name === 'read_benchmark_generation_default') return generationPolicy(data)
   if (name in listFields) {

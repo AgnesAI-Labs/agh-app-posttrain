@@ -12,67 +12,77 @@ type QuerySpec = {
     oneOf?: readonly { required: string[] }[]
   }
 }
-const catalog = new Map<string, QuerySpec>()
-for (const provider of ['research', 'ops'] as const) {
-  for (const { name, description, inputSchema } of toolsFor(provider)) {
-    // Both providers expose connection and capability checks.
-    if (!catalog.has(name)) catalog.set(name, { provider, description, inputSchema })
-  }
-}
-
-const modelParameters = Type.Object(
-  {
-    query: Type.String({ enum: [...catalog.keys()] }),
-    args: Type.Optional(Type.Record(Type.String(), Type.Unknown(), { maxProperties: 12 })),
-    describe: Type.Optional(
-      Type.Boolean({
-        description: 'Return just this query’s argument schema without contacting the platform.',
-      }),
-    ),
-  },
-  { additionalProperties: false },
-)
-
-// Validate required and allowed keys at dispatch. The query handlers still enforce
-// value constraints, ownership and response validation. Keep the large union off the wire.
-function queryBranches(name: string, { inputSchema }: QuerySpec) {
-  const keys = Object.keys(inputSchema.properties)
-  const branches = inputSchema.oneOf ?? [{ required: [] }]
-  return branches.map((branch) => {
-    const required = new Set([...(inputSchema.required ?? []), ...branch.required])
-    const alternatives = new Set(branches.flatMap((item) => item.required))
-    const fields: Record<string, TSchema> = {}
-    for (const key of keys) {
-      if (required.has(key)) fields[key] = Type.Unknown()
-      else if (!alternatives.has(key)) fields[key] = Type.Optional(Type.Unknown())
+function readCatalog(surface: 'conversation' | 'workbench') {
+  const catalog = new Map<string, QuerySpec>()
+  for (const provider of ['research', 'ops'] as const) {
+    for (const { name, description, inputSchema } of toolsFor(provider)) {
+      if (surface === 'conversation' && name === 'list_project_tokens') continue
+      // Both providers expose connection and capability checks.
+      if (!catalog.has(name)) catalog.set(name, { provider, description, inputSchema })
     }
-    const args = Type.Object(fields, { additionalProperties: false, maxProperties: 12 })
-    return Type.Object(
-      {
-        query: Type.Literal(name),
-        describe: Type.Optional(Type.Literal(false)),
-        args: required.size ? args : Type.Optional(args),
-      },
-      { additionalProperties: false },
-    )
-  })
+  }
+
+  const modelParameters = Type.Object(
+    {
+      query: Type.String({ enum: [...catalog.keys()] }),
+      args: Type.Optional(Type.Record(Type.String(), Type.Unknown(), { maxProperties: 12 })),
+      describe: Type.Optional(
+        Type.Boolean({
+          description: 'Return just this query’s argument schema without contacting the platform.',
+        }),
+      ),
+    },
+    { additionalProperties: false },
+  )
+
+  // Validate required and allowed keys at dispatch. The query handlers still enforce
+  // value constraints, ownership and response validation. Keep the large union off the wire.
+  function queryBranches(name: string, { inputSchema }: QuerySpec) {
+    const keys = Object.keys(inputSchema.properties)
+    const branches = inputSchema.oneOf ?? [{ required: [] }]
+    return branches.map((branch) => {
+      const required = new Set([...(inputSchema.required ?? []), ...branch.required])
+      const alternatives = new Set(branches.flatMap((item) => item.required))
+      const fields: Record<string, TSchema> = {}
+      for (const key of keys) {
+        if (required.has(key)) fields[key] = Type.Unknown()
+        else if (!alternatives.has(key)) fields[key] = Type.Optional(Type.Unknown())
+      }
+      const args = Type.Object(fields, { additionalProperties: false, maxProperties: 12 })
+      return Type.Object(
+        {
+          query: Type.Literal(name),
+          describe: Type.Optional(Type.Literal(false)),
+          args: required.size ? args : Type.Optional(args),
+        },
+        { additionalProperties: false },
+      )
+    })
+  }
+
+  const parameters = Type.Union(
+    [
+      Type.Object(
+        { query: modelParameters.properties.query, describe: Type.Literal(true) },
+        { additionalProperties: false },
+      ),
+      ...Array.from(catalog, ([name, spec]) => queryBranches(name, spec)).flat(),
+    ],
+    { type: 'object' },
+  )
+
+  return { catalog, modelParameters, parameters }
 }
-
-const parameters = Type.Union(
-  [
-    Type.Object(
-      { query: modelParameters.properties.query, describe: Type.Literal(true) },
-      { additionalProperties: false },
-    ),
-    ...Array.from(catalog, ([name, spec]) => queryBranches(name, spec)).flat(),
-  ],
-  { type: 'object' },
-)
-
+const catalogs = { workbench: readCatalog('workbench'), conversation: readCatalog('conversation') }
 type Reader = {
   query(provider: Provider, name: string, args: unknown, signal: AbortSignal): Promise<unknown>
 }
-export function projectReadTool(getRuntime: () => Promise<Reader>, chartGuide?: string) {
+export function projectReadTool(
+  getRuntime: () => Promise<Reader>,
+  chartGuide?: string,
+  surface: 'conversation' | 'workbench' = 'workbench',
+) {
+  const { catalog, modelParameters, parameters } = catalogs[surface]
   return defineOperation({
     name: 'posttrain_project_read',
     description:

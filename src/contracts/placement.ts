@@ -22,11 +22,11 @@ export const hasPlacement = (p: Placement) =>
   p.gpuModel !== undefined ||
   p.gpuCount !== undefined ||
   p.preferredGpuModels !== undefined
-export function placementBody(p: Placement) {
+export function placementBody<T extends Placement>(p: T) {
   return {
     ...(p.site !== undefined ? { site: p.site } : {}),
     ...(p.gpuModel !== undefined ? { gpu_model: p.gpuModel } : {}),
-    ...(p.gpuCount !== undefined ? { gpu_count: p.gpuCount } : {}),
+    ...(p.gpuCount !== undefined ? { gpu_count: p.gpuCount as NonNullable<T['gpuCount']> } : {}),
     ...(p.preferredGpuModels !== undefined ? { preferred_gpu_models: p.preferredGpuModels } : {}),
   }
 }

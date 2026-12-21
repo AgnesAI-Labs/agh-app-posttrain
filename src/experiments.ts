@@ -1,3 +1,4 @@
+import { apiClient } from './api/client.js'
 const serviceData = (value: unknown) => JSON.parse(JSON.stringify(value)) as Parameters<OwnedStore['set']>[1]
 import { required } from './contracts/required.js'
 import { Type } from '@sinclair/typebox'
@@ -125,16 +126,26 @@ export function createExperimentAccess(runtime: ExperimentRuntime) {
       const rounds = x.rounds ?? prior?.rounds ?? [],
         validated = [],
         ownedTraining = rt.training?.list(c.scope) ?? []
+      const client = apiClient(rt.cloud.api)
       for (const round of rounds) {
-        const job = (await rt.cloud.api(`/v1/projects/${x.projectId}/training-jobs/${round.trainingJobId}`, {
-          signal: c.signal,
-        })) as Row
+        const ids = { projectId: x.projectId, jobId: round.trainingJobId }
+        const job: {
+          id: string
+          state: string
+          projectId?: string
+          model_version_id?: string
+          dataset_version_id?: string
+        } = await client.training.get(ids, c.signal)
         if (job.id !== round.trainingJobId || (job.projectId && job.projectId !== x.projectId))
           throw Error('UPSTREAM_JOB_MISMATCH')
-        const result = ['succeeded', 'completed'].includes(job.state ?? '')
-          ? ((await rt.cloud.api(`/v1/projects/${x.projectId}/training-jobs/${round.trainingJobId}/results`, {
-              signal: c.signal,
-            })) as Row)
+        const result: {
+          version_id?: string
+          jobId?: string
+          schema?: string
+          status?: string
+          platform?: { model_version_id?: string }
+        } | null = ['succeeded', 'completed'].includes(job.state ?? '')
+          ? await client.training.results(ids, c.signal)
           : null
         if (result?.jobId && result.jobId !== round.trainingJobId) throw Error('UPSTREAM_JOB_MISMATCH')
         const outputId =
@@ -189,7 +200,9 @@ export function createExperimentAccess(runtime: ExperimentRuntime) {
         if (!round.baselineJobId || !round.candidateJobId || !round.outputModelId)
           throw Error('EXPERIMENT_EVALUATIONS_REQUIRED')
         if (!round.lineageVerified) throw Error('EXPERIMENT_TRAINING_INPUT_EVIDENCE_REQUIRED')
-        const owned = rt.cloud.list(c.scope)
+        const owned = rt.cloud
+          .list(c.scope)
+          .filter((r) => r.input?.projectId === x.projectId && r.input.operation === 'evaluation')
         if (
           owned.find((r) => r.remoteId === round.baselineJobId)?.modelVersionId !== round.inputModelId ||
           owned.find((r) => r.remoteId === round.candidateJobId)?.modelVersionId !== round.outputModelId

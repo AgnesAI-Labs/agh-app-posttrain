@@ -167,18 +167,25 @@ export const main = defineAgnesPlugin({
         getRuntime,
       ),
     )
-    const projectRead = projectReadTool(getRuntime, POSTTRAIN_WATCH_GUIDES.charts)
+    const projectRead = projectReadTool(getRuntime, POSTTRAIN_WATCH_GUIDES.charts, 'workbench')
     const cloud = () => getRuntime().then((runtime) => runtime.cloud)
     const commonOperations = [
-      projectRead,
       createPlanTool(present, async () => (await getRuntime()).auth.require().epoch),
       planReadTool,
       ...experimentTools(getRuntime),
       ...evalBenchmarkTools(present),
       ...trainingTools(async () => (await getRuntime()).training, present, customCards),
     ]
-    const operationTools = [...commonOperations, ...cloudTools(cloud, present, customCards, 'workbench')]
-    for (const tool of [...commonOperations, ...cloudTools(cloud, present, customCards, 'conversation')])
+    const operationTools = [
+      projectRead,
+      ...commonOperations,
+      ...cloudTools(cloud, present, customCards, 'workbench'),
+    ]
+    for (const tool of [
+      projectReadTool(getRuntime, POSTTRAIN_WATCH_GUIDES.charts, 'conversation'),
+      ...commonOperations,
+      ...cloudTools(cloud, present, customCards, 'conversation'),
+    ])
       register(loginTool(tool, getRuntime))
     register(
       loginTool(

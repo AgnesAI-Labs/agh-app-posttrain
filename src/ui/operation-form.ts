@@ -442,23 +442,21 @@ export function OperationForm({
                 : name === 'deploymentId'
                   ? '当前项目尚无模型服务'
                   : name === 'benchmarkVersionId'
-                    ? '当前项目尚无云端题集'
-                    : name === 'datasetId' || name === 'datasetVersionId'
-                      ? '当前页没有数据，请刷新或加载更多'
-                      : name === 'modelId' || name === 'modelVersionId'
-                        ? '当前项目尚无可用模型'
-                        : '暂无可选项，请刷新或先准备资产',
+                    ? '当前页没有已冻结的评测题集'
+                    : name === 'datasetId'
+                      ? '当前页没有训练数据集'
+                      : name === 'datasetVersionId'
+                        ? '当前页没有已就绪的评测数据'
+                        : name === 'modelId' || name === 'modelVersionId'
+                          ? '当前项目尚无可用模型'
+                          : '暂无可选项，请刷新或先准备资产',
         onChange: (value: unknown) => change(name, value),
       }),
       name === 'datasetId'
         ? h(
             'small',
             { role: 'status' },
-            t(
-              verifying
-                ? '正在核验训练资格…'
-                : '不可选的数据会标注原因；请核对配方格式、就绪状态与平台训练资格。',
-            ),
+            t(verifying ? '正在核验训练资格…' : '仅显示训练数据集。不可选的数据集已标注原因。'),
           )
         : null,
       name === 'modelVersionId' && workflow === 'deployment'
@@ -689,7 +687,9 @@ export function OperationForm({
           !['loading', 'unavailable'].includes(state.evaluationOptions?.list_datasets ?? '') &&
           !!recipe &&
           !!payload.modelId &&
-          !!payload.datasetId
+          assetOptions('datasetId', state, w.args, t).some(
+            (o) => o.value === payload.datasetId && !o.disabled,
+          )
         : run?.phase === 'prepared' && task?.canExecute === true
   const formRef = w.form
   const submissionActive = w.trainingSubmission?.active === true

@@ -1,3 +1,4 @@
+import { readClient } from '../api/client.js'
 import { trainingReport } from './training-report.js'
 import { addTrainerMetrics } from '../metric-replies.js'
 import { computeQueries, computeQuery } from './compute.js'
@@ -165,16 +166,17 @@ export async function invoke(
       capabilities: CAPABILITIES,
     }
   }
+  const client = readClient(get)
   if (name === 'check_connection') {
     argumentsFor(value, [])
-    const data = object(await get('/v1/me', signal))
+    const data = object(await client.identity({}, signal))
     if (typeof data.subject !== 'string' || !/^[a-f0-9]{64}$/.test(data.subject))
       throw new IntegrationError('UPSTREAM_CONTRACT_MISMATCH')
     return { remoteHealth: 'reachable', subject: data.subject, observedAt: new Date().toISOString() }
   }
   if (name === 'list_projects') {
     argumentsFor(value, [])
-    return page(await get('/v1/projects', signal), ['projectId', 'name', 'role'], false)
+    return page(await client.projects.list({}, signal), ['projectId', 'name', 'role'], false)
   }
   if (name === 'list_base_models') {
     const args = object(value ?? {})
@@ -185,28 +187,22 @@ export async function invoke(
       throw new IntegrationError('INVALID_ARGUMENTS')
     const { availability, ...rest } = args
     argumentsFor(rest, ['page'])
-    return page(
-      await get(
-        `/v1/base-models?page=${args.page ?? 1}${availability ? `&availability=${availability}` : ''}`,
-        signal,
-      ),
-      [
-        'id',
-        'name',
-        'size',
-        'ready_at',
-        'revision',
-        'manifest_sha256',
-        'type',
-        'archive_state',
-        'trainable',
-        'availability',
-      ],
-    )
+    return page(await client.models.base({ page: Number(args.page ?? 1), availability }, signal), [
+      'id',
+      'name',
+      'size',
+      'ready_at',
+      'revision',
+      'manifest_sha256',
+      'type',
+      'archive_state',
+      'trainable',
+      'availability',
+    ])
   }
   if (name === 'list_datasets') {
     const args = argumentsFor(value, ['projectId', 'page'])
-    return page(await get(`/v1/projects/${args.projectId}/datasets?page=${args.page ?? 1}`, signal), [
+    return page(await client.datasets.list({ projectId: args.projectId, page: args.page ?? 1 }, signal), [
       'id',
       'name',
       'samples',
@@ -218,7 +214,7 @@ export async function invoke(
   }
   if (name === 'read_training_inputs') {
     const args = argumentsFor(value, ['projectId'])
-    const data = object(await get(`/v1/projects/${args.projectId}/inputs`, signal))
+    const data = object(await client.training.inputs({ projectId: args.projectId }, signal))
     if (
       !Array.isArray(data.models) ||
       !Array.isArray(data.datasets) ||
@@ -229,7 +225,7 @@ export async function invoke(
   }
   if (name === 'list_project_models') {
     const args = argumentsFor(value, ['projectId', 'page'])
-    return page(await get(`/v1/projects/${args.projectId}/models?page=${args.page ?? 1}`, signal), [
+    return page(await client.models.list({ projectId: args.projectId, page: args.page ?? 1 }, signal), [
       'id',
       'name',
       'size',
@@ -239,7 +235,7 @@ export async function invoke(
   if (name === 'list_training_jobs') {
     const args = argumentsFor(value, ['projectId', 'page'])
     const data = object(
-      await get(`/v1/projects/${args.projectId}/training-jobs?page=${args.page ?? 1}`, signal),
+      await client.training.list({ projectId: args.projectId, page: args.page ?? 1 }, signal),
     )
     if (
       !Array.isArray(data.items) ||
@@ -266,15 +262,14 @@ export async function invoke(
           ? ['page']
           : []),
     ])
-    const suffix =
-      name === 'read_training_job'
-        ? ''
-        : name === 'read_training_observations'
-          ? `/observations${args.round_id ? `?round_id=${args.round_id}` : ''}`
-          : name === 'list_training_artifacts'
-            ? `/artifacts?page=${args.page ?? 1}`
-            : '/results'
-    const data = await get(`/v1/projects/${args.projectId}/training-jobs/${args.jobId}${suffix}`, signal)
+    const job = { projectId: args.projectId, jobId: args.jobId }
+    const data = await (name === 'read_training_job'
+      ? client.training.get(job, signal)
+      : name === 'read_training_observations'
+        ? client.training.observations({ ...job, round_id: args.round_id }, signal)
+        : name === 'list_training_artifacts'
+          ? client.training.artifacts({ ...job, page: args.page ?? 1 }, signal)
+          : client.training.results(job, signal))
     if (name === 'list_training_artifacts') return artifactPage(data)
     if (name === 'read_training_result') {
       const result = trainingResult(data)
@@ -289,7 +284,7 @@ export async function invoke(
   }
   if (name === 'read_capacity') {
     const args = argumentsFor(value, ['projectId'])
-    const data = object(await get(`/v1/projects/${args.projectId}/benchmark/capacity`, signal))
+    const data = object(await client.compute.capacity({ projectId: args.projectId }, signal))
     return {
       ...pick(data, [
         'provider',
@@ -309,7 +304,7 @@ export async function invoke(
     }
   }
   const args = argumentsFor(value, ['projectId', 'leaseId'])
-  return pick(await get(`/v1/projects/${args.projectId}/benchmark/leases/${args.leaseId}`, signal), [
+  return pick(await client.compute.lease({ projectId: args.projectId, leaseId: args.leaseId }, signal), [
     'leaseId',
     'provider',
     'purpose',

@@ -1,3 +1,4 @@
+import { apiClient } from '../api/client.js'
 import { required } from '../contracts/required.js'
 import { taskCard, enqueueCard } from '../task-navigation.js'
 import { enrichMetrics } from './metric-observation.js'
@@ -180,9 +181,9 @@ export class TaskMonitor {
     ) {
       result.outputVerification = 'unconfirmed'
       try {
-        const raw = (await this.api(
-          `/v1/projects/${target.projectId}/training-jobs/${target.taskId}/results`,
-          { signal: AbortSignal.any([combined, AbortSignal.timeout(6000)]) },
+        const raw = (await apiClient(this.api).training.results(
+          { projectId: target.projectId, jobId: target.taskId },
+          AbortSignal.any([combined, AbortSignal.timeout(6000)]),
         )) as Record<string, unknown>
         if (
           (raw.projectId !== undefined && raw.projectId !== target.projectId) ||

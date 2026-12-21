@@ -1,3 +1,4 @@
+import { apiClient } from '../api/client.js'
 import { required } from '../contracts/required.js'
 import { object } from '../contracts/queries.js'
 import { validatePlacement } from '../contracts/placement.js'
@@ -25,7 +26,7 @@ export async function validateGeneration(
 ) {
   if (input.maxCompletionTokens === undefined && input.stopSequences === undefined) return
   const policy = object(
-    await api(`/v1/projects/${input.projectId}/benchmark/generation-defaults/${scorer}`, { signal }),
+    await apiClient(api).benchmarks.defaults({ projectId: uuid(input.projectId), scorer }, signal),
   )
   if (
     input.maxCompletionTokens !== null &&
@@ -46,7 +47,7 @@ export async function validateGeneration(
 export async function validateEvaluationSelection(api: RequestApi, input: CloudInput, signal: AbortSignal) {
   if (input.leaseRunId && input.leaseId) throw Error('ONE_LEASE_SOURCE_REQUIRED')
   if (input.resourceProfile) {
-    const d = object(await api(`/v1/projects/${input.projectId}/benchmark/resource-profiles`, { signal }))
+    const d = object(await apiClient(api).compute.profiles({ projectId: uuid(input.projectId) }, signal))
     const r = Array.isArray(d.items)
       ? d.items.map(object).find((r) => r.resourceProfile === input.resourceProfile)
       : undefined
@@ -59,9 +60,9 @@ export async function validateEvaluationSelection(api: RequestApi, input: CloudI
       if (seen.has(offset)) throw Error('UPSTREAM_PAGE_INVALID')
       seen.add(offset)
       const d = object(
-        await api(
-          `/v1/projects/${input.projectId}/benchmark/leases?unboundOnly=true&offset=${offset}&limit=200`,
-          { signal },
+        await apiClient(api).compute.leases(
+          { projectId: uuid(input.projectId), unboundOnly: true, offset, limit: 200 },
+          signal,
         ),
       )
       if (!Array.isArray(d.items)) throw Error('UPSTREAM_CONTRACT_MISMATCH')
@@ -90,7 +91,9 @@ export async function validateEvaluationSelection(api: RequestApi, input: CloudI
   }
 }
 export async function validateServing(api: RequestApi, input: CloudInput, signal: AbortSignal) {
-  const profiles = object(await api(`/v1/projects/${input.projectId}/serving-profiles`, { signal }))
+  const profiles = object(
+    await apiClient(api).deployments.profiles({ projectId: uuid(input.projectId) }, signal),
+  )
   if (!Array.isArray(profiles.items) || !profiles.items.length) throw Error('SERVING_PROFILES_UNAVAILABLE')
   if (input.gpuModel && input.preferredGpuModels) throw Error('GPU_MODEL_SELECTORS_CONFLICT')
   const countProfile: Record<string, string> = {
@@ -180,7 +183,7 @@ export async function evaluationResources(
   if ([input.benchmarkRunId, input.benchmarkVersionId].filter(Boolean).length !== 1)
     throw Error('ONE_EVALUATION_BENCHMARK_SOURCE_REQUIRED')
   const projectId = uuid(input.projectId),
-    base = `/v1/projects/${projectId}`
+    client = apiClient(api)
   const deployment = input.deploymentRunId
     ? ref(scope, required(projectId, 'PROJECTID_REQUIRED'), input.deploymentRunId, 'deployment', ['ready'])
     : undefined
@@ -189,7 +192,7 @@ export async function evaluationResources(
     : undefined
   const deploymentId = uuid(deployment ? deployment.remoteId : input.deploymentId)
   const versionId = idValue(benchmark ? benchmark.remoteId : input.benchmarkVersionId)
-  const deployed = object(await api(`${base}/deployments/${deploymentId}`, { signal }))
+  const deployed = object(await client.deployments.get({ projectId, deploymentId }, signal))
   if (deployed.deploymentId !== deploymentId || (deployed.projectId && deployed.projectId !== projectId))
     throw Error('DEPLOYMENT_IDENTITY_MISMATCH')
   if (
@@ -203,7 +206,9 @@ export async function evaluationResources(
   let modelVersionId = version == null ? undefined : uuid(version)
   if (deployment && modelVersionId && modelVersionId !== deployment.modelVersionId)
     throw Error('DEPLOYMENT_MODEL_MISMATCH')
-  const frozen = object(await api(`${base}/benchmark/benchmarks/${versionId}`, { signal }))
+  const frozen = object(
+    await client.benchmarks.get({ projectId, benchmarkVersionId: idValue(versionId) }, signal),
+  )
   if (
     (frozen.projectId && frozen.projectId !== projectId) ||
     (input.benchmarkVersionId && frozen.benchmarkVersionId !== input.benchmarkVersionId)
@@ -227,12 +232,17 @@ export async function evaluationResources(
   // A ready service can omit its model version. Only use an authoritative
   // context check tied to this target AND frozen snapshot. Never infer from names.
   if (!modelVersionId || (typeof generation.maxCompletionTokens === 'number' && budget == null)) {
-    const params = new URLSearchParams({ targetId, offset: '0', limit: '1' })
-    if (input.caseLimit) params.set('caseLimit', String(input.caseLimit))
     const check = object(
-      await api(
-        base + '/benchmark/benchmarks/' + idValue(frozen.benchmarkVersionId) + '/context-check?' + params,
-        { signal },
+      await client.benchmarks.context(
+        {
+          projectId,
+          benchmarkVersionId: idValue(frozen.benchmarkVersionId),
+          targetId,
+          offset: 0,
+          limit: 1,
+          ...(input.caseLimit ? { caseLimit: Number(input.caseLimit) } : {}),
+        },
+        signal,
       ),
     )
     if (
@@ -256,5 +266,14 @@ export async function evaluationResources(
     (typeof budget !== 'number' || generation.maxCompletionTokens > budget)
   )
     throw Error('BENCHMARK_BUDGET_EXCEEDS_TARGET')
-  return { deployed, frozen, deploymentId, modelVersionId }
+  return {
+    deployed,
+    frozen: {
+      benchmarkVersionId: frozen.benchmarkVersionId,
+      snapshotDigest: frozen.snapshotDigest,
+      runnerSpec: object(frozen.runnerSpec),
+    },
+    deploymentId,
+    modelVersionId,
+  }
 }

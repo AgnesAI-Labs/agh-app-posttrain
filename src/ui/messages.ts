@@ -793,15 +793,16 @@ export const messages: Record<string, string> = {
   '多个配方符合此组合，请选择执行配方': 'Several recipes match this combination. Select an execution recipe.',
   '当前项目没有此组合的可执行配方，请调整选择。':
     'No executable recipe matches this combination in the current project. Adjust your selection.',
-  '不可选的数据会标注原因；请核对配方格式、就绪状态与平台训练资格。':
-    'Unavailable datasets show a reason. Check the recipe format, readiness and platform training eligibility.',
-  '当前页没有数据，请刷新或加载更多': 'No datasets on this page. Refresh or load more.',
+  '仅显示训练数据集。不可选的数据集已标注原因。':
+    'Only training datasets are shown. Unavailable datasets include a reason.',
+  当前页没有训练数据集: 'No training datasets on this page',
+  当前页没有已就绪的评测数据: 'No ready evaluation datasets on this page',
   数据尚未就绪: 'Dataset is not ready',
-  平台未允许训练: 'Training is not enabled by the platform',
+  该数据集暂不可用于训练: 'This dataset cannot be used for training yet',
   训练资格待核验: 'Training eligibility pending verification',
   不在当前训练输入中: 'Not in the current training inputs',
   数据格式待核验: 'Dataset format pending verification',
-  与配方数据格式不匹配: 'Does not match the recipe dataset format',
+  与当前训练配方不匹配: 'Incompatible with the current training recipe',
   '仅显示执行配方允许调整的参数；没有公布默认值的项目留空，由平台处理。':
     'Only adjustable execution recipe parameters are shown. Leave parameters without advertised defaults blank for the platform to handle.',
   请选择训练配方: 'Select a training recipe',
@@ -1572,7 +1573,7 @@ export const messages: Record<string, string> = {
   '读取失败，请重试': 'Could not load resources. Retry.',
   '资源读取失败，请重试。': 'Could not load resources. Please retry.',
   当前项目尚无模型服务: 'No model services in this project yet',
-  当前项目尚无云端题集: 'No frozen benchmarks in this project yet',
+  当前页没有已冻结的评测题集: 'No frozen benchmarks on this page',
   '评测需要已就绪且未到期的模型服务。': 'Evaluation requires a ready model service that has not expired.',
   '选择已冻结的云端题集版本。': 'Select a frozen benchmark version from this project.',
   刷新模型服务: 'Refresh model services',

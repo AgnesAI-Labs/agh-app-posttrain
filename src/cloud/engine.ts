@@ -1,3 +1,4 @@
+import { apiClient, type PosttrainClient, type ApprovedOperation, prepare, pathFor } from '../api/client.js'
 import { required } from '../contracts/required.js'
 import { assistLocale, type AssistLocale } from '../assist/locale.js'
 import { runCard, enqueueCard } from '../task-navigation.js'
@@ -34,6 +35,35 @@ import {
   validateServing,
   evaluationResources,
 } from './preflight.js'
+const approvedOperations = {
+  'project-create': 'createProject',
+  'member-invite': 'inviteProjectMember',
+  'member-role': 'updateProjectRole',
+  'member-remove': 'removeProjectMember',
+  'invitation-answer': 'answerProjectInvitation',
+  'token-revoke': 'revokeProjectToken',
+  'artifact-download': 'readProjectTrainingArtifact',
+  'artifact-sign': 'signArtifactInProject',
+  'evaluation-scale': 'scaleEvaluationInProject',
+  'evaluation-cancel': 'cancelEvaluationInProject',
+  'training-cancel': 'cancelProjectTrainingJob',
+  'model-import': 'startProjectModelImport',
+  'model-download': 'startProjectModelDownload',
+  'model-release': 'releaseProjectModelVersion',
+  'lease-acquire': 'acquireLeaseInProject',
+  'lease-release': 'releaseLeaseInProject',
+  'benchmark-default': 'updateProjectBenchmarkGenerationDefault',
+  'benchmark-archive-retry': 'retryProjectBenchmarkImportArchive',
+  'freeze-benchmark': 'freezeProjectBenchmark',
+  deployment: 'createProjectDeployment',
+  'stop-deployment': 'releaseProjectDeployment',
+  chat: 'createProjectDeploymentChatCompletion',
+  evaluation: 'submitEvaluationInProject',
+} as const satisfies Record<CloudInput['operation'], ApprovedOperation>
+function freezeScorer(value: string) {
+  if (value === 'exact-text-v1' || value === 'gsm8k-v1' || value === 'multiple-choice-v1') return value
+  throw Error('BENCHMARK_SCORER_NOT_AVAILABLE')
+}
 export class CloudEngine {
   private active = new Set<string>()
   private controller = new AbortController()
@@ -42,6 +72,7 @@ export class CloudEngine {
   private cycle: Promise<void> | undefined
   private stopped = false
   readonly signal: AbortSignal
+  readonly client: PosttrainClient
   readonly api: RequestApi
   constructor(
     readonly store: OwnedStore,
@@ -64,6 +95,7 @@ export class CloudEngine {
     this.signal = AbortSignal.any([signal, this.controller.signal])
     this.api = (path, init = {}) =>
       api(path, { ...init, signal: AbortSignal.any([this.signal, ...(init.signal ? [init.signal] : [])]) })
+    this.client = apiClient(this.api)
   }
   list(scope?: string) {
     // A scan must not load frozen question bodies. Only a targeted read can require a snapshot.
@@ -180,7 +212,7 @@ export class CloudEngine {
     return row
   }
   async membership(projectId: string, signal: AbortSignal, readOnly = false) {
-    const page = object(await this.api('/v1/projects', { signal }))
+    const page = object(await this.client.projects.list({}, signal))
     const member = Array.isArray(page.items)
       ? page.items
           .map(object)
@@ -203,9 +235,7 @@ export class CloudEngine {
     )
       throw new Error('TRAINED_MODEL_NOT_READY')
     const nativeId = record.remoteId
-    const result = object(
-      await this.api(`/v1/projects/${projectId}/training-jobs/${nativeId}/results`, { signal }),
-    )
+    const result = object(await this.client.training.results({ projectId, jobId: nativeId }, signal))
     if (result.jobId && result.jobId !== nativeId) throw new Error('UPSTREAM_JOB_MISMATCH')
     const platform = result.platform ? object(result.platform) : {}
     return uuid(result.version_id ?? platform.model_version_id)
@@ -232,7 +262,7 @@ export class CloudEngine {
     if (administration.has(input.operation) && !['owner', 'admin'].includes(role))
       throw Error('PROJECT_ADMIN_PERMISSION_REQUIRED')
     if (input.operation === 'invitation-answer') {
-      const pending = object(await this.api('/v1/project-invitations', { signal }))
+      const pending = object(await this.client.projects.invitations({}, signal))
       if (
         !Array.isArray(pending.items) ||
         !pending.items.some((r: { projectId?: string }) => r.projectId === projectId)
@@ -274,40 +304,43 @@ export class CloudEngine {
     )
       throw new Error('ORIGINAL_OPERATION_MUST_BE_RESOLVED')
     const id = randomUUID()
-    const base = `/v1/projects/${projectId}`
     let localBenchmarkSnapshotDigest: string | undefined
     let request: CloudRecord['request']
     let serviceName: string | undefined
     let modelVersionId: string | undefined
     const managed = managementRequest(input)
     if (managed) request = managed
-    else
+    else {
+      if (!projectId) throw Error('PROJECTID_REQUIRED')
       switch (input.operation) {
         case 'model-import':
         case 'model-download': {
           if (input.operation === 'model-download' && !validRepository(String(input.url)))
             throw Error('MODEL_REPOSITORY_URL_INVALID')
-          const quota = object(await this.api(`${base}/model-quota`, { signal }))
+          const quota = object(await this.client.models.quota({ projectId }, signal))
           if (typeof quota.available !== 'number' || quota.available < 1)
             throw new Error('MODEL_QUOTA_UNAVAILABLE')
-          request = {
-            path: `${base}/${input.operation === 'model-import' ? 'model-imports' : 'model-downloads'}`,
-            method: 'POST',
-            body:
-              input.operation === 'model-import'
-                ? { sourceRef: input.sourceRef }
-                : { url: input.url, ...(input.revision ? { revision: input.revision } : {}) },
-          }
+          request =
+            input.operation === 'model-import'
+              ? prepare('startProjectModelImport', { projectId }, { sourceRef: input.sourceRef })
+              : prepare(
+                  'startProjectModelDownload',
+                  { projectId },
+                  { url: input.url, ...(input.revision ? { revision: input.revision } : {}) },
+                )
           break
         }
         case 'model-release':
-          request = { path: `${base}/models/${uuid(input.modelVersionId)}/release`, method: 'POST' }
+          request = prepare('releaseProjectModelVersion', {
+            projectId,
+            modelVersionId: uuid(input.modelVersionId),
+          })
           break
         case 'lease-acquire':
-          request = {
-            path: `${base}/benchmark/leases`,
-            method: 'POST',
-            body: {
+          request = prepare(
+            'acquireLeaseInProject',
+            { projectId },
+            {
               purpose: 'eval_run',
               profile: input.profile,
               runId: id,
@@ -316,7 +349,7 @@ export class CloudEngine {
                 ['cpu', 'memoryGb', 'gpu'].filter((k) => input[k] !== undefined).map((k) => [k, input[k]]),
               ),
             },
-          }
+          )
           break
         case 'lease-release': {
           if ([input.leaseRunId, input.leaseId].filter(Boolean).length !== 1)
@@ -327,34 +360,36 @@ export class CloudEngine {
               ])
             : undefined
           const leaseId = uuid(lease?.remoteId ?? input.leaseId),
-            current = object(await this.api(`${base}/benchmark/leases/${leaseId}`, { signal }))
+            current = object(await this.client.compute.lease({ projectId, leaseId }, signal))
           if (current.leaseId !== leaseId) throw Error('UPSTREAM_JOB_MISMATCH')
-          request = { path: `${base}/benchmark/leases/${leaseId}`, method: 'DELETE' }
+          request = prepare('releaseLeaseInProject', { projectId, leaseId })
           break
         }
         case 'benchmark-default':
           if (input.maxCompletionTokens === undefined && input.stopSequences === undefined)
             throw Error('BENCHMARK_GENERATION_SETTING_REQUIRED')
           await validateGeneration(this.api, input, String(input.scorer), signal)
-          request = {
-            path: `${base}/benchmark/generation-defaults/${input.scorer}`,
-            method: 'PATCH',
-            body: {
+          request = prepare(
+            'updateProjectBenchmarkGenerationDefault',
+            { projectId, scorer: input.scorer },
+            {
               ...(input.maxCompletionTokens !== undefined
                 ? { maxCompletionTokens: input.maxCompletionTokens }
                 : {}),
               ...(input.stopSequences !== undefined ? { stopSequences: input.stopSequences } : {}),
             },
-          }
+          )
           break
         case 'benchmark-archive-retry': {
           const current = benchmarkImport(
-            object(await this.api(`${base}/benchmark/imports/${input.importId}`, { signal })),
+            object(
+              await this.client.benchmarks.importStatus({ projectId, importId: input.importId }, signal),
+            ),
             String(input.importId),
             projectId,
           )
           if (current.archive.state !== 'failed') throw Error('BENCHMARK_ARCHIVE_RETRY_NOT_AVAILABLE')
-          request = { path: `${base}/benchmark/imports/${input.importId}/retry-archive`, method: 'POST' }
+          request = prepare('retryProjectBenchmarkImportArchive', { projectId, importId: input.importId })
           break
         }
         case 'freeze-benchmark': {
@@ -373,7 +408,7 @@ export class CloudEngine {
             throw Error('BENCHMARK_SOURCE_URL_REQUIRED')
           if (input.sourceUrl) validateBenchmarkSource(input.sourceUrl)
           let source: Record<string, unknown>
-          const catalog = object(await this.api(`${base}/benchmark/catalog`, { signal }))
+          const catalog = object(await this.client.benchmarks.catalog({ projectId }, signal))
           const scorers = Array.isArray(catalog.scorers)
             ? catalog.scorers
                 .filter(
@@ -425,7 +460,7 @@ export class CloudEngine {
             for (let n = 0; n < 100; n++) {
               if (visited.has(page)) throw Error('PAGINATION_INVALID')
               visited.add(page)
-              const catalog = object(await this.api(`${base}/datasets?page=${page}`, { signal }))
+              const catalog = object(await this.client.datasets.list({ projectId, page }, signal))
               selected = (catalog.items as Record<string, unknown>[])?.find(
                 (r) => r.id === input.datasetVersionId,
               )
@@ -455,15 +490,15 @@ export class CloudEngine {
               { allowedScorers: scorers },
             )
           await validateGeneration(this.api, input, scorer, signal)
-          request = {
-            path: `${base}/benchmark/benchmarks`,
-            method: 'POST',
-            body: {
+          request = prepare(
+            'freezeProjectBenchmark',
+            { projectId },
+            {
               name: input.name,
               ...source,
               ...(!input.catalogId
                 ? {
-                    scorer,
+                    scorer: freezeScorer(scorer),
                     ...(input.split ? { split: input.split } : {}),
                     ...(input.license ? { license: input.license } : {}),
                   }
@@ -471,7 +506,7 @@ export class CloudEngine {
               ...(input.maxCompletionTokens ? { maxCompletionTokens: input.maxCompletionTokens } : {}),
               ...(input.stopSequences !== undefined ? { stopSequences: input.stopSequences } : {}),
             },
-          }
+          )
           break
         }
         case 'deployment': {
@@ -520,8 +555,8 @@ export class CloudEngine {
               )
             : undefined
           const remote = uuid(deployment?.remoteId ?? input.deploymentId),
-            path = `${base}/deployments/${remote}`
-          const live = object(await this.api(path, { signal }))
+            deploymentKey = { projectId, deploymentId: remote }
+          const live = object(await this.client.deployments.get(deploymentKey, signal))
           if (live.deploymentId !== remote || (live.projectId && live.projectId !== projectId))
             throw Error('DEPLOYMENT_IDENTITY_MISMATCH')
           if (
@@ -534,7 +569,7 @@ export class CloudEngine {
           if (!deployment?.modelVersionId && !liveVersion) throw Error('DEPLOYMENT_MODEL_UNCONFIRMED')
           modelVersionId = deployment?.modelVersionId ?? uuid(liveVersion)
           if (input.operation === 'chat') {
-            const current = object(await this.api(path, { signal }))
+            const current = object(await this.client.deployments.get(deploymentKey, signal))
             if (current.expiresAt != null && !(Date.parse(String(current.expiresAt)) > Date.now()))
               throw Error('DEPLOYMENT_NOT_READY')
             if (Number(input.maxTokens ?? 128) > Number(current.maxCompletionTokens ?? 512))
@@ -549,23 +584,22 @@ export class CloudEngine {
           }
           request =
             input.operation === 'stop-deployment'
-              ? { path, method: 'DELETE' }
-              : {
-                  path: `${path}/chat/completions`,
-                  method: 'POST',
-                  body: {
-                    messages: input.messages ?? [{ role: 'user', content: input.prompt }],
-                    max_tokens: input.maxTokens ?? 128,
-                    stream: false,
-                    ...(input.temperature !== undefined ? { temperature: input.temperature } : {}),
-                    ...(input.topP !== undefined ? { top_p: input.topP } : {}),
-                  },
-                }
+              ? prepare('releaseProjectDeployment', deploymentKey)
+              : prepare('createProjectDeploymentChatCompletion', deploymentKey, {
+                  messages: input.messages ?? [
+                    { role: 'user', content: required(input.prompt, 'ONE_CHAT_SOURCE_REQUIRED') },
+                  ],
+                  max_tokens: input.maxTokens ?? 128,
+                  stream: false,
+                  ...(input.temperature !== undefined ? { temperature: input.temperature } : {}),
+                  ...(input.topP !== undefined ? { top_p: input.topP } : {}),
+                })
           break
         }
         default:
           throw new Error('CLOUD_OPERATION_INVALID')
       }
+    }
     if (input.operation !== 'token-revoke')
       await this.validateRequest?.(request.path, { ...request, key: id })
     const record: CloudRecord = {
@@ -615,6 +649,10 @@ export class CloudEngine {
     return this.exclusive(id, async () => {
       const record = this.get(scope, id)
       if (isRetiredCloudOperation(record.input.operation)) throw new Error('CLOUD_OPERATION_RETIRED')
+      const operation = record.input.operation
+      if (!Object.hasOwn(approvedOperations, operation)) throw Error('CLOUD_OPERATION_INVALID')
+      const expected = approvedOperations[operation as keyof typeof approvedOperations]
+      const projectId = operation === 'project-create' ? undefined : uuid(record.input.projectId)
       const wasUnknown = record.phase === 'unknown'
       if (record.digest !== expectedDigest) throw new Error('CLOUD_SPEC_CHANGED')
       if (
@@ -692,7 +730,7 @@ export class CloudEngine {
         let scorer: unknown = record.input.scorer
         if (record.input.catalogId) {
           const catalog = object(
-            await this.api(`/v1/projects/${record.input.projectId}/benchmark/catalog`, { signal }),
+            await this.client.benchmarks.catalog({ projectId: uuid(record.input.projectId) }, signal),
           )
           const selected = Array.isArray(catalog.items)
             ? catalog.items.map(object).find((row) => row.catalogId === record.input.catalogId)
@@ -705,7 +743,12 @@ export class CloudEngine {
         await validateGeneration(this.api, record.input, scorer, signal)
       }
       if (wasUnknown && record.input.operation === 'benchmark-archive-retry') {
-        const raw = object(await this.api(record.request.path.replace(/\/retry-archive$/, ''), { signal }))
+        const raw = object(
+          await this.client.benchmarks.importStatus(
+            { projectId: uuid(record.input.projectId), importId: record.input.importId },
+            signal,
+          ),
+        )
         this.receipt(record, raw)
         record.observation = benchmarkImport(raw, String(record.input.importId), record.input.projectId)
         record.observedAt = now()
@@ -722,12 +765,21 @@ export class CloudEngine {
         signal.throwIfAborted()
         beforeCloudDispatch?.()
         dispatched = true
-        const raw = object(await this.api(record.request.path, { ...record.request, key: record.id, signal }))
+        const raw = object(await this.client.replay(expected, projectId, record.request, record.id, signal))
         if (['evaluation-cancel', 'training-cancel'].includes(record.input.operation)) {
           record.remoteId = uuid(
             record.input.operation === 'evaluation-cancel' ? record.input.cloudJobId : record.input.jobId,
           )
-          record.observationPath = record.request.path.replace(/\/cancel$/, '')
+          record.observationPath =
+            record.input.operation === 'evaluation-cancel'
+              ? pathFor('readEvaluationInProject', {
+                  projectId: uuid(record.input.projectId),
+                  cloudJobId: record.remoteId,
+                })
+              : pathFor('readProjectTrainingJob', {
+                  projectId: uuid(record.input.projectId),
+                  jobId: record.remoteId,
+                })
           record.observation = { acknowledged: true, cancellation: 'requested' }
           record.cancellation = 'requested'
           record.phase = 'cancelling'
@@ -784,16 +836,16 @@ export class CloudEngine {
     })
   }
   private receipt(record: CloudRecord, raw: Record<string, unknown>) {
-    const base = `/v1/projects/${record.input.projectId}`
+    const projectId = uuid(record.input.projectId)
     switch (record.input.operation) {
       case 'model-import':
       case 'model-download':
         record.remoteId = uuid(raw.importId)
-        record.observationPath = `${base}/model-imports/${record.remoteId}`
+        record.observationPath = pathFor('readProjectModelImport', { projectId, importId: record.remoteId })
         break
       case 'lease-acquire':
         record.remoteId = uuid(raw.leaseId)
-        record.observationPath = `${base}/benchmark/leases/${record.remoteId}`
+        record.observationPath = pathFor('readLeaseInProject', { projectId, leaseId: record.remoteId })
         break
       case 'lease-release':
         record.remoteId = required(record.request.path.split('/').at(-1), 'EMPTY_SEQUENCE')
@@ -811,13 +863,19 @@ export class CloudEngine {
         return
       case 'deployment':
         record.remoteId = idValue(raw.deploymentId ?? raw.id)
-        record.observationPath = `${base}/deployments/${record.remoteId}`
+        record.observationPath = pathFor('readProjectDeployment', {
+          projectId,
+          deploymentId: record.remoteId,
+        })
         break
       case 'benchmark-archive-retry': {
         const value = benchmarkImport(raw, String(record.input.importId), record.input.projectId)
         record.benchmarkImportId = value.importId
         record.remoteId = value.importId
-        record.observationPath = `${base}/benchmark/imports/${value.importId}`
+        record.observationPath = pathFor('readProjectBenchmarkImport', {
+          projectId,
+          importId: value.importId,
+        })
         record.phase = ['archived', 'failed'].includes(value.archive.state ?? '')
           ? value.archive.state === 'archived'
             ? 'succeeded'
@@ -841,16 +899,25 @@ export class CloudEngine {
             value.state === 'ready'
               ? required(value.benchmark, 'BENCHMARK_TEMPLATE_NOT_READY').benchmarkVersionId
               : value.importId
-          record.observationPath = `${base}/benchmark/imports/${value.importId}`
+          record.observationPath = pathFor('readProjectBenchmarkImport', {
+            projectId,
+            importId: value.importId,
+          })
           record.phase = value.state
           return
         }
         record.remoteId = idValue(raw.benchmarkId ?? raw.benchmarkVersionId ?? raw.id)
-        record.observationPath = `${base}/benchmark/benchmarks/${record.remoteId}`
+        record.observationPath = pathFor('readFrozenProjectBenchmark', {
+          projectId,
+          benchmarkVersionId: record.remoteId,
+        })
         break
       case 'evaluation':
         record.remoteId = idValue(raw.cloudJobId ?? raw.id)
-        record.observationPath = `${base}/benchmark/v1/eval-jobs/${record.remoteId}`
+        record.observationPath = pathFor('readEvaluationInProject', {
+          projectId,
+          cloudJobId: record.remoteId,
+        })
         break
       case 'stop-deployment':
         record.remoteId = required(record.request.path.split('/').at(-1), 'EMPTY_SEQUENCE')
@@ -864,6 +931,39 @@ export class CloudEngine {
       raw.state ?? raw.status ?? (record.input.operation === 'freeze-benchmark' ? 'ready' : 'accepted'),
     )
   }
+  private readObservation(record: CloudRecord, signal: AbortSignal) {
+    // Reconstruct from project and remote identity. Never execute a stored URL.
+    const projectId = uuid(record.input.projectId)
+    const id = required(
+      record.input.operation === 'stop-deployment' ? record.request.path.split('/').at(-1) : record.remoteId,
+      'MISSING_REMOTE_ID',
+    )
+    switch (record.input.operation) {
+      case 'training-cancel':
+        return this.client.training.get({ projectId, jobId: id }, signal)
+      case 'evaluation':
+      case 'evaluation-cancel':
+        return this.client.evaluations.get({ projectId, cloudJobId: id }, signal)
+      case 'deployment':
+      case 'stop-deployment':
+        return this.client.deployments.get({ projectId, deploymentId: id }, signal)
+      case 'model-import':
+      case 'model-download':
+        return this.client.models.importStatus({ projectId, importId: id }, signal)
+      case 'lease-acquire':
+      case 'lease-release':
+        return this.client.compute.lease({ projectId, leaseId: id }, signal)
+      case 'benchmark-default':
+        return this.client.benchmarks.defaults({ projectId, scorer: id }, signal)
+      case 'freeze-benchmark':
+      case 'benchmark-archive-retry':
+        return record.benchmarkImportId
+          ? this.client.benchmarks.importStatus({ projectId, importId: record.benchmarkImportId }, signal)
+          : this.client.benchmarks.get({ projectId, benchmarkVersionId: id }, signal)
+      default:
+        throw Error('CLOUD_OPERATION_INVALID')
+    }
+  }
   async observe(scope: string, id: string, signal: AbortSignal) {
     if (this.active.has(id)) return this.get(scope, id)
     return this.exclusive(id, async () => {
@@ -876,7 +976,7 @@ export class CloudEngine {
       )
         return record
       try {
-        const raw = object(await this.api(record.observationPath, { signal }))
+        const raw = object(await this.readObservation(record, signal))
         if (record.benchmarkImportId) {
           const value = benchmarkImport(raw, record.benchmarkImportId, record.input.projectId)
           this.receipt(record, raw)
@@ -997,11 +1097,11 @@ export class CloudEngine {
         signal,
         ['artifact-download', 'artifact-sign'].includes(record.input.operation),
       )
-      const path = `/v1/projects/${record.input.projectId}/benchmark/v1/eval-jobs/${record.remoteId}/cancel`
+      const target = { projectId: uuid(record.input.projectId), cloudJobId: record.remoteId }
       record.cancellation = 'dispatching'
       this.save(record)
       try {
-        await this.api(path, { method: 'POST', signal })
+        await this.client.cancelEvaluation(target, { signal })
         record.cancellation = 'requested'
       } catch (error) {
         record.cancellation = 'unknown'

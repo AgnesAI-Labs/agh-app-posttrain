@@ -139,7 +139,10 @@ export class LoginSession {
         ...init,
         signal: AbortSignal.any([s.controller.signal, ...(init.signal ? [init.signal] : [])]),
       }
-      if (tokenRoute(path)) return tokenRest(s.token, path, options)
+      if (tokenRoute(path)) {
+        if (channel === 'agent') throw new RequestError('PUBLIC_MCP_ROUTE_NOT_SUPPORTED', 'rejected')
+        return tokenRest(s.token, path, options)
+      }
       return channel === 'agent' ? s.client.api(path, options) : s.client.rest(path, options)
     })
   challenge(owner: string) {

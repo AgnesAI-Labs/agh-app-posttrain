@@ -1,5 +1,5 @@
 import { scorerLabel } from './data-workflow.js'
-import { trainingDatasetOptions } from './training-datasets.js'
+import { evaluationDatasetOptions, trainingDatasetOptions } from './training-datasets.js'
 import { deploymentModelOptions } from './model-identity.js'
 import type { Copy } from './messages.js'
 export type { Row } from './view-data.js'
@@ -542,10 +542,7 @@ export function assetOptions(
       disabled: !!r.state && r.state !== 'ready',
       label: `${r.name ?? r.catalogId} · ${r.caseCount ?? '—'} · ${r.scorer ? scorerLabel(r.scorer, t) : ''}`,
     }))
-  if (key === 'datasetVersionId')
-    return items('list_datasets')
-      .filter((r: Row) => r.format === 'benchmark-cases-v1' && r.state === 'ready')
-      .map((r: Row) => ({ value: r.id, label: r.name ?? r.id }))
+  if (key === 'datasetVersionId') return evaluationDatasetOptions(items('list_datasets'))
   // Evaluation Submission.resourceProfile is an optional string, not the lease profile enum.
   if ((key === 'resourceProfile' && args.request?.operation === 'evaluation') || key === 'profile')
     return items('list_benchmark_resource_profiles').map((r: Row) => ({
@@ -577,11 +574,8 @@ export function assetOptions(
     const inputs = cached(state, 'read_training_inputs', project)
     const format = trainingSelection(state, args).recipe?.datasetFormat
     return trainingDatasetOptions(
-      items('list_datasets').length
-        ? items('list_datasets')
-        : project && state.plan?.args?.projectId === project
-          ? (state.plan.datasets ?? [])
-          : [],
+      cached(state, 'list_datasets', project)?.items ??
+        (project && state.plan?.args?.projectId === project ? (state.plan.datasets ?? []) : []),
       inputs,
       format,
       t,

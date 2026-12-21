@@ -14,11 +14,11 @@ const name = Type.String({ minLength: 1, maxLength: 128, pattern: '^[a-zA-Z0-9_.
 const operation = <T extends string, P extends TProperties>(value: T, fields: P) =>
   Type.Object({ operation: Type.Literal(value), projectId: Id, ...fields }, { additionalProperties: false })
 const Subject = Type.String({ pattern: '^[a-f0-9]{64}$' }),
-  Role = Type.Union(['admin', 'editor', 'viewer'].map((v) => Type.Literal(v)))
+  Role = Type.Union((['admin', 'editor', 'viewer'] as const).map((v) => Type.Literal(v)))
 const Messages = Type.Array(
   Type.Object(
     {
-      role: Type.Union(['system', 'user', 'assistant'].map((v) => Type.Literal(v))),
+      role: Type.Union((['system', 'user', 'assistant'] as const).map((v) => Type.Literal(v))),
       content: Type.String({ minLength: 1, maxLength: 16000 }),
     },
     { additionalProperties: false },
@@ -44,7 +44,7 @@ export const CloudInput = Type.Union([
   operation('freeze-benchmark', {
     sourceUrl: Type.Optional(Type.String({ minLength: 1, maxLength: 2048 })),
     sourceFormat: Type.Optional(
-      Type.Union(['benchmark-cases-v1', 'gsm8k-source-v1'].map((v) => Type.Literal(v))),
+      Type.Union((['benchmark-cases-v1', 'gsm8k-source-v1'] as const).map((v) => Type.Literal(v))),
     ),
     sourceSha256: Type.Optional(Type.String({ pattern: '^[a-f0-9]{64}$' })),
     localBenchmarkRunId: Type.Optional(Id),
@@ -62,7 +62,7 @@ export const CloudInput = Type.Union([
       ),
     ),
     split: Type.Optional(
-      Type.Union(['validation', 'test', 'selection', 'final'].map((x) => Type.Literal(x))),
+      Type.Union((['validation', 'test', 'selection', 'final'] as const).map((x) => Type.Literal(x))),
     ),
     license: Type.Optional(Type.String({ maxLength: 100 })),
     maxCompletionTokens: Type.Optional(Type.Integer({ minimum: 1, maximum: 262144 })),
@@ -77,7 +77,7 @@ export const CloudInput = Type.Union([
   }),
   operation('deployment', {
     ...PlacementFields,
-    gpuCount: Type.Optional(Type.Union([0, 1, 2, 4, 8].map((v) => Type.Literal(v)))),
+    gpuCount: Type.Optional(Type.Union(([0, 1, 2, 4, 8] as const).map((v) => Type.Literal(v)))),
     trainingRunId: Type.Optional(Id),
     modelVersionId: Type.Optional(Id),
     modelPage: Type.Optional(Type.Integer({ minimum: 1, maximum: 100000 })),
@@ -90,7 +90,9 @@ export const CloudInput = Type.Union([
     framework: Type.Optional(Type.Union([Type.Literal('sglang'), Type.Literal('vllm')])),
     resourceProfile: Type.Optional(
       Type.Union(
-        ['auto', 'cpu-small', 'gpu-1x', 'gpu-2x', 'gpu-4x', 'gpu-8x'].map((value) => Type.Literal(value)),
+        (['auto', 'cpu-small', 'gpu-1x', 'gpu-2x', 'gpu-4x', 'gpu-8x'] as const).map((value) =>
+          Type.Literal(value),
+        ),
       ),
     ),
     ttlSec: Type.Optional(Type.Integer({ minimum: 60, maximum: 86400 })),
@@ -115,12 +117,16 @@ export const CloudInput = Type.Union([
     cpu: Type.Optional(Type.Integer({ minimum: 1, maximum: 100000 })),
     memoryGb: Type.Optional(Type.Integer({ minimum: 1, maximum: 100000 })),
     gpu: Type.Optional(Type.Integer({ minimum: 0 })),
-    profile: Type.Union(['cpu-small', 'cpu-standard', 'cpu-large', 'gpu-1x'].map((x) => Type.Literal(x))),
+    profile: Type.Union(
+      (['cpu-small', 'cpu-standard', 'cpu-large', 'gpu-1x'] as const).map((x) => Type.Literal(x)),
+    ),
     ttlSec: Type.Optional(Type.Integer({ minimum: 1, maximum: 86400 })),
   }),
   operation('lease-release', { leaseRunId: Type.Optional(Id), leaseId: Type.Optional(Id) }),
   operation('benchmark-default', {
-    scorer: Type.Union(['exact-text-v1', 'gsm8k-v1', 'multiple-choice-v1'].map((x) => Type.Literal(x))),
+    scorer: Type.Union(
+      (['exact-text-v1', 'gsm8k-v1', 'multiple-choice-v1'] as const).map((x) => Type.Literal(x)),
+    ),
     maxCompletionTokens: Type.Optional(
       Type.Union([Type.Integer({ minimum: 1, maximum: 262144 }), Type.Null()]),
     ),
@@ -145,8 +151,9 @@ export const CloudInput = Type.Union([
 // Only the independent console can redeem a scoped one-time receipt.
 export const needsConsoleReceipt = (name: string) =>
   ['project-create', 'artifact-sign', 'artifact-download'].includes(name)
+export const workbenchOnly = (name: string) => needsConsoleReceipt(name) || name === 'token-revoke'
 export const ConversationCloudInput = Type.Union(
-  CloudInput.anyOf.filter((schema) => !needsConsoleReceipt(schema.properties.operation.const)),
+  CloudInput.anyOf.filter((schema) => !workbenchOnly(schema.properties.operation.const)),
 )
 export type CloudInput = Static<typeof CloudInput> & Record<string, unknown>
 /** Persisted legacy records remain readable; these operations cannot create or resume work. */

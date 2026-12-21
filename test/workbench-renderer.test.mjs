@@ -1992,6 +1992,38 @@ test('recipe selectors use advertised settings and project inputs without static
     rows.map((r) => r.id),
     'Incompatible and incomplete metadata remain visible, never an empty-project claim',
   )
+  const mixed = [
+    { ...rows[0], id: 'train', name: 'eval.benchmark.jsonl' },
+    { ...rows[0], id: 'blocked', can_train: false },
+    { ...rows[0], id: 'pending', can_train: undefined },
+    { ...rows[0], id: 'eval-one', name: 'Same', format: 'benchmark-cases-v1', can_train: false },
+    { ...rows[0], id: 'eval-two', name: 'Same', format: 'benchmark-cases-v1' },
+    { ...rows[3], id: 'invalid', format: 'benchmark-cases-v1' },
+    { ...rows[0], id: 'eval-only', purpose: 'evaluation' },
+  ]
+  const directory = {
+    catalogs: [
+      ...state.catalogs,
+      { query: 'list_datasets', args: { projectId: 'p' }, value: { items: mixed } },
+    ],
+  }
+  const training = assetOptions('datasetId', directory, args, t)
+  assert.deepEqual(
+    training.map((o) => o.value),
+    ['train', 'blocked', 'pending'],
+  )
+  assert.equal(training[0].disabled, false)
+  assert.match(training[1].label, /该数据集暂不可用于训练/)
+  assert.match(training[2].label, /训练资格待核验/)
+  assert.ok(training.slice(1).every((o) => o.disabled))
+  const evaluation = assetOptions('datasetVersionId', directory, { request: { projectId: 'p' } }, t)
+  assert.deepEqual(
+    evaluation.map((o) => o.value),
+    ['eval-one', 'eval-two'],
+  )
+  assert.notEqual(evaluation[0].label, evaluation[1].label)
+  assert.deepEqual(assetOptions('datasetVersionId', directory, { projectId: 'other' }, t), [])
+  assert.deepEqual(assetOptions('datasetId', directory, { projectId: 'other' }, t), [])
   const sameNames = trainingDatasetOptions(
     [
       { ...rows[0], id: 'aaaaaaaa-1', name: 'Same' },
@@ -2004,7 +2036,7 @@ test('recipe selectors use advertised settings and project inputs without static
   assert.notEqual(sameNames[0].label, sameNames[1].label)
   assert.match(sameNames[0].label, /aaaaaaaa/)
   assert.equal(dataChoices[0].disabled, false)
-  assert.match(dataChoices[1].label, /格式不匹配/)
+  assert.match(dataChoices[1].label, /与当前训练配方不匹配/)
   assert.equal(dataChoices[1].disabled, true)
   assert.match(dataChoices[2].label, /待核验/)
   assert.equal(dataChoices[3].disabled, true)
