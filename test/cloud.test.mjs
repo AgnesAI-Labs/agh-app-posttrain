@@ -200,10 +200,17 @@ test('exact trained model is resolved from owned successful job and cannot be re
 
 test('concurrent preparation creates a single scoped intent and cancellation stays requested until observed', async () => {
   const wakes = []
+  let observedJob = dataset
   const f = fixture(
     (path, init) => {
       if (path.endsWith('/cancel') && init.method === 'POST') return { accepted: true }
-      if (path.endsWith(`/eval-jobs/${job}`)) return { cloudJobId: job, state: 'cancelled' }
+      if (path.endsWith(`/eval-jobs/${job}`))
+        return {
+          cloudJobId: observedJob,
+          leaseId: observedJob === job ? dataset : job,
+          deploymentId: deployment,
+          state: 'cancelled',
+        }
     },
     store(),
     {
@@ -241,7 +248,11 @@ test('concurrent preparation creates a single scoped intent and cancellation sta
   assert.equal(cancelled.cancellation, 'requested')
   assert.equal(cancelled.phase, 'running')
   assert.equal(wakes.length, 0)
-  assert.equal((await f.engine.observe('A', job, signal())).cancellation, 'confirmed')
+  assert.equal((await f.engine.observe('A', job, signal())).lastError, 'UPSTREAM_JOB_MISMATCH')
+  observedJob = job
+  const verified = await f.engine.observe('A', job, signal())
+  assert.equal(verified.lastError, null)
+  assert.equal(verified.cancellation, 'confirmed')
   assert.equal(wakes[0].event.data.locale, 'en')
   assert.equal(wakes[0].navigationCard.navigation.label, 'View task details')
   assert.deepEqual(wakes[0].navigationCard.navigation.selection, {
@@ -378,6 +389,7 @@ test('evaluation freezes backend template and exact deployed model; stop acknowl
   })
   const base = await f.engine.prepare('A', deployInput, signal(), null)
   base.phase = 'ready'
+  base.observationPath = '/v1/projects/' + project + '/deployments/' + deployment
   base.remoteId = deployment
   f.engine.save(base)
   const benchmark = {
@@ -589,6 +601,12 @@ test('evaluation freezes backend template and exact deployed model; stop acknowl
   failDelete = false
   const accepted = await f.engine.execute('A', stop.id, stop.digest, signal(), true)
   assert.equal(accepted.phase, 'deleting')
+  const { cloudReviewFields } = await import('../src/ui/approval-fields.ts')
+  const approval = cloudReviewFields('posttrain_cloud_execute', { ...stop.input, deploymentId: deployment })
+  assert.equal(approval.title.en, 'Stop model service')
+  assert.ok(approval.reviewFields.some((field) => field.value === deployment))
+  assert.equal(f.engine.get('A', base.id).phase, 'deleting')
+  assert.equal((await f.engine.observe('A', base.id, signal())).phase, 'deleting')
   assert.equal(
     (await f.engine.observe('A', stop.id, signal())).phase,
     'deleting',
@@ -596,6 +614,9 @@ test('evaluation freezes backend template and exact deployed model; stop acknowl
   )
   deleted = true
   assert.equal((await f.engine.observe('A', stop.id, signal())).phase, 'deleted')
+  assert.equal(f.engine.get('A', base.id).phase, 'deleted')
+  deleted = false
+  assert.equal((await f.engine.observe('A', base.id, signal())).phase, 'deleted')
 })
 
 test('new MCP queries remain read-only and strip signed URLs, credentials and sensitive log fragments', async () => {
@@ -790,12 +811,14 @@ test('new MCP queries remain read-only and strip signed URLs, credentials and se
   )
 
   const raw = projection({
+    finishedAt: '2026-01-01T10:00:00Z',
     state: 'ready',
     token: 'PRIVATE',
     source: 'PRIVATE',
     inferenceUrl: 'https://synthetic.test/model?token=PRIVATE',
     progress: { global_step: 2, token: 'PRIVATE' },
   })
+  assert.equal(raw.finishedAt, '2026-01-01T10:00:00Z')
   assert.doesNotMatch(JSON.stringify(raw), /PRIVATE|inferenceUrl/)
   await assert.rejects(
     invoke('research', 'read_model_import', { projectId: project, importId: '../x' }, () =>

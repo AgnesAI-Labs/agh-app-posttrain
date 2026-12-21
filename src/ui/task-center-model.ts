@@ -66,6 +66,92 @@ export function recordArea(r: Row): Area {
         ? 'evaluation'
         : 'models'
 }
+export function workloadPhase(operation: string | undefined, ...states: (string | undefined)[]) {
+  const terminal =
+    operation === 'evaluation'
+      ? ['completed', 'succeeded', 'failed', 'cancelled', 'canceled']
+      : ['deleted', 'expired', 'stopped', 'released']
+  return (
+    states.find((s) => s && terminal.includes(s)) ??
+    (operation === 'deployment' && states.includes('deleting') ? 'deleting' : states.find(Boolean))
+  )
+}
+export const ended = new Set([
+  'deleted',
+  'released',
+  'expired',
+  'stopped',
+  'completed',
+  'succeeded',
+  'failed',
+  'cancelled',
+  'canceled',
+])
+export function workloadPrice(row: Row) {
+  const deployment = (row.operation ?? row.workloadKind ?? row.kind) === 'deployment'
+  if (
+    deployment &&
+    (row.terminal === true ||
+      ended.has(row.state ?? '') ||
+      ended.has(row.phase ?? '') ||
+      row.resourceReleasedAt ||
+      row.releasedAt)
+  )
+    return undefined
+  return row.price
+}
+function firstTimestamp(...values: unknown[]) {
+  return values.find((v): v is string => typeof v === 'string' && Number.isFinite(Date.parse(v)))
+}
+// A local read time is never evidence that a task stopped at that time.
+export function taskTimes(row: Row, observation: Row, phase: string) {
+  if (!ended.has(phase)) return {}
+  const aggregate = observation.aggregate
+  const release =
+    row.operation === 'deployment'
+      ? firstTimestamp(
+          observation.resourceReleasedAt,
+          aggregate?.resourceReleasedAt,
+          row.resourceReleasedAt,
+          observation.releasedAt,
+          aggregate?.releasedAt,
+          row.releasedAt,
+        )
+      : undefined
+  const finish = firstTimestamp(observation.finishedAt, aggregate?.finishedAt, row.finishedAt)
+  const observed = firstTimestamp(
+    ended.has(aggregate?.state ?? '') ? aggregate?.observedAt : undefined,
+    ended.has(observation.state ?? '') ? observation.observedAt : undefined,
+    ended.has(row.phase ?? '')
+      ? (row.platformObservedAt ?? (!row.local ? row.observedAt : undefined))
+      : undefined,
+  )
+  return { release, finish, observed }
+}
+export function deploymentTitle(row: Row, t: import('./messages.js').Copy) {
+  const id = row.remoteId ?? row.workloadId ?? row.id
+  if (row.name && row.name !== id && row.name !== 'deployment' && !row.workloadId) return row.name
+  return id ? t('模型服务') + ' · ' + id.slice(0, 8) : t('模型服务')
+}
+export function evaluationTitle(r: Row, t: import('./messages.js').Copy) {
+  const id = r.cloudJobId ?? r.workloadId ?? r.remoteId ?? r.id
+  if (
+    r.name &&
+    !r.benchmarkName &&
+    r.name !== 'evaluation' &&
+    r.name !== id &&
+    r.name !== t('评测任务') + ' · ' + id?.slice(0, 8) &&
+    !/^[a-f0-9-]{32,36}$/i.test(r.name)
+  )
+    return r.name
+  return [
+    r.benchmarkName || t('模型评测'),
+    r.modelVersionId && t('模型') + ' ' + r.modelVersionId.slice(0, 8),
+    id?.slice(0, 8),
+  ]
+    .filter(Boolean)
+    .join(' · ')
+}
 export function taskRows(state: Row, project: string, area: Area, remote: Row[]) {
   const local = [
     ...(state.refs?.training ?? []),
@@ -95,13 +181,44 @@ export function taskRows(state: Row, project: string, area: Area, remote: Row[])
           format: match.format ?? r.format,
           caseCount: match.caseCount ?? r.caseCount,
           cloudPhase: match.phase,
+          ...(['evaluation', 'deployment'].includes(r.operation ?? '')
+            ? {
+                phase: workloadPhase(r.operation, match.phase, r.phase),
+                modelVersionId: match.modelVersionId ?? r.modelVersionId,
+                benchmarkVersionId: match.benchmarkVersionId ?? r.benchmarkVersionId,
+                name: match.name || r.name,
+                platformObservedAt: match.observedAt,
+                finishedAt: match.finishedAt ?? r.finishedAt,
+                releasedAt: match.releasedAt ?? r.releasedAt,
+                resourceReleasedAt: match.resourceReleasedAt ?? r.resourceReleasedAt,
+              }
+            : {}),
         }
       : r
   })
   const ids = new Set(local.filter((r) => r.remoteId || r.datasetId).map(identity))
-  return [...merged, ...remote.filter((r) => !ids.has(identity(r)))].sort((a, b) =>
-    String(b.createdAt ?? b.updatedAt ?? '').localeCompare(String(a.createdAt ?? a.updatedAt ?? '')),
-  )
+  const all: Row[] = [...merged, ...remote.filter((r) => !ids.has(identity(r))).map((r) => ({ ...r }))]
+  const folded = new Set<Row>()
+  for (const service of all) {
+    if (service.operation !== 'deployment' || !service.remoteId) continue
+    const stops = all.filter(
+      (r) =>
+        r.operation === 'stop-deployment' &&
+        r.projectId === service.projectId &&
+        r.remoteId === service.remoteId &&
+        ['deleting', 'deleted', 'expired', 'stopped'].includes(r.phase ?? ''),
+    )
+    if (stops.length) {
+      service.stopHistory = stops
+      service.phase = workloadPhase('deployment', service.phase, ...stops.map((r) => r.phase))
+      for (const stop of stops) folded.add(stop)
+    }
+  }
+  return all
+    .filter((r) => !folded.has(r))
+    .sort((a, b) =>
+      String(b.createdAt ?? b.updatedAt ?? '').localeCompare(String(a.createdAt ?? a.updatedAt ?? '')),
+    )
 }
 export function remoteRows(query: string, value: Row, projectId: string): Row[] {
   return (value.items ?? [])
@@ -124,7 +241,15 @@ export function remoteRows(query: string, value: Row, projectId: string): Row[] 
               : query === 'list_project_benchmarks'
                 ? 'freeze-benchmark'
                 : undefined
-      const id = r.id ?? r.deploymentId ?? r.cloudJobId ?? r.importId ?? r.benchmarkVersionId
+      const id =
+        (operation === 'evaluation'
+          ? r.cloudJobId
+          : operation === 'deployment'
+            ? r.deploymentId
+            : undefined) ??
+        r.id ??
+        r.importId ??
+        r.benchmarkVersionId
       return {
         ...r,
         id,
@@ -167,13 +292,47 @@ export function evaluationCounts(o: Row) {
     total: o.totalCases ?? o.partialMetrics?.totalCases ?? a.progress?.total,
   }
 }
+// Keep the byte counters, phase and transfer speed from one platform sample.
+function deploymentProgress(record: Row, observation: Row, aggregate: Row) {
+  const candidates: [Row | undefined, string | undefined][] = [
+    [aggregate.progress, aggregate.observedAt],
+    [observation.weightPreparation, observation.observedAt],
+    [observation.progress, observation.observedAt],
+    [record.progress, record.observedAt],
+  ]
+  let best: Row | undefined
+  let latest = -Infinity
+  for (const [sample, parentTime] of candidates) {
+    if (!sample || (sample.unit && sample.unit !== 'bytes')) continue
+    const completed = sample.completed ?? sample.bytes ?? sample.downloadedBytes
+    const total = sample.total ?? sample.totalBytes
+    const percent = sample.percent
+    if (completed == null && percent == null) continue
+    if (
+      (total != null && (!Number.isFinite(total) || total <= 0)) ||
+      (completed != null &&
+        (!Number.isFinite(completed) || completed < 0 || (total != null && completed > total))) ||
+      (percent != null && (!Number.isFinite(percent) || percent < 0 || percent > 100))
+    )
+      continue
+    const stamp = Date.parse(sample.observedAt ?? parentTime ?? '')
+    const time = Number.isFinite(stamp) ? stamp : -Infinity
+    if (best && time <= latest) continue
+    best = { ...sample, completed, total, unit: 'bytes' }
+    latest = time
+  }
+  return best ?? {}
+}
+
 export function observedProgress(record: Row) {
   const observation = record.observation ?? {},
     aggregate = observation.aggregate ?? {},
-    progress =
-      record.kind === 'training'
-        ? (observation.progress ?? {})
-        : (aggregate.progress ?? record.progress ?? observation.progress ?? {})
+    progress: Row =
+      record.operation === 'deployment'
+        ? deploymentProgress(record, observation, aggregate)
+        : record.kind === 'training'
+          ? (observation.progress ?? {})
+          : (aggregate.progress ?? record.progress ?? observation.progress ?? {})
   if (record.benchmarkImportId) {
     const p = observation.progress ?? {}
     return {
@@ -185,6 +344,17 @@ export function observedProgress(record: Row) {
           : null,
       unit: 'bytes',
       phase: observation.phase ?? record.phase,
+    }
+  }
+  if (record.operation === 'deployment') {
+    const { completed, total } = progress
+    return {
+      completed,
+      total,
+      unit: 'bytes',
+      percent: completed != null && total != null ? (completed / total) * 100 : (progress.percent ?? null),
+      phase: aggregate.phase ?? observation.phase ?? record.phase,
+      preparation: progress,
     }
   }
   const completed =
@@ -257,8 +427,13 @@ export function deploymentLifetime(observation: Row, now = Date.now()) {
 /** Request details follow the record's owning area, including contextual next actions. */
 export function requestedRun(state: Row, project: string, runId: string) {
   for (const area of ['training', 'data', 'models', 'evaluation', 'management', 'experiments'] as Area[]) {
-    const row = taskRows(state, project, area, []).find((r) => r.runId === runId)
+    const rows = taskRows(state, project, area, [])
+    const row = rows.find((r) => r.runId === runId)
     if (row) return { area, row }
+    if (area === 'models') {
+      const service = rows.find((r) => r.stopHistory?.some((stop) => stop.runId === runId))
+      if (service) return { area, row: service }
+    }
   }
   return undefined
 }
@@ -327,7 +502,11 @@ export function rowSummary(r: Row, t: import('./messages.js').Copy) {
       bits.push(t('服务 ID') + ' ' + short(r.remoteId))
     if (r.modelVersionId) bits.push(t('版本') + ' ' + short(r.modelVersionId))
     if (r.targetId) bits.push(t('目标') + ' ' + short(r.targetId))
-    if (r.expiresAt) bits.push(t('到期') + ' ' + new Date(r.expiresAt).toLocaleString())
+    const stopped = r.operation === 'deployment' && ended.has(r.phase ?? r.state ?? '')
+    const release = stopped ? taskTimes(r, r.observation ?? {}, r.phase ?? r.state ?? '').release : undefined
+    if (release) bits.push(t('资源释放时间') + ' ' + new Date(release).toLocaleString())
+    else if (r.expiresAt)
+      bits.push(t(stopped ? '原定到期时间' : '到期') + ' ' + new Date(r.expiresAt).toLocaleString())
   }
   return bits.join(' · ') || '—'
 }

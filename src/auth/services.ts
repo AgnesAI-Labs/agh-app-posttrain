@@ -1,5 +1,5 @@
 import { createCipheriv, randomBytes, publicEncrypt, constants } from 'node:crypto'
-import { requireConsole } from '../operations/console.js'
+import { requireConsole, defaultWorkspaceId } from '../operations/console.js'
 import { createHash } from 'node:crypto'
 import type { ServiceContext, ServiceDef } from '@agnes/extension-api'
 import type { LoginSession, SealedToken } from './session.js'
@@ -96,7 +96,11 @@ export function loginServices(runtime: () => Promise<{ auth: LoginSession }>): S
       inputSchema: object,
       async handler(_input, c) {
         owner(c)
-        return (await runtime()).auth.status()
+        const { auth } = await runtime()
+        const status = auth.status()
+        if (!status.authenticated || !c.store || status.state !== 'authenticated') return status
+        const id = defaultWorkspaceId({ ...c, store: auth.require().scoped(c.store) })
+        return id ? { ...status, defaultWorkspaceId: id } : status
       },
     },
     {

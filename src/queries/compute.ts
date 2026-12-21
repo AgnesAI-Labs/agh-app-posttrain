@@ -176,12 +176,18 @@ export async function computeQuery(name: string, input: unknown, get: GetJson, s
       return {
         ...pick(r, [
           'workloadId',
+          'benchmarkName',
+          'modelVersionId',
           'kind',
           'name',
           'state',
           'phase',
           'terminal',
           'createdAt',
+          'finishedAt',
+          'resourceReleasedAt',
+          'releasedAt',
+          'benchmarkVersionId',
           'observedAt',
           'traceId',
           'resourceProfile',

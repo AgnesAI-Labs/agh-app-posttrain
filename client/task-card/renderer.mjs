@@ -198,6 +198,8 @@ function renderTask(mount, props, api) {
 }
 
 export const renderers = {
+  '@agh/posttrain-plugin/task-card-zh@1': renderTask,
+  '@agh/posttrain-plugin/task-card-en@1': renderTask,
   '@agh/posttrain-plugin/task-card@2': renderTask,
   '@agh/posttrain-plugin/task-card@1': renderTask,
 }

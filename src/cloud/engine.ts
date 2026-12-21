@@ -109,6 +109,42 @@ export class CloudEngine {
     this.store.transaction(() => {
       const prior = this.store.get(`cloud:${record.id}`) as unknown as CloudRecord | undefined
       if (prior && prior.revision !== record.revision) throw new Error('CLOUD_REVISION_CONFLICT')
+      const stopping = record.input.operation === 'stop-deployment'
+      if (prior && (stopping || record.input.operation === 'deployment')) {
+        if (
+          ['deleted', 'expired', 'stopped'].includes(prior.phase) ||
+          (prior.phase === 'deleting' && !['deleted', 'expired', 'stopped'].includes(record.phase))
+        )
+          record.phase = prior.phase
+      }
+      // Keep the originating service in sync in the same transaction. Never infer release from a DELETE acknowledgement.
+      if (
+        stopping &&
+        record.remoteId &&
+        prior?.phase !== record.phase &&
+        ['deleting', 'deleted', 'expired', 'stopped'].includes(record.phase)
+      ) {
+        for (const service of this.list(record.scope)) {
+          if (
+            service.input.operation !== 'deployment' ||
+            service.input.projectId !== record.input.projectId ||
+            service.remoteId !== record.remoteId ||
+            ['deleted', 'expired', 'stopped'].includes(service.phase)
+          )
+            continue
+          this.store.set(
+            'cloud:' + service.id,
+            JSON.parse(
+              JSON.stringify({
+                ...service,
+                revision: service.revision + 1,
+                updatedAt: now(),
+                phase: record.phase,
+              }),
+            ),
+          )
+        }
+      }
       record.revision++
       record.updatedAt = now()
       const persisted = JSON.parse(JSON.stringify(record)) as CloudRecord
@@ -241,6 +277,7 @@ export class CloudEngine {
     const base = `/v1/projects/${projectId}`
     let localBenchmarkSnapshotDigest: string | undefined
     let request: CloudRecord['request']
+    let serviceName: string | undefined
     let modelVersionId: string | undefined
     const managed = managementRequest(input)
     if (managed) request = managed
@@ -487,6 +524,12 @@ export class CloudEngine {
           const live = object(await this.api(path, { signal }))
           if (live.deploymentId !== remote || (live.projectId && live.projectId !== projectId))
             throw Error('DEPLOYMENT_IDENTITY_MISMATCH')
+          if (
+            input.operation === 'stop-deployment' &&
+            typeof live.name === 'string' &&
+            /^[^\p{Cc}\p{Cf}]{1,128}$/u.test(live.name)
+          )
+            serviceName = live.name
           const liveVersion = live.modelVersionId ?? live.model_version_id
           if (!deployment?.modelVersionId && !liveVersion) throw Error('DEPLOYMENT_MODEL_UNCONFIRMED')
           modelVersionId = deployment?.modelVersionId ?? uuid(liveVersion)
@@ -529,7 +572,8 @@ export class CloudEngine {
       id,
       scope,
       revision: 0,
-      digest: digest({ input: original, request, modelVersionId }),
+      digest: digest({ input: original, request, modelVersionId, ...(serviceName ? { serviceName } : {}) }),
+      ...(serviceName ? { serviceName } : {}),
       intentDigest: fingerprint,
       attempt: (prior?.attempt ?? 0) + 1,
       input: original,
@@ -580,6 +624,7 @@ export class CloudEngine {
           request: record.request,
           modelVersionId: record.modelVersionId,
           file: record.file,
+          ...(record.serviceName ? { serviceName: record.serviceName } : {}),
         })
       )
         throw new Error('CLOUD_SPEC_CHANGED')
@@ -839,30 +884,38 @@ export class CloudEngine {
           record.observedAt = now()
           record.lastError = null
         } else {
-          const returnedId =
-            raw.importId ??
-            raw.leaseId ??
-            raw.job_id ??
-            raw.cloudJobId ??
-            raw.deploymentId ??
-            raw.benchmarkId ??
-            raw.benchmarkVersionId ??
-            raw.id
+          const op = record.input.operation
+          const evaluation = op === 'evaluation' || op === 'evaluation-cancel'
+          const serving = op === 'deployment' || op === 'stop-deployment'
+          const returnedId = evaluation
+            ? (raw.cloudJobId ?? raw.id)
+            : serving
+              ? (raw.deploymentId ?? raw.id)
+              : op === 'training-cancel'
+                ? (raw.job_id ?? raw.id)
+                : op === 'lease-acquire' || op === 'lease-release'
+                  ? (raw.leaseId ?? raw.id)
+                  : (raw.importId ?? raw.benchmarkId ?? raw.benchmarkVersionId ?? raw.id)
           const expectedId =
             record.input.operation === 'stop-deployment'
               ? record.request.path.split('/').at(-1)
               : record.remoteId
-          if (returnedId && returnedId !== expectedId) throw new Error('UPSTREAM_JOB_MISMATCH')
+          if (
+            ((evaluation || serving || returnedId != null) && returnedId !== expectedId) ||
+            (raw.projectId != null && raw.projectId !== record.input.projectId)
+          )
+            throw new Error('UPSTREAM_JOB_MISMATCH')
           if (
             record.modelVersionId &&
             (raw.modelVersionId ?? raw.model_version_id) &&
             (raw.modelVersionId ?? raw.model_version_id) !== record.modelVersionId
           )
             throw new Error('DEPLOYMENT_MODEL_MISMATCH')
+          const priorPhase = record.phase
           record.observation = projection(raw)
           const phase = String(raw.state ?? raw.status ?? record.phase)
           record.phase =
-            record.input.operation === 'stop-deployment' && !['deleted', 'expired'].includes(phase)
+            record.input.operation === 'stop-deployment' && !['deleted', 'expired', 'stopped'].includes(phase)
               ? record.phase === 'unknown' || record.phase === 'rejected'
                 ? record.phase
                 : 'deleting'
@@ -885,10 +938,20 @@ export class CloudEngine {
                 signal,
               )
               record.observation.aggregate = aggregate
-              if (record.input.operation !== 'stop-deployment') record.phase = String(aggregate.state)
+              const terminalDetail =
+                (evaluation && ['completed', 'failed', 'cancelled', 'canceled'].includes(record.phase)) ||
+                (serving && ['deleted', 'expired', 'stopped'].includes(record.phase))
+              if (
+                !terminalDetail &&
+                (op !== 'stop-deployment' ||
+                  ['deleted', 'expired', 'stopped'].includes(String(aggregate.state)))
+              )
+                record.phase = String(aggregate.state)
             } catch {
               record.observation.aggregateState = 'unavailable'
             }
+            if (evaluation && ['completed', 'failed', 'cancelled', 'canceled'].includes(priorPhase))
+              record.phase = priorPhase
           }
         }
       } catch (error) {

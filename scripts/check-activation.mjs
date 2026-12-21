@@ -89,8 +89,11 @@ const manager = createPackageManager({
 let host
 const previousFetch = globalThis.fetch
 const remoteCalls = [],
+  token = 'synthetic-host-' + randomUUID(),
   secondToken = 'synthetic-host-' + randomUUID()
 const projectId = randomUUID()
+const formReads = new Set()
+let pendingForm
 const model = { id: randomUUID(), name: 'synthetic-workbench-model' }
 const query = { query: 'list_project_models', args: { projectId } }
 let provider
@@ -131,7 +134,36 @@ function providerFactory(profile) {
   return provider
 }
 globalThis.fetch = async (url, init = {}) => {
-  assert.equal(String(url), 'https://aicloud.agnes-ai.cn/api/agh-eval/v1/mcp')
+  const base = 'https://aicloud.agnes-ai.cn/api/agh-eval/v1'
+  if (String(url) === base + '/me' || String(url) === base + '/projects') {
+    assert.equal(init.method, 'GET')
+    const bearer = new Headers(init.headers).get('authorization')
+    assert.ok([token, secondToken].some((value) => bearer === 'Bearer ' + value))
+    const identity = String(url).endsWith('/me')
+    remoteCalls.push(identity ? 'GET /me' : 'GET /projects')
+    return Response.json(
+      identity
+        ? { subject: (bearer === 'Bearer ' + secondToken ? 'b' : 'a').repeat(64) }
+        : { items: [{ projectId, name: 'Synthetic', role: 'owner' }] },
+    )
+  }
+  const endpoint = String(url).slice(base.length)
+  if (String(url).startsWith(base) && formReads.delete(endpoint)) {
+    assert.equal(init.method, 'GET')
+    assert.equal(new Headers(init.headers).get('authorization'), 'Bearer ' + token)
+    if (!formReads.size) pendingForm.resolve()
+    // No directory may depend on the response of another one.
+    await pendingForm.promise
+    if (endpoint.endsWith('/benchmark/capacity'))
+      return Response.json({
+        allocated: { cpu: 0, memoryGb: 0, gpu: 0 },
+        available: { cpu: 4, memoryGb: 8, gpu: 1 },
+      })
+    return Response.json(
+      endpoint.endsWith('/inputs') ? { models: [], datasets: [] } : { items: [], next_page: null },
+    )
+  }
+  assert.equal(String(url), base + '/mcp')
   if (init.method === 'DELETE') return new Response(null, { status: 204 })
   if (init.method === 'GET') return new Response(null, { status: 405 })
   const request = JSON.parse(init.body)
@@ -154,6 +186,10 @@ globalThis.fetch = async (url, init = {}) => {
           inputSchema: { type: 'object', properties: {}, additionalProperties: false },
         },
         {
+          name: 'agh.listProjects',
+          inputSchema: { type: 'object', properties: {}, additionalProperties: false },
+        },
+        {
           name: 'agh.listProjectModels',
           inputSchema: {
             type: 'object',
@@ -163,6 +199,13 @@ globalThis.fetch = async (url, init = {}) => {
         },
       ],
     })
+  if (request.method === 'tools/call' && request.params.name === 'agh.listProjects') {
+    remoteCalls.push(request.params.name)
+    return wrap({
+      content: [],
+      structuredContent: { status: 200, data: { items: [{ projectId, name: 'Synthetic', role: 'owner' }] } },
+    })
+  }
   if (request.method === 'tools/call' && request.params.name === 'agh.listProjectModels') {
     assert.deepEqual(request.params.arguments, { path: { projectId }, query: { page: 1 } })
     remoteCalls.push(request.params.name)
@@ -309,6 +352,7 @@ try {
             'posttrain.console.connect',
             'posttrain.console.read',
             'posttrain.console.catalog',
+            'posttrain.console.lookup',
             'posttrain.console.bind',
             'posttrain.console.ingest',
           ].map((name) => ({ extension: owner, name, range: '*' })),
@@ -377,7 +421,6 @@ try {
       { extension: owner, service, input, ...(operationId ? { operationId } : {}) },
       { kind: 'local' },
     )
-  const token = 'synthetic-host-' + randomUUID()
   async function loginAs(token, options = {}) {
     const challenge = (await loginCall('posttrain.auth.challenge')).output
     const aes = randomBytes(32),
@@ -437,7 +480,7 @@ try {
   assert.equal((await loginCall('posttrain.auth.accounts')).output.items[0].alias, 'Personal')
   assert.equal((await loginCall('posttrain.auth.status')).output.authenticated, true)
   assert.deepEqual((await loginCall('posttrain.assist.inbox')).output, { state: 'authenticated', items: [] })
-  assert.deepEqual(remoteCalls, ['agh.readApiSubject'])
+  assert.deepEqual(remoteCalls, ['GET /me'])
   // A fresh ordinary session must reuse the profile login, without a handoff or a second credential.
   const chat = await host.createSession({ key: 'ordinary-model-query', cwd: root, preset: 'standard' })
   await chat.enqueue('next-turn', { actor: chat.d.actor, content: [{ type: 'text', text: '2+2=?' }] })
@@ -477,7 +520,7 @@ try {
     ],
   })
   await chat.run({ until: 'turn-end', signal: AbortSignal.timeout(15000) })
-  assert.deepEqual(remoteCalls, ['agh.readApiSubject', 'agh.listProjectModels'])
+  assert.deepEqual(remoteCalls, ['GET /me', 'agh.listProjectModels'])
   assert.ok(
     JSON.stringify(provider.calls.at(-1).messages).includes('自定义参数须传'),
     'Training skill body must be readable',
@@ -526,6 +569,53 @@ try {
     assert.equal((await profile('posttrain.console.list', {})).output.workspaces.length, 1)
     const independentState = async () => (await profile('posttrain.console.read', { workspaceId })).output
     assert.equal((await independentState()).state, 'empty')
+    const lookup = await profile('posttrain.console.lookup', {
+      workspaceId,
+      loginEpoch: (await loginCall('posttrain.auth.status')).output.epoch,
+      query: 'list_projects',
+      args: {},
+    })
+    assert.equal(lookup.state, undefined)
+    assert.equal(lookup.output.result.structured.items[0].projectId, projectId)
+    assert.equal(lookup.output.timing.calls, 1)
+    const directories = {
+      read_training_form: {
+        list_training_recipes: 'training-recipes',
+        read_training_inputs: 'inputs',
+        list_base_models: '/base-models?page=1&availability=prepared',
+        list_datasets: 'datasets?page=1',
+        list_training_resources: 'training-resources',
+      },
+      read_deployment_form: {
+        list_project_models: 'models?page=1',
+        list_base_models: '/base-models?page=1&availability=deployable',
+        read_serving_profiles: 'serving-profiles',
+        read_capacity: 'benchmark/capacity',
+      },
+      read_evaluation_form: {
+        list_deployments: 'deployments?page=1',
+        list_project_benchmarks: 'benchmark/benchmarks?page=1',
+        list_benchmark_resource_profiles: 'benchmark/resource-profiles',
+        read_capacity: 'benchmark/capacity',
+      },
+    }
+    for (const [query, paths] of Object.entries(directories)) {
+      pendingForm = Promise.withResolvers()
+      for (const endpoint of Object.values(paths))
+        formReads.add(endpoint.startsWith('/') ? endpoint : '/projects/' + projectId + '/' + endpoint)
+      const sources = Object.keys(paths)
+      const form = await profile('posttrain.console.lookup', {
+        workspaceId,
+        loginEpoch: (await loginCall('posttrain.auth.status')).output.epoch,
+        query,
+        args: { projectId, sources },
+      })
+      assert.equal(form.output.timing.calls, sources.length)
+      assert.equal(form.output.timing.mcpMs, 0)
+      assert.deepEqual([...formReads], [])
+      for (const source of sources) assert.ok(form.output.result.structured[source].value, source)
+    }
+    assert.equal((await independentState()).controls.catalogs.length, 0)
     const lastProjectId = randomUUID()
     assert.equal(
       (
@@ -911,16 +1001,16 @@ try {
   assert.equal((await loginCall('posttrain.auth.status')).output.authenticated, false)
   assert.ok((await loginCall('posttrain.auth.accounts')).output.items.every((r) => r.state === 'verify'))
   assert.deepEqual(remoteCalls, [
-    'agh.readApiSubject',
+    'GET /me',
     'agh.listProjectModels',
-    ...(nativeUiAcceptance ? ['agh.readApiSubject', 'agh.readApiSubject'] : []),
+    ...(nativeUiAcceptance ? ['GET /projects', 'GET /me', 'GET /me'] : []),
   ])
   console.log(
     JSON.stringify({
       apiVersion: API_VERSION,
       loginAndLogout: true,
       ordinaryModelQuery: true,
-      readOnlyIdentityCalls: remoteCalls.filter((name) => name === 'agh.readApiSubject').length,
+      readOnlyIdentityCalls: remoteCalls.filter((name) => name === 'GET /me').length,
       version: preview.version,
       standaloneConsoleWithoutSession: nativeUiAcceptance,
       installedInIsolatedHome: true,

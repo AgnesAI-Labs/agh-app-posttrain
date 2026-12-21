@@ -63,6 +63,9 @@ export function TaskCases({
         ),
       ),
     ),
+    caseFilter === 'fail' && extra?.items && !extra.unavailable && !selectedCases.length
+      ? h('p', { role: 'status' }, t('当前页未找到未通过的题目。'))
+      : null,
     h(
       'div',
       { className: 'pt-task-table-scroll' },

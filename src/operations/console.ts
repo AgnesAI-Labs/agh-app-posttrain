@@ -23,6 +23,15 @@ export function requireConsole(c: ServiceContext, workspaceId: string): ConsoleW
   if (!row || row.owner !== consoleActor(c)) throw Error('CONSOLE_ACCESS_DENIED')
   return row
 }
+// Verify the saved pointer against the account-scoped service store before resuming.
+export function defaultWorkspaceId(c: ServiceContext) {
+  const actor = consoleActor(c)
+  const saved = c.store?.get('console-default:' + actor)
+  if (typeof saved !== 'string' || !/^[a-f0-9-]{36}$/.test(saved)) return
+  const space = c.store?.get(prefix + saved) as ConsoleWorkspace | undefined
+  if (space?.id === saved && space.owner === actor && !space.sourceSessionId) return saved
+}
+
 export function consoleSpaces(c: ServiceContext): ConsoleWorkspace[] {
   if (c.source !== 'client-web' || c.actor.role === 'agent' || !c.store) throw Error('CONSOLE_ACCESS_DENIED')
   const rows: ConsoleWorkspace[] = []

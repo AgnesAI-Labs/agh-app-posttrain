@@ -1,3 +1,4 @@
+import { optionArgs } from './lookup.js'
 import { directorySources, prerequisites } from './directory-sources.js'
 import { serviceReply } from './view-data.js'
 import { required } from '../contracts/required.js'
@@ -9,10 +10,16 @@ import { nextDataAction, scorerLabel, preparedBenchmark } from './data-workflow.
 import { conversationHref } from './assist.js'
 import { TaskPagination } from './task-pagination.js'
 import { submissionTitles, type SubmissionPhase } from './training-submission.js'
-import { createReadPool, refreshDirectory, appendDirectory } from './read-loading.js'
+import {
+  createOptionCache,
+  formReader,
+  shareReads,
+  refreshDirectory,
+  appendDirectory,
+} from './read-loading.js'
 import { useTrainingOutputs } from './training-output-state.js'
 import { modelShortId, trainingOutputId } from './model-identity.js'
-import { createElement as h, useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { createElement as h, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import type { ClientContext } from '@agnes/web-client'
 import { Icon } from '@agnes/web-ui'
 import { useCopy } from './locale.js'
@@ -26,11 +33,13 @@ import { areas, workflows, statusLabel, cached, type Area, type Row } from './vi
 import type { TaskTarget } from '../task-target.js'
 import {
   category,
+  deploymentTitle,
   rowSummary,
   taskRows,
   remoteRows,
   listPage,
   activeStates,
+  evaluationTitle,
   requestedRun,
 } from './task-center-model.js'
 import css from './task-center.css'
@@ -46,9 +55,11 @@ export function TaskCenter({
   onSelect,
   refresh,
   target,
+  initialDirectory,
 }: {
   ctx: ClientContext
   target?: TaskTarget | null
+  initialDirectory?: () => Promise<Row | undefined> | undefined
   state?: Row
   workspaceId: string
   onSelect(id: string): void
@@ -77,8 +88,8 @@ export function TaskCenter({
   const [linkedRow, setLinkedRow] = useState<Row>(),
     [linkError, setLinkError] = useState('')
   const linked = selected === 'navigation' ? target : undefined
-  // The task center is keyed by the navigation target. A refresh revalidates
-  // access and temporarily unmounts its detail, but stays on the same entry.
+  // Account, workspace and task changes remount this view. Retain only the same
+  // target during refresh and drop it on any failed access or identity check.
   const linkedView = useRef<string | null>(null)
   const [displayPage, setDisplayPage] = useState({ scope: '', index: 1 }),
     [pageSize, setPageSize] = useState(10),
@@ -89,8 +100,16 @@ export function TaskCenter({
     [outputRefresh, setOutputRefresh] = useState(0)
   const [scaleInfo, setScaleInfo] = useState<Row>()
   const [evaluationOptions, setEvaluationOptions] = useState<Record<string, string>>({})
+  const optionCache = useMemo(() => createOptionCache(), [])
+  const optionScope = { loginEpoch: w.loginEpoch, workspaceId, projectId: project, generation }
+  useEffect(() => {
+    if (w.lastResult || w.connectionFailed) optionCache.clear()
+  }, [w.lastResult, w.connectionFailed, optionCache])
   const loading = Object.values(blocks).includes('loading') || !!paging
-  const pool = useRef<{ epoch: number; read: ReturnType<typeof createReadPool> }>(),
+  const shared = useRef<{
+      epoch: number
+      read: ReturnType<typeof shareReads<Row>>
+    }>(),
     paused = useRef(false),
     listRefresh = useRef<(name?: string) => void>(() => {})
   paused.current = !!selected || !!workflow
@@ -134,7 +153,17 @@ export function TaskCenter({
       })
   }
   const [folded, setFolded] = useState<string[]>([])
-  const scopeKey = JSON.stringify([workspaceId, project, area, kind, ready, generation]),
+  // Linked reads start before the action catalog. Catalog readiness never changes
+  // the identity of an already authorized card or its pending tab requests.
+  const scopeKey = JSON.stringify([
+      w.loginEpoch,
+      workspaceId,
+      project,
+      area,
+      kind,
+      linked ? linked.taskId : ready,
+      generation,
+    ]),
     scope = useRef(scopeKey)
   if (scope.current !== scopeKey) {
     scope.current = scopeKey
@@ -155,6 +184,8 @@ export function TaskCenter({
   const remember = useLatestEvent(rememberProject)
   const translate = useLatestEvent(t)
   const directory = useReadScope(JSON.stringify([workspaceId, generation]))
+  const [verifiedDirectory, setVerifiedDirectory] = useState<typeof directory>()
+  const checkingAccess = !!linked && verifiedDirectory !== directory
   const sourceScope = useReadScope(scopeKey)
   const loadSource = useLatestEvent(query)
   useEffect(() => {
@@ -178,21 +209,82 @@ export function TaskCenter({
       }
     }
   }, [w.lastResult, selectProject, read])
-  async function pooledRead(name: string, args: Row) {
+  function sharedRead(name: string, args: Row, fetch?: () => Promise<Row>) {
     const identity = epoch.current
-    if (pool.current?.epoch !== identity)
-      pool.current = {
-        epoch: identity,
-        read: createReadPool(
-          (name, args) => read(name, args),
-          () => live.current && identity === epoch.current,
-        ),
-      }
-    return pool.current.read(name, args)
+    if (shared.current?.epoch !== identity) {
+      const valid = () => live.current && identity === epoch.current
+      shared.current = { epoch: identity, read: shareReads<Row>(read, valid) }
+    }
+    return shared.current.read(name, args, fetch)
   }
+  // Share exactly one observation between card validation and the matching detail.
+  // Either consumer can arrive first during refresh. Never retain it for future polls.
+  const linkedRead = useRef<{ scope: typeof directory; consumer: 'card' | 'detail'; value: Promise<Row> }>()
+  // The directory and both overview consumers can mount in either order.
+  // Each may consume its projection once. Polls always use a fresh read.
+  const cardRead = useMemo(() => {
+    if (!linked || linked.kind === 'training' || !initialDirectory) return
+    let pending: Promise<Row> | undefined
+    const consumed = new Set<string>()
+    const load = () =>
+      (pending ??= (async () => {
+        const initial = generation === 0 ? await initialDirectory() : undefined
+        if (!directory.active) throw Error('READ_SCOPE_CHANGED')
+        return initial ?? read('list_projects', {}, linked)
+      })())
+    return {
+      load,
+      take(name: string, args: Row) {
+        if (args.projectId !== linked.projectId || consumed.has(name)) return
+        const aggregate =
+          name === 'read_workload_observation' &&
+          args.kind === linked.kind &&
+          args.workloadId === linked.taskId
+        const detail =
+          linked.kind === 'deployment'
+            ? name === 'read_deployment' && args.deploymentId === linked.taskId
+            : name === 'read_evaluation' && args.cloudJobId === linked.taskId
+        if (!aggregate && !detail) return
+        consumed.add(name)
+        return load().then((result) => {
+          if (!directory.active || !result.items?.some((p: Row) => p.projectId === linked.projectId))
+            throw Error('PROJECT_ACCESS_UNAVAILABLE')
+          return aggregate ? result.linkedObservation : result.linkedDetail
+        })
+      },
+    }
+  }, [linked, initialDirectory, directory, generation, read])
+  const observeLink = useLatestEvent((consumer: 'card' | 'detail', args: Row) => {
+    const existing = linkedRead.current
+    if (existing?.scope === directory) {
+      if (existing.consumer === consumer) return read('read_workload_observation', args)
+      linkedRead.current = undefined
+      return existing.value
+    }
+    const value = read('read_workload_observation', args)
+    linkedRead.current = { scope: directory, consumer, value }
+    return value
+  })
   async function query(name: string, args: Row) {
-    const identity = epoch.current,
-      value = await pooledRead(name, args)
+    const identity = epoch.current
+    // These APIs default to page one. A list refresh always hits the source,
+    // but a form can use that same scoped first page or join its pending read.
+    const shared =
+      ['list_project_models', 'list_datasets', 'list_deployments', 'list_project_benchmarks'].includes(
+        name,
+      ) &&
+      args.projectId === project &&
+      Object.keys(args).length === 1
+    const first = { projectId: project, page: 1 }
+    const value = shared
+      ? await optionCache.read(
+          optionScope,
+          name,
+          first,
+          () => sharedRead(name, first),
+          name === 'list_project_models' ? 'background' : true,
+        )
+      : await sharedRead(name, args)
     if (
       live.current &&
       identity === epoch.current &&
@@ -206,21 +298,25 @@ export function TaskCenter({
       )
     return value
   }
+  const directoryReady = ready || !!(linked && initialDirectory)
   useEffect(() => {
-    if (!ready) return
+    if (!directoryReady) return
     let current = true
     const valid = () => current && directory.active && live.current
-    if (linked) {
+    const rejectLink = (message: string) => {
       setLinkedRow(undefined)
-      setLinkError('')
+      setLinkError(message)
     }
+    if (linked) setLinkError('')
     void (async () => {
       let result: Row
       setDirectoryBusy(true)
       try {
-        result = await read('list_projects', {})
+        const initial = linked === undefined && generation === 0 ? await initialDirectory?.() : undefined
+        if (!valid()) return
+        result = initial ?? (await (cardRead?.load() ?? read('list_projects', {})))
       } catch {
-        if (valid()) (linked ? setLinkError : setError)('项目目录暂不可用，请重试。')
+        if (valid()) (linked ? rejectLink : setError)('项目目录暂不可用，请重试。')
         return
       } finally {
         if (valid()) setDirectoryBusy(false)
@@ -228,7 +324,9 @@ export function TaskCenter({
       if (!valid()) return
       const items: Row[] = result.items ?? []
       setProjects(items)
-      if (!linked) {
+      // An invalid card stays visible until the user chooses a project or goes back.
+      if (linked === null) return
+      if (linked === undefined) {
         const preferred = preference.current
         const next =
           items.find((p) => p.projectId === preferred)?.projectId ??
@@ -237,7 +335,7 @@ export function TaskCenter({
         return
       }
       if (!items.some((p) => p.projectId === linked.projectId)) {
-        setLinkError('当前账号无法访问此项目，请核对登录账号和项目权限。')
+        rejectLink('当前账号无法访问此项目，请核对登录账号和项目权限。')
         return
       }
       remember(linked.projectId)
@@ -245,7 +343,8 @@ export function TaskCenter({
       // Resolve the exact remote task even when it is outside the first list page.
       const { kind, projectId, taskId } = linked
       try {
-        const obs = await read('read_workload_observation', { kind, projectId, workloadId: taskId })
+        const obs =
+          result.linkedObservation ?? (await observeLink('card', { kind, projectId, workloadId: taskId }))
         if (!valid()) return
         if (
           obs.kind !== kind ||
@@ -259,24 +358,51 @@ export function TaskCenter({
           deployment: 'list_deployments',
           evaluation: 'list_evaluations',
         }[kind]
-        const label = { training: '训练任务', deployment: '模型服务', evaluation: '评测任务' }[kind]
+        const label = kind === 'training' ? translate('训练任务') + ' · ' + taskId.slice(0, 8) : undefined
+        setVerifiedDirectory(directory)
         setLinkedRow(
           remoteRows(
             source,
             {
-              items: [{ id: taskId, state: obs.state, name: translate(label) + ' · ' + taskId.slice(0, 8) }],
+              items: [
+                {
+                  id: taskId,
+                  state: obs.state,
+                  progress: obs.progress,
+                  observedAt: obs.observedAt,
+                  finishedAt: obs.finishedAt,
+                  resourceReleasedAt: obs.resourceReleasedAt,
+                  releasedAt: obs.releasedAt,
+                  modelVersionId: obs.modelVersionId,
+                  benchmarkVersionId: obs.benchmarkVersionId,
+                  benchmarkName: obs.benchmarkName,
+                  name: label,
+                },
+              ],
             },
             projectId,
           )[0],
         )
       } catch {
-        if (valid()) setLinkError('任务详情读取失败，请重试。')
+        if (valid()) rejectLink('任务详情读取失败，请重试。')
       }
     })()
     return () => {
       current = false
     }
-  }, [ready, directory, linked, remember, selectProject, translate, read])
+  }, [
+    directoryReady,
+    cardRead,
+    directory,
+    linked,
+    remember,
+    selectProject,
+    translate,
+    read,
+    observeLink,
+    initialDirectory,
+    generation,
+  ])
   useEffect(() => {
     const id = epoch.current
     setError('')
@@ -307,7 +433,11 @@ export function TaskCenter({
           setBlocks((old) => ({ ...old, [name]: 'ready' }))
         }
       } catch {
-        if (valid()) setBlocks((old) => ({ ...old, [name]: 'unavailable' }))
+        if (valid()) {
+          setBlocks((old) => ({ ...old, [name]: 'unavailable' }))
+          if (name === 'list_project_models')
+            setEvaluationOptions((old) => ({ ...old, [name]: 'unavailable' }))
+        }
       } finally {
         pending.delete(name)
         if (valid())
@@ -339,7 +469,9 @@ export function TaskCenter({
     state,
     project,
     area,
-    Object.entries(remote).flatMap(([name, value]) => remoteRows(name, value, project)),
+    linkedRow && linked
+      ? [linkedRow]
+      : Object.entries(remote).flatMap(([name, value]) => remoteRows(name, value, project)),
   ).filter(
     (r) =>
       kind === 'all' ||
@@ -434,9 +566,14 @@ export function TaskCenter({
     workspaceId,
     evaluationOptions,
     scaleInfo,
-    recipeReadRetrying: w.recipeReadRetrying,
   }
-  async function loadEvaluationOptions(name: string, append = false, flow = workflow) {
+  async function loadEvaluationOptions(
+    name: string,
+    append = false,
+    flow = workflow,
+    force = false,
+    load = sharedRead,
+  ) {
     if (!project && name !== 'list_base_models') return
     const identity = epoch.current,
       request = (optionRequests.current[name] ?? 0) + 1
@@ -451,31 +588,12 @@ export function TaskCenter({
           : cached({ catalogs: catalogRef.current }, name, project),
       page = append ? previous?.next_page : 1
     if (page == null) return
-    setEvaluationOptions((old) => ({ ...old, [name]: 'loading' }))
     try {
-      const paged = [
-        'list_base_models',
-        'list_project_models',
-        'list_datasets',
-        'list_deployments',
-        'list_project_benchmarks',
-        'list_model_imports',
-        'read_model_quota',
-      ].includes(name)
-      const args =
-        name === 'list_benchmark_leases'
-          ? { projectId: project, unboundOnly: true, offset: 0, limit: 200 }
-          : name === 'list_base_models'
-            ? { page, availability: flow === 'training' ? 'prepared' : 'deployable' }
-            : { projectId: project, ...(paged ? { page } : {}) }
-      const value = await pooledRead(name, args)
+      const args = optionArgs(name, project, flow, page)
+      const result = optionCache.read(optionScope, name, args, () => load(name, args), force || append)
+      if (result instanceof Promise) setEvaluationOptions((old) => ({ ...old, [name]: 'loading' }))
+      const value = result instanceof Promise ? await result : result
       if (!live.current || identity !== epoch.current || optionRequests.current[name] !== request) return
-      if (
-        value.next_page !== null &&
-        value.next_page !== undefined &&
-        (!Number.isSafeInteger(value.next_page) || value.next_page <= page)
-      )
-        throw Error('PAGINATION_INVALID')
       setCatalogs((old) => {
         const latest =
             name === 'list_base_models'
@@ -587,6 +705,7 @@ export function TaskCenter({
     if (!(await w.start(spec.tool, spec.operation, args))) return
     if (!initial && flow === 'training' && formMemo.current[flow]?.assist && w.assistAvailable)
       await w.configureAssist(true)
+    if (!live.current || identity !== epoch.current || navigation.current !== view) return
     setDataSource(source)
     setWorkflow(flow)
     if (flow === 'upload' && args.purpose === 'evaluation')
@@ -599,25 +718,18 @@ export function TaskCenter({
       if (ref) await w.invoke('posttrain_cloud_execute', ref)
       if (!active()) return
     }
-    if (flow === 'evaluation') {
-      await Promise.allSettled([
-        ...[
-          'list_deployments',
-          'list_project_benchmarks',
-          'list_benchmark_resource_profiles',
-          'list_benchmark_leases',
-        ].map((name) => loadEvaluationOptions(name, false, flow)),
-        query('read_capacity', { projectId: project }),
-      ])
-      return
+    const sources = [...(prerequisites[flow] ?? [])]
+    if (flow === 'training' && args.modelId) {
+      const base = catalogRef.current.find(
+        (c) => c.query === 'list_base_models' && c.args?.availability === 'prepared',
+      )
+      if (!base?.value?.items?.some((row) => row.id === args.modelId))
+        sources.splice(1, 0, 'list_project_models')
     }
-    try {
-      await Promise.all((prerequisites[flow] ?? []).map((name) => loadEvaluationOptions(name, false, flow)))
-    } catch {
-      if (live.current) setError('选项暂不可用，请刷新后重试。')
-    }
+    if (flow === 'evaluation' && args.request?.leaseId) sources.push('list_benchmark_leases')
+    const load = formReader(flow, project, sharedRead)
+    for (const name of sources) void loadEvaluationOptions(name, false, flow, false, load)
   }
-
   function close() {
     navigation.current++
     setDataSource(undefined)
@@ -653,7 +765,7 @@ export function TaskCenter({
   }
   const requestLabel = (id: string) => {
     const task = (state.tasks ?? []).find((row: Row) => row.id === id)
-    return `${(id === w.selected && workflow === 'upload' && w.args?.purpose === 'evaluation' ? t('上传评测数据') : task?.title) ?? t('操作记录')} · ${String(task?.run?.remoteId ?? (w.selected === id ? (w.lastResult?.structured ?? w.lastResult)?.remoteId : null) ?? task?.run?.runId ?? id).slice(0, 8)}`
+    return `${t(task?.title ?? '操作记录')} · ${String(task?.run?.remoteId ?? (w.selected === id ? (w.lastResult?.structured ?? w.lastResult)?.remoteId : null) ?? task?.run?.runId ?? id).slice(0, 8)}`
   }
   const action = (label: string, fn: () => void, primary = false, disabled = false) =>
     h(
@@ -736,38 +848,52 @@ export function TaskCenter({
     setOutputRequests((old) => ({ ...old, [JSON.stringify([project, r.remoteId])]: true }))
     setOutputRefresh((n) => n + 1)
   }
+  const benchmarks = cached(identityState, 'list_project_benchmarks', project)?.items
+  const services = cached(identityState, 'list_deployments', project)?.items
   const recordName = (r: Row) =>
-    r.name && r.name !== r.operation
-      ? r.name
-      : t(
-          r.operation === 'artifact-sign'
-            ? '产物签名'
-            : r.operation === 'artifact-download'
-              ? '下载模型产物'
-              : r.operation === 'model-import'
-                ? '导入平台基模'
-                : r.operation === 'model-download'
-                  ? '从地址下载'
-                  : r.operation === 'deployment'
-                    ? '模型服务'
-                    : r.operation === 'evaluation'
-                      ? '模型评测'
-                      : r.operation === 'benchmark-archive-retry'
-                        ? '重试题集归档'
-                        : r.operation === 'freeze-benchmark'
-                          ? '云端题集'
-                          : r.kind === 'benchmark'
-                            ? '本地题集'
-                            : r.kind === 'upload'
-                              ? category('data', r) === 'benchmark'
-                                ? '评测数据'
-                                : '上传训练数据'
-                              : r.kind === 'training'
-                                ? '模型训练'
-                                : r.operation === 'stop-deployment'
-                                  ? '停止服务请求'
-                                  : '模型资产',
+    r.operation === 'evaluation'
+      ? evaluationTitle(
+          {
+            ...r,
+            benchmarkName:
+              r.benchmarkName ??
+              (r.benchmarkVersionId
+                ? benchmarks?.find((b: Row) => b.benchmarkVersionId === r.benchmarkVersionId)?.name
+                : undefined),
+          },
+          t,
         )
+      : r.operation === 'deployment' && r.remoteId
+        ? deploymentTitle(r, t)
+        : r.name && r.name !== r.operation
+          ? r.name
+          : t(
+              r.operation === 'artifact-sign'
+                ? '产物签名'
+                : r.operation === 'artifact-download'
+                  ? '下载模型产物'
+                  : r.operation === 'model-import'
+                    ? '导入平台基模'
+                    : r.operation === 'model-download'
+                      ? '从地址下载'
+                      : r.operation === 'deployment'
+                        ? '模型服务'
+                        : r.operation === 'benchmark-archive-retry'
+                          ? '重试题集归档'
+                          : r.operation === 'freeze-benchmark'
+                            ? '云端题集'
+                            : r.kind === 'benchmark'
+                              ? '本地题集'
+                              : r.kind === 'upload'
+                                ? category('data', r) === 'benchmark'
+                                  ? '评测数据'
+                                  : '上传训练数据'
+                                : r.kind === 'training'
+                                  ? '模型训练'
+                                  : r.operation === 'stop-deployment'
+                                    ? '停止服务请求'
+                                    : '模型资产',
+            )
   const blockLabels: Record<string, string> = {
     list_training_jobs: '训练任务',
     list_datasets: '训练数据',
@@ -808,6 +934,7 @@ export function TaskCenter({
     rememberProject(nextProject)
     goToPage(1)
     epoch.current++
+    optionCache.clear()
     setProject(nextProject)
     setFolded([])
     setSelected(undefined)
@@ -1006,16 +1133,43 @@ export function TaskCenter({
           ? h(ComputePanel, {
               key: workspaceId + '-' + project,
               projectId: project,
-              query: pooledRead,
+              query: sharedRead,
               t,
               generation,
+              evaluationName: (row: Row) => {
+                const known = state.refs?.cloud?.find(
+                  (r: Row) =>
+                    row.workloadId &&
+                    r.projectId === project &&
+                    r.operation === 'evaluation' &&
+                    r.remoteId === row.workloadId,
+                )
+                return recordName({
+                  ...row,
+                  operation: 'evaluation',
+                  benchmarkVersionId: row.benchmarkVersionId ?? known?.benchmarkVersionId,
+                  modelVersionId: row.modelVersionId ?? known?.modelVersionId,
+                })
+              },
               detail: (row: Row, onBack: () => void) =>
                 h(TaskDetail, {
                   key: JSON.stringify([workspaceId, project, row.key]),
                   ctx,
-                  row,
+                  benchmarks,
+                  services,
+                  row:
+                    row.operation === 'deployment' || row.operation === 'evaluation'
+                      ? (taskRows(state, project, row.operation === 'deployment' ? 'models' : 'evaluation', [
+                          row,
+                        ]).find(
+                          (r) =>
+                            r.operation === row.operation &&
+                            r.remoteId === row.remoteId &&
+                            r.projectId === project,
+                        ) ?? row)
+                      : row,
                   workspaceId,
-                  readQuery: pooledRead,
+                  readQuery: sharedRead,
                   theme,
                   t,
                   onBack,
@@ -1040,7 +1194,7 @@ export function TaskCenter({
                 chooseProject,
                 refreshDirectory: refreshProjectList,
                 generation,
-                query: pooledRead,
+                query: sharedRead,
                 open,
                 t,
                 w,
@@ -1064,14 +1218,38 @@ export function TaskCenter({
                     generation,
                     entry: linked ? linkedView : undefined,
                     onResources: () => nav('compute'),
-                    services: cached(identityState, 'list_deployments', project)?.items,
-                    benchmarks: cached(identityState, 'list_project_benchmarks', project)?.items,
+                    services,
+                    benchmarks,
                     key: JSON.stringify([workspaceId, project, current.key]),
                     ctx,
-                    row: current,
+                    row:
+                      linked &&
+                      current.local &&
+                      state.detail?.runId === current.runId &&
+                      state.detail?.projectId === linked.projectId &&
+                      state.detail?.operation === linked.kind &&
+                      state.detail?.remoteId === linked.taskId
+                        ? { ...current, localSnapshot: state.detail }
+                        : current,
                     retryAssistance: w.retryAssistance,
                     workspaceId,
-                    readQuery: query,
+                    readQuery: async (name: string, args: Row) => {
+                      const seeded = cardRead?.take(name, args)
+                      if (seeded) {
+                        const result = await seeded
+                        if (result) return result
+                      }
+                      return linked &&
+                        name === 'read_workload_observation' &&
+                        args.projectId === linked.projectId &&
+                        args.workloadId === linked.taskId &&
+                        args.kind === linked.kind
+                        ? observeLink('detail', args)
+                        : current.operation === 'deployment' || current.operation === 'evaluation'
+                          ? // These reads already share a refresh-scoped request in the detail view.
+                            read(name, args)
+                          : query(name, args)
+                    },
                     theme,
                     t,
                     onBack: () => {
@@ -1079,6 +1257,13 @@ export function TaskCenter({
                       setSelected(undefined)
                     },
                     onRefresh: () => {
+                      if (
+                        current.remoteId &&
+                        (current.operation === 'evaluation' || current.operation === 'deployment')
+                      ) {
+                        if (linked) setGeneration((n) => n + 1)
+                        return
+                      }
                       refresh()
                       setGeneration((n) => n + 1)
                     },
@@ -1111,7 +1296,8 @@ export function TaskCenter({
                     onAction: detailAction,
                     onRecordAction: (name: string, input: Row) =>
                       current.runId && void w.recordAction(name, input, current.runId),
-                    busy: w.busy,
+                    busy: w.busy || checkingAccess,
+                    checkingAccess,
                     recordName,
                   })
                 : h(
@@ -1526,7 +1712,8 @@ export function TaskCenter({
             workflow,
             dataSource,
             onSource: chooseSource,
-            onOptions: (name: string, append = false) => void loadEvaluationOptions(name, append),
+            onOptions: (name: string, append = false, ensure = false) =>
+              void loadEvaluationOptions(name, append, workflow, !ensure),
             onClose: close,
             onViewRun: (id: string) => {
               const found = requestedRun(state, project, id)

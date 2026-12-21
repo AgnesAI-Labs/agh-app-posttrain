@@ -32,13 +32,7 @@ export function RecipeSelector({
   const matches = matchingRecipes({ ...args, trainingObjective: objective, updateMethod: method }, recipes)
   if (['loading', 'unavailable', 'cold'].includes(status ?? '')) {
     const loading = status === 'loading'
-    const message = loading
-      ? state.recipeReadRetrying
-        ? '平台正在检查训练环境，正在自动重试读取配方…'
-        : '正在读取项目资源…'
-      : status === 'cold'
-        ? '平台暂未返回训练配方，配置已保留。请稍后重试。'
-        : '读取失败，请重试'
+    const message = status === 'cold' ? '平台暂未返回训练配方，配置已保留。请稍后重试。' : '读取失败，请重试'
     return h(
       'section',
       { 'aria-label': t('训练配方设置') },
@@ -55,7 +49,7 @@ export function RecipeSelector({
             h('option', { value: '' }, t(loading ? '正在读取项目资源…' : '读取失败，请重试')),
           ),
         ),
-        loading && !state.recipeReadRetrying ? null : h('small', { role: 'status' }, t(message)),
+        loading ? null : h('small', { role: 'status' }, t(message)),
         args.recipeId
           ? h('small', null, t('已保留上次选择 {name}，等待读取最新配方。', { name: name ?? args.recipeId }))
           : null,

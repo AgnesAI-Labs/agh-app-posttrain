@@ -1,3 +1,7 @@
+import { parseTaskTarget } from '../task-target.js'
+import { readForm } from './form-query.js'
+import { formLookups, transientReads } from './lookup.js'
+import { readTiming } from '../adapters/read-timing.js'
 import { trainingReviewFields, cloudReviewFields } from './approval-fields.js'
 import { required } from '../contracts/required.js'
 import { consoleActor } from '../operations/console.js'
@@ -135,6 +139,13 @@ const supported = (t: ToolDef) =>
     'posttrain_mcp_setup_plan',
     'posttrain_workbench',
   ].includes(t.name)
+function projectReadCode(status?: number) {
+  if (status === 403) return 'PROJECT_READ_FORBIDDEN'
+  if (status === 404) return 'PROJECT_READ_NOT_FOUND'
+  if (status === 429) return 'PROJECT_READ_RATE_LIMITED'
+  return 'PROJECT_READ_UNAVAILABLE'
+}
+
 export function uiServices(
   getRuntime: () => Promise<UiRuntime>,
   tools: ToolDef[],
@@ -199,6 +210,13 @@ export function uiServices(
               ? { ...record.spec }
               : {
                   ...record.input,
+                  ...(record.input.operation === 'stop-deployment'
+                    ? {
+                        deploymentId: record.request.path.split('/').at(-1),
+                        serviceName: record.serviceName,
+                        modelVersionId: record.modelVersionId,
+                      }
+                    : {}),
                   cases: Array.isArray(record.input?.cases)
                     ? `固定 ${record.input.cases.length} 条用例`
                     : undefined,
@@ -411,13 +429,7 @@ export function uiServices(
         const { status } = readFailure(t.args.query, error)
         const code =
           t.args.query !== 'list_project_tokens'
-            ? status === 403
-              ? 'PROJECT_READ_FORBIDDEN'
-              : status === 404
-                ? 'PROJECT_READ_NOT_FOUND'
-                : status === 429
-                  ? 'PROJECT_READ_RATE_LIMITED'
-                  : 'PROJECT_READ_UNAVAILABLE'
+            ? projectReadCode(status)
             : status === 401
               ? 'CREDENTIALS_AUTH_REQUIRED'
               : status === 403
@@ -794,7 +806,170 @@ export function uiServices(
         return service.handler(input, c)
       },
     })) as ServiceDef[]
-  return [...definitions, ...standalone].map((service) => {
+  // Only transient, fixed GET operations may use the profile query path.
+  const direct: ServiceDef = {
+    name: 'posttrain.console.lookup',
+    scope: 'profile',
+    kind: 'query',
+    inputSchema: {
+      type: 'object',
+      required: ['workspaceId', 'loginEpoch', 'query', 'args'],
+      properties: {
+        workspaceId: id,
+        loginEpoch: id,
+        query: { type: 'string', enum: transientReads },
+        args: jsonObject,
+        sentAtMs: { type: 'integer', minimum: 0 },
+        target: {
+          type: 'object',
+          required: ['kind', 'projectId', 'taskId'],
+          additionalProperties: false,
+          properties: {
+            kind: { type: 'string', enum: ['evaluation', 'deployment'] },
+            projectId: id,
+            taskId: id,
+          },
+        },
+      },
+      additionalProperties: false,
+    },
+    outputSchema,
+    timeoutMs: 30000,
+    maxResultBytes: 1048576,
+    async handler(input, c) {
+      const entered = Date.now()
+      const {
+        workspaceId,
+        loginEpoch,
+        query,
+        args,
+        sentAtMs,
+        target: rawTarget,
+      } = input as {
+        sentAtMs?: number
+        target?: unknown
+        workspaceId: string
+        loginEpoch: string
+        query: string
+        args: unknown
+      }
+      if (!loginEpoch || (await getRuntime()).auth?.require().epoch !== loginEpoch)
+        throw Error('POSTTRAIN_LOGIN_CHANGED')
+      requireConsole(c, workspaceId)
+      const tool = lookup('posttrain_project_read')
+      if (
+        !transientReads.includes(query) ||
+        JSON.stringify(input).length > 40000 ||
+        !tool.meta.isReadOnly ||
+        tool.meta.requiresApproval !== 'never'
+      )
+        throw Error('UI_INPUT_INVALID')
+      const target = parseTaskTarget(rawTarget)
+      if (
+        rawTarget !== undefined &&
+        (!target ||
+          target.kind === 'training' ||
+          query !== 'list_projects' ||
+          !args ||
+          typeof args !== 'object' ||
+          Object.keys(args).length)
+      )
+        throw Error('UI_INPUT_INVALID')
+      const timing = {
+        calls: 0,
+        mcpMs: 0,
+        restMs: 0,
+        dispatchMs:
+          typeof sentAtMs === 'number' &&
+          Number.isSafeInteger(sentAtMs) &&
+          sentAtMs > 0 &&
+          sentAtMs <= entered
+            ? entered - sentAtMs
+            : undefined,
+      }
+      const start = performance.now()
+      const invoke = async (name: string, params: unknown, signal = c.signal) => {
+        signal.throwIfAborted()
+        if ((await getRuntime()).auth?.require().epoch !== loginEpoch) throw Error('POSTTRAIN_LOGIN_CHANGED')
+        return invokeOperation(
+          tool,
+          { query: name, args: params },
+          {
+            signal,
+            timeoutMs: c.timeoutMs,
+            origin: 'visual',
+            fs: c.fs,
+            tools: {
+              async invoke() {
+                throw Error('UI_ACTION_UNAVAILABLE')
+              },
+            },
+          },
+        )
+      }
+      // A card only expands after the current account's directory authorizes its project.
+      // If optional enrichment fails the ordinary, independently retryable reads still work.
+      const result = await readTiming.run(timing, async () => {
+        const form = Object.values(formLookups).find((f) => f.query === query)
+        if (form) return readForm(form, args, invoke, c.signal)
+        const read = async () => {
+          try {
+            return await invoke(query, args)
+          } catch (error) {
+            c.signal.throwIfAborted()
+            if (query !== 'list_project_members' && query !== 'list_project_invitations') throw error
+            const code = projectReadCode(readFailure(query, error).status)
+            return { isError: true, structured: { code } }
+          }
+        }
+        const directory =
+          query === 'list_training_recipes'
+            ? await read()
+                .catch((error) => retryRecipe(error, read, c.signal, entered))
+                .catch((error) => {
+                  if (!c.signal.aborted && coldRecipe(readFailure(query, error)))
+                    return { isError: true, structured: { code: 'TRAINING_RECIPE_PENDING' } }
+                  throw error
+                })
+            : await read()
+        if (!target || directory.isError) return directory
+        const { kind, projectId, taskId } = target
+        const data = directory.structured as { items?: { projectId?: string }[] }
+        if (!Array.isArray(data?.items) || !data.items.some((p) => p.projectId === projectId))
+          return directory
+        const extra: Record<string, unknown> = {}
+        try {
+          const observed = await invoke('read_workload_observation', { kind, projectId, workloadId: taskId })
+          const obs = observed.structured as Record<string, unknown>
+          if (
+            observed.isError ||
+            obs?.kind !== kind ||
+            obs.workloadId !== taskId ||
+            typeof obs.state !== 'string' ||
+            (obs.projectId !== undefined && obs.projectId !== projectId)
+          )
+            return directory
+          extra.linkedObservation = obs
+          const detail =
+            kind === 'deployment'
+              ? await invoke('read_deployment', { projectId, deploymentId: taskId })
+              : await invoke('read_evaluation', { projectId, cloudJobId: taskId })
+          if (!detail.isError) extra.linkedDetail = detail.structured
+        } catch {
+          c.signal.throwIfAborted()
+        }
+        const structured = { ...data, ...extra }
+        return JSON.stringify(structured).length < 240000 ? { ...directory, structured } : directory
+      })
+      c.signal.throwIfAborted()
+      if ((await getRuntime()).auth?.require().epoch !== loginEpoch) throw Error('POSTTRAIN_LOGIN_CHANGED')
+      return clean({
+        result: { structured: result.structured, isError: result.isError },
+        timing: { ...timing, queryMs: Math.round(performance.now() - start) },
+      })
+    },
+  }
+  return [...definitions, ...standalone, direct].map((service) => {
     if (!service.name.endsWith('.bind') && !service.name.endsWith('.ingest')) return service
     const handler = service.handler
     return {

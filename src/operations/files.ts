@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto'
+import { isAbsolute, relative, resolve, sep } from 'node:path'
 import type { OwnedStore } from '@agnes/extension-api'
 import type { OperationContext } from './context.js'
 import { keyFor } from '../planning/state.js'
@@ -41,6 +42,13 @@ export function fileBytes(store: OwnedStore, scope: string, path: string) {
     throw Error('UI_FILE_CHANGED')
   return bytes
 }
+export function benchmarkDirectory(context: Pick<OperationContext, 'session' | 'operationScope'>) {
+  return resolve(
+    context.session?.workspaceRoot ?? `/posttrain-console/${sha(keyFor(context))}`,
+    'tmp/posttrain-eval',
+  )
+}
+
 export function overlayFiles(
   context: Pick<OperationContext, 'store' | 'session' | 'operationScope' | 'fs' | 'origin' | 'signal'>,
 ): OperationContext['fs'] {
@@ -67,10 +75,16 @@ export function overlayFiles(
         if (!base.create) throw Error('EXCLUSIVE_FILE_CREATE_REQUIRED')
         return base.create(path, bytes)
       }
-      const root =
-        (context.session?.workspaceRoot ?? `/posttrain-console/${sha(scope)}`).replace(/\\/g, '/') +
-        '/tmp/posttrain-eval/'
-      if (!path.replace(/\\/g, '/').startsWith(root) || !context.store) throw Error('UI_FILE_PATH_REFUSED')
+      const child = relative(benchmarkDirectory(context), path)
+      if (
+        !context.store ||
+        !isAbsolute(path) ||
+        !child ||
+        isAbsolute(child) ||
+        child === '..' ||
+        child.startsWith('..' + sep)
+      )
+        throw Error('UI_FILE_PATH_REFUSED')
       putFile(context.store, scope, path, bytes)
       return { size: bytes.length, sha256: createHash('sha256').update(bytes).digest('hex') }
     },

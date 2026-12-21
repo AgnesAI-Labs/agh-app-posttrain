@@ -393,6 +393,7 @@ export function TrainingOverview({
   )
 }
 export function TrainingMonitor({
+  trainerSamples,
   observation: o,
   resultVersion,
   progress,
@@ -406,6 +407,7 @@ export function TrainingMonitor({
   live = false,
 }: {
   observation: Row
+  trainerSamples: number | string
   resultVersion?: string
   progress?: Row
   gpu?: Row
@@ -447,9 +449,8 @@ export function TrainingMonitor({
             : undefined,
         ],
         ['学习率', latest?.learning_rate != null ? displayValue(latest.learning_rate) : undefined],
-        resultVersion
-          ? ['输出版本', String(resultVersion).slice(0, 8)]
-          : ['训练器采样数', trend.length || undefined],
+        ['训练器采样数', typeof trainerSamples === 'number' ? trainerSamples : t(trainerSamples)],
+        ['输出版本', resultVersion ? String(resultVersion).slice(0, 8) : undefined],
       ],
     }),
     h(TrainerBoard, { t, trainer, gpu, gpuPending: gpuState?.loading, terminal }),

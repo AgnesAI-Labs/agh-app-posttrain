@@ -6,6 +6,7 @@ import { ReceiptVault } from './receipts.js'
 import { tokenRoute, tokenRest } from './token-rest.js'
 import { createDecipheriv, generateKeyPairSync, privateDecrypt, randomUUID, constants } from 'node:crypto'
 import type { OwnedStore } from '@agnes/extension-api'
+import { workbenchRest } from '../adapters/workbench-rest.js'
 import { createPublicMcp } from '../adapters/public-mcp.js'
 import { invoke } from '../queries/project.js'
 import { RequestError, type RequestApi } from '../training/http.js'
@@ -13,7 +14,8 @@ import { RequestError, type RequestApi } from '../training/http.js'
 export const LOGIN_REQUIRED = '请先点击左侧「后训练工作台」，填写 Token 并登录。'
 export type LoginState = 'logged-out' | 'authenticated' | 'switching'
 export type SealedToken = { challengeId: string; key: string; iv: string; data: string }
-type Client = ReturnType<typeof createPublicMcp>
+type Client = ReturnType<typeof createPublicMcp> & { rest: RequestApi }
+type Channel = 'agent' | 'query' | 'effect'
 export type Session = {
   scoped(store: OwnedStore): OwnedStore
   client: Client
@@ -65,7 +67,7 @@ export class LoginSession {
     return alias
   }
   // Pin nested asynchronous calls to the login that admitted the outer call.
-  private readonly requestEpoch = new AsyncLocalStorage<string>()
+  private readonly requestScope = new AsyncLocalStorage<{ epoch: string; channel: Channel }>()
   private state: LoginState = 'logged-out'
   private message?: string
   private busy = false
@@ -76,8 +78,10 @@ export class LoginSession {
   constructor(
     private store: OwnedStore,
     private signal: AbortSignal,
-    private connect: (token: string, signal: AbortSignal) => Client = (token, signal) =>
-      createPublicMcp(() => token, signal),
+    private connect: (token: string, signal: AbortSignal) => Client = (token, signal) => ({
+      ...createPublicMcp(() => token, signal),
+      rest: workbenchRest(token),
+    }),
     private prepareAccount?: (session: Session) => Promise<() => void>,
   ) {
     this.history = new AccountHistory(store)
@@ -102,15 +106,18 @@ export class LoginSession {
   }
   require() {
     this.signal.throwIfAborted()
-    const epoch = this.requestEpoch.getStore()
+    const epoch = this.requestScope.getStore()?.epoch
     if (epoch && this.current?.epoch !== epoch) throw new RequestError('POSTTRAIN_LOGIN_CHANGED', 'rejected')
     if (!this.current) throw new RequestError('POSTTRAIN_LOGIN_REQUIRED', 'rejected')
     return this.current
   }
-  async request<T>(work: (session: Session) => Promise<T>): Promise<T> {
+  async request<T>(
+    work: (session: Session) => Promise<T>,
+    channel: Channel = this.requestScope.getStore()?.channel ?? 'agent',
+  ): Promise<T> {
     const session = this.require()
     try {
-      const result = await this.requestEpoch.run(session.epoch, work, session)
+      const result = await this.requestScope.run({ epoch: session.epoch, channel }, work, session)
       if (this.current !== session) throw new RequestError('POSTTRAIN_LOGIN_CHANGED', 'unknown')
       return result
     } catch (e) {
@@ -124,17 +131,17 @@ export class LoginSession {
     }
   }
   readonly api: RequestApi = (path, init = {}) =>
-    this.request((s) =>
-      tokenRoute(path)
-        ? tokenRest(s.token, path, {
-            ...init,
-            signal: AbortSignal.any([s.controller.signal, ...(init.signal ? [init.signal] : [])]),
-          })
-        : s.client.api(path, {
-            ...init,
-            signal: AbortSignal.any([s.controller.signal, ...(init.signal ? [init.signal] : [])]),
-          }),
-    )
+    this.request((s) => {
+      const channel = this.requestScope.getStore()?.channel
+      if (channel === 'query' && (init.method ?? 'GET') !== 'GET')
+        throw new RequestError('REST_READ_ONLY', 'rejected')
+      const options = {
+        ...init,
+        signal: AbortSignal.any([s.controller.signal, ...(init.signal ? [init.signal] : [])]),
+      }
+      if (tokenRoute(path)) return tokenRest(s.token, path, options)
+      return channel === 'agent' ? s.client.api(path, options) : s.client.rest(path, options)
+    })
   challenge(owner: string) {
     this.signal.throwIfAborted()
     const now = Date.now()
@@ -199,7 +206,7 @@ export class LoginSession {
         'check_connection',
         {},
         (path, signal) =>
-          client.api(path, {
+          client.rest(path, {
             signal: AbortSignal.any([required(signal, 'SIGNAL_REQUIRED'), AbortSignal.timeout(25000)]),
           }),
         signal,
@@ -266,7 +273,7 @@ export class LoginSession {
         this.current = candidate
         this.state = 'authenticated'
         this.message = undefined
-        this.requestEpoch.run(candidate.epoch, () => start?.())
+        this.requestScope.run({ epoch: candidate.epoch, channel: 'agent' }, () => start?.())
         if (owner !== this.cacheOwner) this.cached.clear()
         this.cacheOwner = owner
         try {

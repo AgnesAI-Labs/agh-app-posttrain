@@ -18,6 +18,9 @@ export interface Row
   dataKey?: string
   exhausted?: boolean
   finishedAt?: string
+  platformObservedAt?: string
+  pageKey?: string
+  rangeEnd?: string
   firstPageSize?: number
   id?: string
   items?: Row[]
@@ -179,6 +182,9 @@ interface CatalogFields {
   result?: Row
   schema?: Row
   spec?: Row
+  localSnapshot?: Row
+  linkedObservation?: Row
+  linkedDetail?: Row
   structured?: Row
   tools?: Row[]
 }
@@ -197,6 +203,8 @@ interface ModelFields {
   dataset_name?: string
   dataset_version_id?: string
   datasets?: Row[]
+  serviceName?: string
+  stopHistory?: Row[]
   deploymentId?: string
   endpoint?: Row
   engineType?: string
@@ -218,7 +226,6 @@ interface ModelFields {
   readyTime?: number | null
   ready_at?: string | null
   recipeId?: string | null
-  recipeReadRetrying?: boolean
   recipeSourceId?: string | null
   recipe_id?: string
   refs?: { training?: Row[]; cloud?: Row[]; benchmarks?: Row[] }

@@ -160,7 +160,7 @@ export function jobObservation(value: unknown) {
         throw new Error('UPSTREAM_CONTRACT_MISMATCH')
       trainer = {
         ...safeObject(t, ['global_step', 'epoch', 'last_loss', 'log_updated_at']),
-        trend: samples(t.trend),
+        ...(Array.isArray(t.trend) ? { trend: samples(t.trend) } : {}),
         evaluation: samples(t.evaluation),
         effective_options: options,
       }

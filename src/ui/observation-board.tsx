@@ -26,10 +26,10 @@ export function metricTitle(name: string, t: Copy) {
   const item = specs[serviceMetrics.indexOf(name)]
   return item ? t(item[1]) : name
 }
-const number = (n: number) =>
+const number = (n: number, digits = 5) =>
   n !== 0 && Math.abs(n) < 0.001
     ? n.toExponential(3)
-    : n.toLocaleString('en-US', { maximumFractionDigits: 5 })
+    : n.toLocaleString('en-US', { maximumFractionDigits: digits })
 const clock = (x: number) => new Date(x).toLocaleTimeString('en-GB', { hour12: false })
 const sorted = (rows: { x: unknown; y: unknown }[]) =>
   rows.filter((p): p is Point => Number.isFinite(p.x) && Number.isFinite(p.y)).sort((a, b) => a.x - b.x)
@@ -81,7 +81,7 @@ function Plot({
     const target = start + ((end - start) * (e.clientX - box.left)) / box.width
     select(axis.reduce((a, b) => (Math.abs(a - target) <= Math.abs(b - target) ? a : b)))
   }
-  const value = current ? number(current.y) : '—'
+  const value = current ? number(current.y, mini ? 2 : 5) : '—'
   const legend = (
     <span className="ptx-label">
       <i />
@@ -230,7 +230,7 @@ function Plot({
       {mini && (
         <>
           <b title={current ? clock(current.x) : undefined}>{value}</b>
-          <span>{number(peak)}</span>
+          <span>{number(peak, 2)}</span>
         </>
       )}
     </div>

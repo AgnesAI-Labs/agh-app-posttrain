@@ -1,3 +1,4 @@
+import { parseTaskTarget } from '../task-target.js'
 import { consoleRecord, trainingOutputReference } from './records.js'
 import type { ServiceDef } from '@agnes/extension-api'
 import { readWorkbench, type WorkbenchFacts } from '../workbench.js'
@@ -15,7 +16,7 @@ export function workbenchReadService(
   getRuntime: () => Promise<
     Partial<Pick<UiRuntime, 'uiStore' | 'auth' | 'assist'>> & {
       training: { list(scope: string): RunRecord[] }
-      cloud: { list(scope: string): CloudRecord[] }
+      cloud: { list(scope: string): CloudRecord[]; get?(scope: string, id: string): CloudRecord }
     }
   >,
   standalone = false,
@@ -28,6 +29,21 @@ export function workbenchReadService(
       type: 'object',
       required: [standalone ? 'workspaceId' : 'sessionId'],
       properties: {
+        ...(standalone
+          ? {
+              cloudDetailOnly: { type: 'boolean' },
+              target: {
+                type: 'object',
+                additionalProperties: false,
+                required: ['kind', 'projectId', 'taskId'],
+                properties: {
+                  kind: { type: 'string', enum: ['deployment', 'evaluation'] },
+                  projectId: { type: 'string', maxLength: 36 },
+                  taskId: { type: 'string', maxLength: 36 },
+                },
+              },
+            }
+          : {}),
         runId: { type: 'string', pattern: '^[a-fA-F0-9-]{36}$' },
         workspaceId: { type: 'string', maxLength: 128 },
         sessionId: { type: 'string', minLength: 1, maxLength: 128 },
@@ -64,6 +80,15 @@ export function workbenchReadService(
         store: context.store,
         ...(workspace ? { operationScope: workspace.scope } : { session: { key: sessionId, lane: 'main' } }),
         workbenchTaskId: taskId,
+      }
+      if (workspace && (input as { cloudDetailOnly?: boolean }).cloudDetailOnly) {
+        const { runId } = input as { runId?: string }
+        const cloud = (await getRuntime()).cloud
+        if (!runId || !cloud.get) throw Error('RECORD_UNAVAILABLE')
+        const record = cloud.get(keyFor(stateContext), runId)
+        if (!['deployment', 'evaluation'].includes(record.input.operation)) throw Error('RECORD_UNAVAILABLE')
+        const detail = consoleRecord(record)
+        return { state: 'ready', revision: hashValue(detail), view: null, controls: { detail } }
       }
       let pending: unknown[] = []
       const unstarted = new Map<string, string>()
@@ -195,11 +220,17 @@ export function workbenchReadService(
             observedAt: 'observedAt' in r ? r.observedAt : null,
             updatedAt: r.updatedAt,
             modelVersionId: r.modelVersionId,
+            finishedAt: r.observation?.finishedAt,
+            resourceReleasedAt: r.observation?.resourceReleasedAt,
+            releasedAt: r.observation?.releasedAt,
             name: r.input.name ?? r.input.operation,
             ...(r.input.operation === 'freeze-benchmark' && typeof r.input.scorer === 'string'
               ? { scorer: r.input.scorer }
               : {}),
             benchmarkImportId: r.benchmarkImportId,
+            ...(r.input.operation === 'evaluation' && typeof r.request.body?.benchmarkVersionId === 'string'
+              ? { benchmarkVersionId: r.request.body.benchmarkVersionId }
+              : {}),
             specDigest: r.digest,
             completedCases: r.observation?.completedCases,
             totalCases: r.observation?.totalCases,
@@ -232,7 +263,17 @@ export function workbenchReadService(
           }
         }
       }
-      const requested = (input as { runId?: string }).runId
+      const target = workspace && parseTaskTarget((input as { target?: unknown }).target)
+      const requested =
+        (input as { runId?: string }).runId ??
+        (target && target.kind !== 'training'
+          ? refs.cloud.find(
+              (r) =>
+                r.projectId === target.projectId &&
+                r.operation === target.kind &&
+                r.remoteId === target.taskId,
+            )?.runId
+          : undefined)
       const found = requested
         ? [...(facts.executions ?? []), ...(facts.cloud ?? []), ...(facts.benchmarks ?? [])].find(
             (r) => r.id === requested,

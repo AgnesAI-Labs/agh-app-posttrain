@@ -57,7 +57,7 @@ const labels: Record<string, string> = {
   inputModelId: '输入模型版本',
   outputModelId: '输出模型版本',
   trainingJobId: '训练任务 ID',
-  datasetVersionId: '训练数据版本',
+  datasetVersionId: '数据版本',
   recipeId: '训练配方',
   baselineJobId: '基线评测 ID',
   candidateJobId: '候选评测 ID',

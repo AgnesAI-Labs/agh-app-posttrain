@@ -53,14 +53,18 @@ export function TaskActions({
           }),
         )
       : null,
-    !row.local && !row.retired && row.operation === 'evaluation' && activeStates.has(phase)
+    !row.local &&
+      !row.retired &&
+      row.operation === 'evaluation' &&
+      phase !== 'checking' &&
+      activeStates.has(phase)
       ? button('取消项目评测', () =>
           onAction('evaluation-cancel', {
             request: { operation: 'evaluation-cancel', projectId: row.projectId, cloudJobId: row.remoteId },
           }),
         )
       : null,
-    row.operation === 'evaluation' && activeStates.has(phase)
+    row.operation === 'evaluation' && phase !== 'checking' && activeStates.has(phase)
       ? button('调整并发', () =>
           onAction(
             'evaluation-scale',

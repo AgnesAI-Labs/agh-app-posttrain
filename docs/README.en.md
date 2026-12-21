@@ -21,7 +21,7 @@ Fine-tune a model on your own data, deploy it for inference, and compare it with
 
 Use an AGH build compatible with Extension API `^5.30.0`. We recommend API `5.32.0` for on-demand tool discovery and custom task cards. Start with a plugin archive (`.tgz`) or [build one from source](source-build.md).
 
-1. In AGH, open **Plugins → Add plugin**. Choose **Folder or archive path** and enter the archive’s path on the machine running AGH.
+1. In AGH, open **Plugins → Add plugin**. Choose **Local file** and enter the absolute path to the `.tgz` archive on the machine running AGH. Selecting **Folder or archive path** hides the interface approval option in the plugin details.
 2. Review the source and permissions. If you trust the package, enable it and allow it to add its interface to the current workbench.
 3. Open **Post-training workbench** in the sidebar. Enter your token on the sign-in page and select a project. Use **Project management** to create a project or accept an invitation.
 

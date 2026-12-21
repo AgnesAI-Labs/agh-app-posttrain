@@ -41,7 +41,7 @@ export function readFailure(query: string, error: unknown): ReadFailure {
 }
 function transient(error: ReadFailure) {
   return error.status === undefined
-    ? ['MCP_READ_UNAVAILABLE', 'UPSTREAM_UNREACHABLE'].includes(error.code)
+    ? ['MCP_READ_UNAVAILABLE', 'REST_READ_UNAVAILABLE', 'UPSTREAM_UNREACHABLE'].includes(error.code)
     : [429, 500, 502, 503, 504].includes(error.status)
 }
 export function coldRecipe(problem: ReadFailure) {

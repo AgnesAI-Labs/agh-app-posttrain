@@ -893,6 +893,28 @@
   overflow: auto;
   overscroll-behavior: contain;
 }
+.pt-task-drawer .rc-info {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 245px), 1fr));
+  gap: 16px;
+}
+:where(.pt-task-drawer) .rc-info dd {
+  font-variant-numeric: tabular-nums;
+  font-weight: 500;
+}
+.pt-step-note {
+  color: var(--pt-accent);
+  font-size: 13px;
+}
+.pt-submit-receipt {
+  flex: 1 1 255px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  align-items: flex-start;
+  font-size: 13px;
+  color: var(--pt-accent);
+  overflow-wrap: anywhere;
+}
 .pt-task-drawer > footer {
   flex: 0 0 auto;
   display: flex;

@@ -52,6 +52,19 @@ export const taskTitles: Record<string, string> = {
   chat: '模型试聊',
   'benchmark-default': '评测生成设置',
 }
+function taskTitle(key: string, args: OperationArgs, fallback: string) {
+  return key === 'posttrain_upload_prepare' && args.purpose === 'evaluation'
+    ? '上传评测数据'
+    : (taskTitles[key] ?? fallback)
+}
+
+function readTask(task: WorkspaceTask) {
+  // Correct old upload labels on read without revising the stored intent.
+  return task.tool === 'posttrain_upload_prepare'
+    ? { ...task, title: taskTitle(task.tool, task.args, task.title) }
+    : task
+}
+
 export function workspaceTasks(context: StateContext) {
   if (!context.store) return []
   const tasks: WorkspaceTask[] = []
@@ -62,13 +75,14 @@ export function workspaceTasks(context: StateContext) {
       limit: 128,
       ...(cursor ? { cursor } : {}),
     })
-    tasks.push(...page.rows.map((r) => r.value as unknown as WorkspaceTask))
+    tasks.push(...page.rows.map((r) => readTask(r.value as unknown as WorkspaceTask)))
     cursor = page.nextCursor
   } while (cursor)
   return tasks.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).slice(0, 64)
 }
 export function getTask(store: OwnedStore, scope: string, id: string) {
-  return store.get(taskPrefix(scope) + id) as WorkspaceTask | undefined
+  const task = store.get(taskPrefix(scope) + id) as WorkspaceTask | undefined
+  return task && readTask(task)
 }
 export function workspaceState(context: StateContext) {
   const tasks = workspaceTasks(context),
@@ -136,7 +150,7 @@ export function saveDraft(
       revision: input.expectedRevision + 1,
       tool: input.tool,
       args: clone(input.args),
-      title: taskTitles[input.args.request?.operation ?? input.tool] ?? '操作草稿',
+      title: taskTitle(input.args.request?.operation ?? input.tool, input.args, '操作草稿'),
       updatedAt: new Date().toISOString(),
       source: context.origin ?? 'conversation',
       savedDraft: true,
@@ -332,7 +346,7 @@ export function observeOperation(
         (previous?.revision ?? 0) + (!previous || hashValue(previous.args) !== hashValue(args) ? 1 : 0),
       tool: previous?.tool ?? baseTool,
       args: clone(args),
-      title: taskTitles[input.request?.operation ?? output.operation ?? baseTool] ?? '后训练操作',
+      title: taskTitle(input.request?.operation ?? output.operation ?? baseTool, args, '后训练操作'),
       updatedAt: new Date().toISOString(),
       source: context.origin ?? 'conversation',
       ...(runId && specDigest

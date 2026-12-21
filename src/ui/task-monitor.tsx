@@ -11,7 +11,16 @@ import type { useTaskObservation } from './use-task-observation.js'
 
 type Props = Pick<
   ReturnType<typeof useTaskObservation>,
-  'extra' | 'observation' | 'failed' | 'progress' | 'phase' | 'stale' | 'terminal' | 'gpuState' | 'refreshGpu'
+  | 'trainerSamples'
+  | 'extra'
+  | 'observation'
+  | 'failed'
+  | 'progress'
+  | 'phase'
+  | 'stale'
+  | 'terminal'
+  | 'gpuState'
+  | 'refreshGpu'
 > & {
   row: Row
   resultVersion?: string
@@ -29,6 +38,7 @@ type Props = Pick<
   setMetricFilter: (filter: string) => void
 }
 export function TaskMonitor({
+  trainerSamples,
   row,
   observation,
   extra,
@@ -105,7 +115,7 @@ export function TaskMonitor({
     row.operation === 'deployment'
       ? h(
           'div',
-          { className: 'pt-task-actions' },
+          { className: 'pt-task-actions pt-monitor-filters' },
           h(
             'label',
             null,
@@ -155,6 +165,15 @@ export function TaskMonitor({
           null,
         )
       : null,
+    row.operation === 'deployment' && extra?.rangeEnd
+      ? h(
+          'p',
+          { className: 'pt-observation-note' },
+          t('历史监控窗口截至'),
+          ' ',
+          localTime(extra.rangeEnd, locale),
+        )
+      : null,
     row.operation === 'deployment' && extra?.readinessProbe
       ? h(Stats, {
           t,
@@ -181,6 +200,7 @@ export function TaskMonitor({
     row.operation === 'evaluation' ? h(Facts, { value: extra, t }) : null,
     row.kind === 'training'
       ? h(TrainingMonitor, {
+          trainerSamples,
           observation,
           resultVersion: attempt || round ? undefined : resultVersion,
           progress: attempt || round ? undefined : progress,

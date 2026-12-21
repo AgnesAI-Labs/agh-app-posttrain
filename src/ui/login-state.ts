@@ -6,6 +6,7 @@ export type LoginStatus = {
   busy?: boolean
   message?: string | null
   epoch?: string | null
+  defaultWorkspaceId?: string
 }
 type Snapshot = { status: LoginStatus | undefined; failed: boolean }
 type Timer = ReturnType<typeof setTimeout>

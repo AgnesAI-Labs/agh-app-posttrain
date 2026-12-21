@@ -289,8 +289,9 @@ test('ordinary watches and background completion share native card identities wi
     const start = await call('watch', { task, locale: 'zh-CN' }),
       card = start.details.navigationCard
     assert.deepEqual(card.navigation.selection, task)
-    assert.equal(card.surface.components[0].kind, '@agh/posttrain-plugin/task-card@2')
+    assert.equal(card.surface.components[0].kind, '@agh/posttrain-plugin/task-card-zh@1')
     assert.deepEqual(card.surface.components[0].actionIds, [])
+    assert.doesNotMatch(card.surface.components[0].fallback, /Open the workbench/)
     assert.equal(card.surface.data.summary.kind, kind)
     const options = { declarations: descriptor.client.intelligentComponents }
     assert.equal(parseNavigationCardPayload(card, options).ok, true)
