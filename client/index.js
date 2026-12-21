@@ -310,6 +310,11 @@ import { useSyncExternalStore } from "react";
 
 // src/ui/messages.ts
 var messages = {
+  \u53EA\u8BFB\u5386\u53F2: "Read-only history",
+  \u7B7E\u53D1\u9879\u76EE\u51ED\u636E: "Issue project credential",
+  \u64A4\u9500\u9879\u76EE\u51ED\u636E: "Revoke project credential",
+  \u7533\u8BF7\u4EA7\u7269\u4E0B\u8F7D\u94FE\u63A5: "Request artifact download link",
+  "\u4FDD\u5B58\u65F6\u72B6\u6001\uFF1A{phase}": "Last recorded state: {phase}",
   \u5217\u8868\u89C6\u56FE: "List view",
   \u5B9E\u65F6\u76D1\u63A7: "Live monitor",
   \u67E5\u770B\u76D1\u63A7: "Monitor",
@@ -2122,8 +2127,7 @@ function followWorkbench(source, notify, delay = 2e3) {
       const raw = await source.profile.services.query(
         "posttrain.workbench.read",
         {
-          sessionId: readiness.sessionId,
-          ...source.selectedTaskId?.() ? { taskId: source.selectedTaskId() } : {}
+          sessionId: readiness.sessionId
         },
         { sessionReads: [required(readiness.sessionId, "READINESS_SESSIONID_REQUIRED")] }
       );
@@ -6445,6 +6449,7 @@ var workflows = {
   }
 };
 var statusLabel = (phase = "") => ({
+  history: "\u53EA\u8BFB\u5386\u53F2",
   invalid: "\u6821\u9A8C\u5931\u8D25",
   downloading: "\u4E0B\u8F7D\u4E2D",
   validating: "\u6821\u9A8C\u4E2D",
@@ -10817,7 +10822,11 @@ function evaluationTitle(r, t) {
 function taskRows(state, project, area, remote, imports = []) {
   const local = [
     ...state.refs?.training ?? [],
-    ...(state.refs?.cloud ?? []).map((r) => ({ ...r, kind: "cloud" })),
+    ...(state.refs?.cloud ?? []).map((r) => ({
+      ...r,
+      kind: "cloud",
+      ...r.retired ? { phase: "history", savedPhase: r.phase } : {}
+    })),
     ...(state.refs?.benchmarks ?? []).map((r) => {
       const ready = r.phase === "prepared" && r.runId && r.specDigest && imports.some(
         (receipt) => receipt.runId === r.runId && receipt.specDigest === r.specDigest && receipt.phase === "ready" && receipt.registry === "posttrain-local" && receipt.independentReady === true
@@ -14652,14 +14661,14 @@ function useTaskObservation({
   ]);
   const detail = evidence ?? row, observation = detail.observation ?? {}, aggregate = observation.aggregate ?? {}, progress2 = observedProgress(
     row.operation === "deployment" && !detail.progress ? { ...detail, progress: row.progress } : detail
-  ), phase = row.phase === "invalid" ? "invalid" : row.operation === "deployment" || row.operation === "evaluation" ? workloadPhase(
+  ), phase = row.retired || detail.retired ? "history" : row.phase === "invalid" ? "invalid" : row.operation === "deployment" || row.operation === "evaluation" ? workloadPhase(
     row.operation,
     observation.evaluationState,
     aggregate.state,
     detail.phase,
     row.phase
   ) ?? "" : aggregate.state ?? detail.phase ?? "", lastAt = row.kind === "dataset" || row.kind === "model" || row.kind === "benchmark" ? row.createdAt ?? row.updatedAt : observation.evaluationObservedAt ?? aggregate.observedAt ?? observation.observed_at ?? detail.observedAt ?? row.observedAt ?? detail.receivedAt, stale = failed || !!lastAt && Date.now() - Date.parse(lastAt) > 12e4 && activeStates.has(phase ?? ""), rawReason = aggregate.reason ?? observation.reason, reason = typeof rawReason === "string" ? { message: rawReason } : rawReason, trainer = observation.trainer_summary ?? {};
-  const terminal = aggregate.terminal === true || [
+  const terminal = phase === "history" || aggregate.terminal === true || [
     "succeeded",
     "completed",
     "failed",
@@ -14978,7 +14987,8 @@ function TaskDetail({
     row.retired ? h26(
       "p",
       { role: "status", className: "pt-task-notice" },
-      t("\u65E7\u80FD\u529B\u5DF2\u505C\u7528\uFF0C\u4EC5\u5C55\u793A\u4FDD\u5B58\u7684\u5386\u53F2\u8BB0\u5F55\uFF1B\u4E0D\u518D\u6267\u884C\u6216\u8F6E\u8BE2\u65E7\u63A5\u53E3\u3002")
+      t("\u65E7\u80FD\u529B\u5DF2\u505C\u7528\uFF0C\u4EC5\u5C55\u793A\u4FDD\u5B58\u7684\u5386\u53F2\u8BB0\u5F55\uFF1B\u4E0D\u518D\u6267\u884C\u6216\u8F6E\u8BE2\u65E7\u63A5\u53E3\u3002"),
+      row.savedPhase ? t("\u4FDD\u5B58\u65F6\u72B6\u6001\uFF1A{phase}", { phase: t(statusLabel(row.savedPhase)) }) : null
     ) : null,
     failed ? h26(
       "p",
@@ -16906,6 +16916,7 @@ var renderers = {
     sheet.replaceSync(workbench_default);
     doc.adoptedStyleSheets = [...doc.adoptedStyleSheets, sheet];
     const statusNames = zh ? {
+      history: "\u53EA\u8BFB\u5386\u53F2",
       completed: "\u5DF2\u5B8C\u6210",
       failed: "\u5931\u8D25",
       running: "\u8FDB\u884C\u4E2D",
@@ -16915,6 +16926,7 @@ var renderers = {
       cancelled: "\u5DF2\u53D6\u6D88",
       pending: "\u672A\u5F00\u59CB"
     } : {
+      history: "Read-only history",
       completed: "Completed",
       failed: "Failed",
       running: "Running",
@@ -16973,14 +16985,16 @@ var renderers = {
           const copy2 = node("span", "pt-copy");
           copy2.append(node("span", "pt-label", label(step.label)));
           if (step.description) {
-            const preview = node("span", "pt-preview", summary(step.description));
-            preview.title = summary(step.description);
+            const caption = status === "history" ? t("\u4FDD\u5B58\u65F6\u72B6\u6001\uFF1A{phase}", { phase: summary(step.description) }) : summary(step.description);
+            const preview = node("span", "pt-preview", caption);
+            preview.title = caption;
             copy2.append(preview);
           }
           const end = node("span", "pt-end"), icon = node(
             "span",
             "pt-icon",
             {
+              history: "\u25F7",
               completed: "\u2713",
               failed: "!",
               queued: "\u25F7",
@@ -17184,15 +17198,13 @@ function ProgressContent({ ctx }) {
   const theme = useSyncExternalStore4(ctx.theme.subscribe, ctx.theme.getSnapshot);
   const language = useSyncExternalStore4(ctx.locale.subscribe, ctx.locale.getSnapshot);
   const locale = language === "zh-CN" ? "zh-CN" : "en", zh = locale === "zh-CN";
-  const selectedTask = useRef22(), followerRef = useRef22();
   const [result, setResult] = useState32();
   useEffect26(() => {
     const follower = followWorkbench(
       {
         session: ctx.session,
         availability: ctx.availability,
-        profile: ctx.profile,
-        selectedTaskId: () => selectedTask.current
+        profile: ctx.profile
       },
       (value2) => setResult((previous) => {
         const same = previous?.readiness === readiness && previous.binding === binding;
@@ -17202,11 +17214,7 @@ function ProgressContent({ ctx }) {
         return { readiness, binding, value: value2, failed: false };
       })
     );
-    followerRef.current = follower;
-    return () => {
-      follower.stop();
-      followerRef.current = void 0;
-    };
+    return () => follower.stop();
   }, [ctx, readiness, binding]);
   if (binding?.availability !== "active") return null;
   const current = result?.readiness === readiness && result.binding === binding ? result : void 0;

@@ -155,7 +155,11 @@ export function evaluationTitle(r: Row, t: import('./messages.js').Copy) {
 export function taskRows(state: Row, project: string, area: Area, remote: Row[], imports: Row[] = []) {
   const local = [
     ...(state.refs?.training ?? []),
-    ...(state.refs?.cloud ?? []).map((r: Row) => ({ ...r, kind: 'cloud' })),
+    ...(state.refs?.cloud ?? []).map((r: Row) => ({
+      ...r,
+      kind: 'cloud',
+      ...(r.retired ? { phase: 'history', savedPhase: r.phase } : {}),
+    })),
     ...(state.refs?.benchmarks ?? []).map((r: Row) => {
       const ready =
         r.phase === 'prepared' &&

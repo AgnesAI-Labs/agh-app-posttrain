@@ -201,9 +201,12 @@ export function cloudTools(
       async execute(input, context) {
         const engine = await getEngine()
         const scope = keyFor(context)
+        context.signal.throwIfAborted()
+        let record = engine.get(scope, input.runId)
+        if (isRetiredCloudOperation(record.input.operation))
+          return cloudResult(record, await show(context, record))
         const deadline =
           Date.now() + Math.min((input.watchSeconds ?? 0) * 1000, Math.max(0, context.timeoutMs - 2000))
-        let record = engine.get(scope, input.runId)
         let shown = false
         do {
           context.signal.throwIfAborted()
@@ -267,6 +270,7 @@ export function cloudTools(
           .map((record) => ({
             runId: record.id,
             operation: record.input.operation,
+            readOnly: isRetiredCloudOperation(record.input.operation),
             phase: record.phase,
             updatedAt: record.updatedAt,
             specDigest: record.digest,

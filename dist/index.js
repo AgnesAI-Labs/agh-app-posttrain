@@ -8282,6 +8282,18 @@ var retiredOperations = [
 ];
 var isRetiredCloudOperation = (operation2) => retiredOperations.some((value) => value === operation2);
 var labels = {
+  "project-create": "\u521B\u5EFA\u9879\u76EE",
+  "member-invite": "\u9080\u8BF7\u6210\u5458",
+  "member-role": "\u4FEE\u6539\u89D2\u8272",
+  "member-remove": "\u79FB\u9664\u6210\u5458",
+  "invitation-answer": "\u5904\u7406\u9080\u8BF7",
+  "token-issue": "\u7B7E\u53D1\u9879\u76EE\u51ED\u636E",
+  "token-revoke": "\u64A4\u9500\u9879\u76EE\u51ED\u636E",
+  "artifact-download": "\u4E0B\u8F7D\u4EA7\u7269",
+  "artifact-sign": "\u7533\u8BF7\u4EA7\u7269\u4E0B\u8F7D\u94FE\u63A5",
+  "evaluation-scale": "\u8C03\u6574\u8BC4\u6D4B\u5E76\u53D1",
+  "evaluation-cancel": "\u53D6\u6D88\u9879\u76EE\u8BC4\u6D4B",
+  "training-cancel": "\u53D6\u6D88\u9879\u76EE\u8BAD\u7EC3",
   "benchmark-archive-retry": "\u91CD\u8BD5\u9898\u96C6\u5F52\u6863",
   "model-import": "\u5BFC\u5165\u6A21\u578B",
   "model-download": "\u4E0B\u8F7D\u6A21\u578B",
@@ -16027,15 +16039,11 @@ async function workloadQuery(name2, input2, get2, signal) {
 init_define_POSTTRAIN_REPLY_SECTIONS();
 init_define_POSTTRAIN_SKILLS();
 init_define_POSTTRAIN_WATCH_GUIDES();
-var VERSION = "0.23.32";
+var VERSION = "0.23.33";
 var PUBLIC_API = Object.freeze({
   baseUrl: "https://aicloud.agnes-ai.cn/api/agh-eval",
   contractVersion: "1.4.30",
   mcpCatalogRevision: "1.4.50"
-});
-var PROVIDERS = Object.freeze({
-  ops: { serverId: "agh-posttrain-ops" },
-  research: { serverId: "agh-posttrain-research" }
 });
 var CAPABILITIES = Object.freeze([
   { id: "visual-workbench", state: "independent-console-shared-tasks-native-approval", source: "agh-plugin" },
@@ -16044,7 +16052,7 @@ var CAPABILITIES = Object.freeze([
   { id: "planning-workbench", state: "implemented-native-panel", source: "agh-plugin" },
   { id: "mcp-onboarding", state: "plugin-managed-streamable-http", source: "public-1.4.30" },
   { id: "project-catalog", state: "read-only-implemented", source: "public-1.4.30" },
-  { id: "eval-capacity-lease", state: "read-only-implemented", source: "public-1.4.30" },
+  { id: "eval-capacity-lease", state: "implemented-native-approval", source: "public-1.4.30" },
   { id: "training-submit-observe", state: "implemented-native-approval", source: "public-1.4.30" },
   { id: "local-benchmark-library", state: "implemented-independent-native-approval", source: "agh-plugin" },
   {
@@ -19244,7 +19252,7 @@ var ReceiptVault = class {
   }
   capture(scope, epoch, operation2, raw) {
     const result4 = publicEvidence(raw);
-    const value = operation2 === "project-create" ? raw.projectToken?.token : operation2 === "token-issue" ? raw.token : ["artifact-download", "artifact-sign"].includes(operation2) ? raw.download_url ?? raw.url : void 0;
+    const value = operation2 === "project-create" ? raw.projectToken?.token : ["artifact-download", "artifact-sign"].includes(operation2) ? raw.download_url ?? raw.url : void 0;
     if (raw.projectToken) result4.projectToken = publicEvidence(raw.projectToken);
     if (typeof value === "string" && value.length) {
       const download = operation2.startsWith("artifact-");
@@ -32758,6 +32766,12 @@ ${step.details}` : ""}`
   ).join("\n");
   return [metrics3, steps].filter(Boolean).join("\n");
 }
+var historicalTitles = new Set(
+  Object.entries(labels).filter(([op]) => isRetiredCloudOperation(op)).map(([, title]) => title)
+);
+function historical(entry) {
+  return entry.id.startsWith("cloud-") && (entry.operation === void 0 ? historicalTitles.has(entry.view.title) : isRetiredCloudOperation(entry.operation));
+}
 function combinedSurface(all, id5, revision) {
   const grouped = /* @__PURE__ */ new Map();
   for (const entry of all.sort(
@@ -32774,18 +32788,29 @@ function combinedSurface(all, id5, revision) {
     const selected = ordered.filter((entry) => running.has(entry.phase) || entry.phase === "unknown").at(-1) ?? ordered.filter((entry) => entry.phase !== "prepared").at(-1) ?? required(ordered.at(-1), "EMPTY_SEQUENCE");
     return { key: key4, attempts: ordered, selected, createdAt: ordered[0].createdAt };
   });
-  const trainings = groups2.filter(
-    (group) => group.selected.id.startsWith("execution-") && group.selected.view.title === "\u6A21\u578B\u8BAD\u7EC3" || group.selected.view.title === "\u6A21\u578B\u8BAD\u7EC3" && group.selected.id.startsWith("cloud-")
+  const current = groups2.filter((group) => !historical(group.selected));
+  const trainings = current.filter(
+    (group) => group.selected.id.startsWith("execution-") && group.selected.view.title === "\u6A21\u578B\u8BAD\u7EC3"
   );
   const title = (entry) => trainings.length > 1 && trainings.some((group) => group.selected.id === entry.id) ? `\u6A21\u578B\u8BAD\u7EC3 \xB7 \u7B2C ${trainings.findIndex((group) => group.selected.id === entry.id) + 1} \u6B21` : entry.view.title;
-  const active = groups2.filter(
+  const active = current.filter(
     (group) => running.has(group.selected.phase) || group.selected.phase === "unknown"
   );
-  const focus = (active.length ? active.slice(-2) : groups2.slice(-1)).map((group) => group.selected);
+  const focus = (active.length ? active.slice(-2) : current.slice(-1)).map((group) => group.selected);
   const latest = focus.at(-1);
-  const state = typeof latest?.view.data.state === "string" ? latest.view.data.state : latest?.view.summary ?? "\u6267\u884C\u8BB0\u5F55";
+  const state = typeof latest?.view.data.state === "string" ? latest.view.data.state : latest?.view.summary ?? "\u53EA\u8BFB\u5386\u53F2";
   const rows3 = groups2.map((group) => {
     const entry = group.selected;
+    if (historical(entry))
+      return {
+        id: `flow-${hash2(group.key)}`,
+        label: title(entry),
+        state: "pending",
+        status: "history",
+        description: entry.view.summary || entry.phase,
+        details: description(entry).slice(0, 1800),
+        checkedAt: entry.updatedAt
+      };
     const attempts = group.attempts;
     const executed = attempts.filter((item) => item.phase !== "prepared").length;
     const errors = attempts.filter((item) => failed.has(item.phase)).length;
@@ -32861,7 +32886,7 @@ function projectEntries(context, input2 = {}) {
   const queueKey = keyFor(context), facts = { ...input2, plan: input2.plan ?? read(context) };
   const visible = (entry) => entry.phase !== "draft" && !entry.id.startsWith("draft-") && (!entry.id.startsWith("plan-") || entry.phase === "confirmed-draft");
   const all = new Map(
-    entries(context).filter(visible).map((entry) => [entry.id, entry])
+    entries(context).filter(visible).filter((entry) => entry.view?.title).map((entry) => [entry.id, entry])
   );
   const add = (entry) => {
     const previous = all.get(entry.id);
@@ -32895,7 +32920,7 @@ function projectEntries(context, input2 = {}) {
     });
   }
   for (const record2 of facts.cloud ?? []) {
-    if (record2.scope !== queueKey) continue;
+    if (record2.scope !== queueKey || !Object.hasOwn(labels, record2.input?.operation)) continue;
     const group = ["planned-training", "chat"].includes(record2.input.operation) ? `cloud-${record2.id}` : `cloud-${hash2(
       record2.input.operation === "freeze-benchmark" ? {
         operation: record2.input.operation,
@@ -32913,6 +32938,7 @@ function projectEntries(context, input2 = {}) {
       createdAt: record2.createdAt,
       updatedAt: record2.updatedAt,
       phase: record2.phase,
+      operation: record2.input.operation,
       view: cloudSurface(record2, "cloud", 1)
     });
   }
@@ -37255,8 +37281,11 @@ function cloudTools(getEngine, present, customCards = false, surface = "workbenc
       async execute(input2, context) {
         const engine = await getEngine();
         const scope = keyFor(context);
-        const deadline = Date.now() + Math.min((input2.watchSeconds ?? 0) * 1e3, Math.max(0, context.timeoutMs - 2e3));
+        context.signal.throwIfAborted();
         let record2 = engine.get(scope, input2.runId);
+        if (isRetiredCloudOperation(record2.input.operation))
+          return cloudResult(record2, await show(context, record2));
+        const deadline = Date.now() + Math.min((input2.watchSeconds ?? 0) * 1e3, Math.max(0, context.timeoutMs - 2e3));
         let shown = false;
         do {
           context.signal.throwIfAborted();
@@ -37310,6 +37339,7 @@ function cloudTools(getEngine, present, customCards = false, surface = "workbenc
         const records = (await getEngine()).list(keyFor(context)).slice(-100).map((record2) => ({
           runId: record2.id,
           operation: record2.input.operation,
+          readOnly: isRetiredCloudOperation(record2.input.operation),
           phase: record2.phase,
           updatedAt: record2.updatedAt,
           specDigest: record2.digest

@@ -83,6 +83,12 @@ test('AGH public author host mounts status tool/query and disposes registrations
     assert.equal(JSON.parse(status.content[0].text).login.authenticated, false)
     const result = status.structured
     assert.equal(result.effectsEnabled, true)
+    for (const info of [result, JSON.parse(status.content[0].text)]) {
+      assert.equal(
+        info.capabilities.find((c) => c.id === 'eval-capacity-lease')?.state,
+        'implemented-native-approval',
+      )
+    }
     assert.equal(result.remoteHealth, 'not-checked')
     assert.equal((await host.invokeProfileService('posttrain.framework.status', {})).phase, 'execution')
     assert.equal(registry.snapshot().list().length, skillCatalog.length)

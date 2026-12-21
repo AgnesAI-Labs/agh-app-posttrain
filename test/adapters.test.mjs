@@ -412,9 +412,10 @@ test('switch retires workers, stale writes and watches, then restores only the v
   )
   old.set('execution:shared', { id: 'first', scope: 'chat', kind: 'training', phase: 'prepared' })
   old.set('ui-ticket:pending', { id: 'first' })
-  const receipt = rt.auth.receipts.capture('chat', rt.auth.require().epoch, 'token-issue', {
-    token: 'private',
+  const receipt = rt.auth.receipts.capture('chat', rt.auth.require().epoch, 'project-create', {
+    projectToken: { token: 'private' },
   })
+  assert.ok(receipt.receiptRef)
   await login('b.second')
   assert.throws(() => old.set('execution:late', {}))
   assert.throws(() => engine.api('/v1/me'))

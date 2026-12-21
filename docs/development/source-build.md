@@ -4,7 +4,7 @@
 
 ## 准备 SDK
 
-推荐使用 `feat/agh--posttrain` 的 `a979fa5f5cedcd36704e79ec55a8ea857031d62e`。在单独的源码副本中准备依赖和声明，已有完整构建时可跳过。Node v24.20.0、pnpm 10.34.5，按 AGH 安装指南准备构建原生模块的工具。以下命令以 macOS 的 shell 为例。把各路径替换成绝对路径，保留引号。
+使用与持续集成一致的 AGH 提交 `a979fa5f5cedcd36704e79ec55a8ea857031d62e`。在单独的源码副本中准备依赖和声明，已有完整构建时可跳过。Node v24.20.0、pnpm 10.34.5，按 AGH 安装指南准备构建原生模块的工具。以下命令以 macOS 的 shell 为例。把各路径替换成绝对路径，保留引号。
 
 ```sh
 SDK="/path/to/agh-sdk"
@@ -20,7 +20,7 @@ node tools/toolchain/run.mjs --filter @agnes/host build:native
 
 ## 在干净的插件目录中安装
 
-从旧布局迁移或切换 SDK 目录时，使用新的插件源码目录。旧版 node_modules 可能含有指向其他仓库的链接，不要在其中覆盖安装。以下命令沿用上面的变量和工作目录。
+切换 SDK 时使用新的插件源码目录，以免沿用其他仓库的开发链接。以下命令沿用上面的变量和工作目录。
 
 ```sh
 node tools/toolchain/run.mjs --dir "$PLUGIN" exec node scripts/link-local.mjs "$SDK"
@@ -34,25 +34,9 @@ node tools/toolchain/run.mjs --dir "$PLUGIN" run sdk:check
 
 ## 构建与回归
 
-```sh
-node tools/toolchain/run.mjs --dir "$PLUGIN" run format:check
-node tools/toolchain/run.mjs --dir "$PLUGIN" run lint
-node tools/toolchain/run.mjs --dir "$PLUGIN" run typecheck
-node tools/toolchain/run.mjs --dir "$PLUGIN" run build
-node tools/toolchain/run.mjs --dir "$PLUGIN" test
-node tools/toolchain/run.mjs --dir "$PLUGIN" run test:e2e
-node tools/toolchain/run.mjs --dir "$PLUGIN" run check:package
-```
+按[测试指南](testing.md)验证文档、构建运行文件并执行测试。准备发布时核对[插件架构](architecture.md)与[技能维护指南](skill-maintenance.md)。
 
-format:check 覆盖 TS、TSX、CSS、开发脚本、测试与任务卡渲染器。用 run format 统一排版。lint 对相同范围运行完整的 Biome 推荐规则，错误或警告都会阻止构建。涉及轮询时应明确订阅生命周期，并回归切换任务、账号和重连场景。
-
-build 编译技能目录、共享引用、任务指引与回复上下文，校验名称、重复引用和字节预算，再构建前后端并按实际打包依赖更新许可清单。运行工作台浏览器用例前先完成 build。
-
-```sh
-node tools/toolchain/run.mjs --dir "$PLUGIN" run test:browser --monitor-only --loading-only --assistance-only --reconnect-only
-```
-
-使用 TGZ 更新时，在「版本 → 从新来源更新」中选择「本地文件」，输入归档的绝对路径，再核对版本并批准工作台界面。AGH 将「文件夹或归档路径」记录为 `path` 来源，该来源无法申请原生界面准入。
+在 AGH 中安装归档时，选择 **本地文件** 并输入 AGH 服务所在机器上的绝对路径。使用 **文件夹或归档路径** 会记录为开发路径来源，无法申请原生界面准入。
 
 ## 同一安装包的版本验证
 
@@ -64,18 +48,11 @@ node tools/toolchain/run.mjs --dir "$PLUGIN" run test:browser --monitor-only --l
 | 5.32.0 | `a979fa5f5cedcd36704e79ec55a8ea857031d62e` | 当前编译版本，支持自定义卡片 |
 
 ```sh
-ARCHIVE="/path/to/posttrain-0.23.32.tgz"
+ARCHIVE="/path/to/posttrain.tgz"
 node tools/toolchain/run.mjs --dir "$PLUGIN" run check:compatibility "$ARCHIVE" "/path/to/sdk-531" "$SDK"
 ```
 
 单版本也可以执行 `run check:activation "$ARCHIVE" --ui-acceptance`。检查覆盖隔离安装、正式加载器激活、技能正文读取、按需发现及调用工具、登录与切换账号、审批拒绝与放行。模型与远端查询用合成数据，不提交真实云任务。该流程不测真实模型命中率或各版浏览器视觉效果。自定义卡片按工具侧 API 版本、后台通道能力分别判断，旧会话可回退到原生卡或文字。
-
-## 代码维护入口
-
-- 任务详情由 src/ui/task-detail.tsx 编排，监控、逐题结果、操作分别在 task-monitor、task-cases 和 task-actions 中，观察与轮询由 use-task-observation 管理。
-- src/cloud/preflight.ts 负责云操作提交前的参数检查。授权、幂等与执行仍由服务端负责。
-- src/experiments.ts 保留原服务入口。experiments/comparison.ts 判断可比性，cases.ts 读取并核对逐题结果，statistics.ts 汇总全量统计后筛选分页。
-- scripts/skill-bundle.mjs 负责技能编译。详见[技能维护与验收](skill-maintenance.md)。
 
 ## 统一验收入口
 
@@ -86,7 +63,7 @@ node tools/toolchain/run.mjs --dir "$PLUGIN" run verify:release "$SDK"
 node tools/toolchain/run.mjs --dir "$PLUGIN" run verify:release "$SDK" "$SDK531"
 ```
 
-第一条只验证构建用的 SDK。第二条适用于另外准备了两个可信兼容版本的环境。每次验收只选一条，记录中只认实际运行过的 API 版本。默认拒绝包含未提交发布输入的工作树。本地开发可在 SDK 参数前加 `--candidate`，连同未忽略的新增源码验证，输出到 artifacts/candidates。依赖缓存完整时可加 `--offline`。
+第一条只验证构建用的 SDK。第二条适用于额外准备了 5.31.0 兼容版本的环境。每次验收只选一条，记录中只认实际运行过的 API 版本。默认拒绝包含未提交发布输入的工作树。本地开发可在 SDK 参数前加 `--candidate`，连同未忽略的新增源码验证，输出到 artifacts/candidates。依赖缓存完整时可加 `--offline`。
 
 正式模式产物位于 artifacts/releases 下，按版本和完整 SHA-256 分目录。verification.json 包含源码内容摘要、基线提交、候选标志、实际 SDK 版本、Node 版本、检查项目与包告警。验收成功后不要再次打包替换归档。签名、权限审阅和真实模型验收仍需单独处理。
 

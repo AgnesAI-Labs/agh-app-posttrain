@@ -42,15 +42,19 @@ const inputs = [
   'test',
   'docs',
   'skills',
-  'mcp',
+  'CHANGELOG.md',
 ]
 if (!values.candidate) git('ls-files', '--error-unmatch', '--', ...runtime)
 const status = () => git('status', '--porcelain', '-uall', '--', ...inputs)
 if (!values.candidate && status())
   throw Error('Release inputs must be committed. Use --candidate for a local review build.')
+// A candidate can remove tracked pages before the developer stages the deletion.
+const removed = new Set(
+  values.candidate ? git('ls-files', '-z', '--deleted', '--', ...inputs).split('\0') : [],
+)
 const paths = git('ls-files', '-z', '--cached', '--others', '--exclude-standard', '--', ...inputs)
   .split('\0')
-  .filter(Boolean)
+  .filter((path) => path && !removed.has(path))
   .sort()
 const stage = await mkdtemp(join(tmpdir(), 'agh-posttrain-verify-'))
 const work = join(stage, 'source')
@@ -83,7 +87,7 @@ try {
   const manifest = JSON.parse(await readFile(join(work, 'package.json'), 'utf8'))
   run('exec', 'node', 'scripts/link-local.mjs', sdk)
   run('install', '--frozen-lockfile', '--ignore-scripts', ...(values.offline ? ['--offline'] : []))
-  for (const script of ['sdk:check', 'format:check', 'typecheck', 'build']) run('run', script)
+  for (const script of ['sdk:check', 'check:docs', 'format:check', 'typecheck', 'build']) run('run', script)
   const original = new Map(sources)
   for (const path of runtime) {
     if (digest(await readFile(join(work, path))) !== original.get(path))

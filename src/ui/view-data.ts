@@ -38,6 +38,7 @@ export interface Row
   offset?: number
   ordinal?: number
   phase?: string
+  savedPhase?: string
   received?: number
   receivedAt?: string
   recordedAt?: string

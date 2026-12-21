@@ -202,7 +202,19 @@ export interface CloudRecord {
   wakeBinding: string | null
   notification: 'none' | 'queued' | 'delivered' | 'refused'
 }
-export const labels: Record<string, string> = {
+export const labels: Record<CloudRecord['input']['operation'], string> = {
+  'project-create': '创建项目',
+  'member-invite': '邀请成员',
+  'member-role': '修改角色',
+  'member-remove': '移除成员',
+  'invitation-answer': '处理邀请',
+  'token-issue': '签发项目凭据',
+  'token-revoke': '撤销项目凭据',
+  'artifact-download': '下载产物',
+  'artifact-sign': '申请产物下载链接',
+  'evaluation-scale': '调整评测并发',
+  'evaluation-cancel': '取消项目评测',
+  'training-cancel': '取消项目训练',
   'benchmark-archive-retry': '重试题集归档',
   'model-import': '导入模型',
   'model-download': '下载模型',

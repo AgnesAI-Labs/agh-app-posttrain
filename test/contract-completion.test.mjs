@@ -107,7 +107,7 @@ test('new administrative operations freeze closed paths and bodies; refusal and 
     assert.equal(executed.phase, operation.endsWith('-cancel') ? 'cancelling' : 'succeeded')
     assert.ok(!JSON.stringify([...owned.map]).includes('synthetic-issued-secret'))
     assert.ok(!JSON.stringify([...owned.map]).includes('sign=private'))
-    if (['project-create', 'token-issue', 'artifact-download', 'artifact-sign'].includes(operation))
+    if (['project-create', 'artifact-download', 'artifact-sign'].includes(operation))
       assert.ok(executed.observation.receiptRef)
   }
   role = 'editor'
@@ -274,8 +274,10 @@ test('REST-only credential management uses the fixed origin and correct bearer/k
 })
 test('one-time credentials are scoped, epoch fenced, encrypted and destroyed by reveal, expiry or logout', () => {
   const v = new ReceiptVault(),
-    raw = { tokenId: B, token: 'synthetic-private' },
-    receipt = v.capture('A', 'epoch', 'token-issue', raw)
+    raw = { projectToken: { tokenId: B, token: 'synthetic-private' } },
+    receipt = v.capture('A', 'epoch', 'project-create', raw)
+  assert.ok(receipt.receiptRef)
+  assert.equal(v.capture('A', 'epoch', 'token-issue', raw.projectToken).receiptRef, undefined)
   assert.ok(!JSON.stringify(receipt).includes('synthetic-private'))
   const pair = generateKeyPairSync('rsa', { modulusLength: 4096 }),
     key = pair.publicKey.export({ format: 'der', type: 'spki' }).toString('base64')
@@ -285,8 +287,11 @@ test('one-time credentials are scoped, epoch fenced, encrypted and destroyed by 
   assert.equal(r.row.value, 'synthetic-private')
   r.consume()
   assert.throws(() => v.reveal('A', 'epoch', receipt.receiptRef, key), /DENIED/)
-  assert.throws(() => v.capture('A', 'epoch', 'token-issue', { ...raw, expires_at: 'bad-date' }), /EXPIRED/)
-  const again = v.capture('A', 'epoch', 'token-issue', raw)
+  assert.throws(
+    () => v.capture('A', 'epoch', 'project-create', { ...raw, expires_at: 'bad-date' }),
+    /EXPIRED/,
+  )
+  const again = v.capture('A', 'epoch', 'project-create', raw)
   v.clear()
   assert.throws(() => v.reveal('A', 'epoch', again.receiptRef, key), /DENIED/)
   assert.throws(

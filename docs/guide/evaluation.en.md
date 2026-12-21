@@ -1,0 +1,10 @@
+# Run an evaluation
+
+[Workbench guide](../plugin.en.md) · [简体中文](evaluation.md)
+
+1. Start an evaluation under **Model evaluation**. Select a ready [service](deployment.en.md) and a [cloud benchmark](datasets.en.md). You can reuse an existing service.
+2. Check the benchmark version, scoring method, and scope. Try a small sample to verify the response format. Keep the sample within the benchmark size.
+3. Choose an available resource profile if needed. Check the target service, project, and scope in the approval request.
+4. Open the evaluation details to inspect progress, answers, and scores. For unscored cases, check for empty answers and format mismatches with the scorer.
+
+Use the same benchmark version and scope for both models before [comparing results](experiments.en.md).

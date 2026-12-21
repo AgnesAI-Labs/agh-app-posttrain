@@ -14,11 +14,9 @@ export class ReceiptVault {
     const value =
       operation === 'project-create'
         ? (raw.projectToken as { token?: unknown })?.token
-        : operation === 'token-issue'
-          ? raw.token
-          : ['artifact-download', 'artifact-sign'].includes(operation)
-            ? (raw.download_url ?? raw.url)
-            : undefined
+        : ['artifact-download', 'artifact-sign'].includes(operation)
+          ? (raw.download_url ?? raw.url)
+          : undefined
     if (raw.projectToken) result.projectToken = publicEvidence(raw.projectToken)
     if (typeof value === 'string' && value.length) {
       const download = operation.startsWith('artifact-')

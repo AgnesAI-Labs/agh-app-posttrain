@@ -192,7 +192,6 @@ export function readClient(get: GetJson) {
     },
   }
 }
-export type PosttrainReader = ReturnType<typeof readClient>
 
 export function apiClient(api: RequestApi) {
   const reads = readClient((path, signal) => api(path, { signal }))

@@ -1,3 +1,4 @@
+import { checkArchiveDocs } from './check-docs.mjs'
 import { checkProvidedExternals } from '@agnes/plugin-runtime/provided-externals'
 import { hostPath, hostVersion } from './sdk.mjs'
 import assert from 'node:assert/strict'
@@ -24,6 +25,7 @@ for (const id of Object.keys(manifest.dependencies ?? {}))
   )
 const archive = await packPlugin(plugin, join(root, `posttrain-${manifest.version}.tgz`))
 const entries = execFileSync('tar', ['-tzf', archive], { encoding: 'utf8', maxBuffer: 2 * 1024 * 1024 })
+checkArchiveDocs(entries)
 assert.ok(
   !entries
     .split('\n')
@@ -105,6 +107,12 @@ assert.deepEqual(
   'The packed client must preserve its native declarations without a static panel',
 )
 const packedManifest = readPackedJson('package.json')
+assert.deepEqual(packedManifest.agnesDocs, manifest.agnesDocs)
+for (const file of Object.values(packedManifest.agnesDocs)) {
+  const bytes = execFileSync('tar', ['-xOzf', archive, `package/${file}`])
+  assert.deepEqual(bytes, await readFile(join(plugin, file)))
+  assert.ok(bytes.length > 0 && bytes.length <= 65_536 && !bytes.includes(0))
+}
 assert.deepEqual(packedManifest.dependencies, manifest.dependencies)
 assert.deepEqual(packedManifest.agnes.hostProvidedExternals, manifest.agnes.hostProvidedExternals)
 checkProvidedExternals(packedManifest.agnes.hostProvidedExternals)

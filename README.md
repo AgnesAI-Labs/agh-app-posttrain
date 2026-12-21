@@ -4,7 +4,7 @@
 
 用自己的数据微调模型，部署推理服务，再用同一套题比较新旧模型。这个 [Agnes Harness](https://github.com/AgnesAI-Labs/agnes-harness)（AGH）插件让你在工作台里逐题查看模型的表现，也能在对话里请 Agent 跟踪训练进度。
 
-[快速开始](#快速开始) · [工单分类示例](#客服工单分类示例) · [参与开发](#参与开发) · [更新记录](docs/CHANGELOG.md)
+[快速开始](#快速开始) · [使用指南](docs/plugin.md) · [工单分类示例](#客服工单分类示例) · [参与开发](#参与开发) · [更新记录](CHANGELOG.md)
 
 ## 从你手头的资源开始
 
@@ -76,7 +76,7 @@ agh plugins add https://github.com/AgnesAI-Labs/agh-app-posttrain.git
 >
 > 跟踪这次部署，服务就绪或失败时通知我。
 
-点击会话里的任务卡片可回到详情页。停止提醒后，云端任务仍会继续运行。详见[任务协助指南](docs/agent-assistance.md)。
+点击会话里的任务卡片可回到详情页。停止提醒后，云端任务仍会继续运行。详见[任务协助指南](docs/guide/agent-assistance.md)。
 
 ## 数据与权限
 
@@ -84,13 +84,13 @@ agh plugins add https://github.com/AgnesAI-Labs/agh-app-posttrain.git
 - 同一 AGH 配置档的工作台与对话共用当前账号。插件按平台身份隔离任务和实验记录。聊天历史和本地文件仍然可见，共用设备时请使用独立的配置档和工作目录。
 - 上传数据、提交任务和停止服务都受项目权限与 AGH 审批策略约束。请仅上传有权使用的数据。
 
-[工作台指南](docs/workbench.md) · [账号与隔离](docs/login.md) · [训练提交与重试](docs/training-submission.md)
+[工作台指南](docs/plugin.md) · [账号与隔离](docs/guide/login.md) · [训练提交与重试](docs/guide/training.md)
 
 ## 参与开发
 
-本地测试使用合成数据，无需平台 Token。要调整 Agent 选择技能或调用工具的行为，请参阅[技能与工具开发指南](docs/skill-maintenance.md)。
+先阅读[架构说明](https://github.com/AgnesAI-Labs/agh-app-posttrain/blob/main/docs/development/architecture.md)和[测试指南](https://github.com/AgnesAI-Labs/agh-app-posttrain/blob/main/docs/development/testing.md)。本地测试使用合成数据，无需平台 Token。要调整 Agent 选择技能或调用工具的行为，请参阅[技能与工具开发指南](https://github.com/AgnesAI-Labs/agh-app-posttrain/blob/main/docs/development/skill-maintenance.md)。
 
-按[构建指南](docs/source-build.md)准备 AGH 源码、预览 SDK 和依赖后，从插件仓库根目录运行以下命令。
+按[构建指南](https://github.com/AgnesAI-Labs/agh-app-posttrain/blob/main/docs/development/source-build.md)准备 AGH 源码、预览 SDK 和依赖后，从插件仓库根目录运行以下命令。
 
 ```sh
 PLUGIN="$PWD"

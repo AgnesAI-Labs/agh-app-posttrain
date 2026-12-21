@@ -84,6 +84,7 @@ export const renderers = {
     doc.adoptedStyleSheets = [...doc.adoptedStyleSheets, sheet]
     const statusNames: Record<string, string> = zh
       ? {
+          history: '只读历史',
           completed: '已完成',
           failed: '失败',
           running: '进行中',
@@ -94,6 +95,7 @@ export const renderers = {
           pending: '未开始',
         }
       : {
+          history: 'Read-only history',
           completed: 'Completed',
           failed: 'Failed',
           running: 'Running',
@@ -162,8 +164,12 @@ export const renderers = {
           const copy = node('span', 'pt-copy')
           copy.append(node('span', 'pt-label', label(step.label)))
           if (step.description) {
-            const preview = node('span', 'pt-preview', summary(step.description))
-            preview.title = summary(step.description)
+            const caption =
+              status === 'history'
+                ? t('保存时状态：{phase}', { phase: summary(step.description) })
+                : summary(step.description)
+            const preview = node('span', 'pt-preview', caption)
+            preview.title = caption
             copy.append(preview)
           }
           const end = node('span', 'pt-end'),
@@ -172,6 +178,7 @@ export const renderers = {
               'pt-icon',
               (
                 {
+                  history: '◷',
                   completed: '✓',
                   failed: '!',
                   queued: '◷',
