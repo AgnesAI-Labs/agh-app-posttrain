@@ -1,6 +1,7 @@
 import { serviceReply } from './view-data.js'
 import { Spinner } from './loading.js'
 import { AccountPicker } from './account-picker.js'
+import { createLoginTide } from './login-tide.js'
 import { useCopy } from './locale.js'
 import { PosttrainBrandIcon } from './brand-icon.js'
 import { createElement as h, useEffect, useRef, useState, useSyncExternalStore } from 'react'
@@ -125,7 +126,12 @@ function headlineLine(text: string, gradient = false) {
   const letters = Array.from(text)
   return h(
     'span',
-    { key: text, className: gradient ? 'pt-login-gradient' : undefined, 'aria-hidden': true },
+    {
+      key: text,
+      className: gradient ? 'pt-login-line pt-login-gradient' : 'pt-login-line',
+      'data-text': text,
+      'aria-hidden': true,
+    },
     ...letters.map((letter, i) => {
       const progress = i / Math.max(1, letters.length - 1)
       return h(
@@ -147,10 +153,15 @@ export function LoginPage({ ctx, status, refresh, failed }: LoginProps) {
   const firstLine = t('让模型能力，')
   const secondLine = t('更进一步。')
   const stage = useRef<HTMLElement>(null)
+  const canvas = useRef<HTMLCanvasElement>(null)
   useEffect(() => {
+    const tide = canvas.current ? createLoginTide(canvas.current) : undefined
     let visible = true
-    const update = () =>
-      stage.current?.setAttribute('data-paused', document.hidden || !visible ? 'true' : 'false')
+    const update = () => {
+      const paused = document.hidden || !visible
+      stage.current?.setAttribute('data-paused', String(paused))
+      tide?.setPaused(paused)
+    }
     const observer =
       typeof IntersectionObserver === 'undefined'
         ? undefined
@@ -162,6 +173,7 @@ export function LoginPage({ ctx, status, refresh, failed }: LoginProps) {
     document.addEventListener('visibilitychange', update)
     update()
     return () => {
+      tide?.dispose()
       observer?.disconnect()
       document.removeEventListener('visibilitychange', update)
     }
@@ -169,6 +181,7 @@ export function LoginPage({ ctx, status, refresh, failed }: LoginProps) {
   return h(
     'main',
     { className: 'pt-login', ref: stage, lang: locale },
+    h('canvas', { className: 'pt-login-tide', ref: canvas, 'aria-hidden': true }),
     h(
       'header',
       { className: 'pt-login-brand' },
@@ -249,6 +262,7 @@ export function LoginPage({ ctx, status, refresh, failed }: LoginProps) {
               for (const animation of event.currentTarget.getAnimations()) animation.finish()
           },
         },
+        h('span', { className: 'pt-login-orbit', 'aria-hidden': true }),
         h('div', { className: 'pt-login-card-icon' }, h(Icon, { name: 'key-round', size: 20 })),
         h('p', { className: 'pt-login-eyebrow' }, 'YOUR NEXT CHAPTER'),
         h('h2', { id: 'pt-login-title' }, t(failed && !status ? '正在连接后训练服务' : '登录后训练工作台')),

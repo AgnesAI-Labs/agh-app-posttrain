@@ -5,9 +5,10 @@ export function object(value: unknown): Record<string, unknown> {
     throw new IntegrationError('INVALID_ARGUMENTS')
   return value as Record<string, unknown>
 }
-export function argumentsFor(value: unknown, names: string[]) {
+export function argumentsFor<const K extends string>(value: unknown, names: readonly K[]) {
   const args = object(value ?? {})
-  if (Object.keys(args).some((key) => !names.includes(key))) throw new IntegrationError('INVALID_ARGUMENTS')
+  if (Object.keys(args).some((key) => !names.some((name) => name === key)))
+    throw new IntegrationError('INVALID_ARGUMENTS')
   for (const key of names) {
     const item = args[key]
     if (key === 'page') {
@@ -15,7 +16,7 @@ export function argumentsFor(value: unknown, names: string[]) {
         throw new IntegrationError('INVALID_ARGUMENTS')
     } else if (typeof item !== 'string' || !UUID.test(item)) throw new IntegrationError('INVALID_ARGUMENTS')
   }
-  return args
+  return args as Record<Exclude<K, 'page'>, string> & { page?: number }
 }
 /** Only contract fields are projected; provider bodies/errors never pass through wholesale. */
 export function pick(value: unknown, fields: string[]) {

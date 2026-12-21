@@ -1,16 +1,7 @@
-type WorkloadArgs = Record<string, unknown> & {
-  projectId: string
-  kind: Parameters<typeof workloadObservation>[2]
-  workloadId: string
-  metric?: string[]
-  offset?: number
-  limit?: number
-  to: string
-  from: string
-}
+import { projectQuery } from '../api/query.js'
+import { readClient } from '../api/client.js'
 import { addDeploymentGpu } from '../metric-replies.js'
 import { Type } from '@sinclair/typebox'
-import { Value } from '@sinclair/typebox/value'
 import { object } from '../contracts/queries.js'
 import { Id, projection } from '../cloud/contracts.js'
 import { safeObject } from '../training/contracts.js'
@@ -24,9 +15,16 @@ const instant = Type.Optional(Type.String({ pattern: '^\\d{4}-\\d{2}-\\d{2}T.*Z$
 const fields = {
   read_workload_observation: {
     kind: Type.Union(
-      ['training', 'deployment', 'evaluation', 'dataset-upload', 'model-import', 'benchmark-import'].map(
-        (v) => Type.Literal(v),
-      ),
+      (
+        [
+          'training',
+          'deployment',
+          'evaluation',
+          'dataset-upload',
+          'model-import',
+          'benchmark-import',
+        ] as const
+      ).map((v) => Type.Literal(v)),
     ),
     workloadId: Id,
   },
@@ -87,7 +85,7 @@ const scalars = (value: unknown, keys: string[]) => {
 function identity(data: Record<string, unknown>, key: string, expected: unknown) {
   if (data[key] !== expected) throw Error('UPSTREAM_JOB_MISMATCH')
 }
-function page(data: Record<string, unknown>, args: WorkloadArgs) {
+function page(data: Record<string, unknown>, args: { offset?: number }) {
   if (
     !Array.isArray(data.items) ||
     data.items.length > 200 ||
@@ -98,14 +96,13 @@ function page(data: Record<string, unknown>, args: WorkloadArgs) {
   return { offset: args.offset ?? 0, nextOffset: data.nextOffset }
 }
 export async function workloadQuery(name: string, input: unknown, get: GetJson, signal?: AbortSignal) {
-  const tool = workloadQueries().find((t) => t.name === name)
-  if (!tool || !Value.Check(tool.inputSchema, input)) throw Error('INVALID_ARGUMENTS')
-  const args = object(input) as WorkloadArgs,
-    base = `/v1/projects/${args.projectId}`,
-    query = new URLSearchParams()
-  for (const key of ['offset', 'limit', 'state', 'from', 'to', 'stepSeconds'])
-    if (args[key] !== undefined) query.set(key, String(args[key]))
-  for (const metric of args.metric ?? []) query.append('metric', metric)
+  const dispatch = projectQuery(fields, name, input, signal)
+  const args = object(input) as Record<string, unknown> & {
+    projectId: string
+    offset?: number
+    from?: string
+    to?: string
+  }
   for (const key of ['from', 'to'])
     if (args[key] !== undefined && !Number.isFinite(Date.parse(String(args[key]))))
       throw Error('INVALID_ARGUMENTS')
@@ -115,26 +112,26 @@ export async function workloadQuery(name: string, input: unknown, get: GetJson, 
     (Date.parse(args.to) <= Date.parse(args.from) || Date.parse(args.to) - Date.parse(args.from) > 86400000)
   )
     throw Error('INVALID_ARGUMENTS')
-  if (name === 'read_workload_observation')
-    return workloadObservation(
-      (path, init) => get(path, init?.signal),
-      args.projectId,
-      args.kind,
-      args.workloadId,
-      signal ?? new AbortController().signal,
-    )
-  const evalPath = `${base}/benchmark/v1/eval-jobs`,
-    deploymentPath = `${base}/deployments/${args.deploymentId}`
-  const paths: Record<string, string> = {
-    list_evaluations: evalPath,
-    read_evaluation: `${evalPath}/${args.cloudJobId}`,
-    read_evaluation_cases: `${evalPath}/${args.cloudJobId}/cases`,
-    read_evaluation_logs: `${evalPath}/${args.cloudJobId}/logs`,
-    read_evaluation_observations: `${evalPath}/${args.cloudJobId}/observations`,
-    read_deployment_logs: `${deploymentPath}/logs`,
-    read_deployment_metrics: `${deploymentPath}/metrics`,
-  }
-  const data = object(await get(paths[name] + (query.size ? '?' + query : ''), signal))
+  const { evaluations, deployments } = readClient(get)
+  const raw = await dispatch({
+    read_workload_observation: ({ projectId, kind, workloadId }) =>
+      workloadObservation(
+        (path, init) => get(path, init?.signal),
+        projectId,
+        kind,
+        workloadId,
+        signal ?? new AbortController().signal,
+      ),
+    list_evaluations: evaluations.list,
+    read_evaluation: evaluations.get,
+    read_evaluation_cases: evaluations.cases,
+    read_evaluation_logs: evaluations.logs,
+    read_evaluation_observations: evaluations.observations,
+    read_deployment_logs: deployments.logs,
+    read_deployment_metrics: deployments.metrics,
+  })
+  if (name === 'read_workload_observation') return raw
+  const data = object(raw)
   if (name === 'list_evaluations')
     return {
       ...page(data, args),

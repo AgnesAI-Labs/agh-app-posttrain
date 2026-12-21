@@ -1,6 +1,6 @@
 {
   "name": "@agh/posttrain-plugin",
-  "version": "0.23.21",
+  "version": "0.23.32",
   "private": true,
   "type": "module",
   "license": "Apache-2.0",
@@ -180,7 +180,8 @@
           ],
           "tools.invoke": true,
           "hooks": [
-            "context"
+            "context",
+            "turn_end"
           ]
         },
         "metadata": {

@@ -118,24 +118,27 @@ export function assistanceTools(
         if ([x.task, x.watchId, x.assistanceId].filter((v) => v !== undefined).length > 1)
           throw Error('ASSIST_TARGET_AMBIGUOUS')
         const rt = await runtime()
+        if (action === 'status') {
+          const view = x.assistanceId
+            ? await rt.assist.status(c, true, c.signal, x.assistanceId, x.locale)
+            : await rt.monitor.status(c, c.signal, x.watchId, x.task, x.locale)
+          const response = report(view)
+          c.signal.throwIfAborted()
+          if ('details' in response && response.details) rt.monitor.reportingCard(c, view)
+          return response
+        }
         if (x.assistanceId)
           return report(
             action === 'watch'
               ? await rt.assist.watch(c, c.wake, c.signal, x.assistanceId, x.locale)
-              : action === 'status'
-                ? await rt.assist.status(c, true, c.signal, x.assistanceId, x.locale)
-                : await rt.assist.stopFromSession(c, x.assistanceId),
+              : await rt.assist.stopFromSession(c, x.assistanceId),
             action === 'watch',
           )
         if (action === 'watch') {
           if (!x.task) throw Error('ASSIST_TASK_REQUIRED')
           return report(await rt.monitor.watch(c, c.wake, c.signal, taskTarget(x.task), x.locale), true)
         }
-        return report(
-          action === 'status'
-            ? await rt.monitor.status(c, c.signal, x.watchId, x.task, x.locale)
-            : rt.monitor.stop(c, x.watchId, x.task),
-        )
+        return report(rt.monitor.stop(c, x.watchId, x.task))
       },
     }),
   )

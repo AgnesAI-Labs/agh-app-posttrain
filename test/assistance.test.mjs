@@ -102,7 +102,7 @@ function fixture(scope = 'shared', custom = false) {
       kind,
       state: state.phase,
       phase: state.phase,
-      terminal: ['succeeded', 'failed'].includes(state.phase),
+      terminal: ['succeeded', 'failed', 'expired'].includes(state.phase),
       pollAfterSeconds: 5,
       ...state.telemetry,
     }
@@ -273,6 +273,50 @@ test('conversation notifications survive loss of the handoff receipt, deduplicat
   f.setDenied(true)
   await assert.rejects(f.monitor.status(chat, signal(), undefined, watched.task), /ACCESS_DENIED/)
   assert.equal(f.monitor.current(chat, watched.watchId).state, 'stopped')
+})
+test('a terminal card in a completed turn covers the same pending notification only', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: Date.now() })
+  for (const task of [target, other]) {
+    for (const outcome of ['completed', 'aborted', 'no-status', 'timeout']) {
+      const f = fixture()
+      const chat = { ...f.c, session: { ...f.c.session, turn: 8 }, signal: signal() }
+      const { watchId } = await f.monitor.watch(
+        chat,
+        { bind: async () => ({ bindingId: 'watch' }) },
+        signal(),
+        task,
+      )
+      const tick = async () => {
+        f.due()
+        await f.monitor.tick()
+      }
+      f.state.phase = task === target ? 'exporting' : 'queued'
+      await tick()
+      f.state.phase = task === target ? 'succeeded' : 'expired'
+      await tick()
+      assert.equal(f.wakes.length, 1)
+      if (outcome !== 'no-status') {
+        const status = assistanceTools(async () => ({ monitor: f.monitor })).find(
+          (t) => t.name === 'posttrain_assist_status',
+        )
+        const result = await status.execute({ watchId }, chat)
+        assert.match(result.details.navigationCard.surface.id, /finished$/)
+        await tick()
+        assert.equal(f.wakes.length, 1, 'the returned terminal card must not race a second notification')
+        if (outcome === 'timeout') {
+          t.mock.timers.tick(120000)
+        } else {
+          f.monitor.turnEnded({ session: { ...chat.session, key: 'different' } }, 8, 'completed')
+          f.monitor.turnEnded(chat, 7, 'completed')
+          f.monitor.turnEnded(chat, 8, outcome)
+        }
+      }
+      await tick()
+      await tick()
+      assert.equal(f.wakes.length, outcome === 'completed' ? 1 : 2)
+      assert.equal(f.monitor.current(chat, watchId).state, 'completed')
+    }
+  }
 })
 test('ordinary watches and background completion share native card identities without changing model output', async () => {
   for (const kind of ['training', 'deployment', 'evaluation']) {

@@ -58,6 +58,15 @@ export function cloudReviewFields(
     label: label('Agent 协助', 'Agent assistance'),
     value: assist ? label('开启，使用模型额度', 'On, uses model quota') : label('关闭', 'Off'),
   }
+  if (tool === 'posttrain_eval_import')
+    return {
+      title: label('导入本地评测题集', 'Import local benchmark'),
+      reviewFields: [
+        field('题集名称', 'Benchmark name', request.name),
+        field('题数', 'Cases', request.caseCount),
+        { label: label('写入范围', 'Scope'), value: label('仅保存到本地题库', 'Save only to local library') },
+      ].filter((f) => f.value),
+    }
   if (tool === 'posttrain_upload_execute')
     return {
       title:

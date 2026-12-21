@@ -105,9 +105,16 @@ test('AGH public author host mounts status tool/query and disposes registrations
     const cloud = host.tools.get('posttrain_cloud_prepare')
     assert.equal(cloud.meta.deferLoading, true)
     const operations = cloud.parameters.properties.request.anyOf.map((s) => s.properties.operation.const)
-    for (const name of ['token-issue', 'project-create', 'artifact-download', 'artifact-sign'])
+    for (const name of [
+      'token-issue',
+      'token-revoke',
+      'project-create',
+      'artifact-download',
+      'artifact-sign',
+    ])
       assert.ok(!operations.includes(name))
-    assert.ok(operations.includes('token-revoke'))
+    const reads = host.tools.get('posttrain_project_read').parameters
+    assert.ok(!JSON.stringify(reads).includes('list_project_tokens'))
     assert.ok(!skillText.includes('token-issue'))
     const beforePlan = (await host.invoke('posttrain_plan_read', {})).structured
     assert.equal(beforePlan.state, 'not-started')
@@ -334,10 +341,15 @@ test('all packaged Skills resolve resource references and unload with plugin lif
       assert.match(bodies.get(name), /直接[\s\S]*结束本轮[\s\S]*不要再调用/)
     for (const variant of CloudInput.anyOf) {
       const op = variant.properties.operation.const
+      if (op === 'token-revoke') continue
       assert.ok(all.includes('`' + op + '`'), 'Missing cloud operation ' + op)
     }
     const reads = new Set(
-      ['research', 'ops'].flatMap((provider) => toolsFor(provider).map((tool) => tool.name)),
+      ['research', 'ops'].flatMap((provider) =>
+        toolsFor(provider)
+          .map((tool) => tool.name)
+          .filter((name) => name !== 'list_project_tokens'),
+      ),
     )
     for (const [, query] of all.matchAll(/`((?:list|read|check)_[a-z_]+)`/g))
       assert.ok(reads.has(query), 'Unknown project query ' + query)

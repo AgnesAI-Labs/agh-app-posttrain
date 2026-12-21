@@ -1,3 +1,4 @@
+import { apiClient } from '../api/client.js'
 import { required } from '../contracts/required.js'
 import { publicEvidence } from '../contracts/evidence.js'
 import { digest } from '../training/contracts.js'
@@ -34,9 +35,9 @@ async function appendPage(
   found: Map<string, CaseEvidence>,
   offset: number,
 ): Promise<number | null> {
-  const page = (await api(
-    `/v1/projects/${project}/benchmark/v1/eval-jobs/${job}/cases?offset=${offset}&limit=200`,
-    { signal },
+  const page = (await apiClient(api).evaluations.cases(
+    { projectId: project, cloudJobId: job, offset, limit: 200 },
+    signal,
   )) as { cloudJobId: string; items: Record<string, unknown>[]; nextOffset: number | null }
   signal.throwIfAborted()
   if (page.cloudJobId !== job || !Array.isArray(page.items)) throw Error('UPSTREAM_JOB_MISMATCH')

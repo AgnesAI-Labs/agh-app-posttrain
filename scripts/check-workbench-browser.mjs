@@ -64,6 +64,9 @@ const submissionCases = [
   ['dark', 390, 'refused'],
   ['light', 1280, 'changed'],
   ['light', 1280, 'closed'],
+  ['light', 1280, 'closed-preparing'],
+  ['light', 1280, 'closed-deployment'],
+  ['light', 1280, 'closed-evaluation'],
   ['light', 1280, 'unknown'],
   ['light', 1280, 'stale-plan'],
 ]
@@ -492,7 +495,7 @@ const fixtureRead=(name,args)=>{
   if(name==='read_training_logs')return {jobId:id,items:[],telemetry:{phases:stage===4?{trainer_step_observed:{timestamp:now,details:{global_step:4,loss:.8,epoch:.08}}}:{}}};
  }
 
- if(name==='list_training_jobs')return {items:[{id:'88888888-8888-4888-8888-888888888888',name:'中文客服 · SFT',model_name:'示例中文模型',dataset_name:'示例训练集',state:'running',phase:'running',created_at:now}],next_page:null};
+ if(name==='list_training_jobs')return {items:[{id:'88888888-8888-4888-8888-888888888888',name:'中文客服 · SFT',model_name:'示例中文模型',dataset_name:'示例训练集',state:'running',phase:'running',created_at:now,...(window.tableMetrics?{progress:{global_step:24,total_steps:80},trainer_summary:{last_loss:0.7341,trend:[{step:1,loss:1.2},{step:24,loss:0.7341}]}}:{})}],next_page:null};
  if((name==='read_workload_observation'||name==='read_training_observations')&&window.failObservations)throw Error('SYNTHETIC_OBSERVATION_UNAVAILABLE');
  if(name==='read_workload_observation')return {kind:args.kind,workloadId:args.workloadId,state:window.observationState??'running',phase:window.observationState??'running',terminal:window.observationState==='completed',observedAt:now,pollAfterSeconds:2,progress:window.missingTotal?null:{completed:window.aggregateStep??24,total:80,percent:30,unit:args.kind==='evaluation'?'cases':'steps'},lastSuccessfulObservationAt:now,stageProgress:window.observationState==='completed'?undefined:{completed:1024,total:4096,percent:25,unit:'bytes',phase:'model_export',observedAt:now},stages:window.noStageHistory?[]:[{stage:'gpu_train_export',phase:window.observationState==='completed'?'succeeded':'running',startedAt:now,finishedAt:window.observationState==='completed'?now:null,observedAt:now,count:1}],metrics:[{name:'train/loss',value:.734125,step:24,observedAt:now,source:'synthetic_trainer'}]};
  if(name==='read_training_observations')return {progress:{global_step:window.trainerStep??24,total_steps:80,epoch:1.2,epoch_total:3,epoch_step:4,epoch_steps_total:20,step_seconds_p50:.24,as_of:now,estimated_finish_at:'2026-12-08T12:00:00Z',unavailable_reason:null},trainer_state:'available',trainer_source:'synthetic_trainer',gpu:{state:'allocated',device_count:1,observed_at:now},trainer_summary:{global_step:24,last_loss:.734125,epoch:1.2,log_updated_at:now,effective_options:{learning_rate:.0001,num_train_epochs:3,per_device_train_batch_size:4,max_steps:80,lora_rank:8},evaluation:[{step:12,loss:.8,learning_rate:.00002},{step:24,loss:.65,learning_rate:.00001}],trend:[{step:1,loss:2.2,learning_rate:.0001},{step:6,loss:1.8,learning_rate:.00005},{step:12,loss:1.2,learning_rate:.00002},{step:24,loss:.734125,learning_rate:.00001}]},rounds:[],attempts:[]};
@@ -649,6 +652,7 @@ if(t.action==='invoke'&&t.tool==='posttrain_upload_prepare'){
  return {state:'completed',output:{result:{structured:{id:runId,digest,phase:'prepared',kind:'upload',spec:{...t.args,conversion:{inputFormat:t.args.inputFormat}}}}}}
 }
 if(t.action==='invoke'&&t.tool==='posttrain_cloud_prepare'){
+ if(window.holdCloudPrepare)await new Promise(resolve=>window.releaseCloudPrepare=resolve)
  const runId=crypto.randomUUID(),digest='e'.repeat(64),operation=t.args.request.operation;
  if(window.artifactTest&&operation.startsWith('artifact-')){
   tasks.set(t.taskId,{id:t.taskId,session:t.session,tool:t.tool,revision:1,args:t.args,run:{runId,specDigest:digest,phase:'prepared',kind:'cloud'},canExecute:true,updatedAt:new Date().toISOString()})
@@ -1019,6 +1023,12 @@ async function trainingVersionChecks(page, theme, width) {
     modelId,
   )
   await page.keyboard.press('Escape')
+  await page.locator('dialog.pt-task-drawer').waitFor({ state: 'hidden' })
+  assert.deepEqual(
+    await page.locator('.pt-task-notice:visible').allTextContents(),
+    [],
+    'Prepared deployment stays in the drawer',
+  )
   await page.getByLabel('搜索任务', { exact: true }).fill('')
 }
 async function expectAssembly(page, selector) {
@@ -1115,6 +1125,17 @@ async function navigationChecks(page) {
         { prefix, kind },
       )
       assert.equal(detailReads, 1, 'The initial overview must reuse the authorized card detail')
+      const directories = await page.evaluate(
+        (id) =>
+          window.queries.filter(
+            (q) =>
+              q.name === 'posttrain.console.lookup' &&
+              q.input.query === 'list_projects' &&
+              q.input.target?.taskId?.startsWith(id),
+          ).length,
+        prefix,
+      )
+      assert.equal(directories, 1, 'Switching a warm card must reuse its authorized project lookup')
     }
     if (kind === 'evaluation') {
       // A late action catalog must not discard an in-flight read for the same card.
@@ -1959,7 +1980,12 @@ async function completionChecks(page, theme, width) {
       .filter({ hasText: '评测数据样本' })
       .getByRole('button', { name: '创建题集' })
       .click()
-    assert.equal(await page.getByLabel('评测数据版本', { exact: true }).inputValue(), 'dataset-eval')
+    const datasetSelect = page.getByLabel('评测数据版本', { exact: true })
+    assert.equal(await datasetSelect.inputValue(), 'dataset-eval')
+    assert.deepEqual(
+      await datasetSelect.evaluate((el) => Array.from(el.options, (o) => o.value).filter(Boolean)),
+      ['dataset-eval'],
+    )
     await page.keyboard.press('Escape')
     await page
       .getByRole('row')
@@ -2333,6 +2359,51 @@ try {
         window.openConsole('C')
       }, outcome)
       await page.getByLabel('所属项目', { exact: true }).selectOption(projectId)
+      const expectQuietClose = async (release, label) => {
+        const notices = page.locator('.pt-task-notice:visible')
+        await page.locator('dialog.pt-task-drawer').waitFor({ state: 'hidden' })
+        assert.deepEqual(await notices.allTextContents(), [], 'Closing the drawer should be silent')
+        await page.evaluate(release)
+        await page.getByRole('button', { name: label, exact: true }).and(page.locator(':enabled')).waitFor()
+        assert.deepEqual(await notices.allTextContents(), [], 'Late preparation results stay off the list')
+        assert.equal(await page.getByRole('dialog').count(), 0)
+        assert.equal(
+          await page.evaluate(() =>
+            window.effectCalls.some((c) =>
+              ['posttrain_training_submit', 'posttrain_cloud_execute'].includes(c.input?.tool),
+            ),
+          ),
+          false,
+        )
+      }
+      if (outcome === 'closed-deployment' || outcome === 'closed-evaluation') {
+        const deploy = outcome === 'closed-deployment'
+        const label = deploy ? '部署模型' : '新建评测'
+        const click = (name) => page.getByRole('button', { name, exact: true }).click()
+        await page.evaluate(() => {
+          window.holdCloudPrepare = true
+          window.evalCatalogTest = true
+        })
+        await click(deploy ? '模型资产' : '模型评测')
+        await click(label)
+        if (deploy) await selectModelVersion(page, modelId)
+        else {
+          await click('加载更多服务')
+          await page
+            .getByLabel('模型服务', { exact: true })
+            .selectOption('bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb')
+          await page.getByLabel('评测题集', { exact: true }).selectOption('bmv_existing')
+        }
+        await click(deploy ? '准备模型部署' : '准备评测请求')
+        await page.waitForFunction(() => !!window.releaseCloudPrepare)
+        if (deploy) await click('关闭')
+        else await page.keyboard.press('Escape')
+        await expectQuietClose(() => window.releaseCloudPrepare(), label)
+        assert.deepEqual(errors, [])
+        results.push({ theme, width, outcome, errors: 0 })
+        await page.close()
+        continue
+      }
       if (readOnlyCase)
         await page.evaluate((outcome) => {
           if (outcome === 'read-unknown') window.unknownRead = 'list_training_recipes'
@@ -2482,7 +2553,10 @@ try {
       })
       if (outcome.startsWith('recipe-'))
         await progress.getByText('平台正在检查训练环境，正在自动重试读取配方…', { exact: true }).waitFor()
-      if (outcome === 'closed') await page.getByRole('button', { name: '关闭', exact: true }).click()
+      if (outcome === 'closed') {
+        await page.getByRole('button', { name: '关闭', exact: true }).click()
+        await expectQuietClose(() => window.releaseSubmitCheck(), '新建训练')
+      }
       if (outcome === 'connection-recovered') {
         await page.evaluate(() => (window.loginFailure = true))
         await page
@@ -2496,10 +2570,11 @@ try {
           'A failed background login read must not terminate the approved user intent',
         )
       }
-      await page.evaluate(() => {
-        window.holdSubmitCheck = false
-        window.releaseSubmitCheck()
-      })
+      if (outcome !== 'closed')
+        await page.evaluate(() => {
+          window.holdSubmitCheck = false
+          window.releaseSubmitCheck()
+        })
       if (outcome === 'connection-recovered') {
         assert.equal(
           await page.evaluate(() => window.submitPrepareHeld === true),
@@ -2602,6 +2677,14 @@ try {
           path: join(output, `${theme}-${width}-${outcome}-preparing.png`),
           fullPage: true,
         })
+        if (outcome === 'closed-preparing') {
+          await page.getByRole('button', { name: '关闭操作面板', exact: true }).click()
+          await expectQuietClose(() => window.releaseSubmitPrepare(), '新建训练')
+          assert.deepEqual(errors, [])
+          results.push({ theme, width, outcome, errors: 0 })
+          await page.close()
+          continue
+        }
         await page.evaluate(() => {
           window.holdSubmitPrepare = false
           window.releaseSubmitPrepare()
@@ -2815,11 +2898,56 @@ try {
         assert.equal(await rows.count(), 10)
         await list.getByRole('button', { name: '全部', exact: true }).click()
         await list.getByRole('button', { name: '训练任务 01', exact: true }).waitFor()
+        await page.evaluate(() => {
+          window.blockQueries = { read_training_observations: true, read_workload_observation: true }
+        })
+        await rows.filter({ hasText: '训练任务 03' }).getByRole('button', { name: '查看监控' }).click()
+        await page.waitForFunction(() => window.blockedReads?.length === 2)
+        await page.evaluate(() => {
+          window.blockQueries = {}
+          window.trainerStep = 40
+          window.aggregateStep = 40
+        })
+        await page
+          .locator('.pt-training-picker')
+          .getByRole('button', { name: /训练任务 06/ })
+          .click()
+        const preview = page.locator('.pt-training-preview')
+        await preview.getByText('40 / 80', { exact: true }).waitFor()
+        await preview.locator('svg[role="img"]').waitFor()
+        await page.evaluate(() => {
+          window.trainerStep = 24
+          window.aggregateStep = 24
+          for (const read of window.blockedReads) read.resolve()
+        })
+        await page.evaluate(
+          () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))),
+        )
+        assert.match(await preview.innerText(), /训练任务 06/)
+        assert.match(await preview.innerText(), /40 \/ 80/)
+        await page.getByRole('button', { name: '列表视图', exact: true }).click()
         await page.locator('.pt-task-pagination').scrollIntoViewIfNeeded()
         await page.screenshot({
           path: join(output, `${theme}-${width}-pagination-ready.png`),
           fullPage: true,
         })
+        const checkListHeight = async () => {
+          const box = await page.locator('.pt-workbench.pt-console').evaluate((root) => {
+            const footer = root.querySelector('.pt-task-pagination')
+            const bounds = root.getBoundingClientRect()
+            const card = footer.closest('.pt-task-list').getBoundingClientRect()
+            const rect = footer.getBoundingClientRect()
+            return {
+              overflow: root.scrollHeight - root.clientHeight,
+              visible: rect.top >= bounds.top && rect.bottom <= Math.min(bounds.bottom, card.bottom) + 1,
+            }
+          })
+          assert.ok(
+            box.overflow <= 1 && box.visible,
+            'The directory and its pagination fit the workspace: ' + JSON.stringify(box),
+          )
+        }
+        await checkListHeight()
         const scroll = page.locator('.pt-task-list > .pt-task-table-scroll')
         assert.ok(
           await scroll.evaluate((el) => el.clientHeight <= Math.min(560, innerHeight * 0.6) + 1),
@@ -2832,6 +2960,7 @@ try {
         await page.evaluate(() => window.setLocale('en'))
         await page.getByRole('navigation', { name: 'Task list pagination', exact: true }).waitFor()
         assert.equal(await page.getByLabel('Rows per page', { exact: true }).inputValue(), '10')
+        await checkListHeight()
         await page.screenshot({
           path: join(output, `${theme}-${width}-pagination-english.png`),
           fullPage: true,
@@ -2870,6 +2999,15 @@ try {
         await page.getByRole('button', { name: '刷新数据', exact: true }).click()
         await list.getByRole('heading', { name: '还没有匹配的任务或资产', exact: true }).waitFor()
         assert.equal(await pager.getByRole('button', { name: '下一页', exact: true }).isDisabled(), true)
+        await page.evaluate(() => window.setLocale('en'))
+        await page.locator('[data-area="data"]').click()
+        await page.locator('.pt-task-list tbody .pt-task-name').first().waitFor()
+        await page.setViewportSize({ width: width === 1280 ? 1248 : 390, height: width === 1280 ? 786 : 844 })
+        await page.waitForFunction(() => !document.querySelector('.pt-assembling'))
+        await checkListHeight()
+        await page.evaluate(() => window.setLocale('zh-CN'))
+        await page.locator('.pt-task-heading h2').filter({ hasText: '数据与题集' }).waitFor()
+        await checkListHeight()
         assert.deepEqual(errors, [])
         results.push({
           theme,
@@ -3799,11 +3937,12 @@ try {
         await data.selectOption(modelId)
         await recipe.selectOption('sft-lora-v1')
         await checkNative('Training form')
+        assert.equal(await data.locator('option[value="dataset-eval"]').count(), 0)
+        assert.match(
+          await data.locator('option[value="dataset-invalid"]:disabled').innerText(),
+          /数据尚未就绪/,
+        )
         if (await data.evaluate((el) => getComputedStyle(el).appearance === 'base-select')) {
-          await data
-            .locator('option:disabled')
-            .filter({ hasText: '平台未允许训练' })
-            .waitFor({ state: 'attached', timeout: 3000 })
           await data.click()
           await data.and(page.locator(':open')).waitFor({ timeout: 3000 })
           const style = await data.evaluate((el) => {
@@ -4324,7 +4463,7 @@ try {
         .getByLabel('训练数据集', { exact: true })
         .locator('option[value="' + modelId + '"]')
       assert.equal(await mismatch.getAttribute('disabled'), '')
-      assert.match(await mismatch.textContent(), /格式不匹配/)
+      assert.match(await mismatch.textContent(), /与当前训练配方不匹配/)
       assert.ok(
         (await page.getByLabel('训练数据集', { exact: true }).locator('option').count()) > 1,
         'Datasets remain visible with a reason when the objective changes',
@@ -4395,10 +4534,28 @@ try {
       await page.evaluate((missing) => {
         window.observationState = 'completed'
         window.gpuMissing = true
+        window.tableMetrics = true
         window.noStageHistory = missing
         window.openConsole('C')
       }, noStageHistory)
       await page.getByLabel('所属项目', { exact: true }).selectOption(projectId)
+      const trainingRow = page.getByRole('row').filter({ hasText: '中文客服 · SFT' })
+      await trainingRow.getByText('30%', { exact: true }).waitFor()
+      await trainingRow.getByText('0.7341', { exact: true }).waitFor()
+      await page
+        .getByRole('row')
+        .filter({ hasText: '中文客服 · SFT' })
+        .getByRole('button', { name: '查看监控' })
+        .click()
+      const preview = page.locator('.pt-training-preview')
+      await preview.getByRole('heading', { name: '中文客服 · SFT' }).waitFor()
+      await preview.locator('.pt-task-chart svg[role="img"]').waitFor()
+      await page.evaluate((locale) => window.setLocale(locale), lang)
+      assert.equal(await page.locator('.pt-task-nav button').count(), 7)
+      assert.equal(await preview.evaluate((node) => node.scrollWidth <= node.clientWidth + 1), true)
+      await page.getByRole('button', { name: lang === 'en' ? 'List view' : '列表视图', exact: true }).click()
+      await page.evaluate(() => window.setLocale('zh-CN'))
+      assert.equal(await preview.count(), 0)
       await page.getByRole('button', { name: '中文客服 · SFT', exact: true }).click()
       await page.getByText('任务已结束，显示最后收到的真实采样。', { exact: true }).waitFor()
       const stageCard = page
@@ -4828,6 +4985,13 @@ try {
     await page.evaluate(() => window.openConsole('C'))
     await page.getByRole('heading', { name: '登录后训练工作台' }).waitFor()
     assert.equal(await page.locator('#posttrain-login-token').getAttribute('type'), 'password')
+    const tide = page.locator('.pt-login-tide')
+    assert.equal(await tide.isVisible(), width === 1280)
+    const sampleTide = () =>
+      tide.evaluate((canvas) => {
+        const ctx = canvas.getContext('2d')
+        return Array.from(ctx.getImageData(canvas.width * 0.43, 0, 1, canvas.height).data)
+      })
     if (width === 1280) {
       await page.getByRole('heading', { name: '让模型能力，更进一步。', exact: true }).waitFor()
       const motion = await page.locator('.pt-login').evaluate((root) => {
@@ -4853,12 +5017,44 @@ try {
       assert.deepEqual(after.card, [0, 0])
       assert.deepEqual(after.details, [0, 0])
       assert.ok(after.letters.every((opacity) => opacity === 1))
+      const lights = await page.locator('.pt-login').evaluate((root) => {
+        const animations = root.getAnimations({ subtree: true })
+        const sample = (ms) => {
+          for (const animation of animations) animation.currentTime = ms
+          const style = (selector) => getComputedStyle(root.querySelector(selector), '::after')
+          return {
+            lines: Array.from(
+              root.querySelectorAll('.pt-login-line'),
+              (line) => getComputedStyle(line, '::after').backgroundPosition,
+            ),
+            border: style('.pt-login-orbit').transform,
+          }
+        }
+        return [sample(1200), sample(2640), sample(3620), sample(5400)]
+      })
+      const [entering, revealed, sweeping, settled] = lights
+      assert.deepEqual(entering.lines, revealed.lines)
+      assert.equal(sweeping.lines.length, 2)
+      assert.ok(sweeping.lines.every((position, i) => position !== revealed.lines[i]))
+      assert.notEqual(sweeping.border, settled.border)
+      const lifted = await page.locator('.pt-login-features').evaluate((grid) => {
+        const animations = grid.getAnimations({ subtree: true })
+        const items = [...grid.querySelectorAll('.pt-login-feature')]
+        return [2640, 3540, 5340, 7140, 8940, 10740].map((ms) => {
+          for (const animation of animations) animation.currentTime = ms
+          return items.flatMap((item, index) =>
+            new DOMMatrix(getComputedStyle(item).transform).f < -1 ? [index] : [],
+          )
+        })
+      })
+      assert.deepEqual(lifted, [[], [0], [1], [2], [3], [0]], 'Features lift one at a time in reading order')
     }
     assert.equal(await page.locator('html').evaluate((e) => e.scrollWidth > e.clientWidth), false)
     assert.equal((await page.evaluate(() => window.effectCalls)).length, 0)
     await page.waitForFunction(
       () => getComputedStyle(document.querySelector('.pt-login-card')).opacity === '1',
     )
+    const chineseTide = width === 1280 ? await sampleTide() : []
     await page.screenshot({ animations: 'disabled', path: join(output, `${theme}-${width}-login.png`) })
     await page.getByLabel('访问 Token', { exact: true }).fill('synthetic-browser-token')
     await page.getByLabel('显示 Token', { exact: true }).click()
@@ -4868,6 +5064,20 @@ try {
     await page.getByRole('heading', { name: 'Sign in to your workbench', exact: true }).waitFor()
     if (width === 1280) {
       await page.getByRole('heading', { name: 'Take your model one step further.', exact: true }).waitFor()
+      // Tight tracking can put the arm of the final r outside its gradient paint box.
+      const clipped = await page.locator('.pt-login-gradient .pt-login-glyph').evaluateAll((glyphs) => {
+        const ctx = document.createElement('canvas').getContext('2d')
+        const range = document.createRange()
+        return glyphs.some((glyph) => {
+          const style = getComputedStyle(glyph)
+          if (glyph.textContent !== 'r' || style.backgroundClip !== 'text') return false
+          ctx.font = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`
+          range.selectNodeContents(glyph)
+          const inkRight = range.getBoundingClientRect().left + ctx.measureText('r').actualBoundingBoxRight
+          return inkRight > glyph.getBoundingClientRect().right + 0.5
+        })
+      })
+      assert.equal(clipped, false, 'The gradient must cover both r glyphs in further.')
       const letters = await page.locator('h1 .pt-login-glyph').evaluateAll((glyphs) => {
         const animations = glyphs.flatMap((glyph) => glyph.getAnimations())
         for (const animation of animations) animation.currentTime = 1200
@@ -4889,6 +5099,11 @@ try {
     )
     assert.doesNotMatch(await page.locator('.pt-login').innerText(), /[\u3400-\u9fff]/)
     await page.screenshot({ animations: 'disabled', path: join(output, `${theme}-${width}-login-en.png`) })
+    if (width === 1280) {
+      const englishTide = await sampleTide()
+      assert.ok(chineseTide.some(Boolean) && englishTide.some(Boolean), 'Both locales show the wave')
+      assert.notDeepEqual(englishTide, chineseTide, 'The wave moves behind the login page')
+    }
     await page.evaluate(() => window.setLocale('zh-CN'))
     await page.getByRole('heading', { name: '登录后训练工作台', exact: true }).waitFor()
     assert.equal(await page.getByRole('checkbox').isChecked(), false)
@@ -4912,6 +5127,31 @@ try {
       await page.locator('.pt-login-card').evaluate((el) => getComputedStyle(el).animationName),
       'none',
     )
+    assert.equal(
+      await page
+        .locator('.pt-login')
+        .evaluate((root) =>
+          root
+            .getAnimations({ subtree: true })
+            .some((animation) => animation.effect.getTiming().iterations === Infinity),
+        ),
+      false,
+      'Reduced motion disables continuous login lighting',
+    )
+    if (width === 1280) {
+      // Signing out mounts a new canvas. Wait for its first paint before comparing frames.
+      await page.waitForFunction(() => {
+        const canvas = document.querySelector('.pt-login-tide')
+        return canvas
+          .getContext('2d')
+          .getImageData(canvas.width * 0.43, 0, 1, canvas.height)
+          .data.some(Boolean)
+      })
+      const still = await sampleTide()
+      assert.ok(still.some(Boolean), 'Reduced motion keeps a static wave')
+      await page.screenshot({ path: join(output, 'login-reduced-motion.png') })
+      assert.deepEqual(await sampleTide(), still, 'Reduced motion stops the wave')
+    }
     results.push({
       theme,
       width,
@@ -5426,7 +5666,7 @@ try {
     })
     await page.getByRole('button', { name: '刷新评测题集', exact: true }).click()
     await page
-      .getByRole('option', { name: '当前项目尚无云端题集', exact: true })
+      .getByRole('option', { name: '当前页没有已冻结的评测题集', exact: true })
       .waitFor({ state: 'attached' })
     assert.equal(
       await evaluateButton.isDisabled(),

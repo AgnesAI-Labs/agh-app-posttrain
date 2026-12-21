@@ -1,33 +1,26 @@
+import type { Responses } from '../api/wire.js'
+import { apiClient, type PosttrainClient } from '../api/client.js'
 import { publicEvidence } from '../contracts/evidence.js'
 import { digest, uuid } from '../training/contracts.js'
 import type { RequestApi } from '../training/http.js'
 import { cases, type CaseCollector } from './cases.js'
 import { comparisonPage, type CaseQuery } from './statistics.js'
-type Row = Record<string, unknown> & {
-  items?: Row[]
-  totalCases: number
-  benchmarkVersionId: string
-  snapshotDigest: string
-  runnerSpec: { scorer: string }
-  summaryMetrics?: Record<string, unknown>
-  artifacts?: { summaryMetrics?: Record<string, unknown> }
-}
+type Evaluation = Responses['readEvaluationInProject'] & { snapshotDigest?: string }
 const metrics = (value: Record<string, unknown> = {}) =>
   Object.fromEntries(
     Object.entries(value).filter(
       ([k, v]) => /^[a-zA-Z][a-zA-Z0-9_.-]{0,127}$/.test(k) && typeof v === 'number' && Number.isFinite(v),
     ),
   )
-async function metadata(api: RequestApi, project: string, jobId: string, signal: AbortSignal) {
+async function metadata(client: PosttrainClient, project: string, jobId: string, signal: AbortSignal) {
   let offset = 0
   const seen = new Set<number>()
   for (let n = 0; n < 500; n++) {
     if (seen.has(offset)) throw Error('PAGINATION_INVALID')
     seen.add(offset)
-    const page = (await api(`/v1/projects/${project}/benchmark/v1/eval-jobs?offset=${offset}&limit=200`, {
-      signal,
-    })) as Row
-    const row = page.items?.find((r: Row) => r.cloudJobId === jobId)
+    const page = await client.evaluations.list({ projectId: project, offset, limit: 200 }, signal)
+    if (!('items' in page)) throw Error('EVALUATION_IDENTITY_NOT_FOUND')
+    const row = page.items?.find((r) => r.cloudJobId === jobId)
     if (row) return row
     if (page.nextOffset === null || page.nextOffset === undefined) break
     offset = Number(page.nextOffset)
@@ -49,24 +42,33 @@ export async function compareEvaluations(
   uuid(baselineId)
   uuid(candidateId)
   if (baselineId === candidateId) throw Error('DISTINCT_EVALUATIONS_REQUIRED')
-  const ownA = cloud.find((r) => r.remoteId === baselineId),
-    ownB = cloud.find((r) => r.remoteId === candidateId)
-  const [a, b, am, bm] = (await Promise.all([
-    api(`/v1/projects/${project}/benchmark/v1/eval-jobs/${baselineId}`, { signal }),
-    api(`/v1/projects/${project}/benchmark/v1/eval-jobs/${candidateId}`, { signal }),
+  const client = apiClient(api)
+  const ownA = cloud.find(
+      (r) =>
+        r.input?.projectId === project && r.input.operation === 'evaluation' && r.remoteId === baselineId,
+    ),
+    ownB = cloud.find(
+      (r) =>
+        r.input?.projectId === project && r.input.operation === 'evaluation' && r.remoteId === candidateId,
+    )
+  const [first, second, am, bm] = await Promise.all([
+    client.evaluations.get({ projectId: project, cloudJobId: baselineId }, signal),
+    client.evaluations.get({ projectId: project, cloudJobId: candidateId }, signal),
     ownA
       ? Promise.resolve({
           benchmarkVersionId: ownA.request.body?.benchmarkVersionId,
           targetId: (ownA.request.body?.target as { targetId?: string })?.targetId,
         })
-      : metadata(api, project, baselineId, signal),
+      : metadata(client, project, baselineId, signal),
     ownB
       ? Promise.resolve({
           benchmarkVersionId: ownB.request.body?.benchmarkVersionId,
           targetId: (ownB.request.body?.target as { targetId?: string })?.targetId,
         })
-      : metadata(api, project, candidateId, signal),
-  ])) as Row[]
+      : metadata(client, project, candidateId, signal),
+  ])
+  const a: Evaluation = first,
+    b: Evaluation = second
   if (a.cloudJobId !== baselineId || b.cloudJobId !== candidateId) throw Error('UPSTREAM_JOB_MISMATCH')
   const reasons: string[] = []
   if (a.state !== 'completed' || b.state !== 'completed')
@@ -116,9 +118,11 @@ export async function compareEvaluations(
     },
   }
   if (reasons.length) return { comparable: false, reasons, ...summary, rows: [], offset, nextOffset: null }
-  const frozen = (await api(`/v1/projects/${project}/benchmark/benchmarks/${am.benchmarkVersionId}`, {
+  if (typeof am.benchmarkVersionId !== 'string') throw Error('BENCHMARK_TEMPLATE_NOT_READY')
+  const frozen = await client.benchmarks.get(
+    { projectId: project, benchmarkVersionId: am.benchmarkVersionId },
     signal,
-  })) as Row
+  )
   if (frozen.benchmarkVersionId !== am.benchmarkVersionId || !frozen.snapshotDigest || !frozen.runnerSpec)
     throw Error('BENCHMARK_TEMPLATE_NOT_READY')
   if (

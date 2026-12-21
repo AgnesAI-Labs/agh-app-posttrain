@@ -442,23 +442,21 @@ export function OperationForm({
                 : name === 'deploymentId'
                   ? '当前项目尚无模型服务'
                   : name === 'benchmarkVersionId'
-                    ? '当前项目尚无云端题集'
-                    : name === 'datasetId' || name === 'datasetVersionId'
-                      ? '当前页没有数据，请刷新或加载更多'
-                      : name === 'modelId' || name === 'modelVersionId'
-                        ? '当前项目尚无可用模型'
-                        : '暂无可选项，请刷新或先准备资产',
+                    ? '当前页没有已冻结的评测题集'
+                    : name === 'datasetId'
+                      ? '当前页没有训练数据集'
+                      : name === 'datasetVersionId'
+                        ? '当前页没有已就绪的评测数据'
+                        : name === 'modelId' || name === 'modelVersionId'
+                          ? '当前项目尚无可用模型'
+                          : '暂无可选项，请刷新或先准备资产',
         onChange: (value: unknown) => change(name, value),
       }),
       name === 'datasetId'
         ? h(
             'small',
             { role: 'status' },
-            t(
-              verifying
-                ? '正在核验训练资格…'
-                : '不可选的数据会标注原因；请核对配方格式、就绪状态与平台训练资格。',
-            ),
+            t(verifying ? '正在核验训练资格…' : '仅显示训练数据集。不可选的数据集已标注原因。'),
           )
         : null,
       name === 'modelVersionId' && workflow === 'deployment'
@@ -542,7 +540,10 @@ export function OperationForm({
         className: `pt-task-btn${primary ? ' is-primary' : ''}`,
         'aria-busy': primary && w.busy && !w.connectionFailed,
         disabled:
-          text === '关闭' && (w.trainingSubmission?.active || (spec.file && !run))
+          text === '关闭' &&
+          (w.trainingSubmission?.active ||
+            (spec.file && !run) ||
+            ['deployment', 'evaluation'].includes(workflow))
             ? false
             : w.busy || w.trainingSubmission?.active || blocked,
         onClick: fn,
@@ -689,7 +690,9 @@ export function OperationForm({
           !['loading', 'unavailable'].includes(state.evaluationOptions?.list_datasets ?? '') &&
           !!recipe &&
           !!payload.modelId &&
-          !!payload.datasetId
+          assetOptions('datasetId', state, w.args, t).some(
+            (o) => o.value === payload.datasetId && !o.disabled,
+          )
         : run?.phase === 'prepared' && task?.canExecute === true
   const formRef = w.form
   const submissionActive = w.trainingSubmission?.active === true
@@ -1469,49 +1472,58 @@ export function OperationForm({
             'section',
             { className: 'pt-task-card' },
             h('h3', null, t('固定请求')),
-            ['upload', 'freeze', 'evaluation', 'deployment', 'stop'].includes(workflow)
-              ? h(
-                  Fragment,
-                  null,
-                  h(Info, {
-                    t,
-                    items: [
-                      ['所属项目', frozen?.projectName ?? frozen?.projectId ?? status.projectId],
-                      ['名称', frozen?.name],
-                      ['文件字节数', frozen?.size],
-                      ['数据格式', frozen?.format],
-                      ['评测数据版本', workflow === 'freeze' ? frozen?.datasetVersionId : undefined],
-                      ['服务名称', serviceName],
-                      ['服务 ID', reviewService],
-                      ['模型版本', status.modelVersionId ?? frozen?.modelVersionId],
-                      ['题集名称', bookName],
-                      ['题集版本', reviewBook],
-                      [
-                        '评测范围',
-                        workflow === 'evaluation'
-                          ? frozen?.caseLimit
-                            ? t('{count} 题', { count: frozen.caseLimit })
-                            : t('全量题集')
-                          : undefined,
+            w.tool === 'posttrain_eval_prepare'
+              ? h(Info, {
+                  t,
+                  items: [
+                    ['题集名称', status.name ?? frozen?.name],
+                    ['题数', status.caseCount ?? frozen?.caseCount],
+                    ['写入范围', t('仅保存到本地题库')],
+                  ],
+                })
+              : ['upload', 'freeze', 'evaluation', 'deployment', 'stop'].includes(workflow)
+                ? h(
+                    Fragment,
+                    null,
+                    h(Info, {
+                      t,
+                      items: [
+                        ['所属项目', frozen?.projectName ?? frozen?.projectId ?? status.projectId],
+                        ['名称', frozen?.name],
+                        ['文件字节数', frozen?.size],
+                        ['数据格式', frozen?.format],
+                        ['评测数据版本', workflow === 'freeze' ? frozen?.datasetVersionId : undefined],
+                        ['服务名称', serviceName],
+                        ['服务 ID', reviewService],
+                        ['模型版本', status.modelVersionId ?? frozen?.modelVersionId],
+                        ['题集名称', bookName],
+                        ['题集版本', reviewBook],
+                        [
+                          '评测范围',
+                          workflow === 'evaluation'
+                            ? frozen?.caseLimit
+                              ? t('{count} 题', { count: frozen.caseLimit })
+                              : t('全量题集')
+                            : undefined,
+                        ],
+                        ['评分器', frozen?.scorer],
+                        [
+                          '资源规格',
+                          status.resourceProfile ??
+                            frozen?.resourceProfile ??
+                            (workflow === 'evaluation' && preferred
+                              ? t('默认规格') + ' · ' + preferred
+                              : undefined),
+                        ],
+                        ['GPU 卡数', frozen?.gpuCount],
+                        ['站点', frozen?.site],
+                        ['推理框架', typeof frozen?.framework === 'string' ? frozen.framework : undefined],
+                        ['保留时长（秒）', status.ttlSec ?? frozen?.ttlSec],
                       ],
-                      ['评分器', frozen?.scorer],
-                      [
-                        '资源规格',
-                        status.resourceProfile ??
-                          frozen?.resourceProfile ??
-                          (workflow === 'evaluation' && preferred
-                            ? t('默认规格') + ' · ' + preferred
-                            : undefined),
-                      ],
-                      ['GPU 卡数', frozen?.gpuCount],
-                      ['站点', frozen?.site],
-                      ['推理框架', typeof frozen?.framework === 'string' ? frozen.framework : undefined],
-                      ['保留时长（秒）', status.ttlSec ?? frozen?.ttlSec],
-                    ],
-                  }),
-                  h('details', null, h('summary', null, t('请求技术详情')), h(Facts, { value: frozen, t })),
-                )
-              : h(Facts, { value: frozen, t }),
+                    }),
+                    h('details', null, h('summary', null, t('请求技术详情')), h(Facts, { value: frozen, t })),
+                  )
+                : h(Facts, { value: frozen, t }),
           )
         : null,
       status?.observation

@@ -1,3 +1,4 @@
+import { apiClient } from '../api/client.js'
 import { required } from '../contracts/required.js'
 import { taskCard, enqueueCard } from '../task-navigation.js'
 import { enrichMetrics } from './metric-observation.js'
@@ -77,7 +78,10 @@ function occupiesSlot(row: Row) {
     (row.state === 'completed' && row.signature !== signature(row.observation, row.error))
   )
 }
-function sameWatch(a: Row | undefined, b: Row | undefined) {
+function sameWatch(
+  a: Pick<Row, 'id' | 'generation'> | undefined,
+  b: Pick<Row, 'id' | 'generation'> | undefined,
+) {
   return a?.id === b?.id && a?.generation === b?.generation
 }
 /** Conversation-owned subscriptions. Targets are explicit remote identities; never an operation-space binding. */
@@ -87,6 +91,18 @@ export class TaskMonitor {
   private timer: ReturnType<typeof setTimeout> | undefined
   private cycle: Promise<void> | undefined
   private stopped = false
+  // Scoped to this login. A read alone must never acknowledge delivery.
+  private readonly reports = new Map<
+    string,
+    {
+      id: string
+      generation: number
+      signature: string
+      turn: number
+      expires: number
+      completed: boolean
+    }
+  >()
   constructor(
     private store: OwnedStore,
     private wakes: BoundWakes,
@@ -180,9 +196,9 @@ export class TaskMonitor {
     ) {
       result.outputVerification = 'unconfirmed'
       try {
-        const raw = (await this.api(
-          `/v1/projects/${target.projectId}/training-jobs/${target.taskId}/results`,
-          { signal: AbortSignal.any([combined, AbortSignal.timeout(6000)]) },
+        const raw = (await apiClient(this.api).training.results(
+          { projectId: target.projectId, jobId: target.taskId },
+          AbortSignal.any([combined, AbortSignal.timeout(6000)]),
         )) as Record<string, unknown>
         if (
           (raw.projectId !== undefined && raw.projectId !== target.projectId) ||
@@ -340,9 +356,49 @@ export class TaskMonitor {
       terminal: observation.terminal === true,
     }
   }
+  reportingCard(
+    c: Conversation & { session: { turn?: number } },
+    view: Awaited<ReturnType<TaskMonitor['status']>>,
+  ) {
+    const turn = c.session.turn
+    if (turn === undefined || !view.watchId || !view.terminal || view.state !== 'completed') return
+    const key = this.key(c, view.task)
+    const row = this.get(key)
+    const observed = signature(view.observation)
+    if (
+      !row ||
+      row.id !== view.watchId ||
+      row.state !== 'completed' ||
+      row.error ||
+      row.signature === observed ||
+      row.event?.signature === observed ||
+      signature(row.observation) !== observed
+    )
+      return
+    const previous = this.reports.get(key)
+    if (previous && sameWatch(previous, row) && previous.signature === observed) return
+    this.reports.set(key, {
+      id: row.id,
+      generation: row.generation,
+      signature: observed,
+      turn,
+      expires: Date.now() + 60000,
+      completed: false,
+    })
+  }
+  turnEnded(c: Conversation, turn: number, reason: string) {
+    if (!this.reports.size) return
+    const prefix = this.prefix(c)
+    for (const [key, report] of this.reports) {
+      if (!key.startsWith(prefix) || report.turn !== turn) continue
+      if (reason === 'completed' && Date.now() < report.expires) report.completed = true
+      else this.reports.delete(key)
+    }
+  }
   stop(c: Conversation, watchId?: string, target?: TaskTarget) {
     const { key, row } = this.choose(c, watchId, target)
     if (!row) throw Error('ASSIST_WATCH_NOT_FOUND')
+    this.reports.delete(key)
     row.state = 'stopped'
     row.generation++
     row.event = null
@@ -392,6 +448,19 @@ export class TaskMonitor {
         if (!row.event && row.state === 'tracking' && row.observation.outputVerification === 'unconfirmed')
           continue
         const nextSignature = signature(row.observation, row.error)
+        // Drain any older queued wake first. Never discard a pending retry.
+        const report = this.reports.get(key)
+        if (report && !row.event) {
+          if (sameWatch(row, report) && row.state === 'completed' && report.signature === nextSignature) {
+            if (!report.completed && Date.now() < report.expires) continue
+            if (report.completed) {
+              row.signature = nextSignature
+              this.put(key, row)
+            }
+          }
+          this.reports.delete(key)
+          if (row.signature === nextSignature) continue
+        }
         // Keep sampling out of the status signature. Coalesce readiness with a
         // simultaneous phase change and reuse the persisted event key on retries.
         const firstMetricWindow =
@@ -453,6 +522,7 @@ export class TaskMonitor {
           fresh.signature = pending.signature
           fresh.event = null
         } else if (receipt.state === 'refused') {
+          this.reports.delete(key)
           fresh.error = 'ASSIST_WAKE_REFUSED'
           fresh.state = 'stopped'
           fresh.event = null
@@ -480,6 +550,7 @@ export class TaskMonitor {
   }
   async close() {
     this.stopped = true
+    this.reports.clear()
     this.controller.abort()
     clearTimeout(this.timer)
     await this.cycle?.catch(() => {})

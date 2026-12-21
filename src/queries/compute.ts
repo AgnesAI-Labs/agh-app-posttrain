@@ -1,6 +1,7 @@
+import { projectQuery } from '../api/query.js'
+import { readClient } from '../api/client.js'
 import { priceQuote, placementEvidence } from '../contracts/placement-evidence.js'
 import { Type } from '@sinclair/typebox'
-import { Value } from '@sinclair/typebox/value'
 import { Id } from '../cloud/contracts.js'
 import { object } from '../contracts/queries.js'
 import { safeObject } from '../training/contracts.js'
@@ -51,30 +52,27 @@ const strings = (v: unknown) =>
         .map((v) => redact(v).slice(0, 256))
     : []
 export async function computeQuery(name: string, input: unknown, get: GetJson, signal?: AbortSignal) {
-  const tool = computeQueries().find((t) => t.name === name)
-  if (!tool || !Value.Check(tool.inputSchema, input)) throw Error('INVALID_ARGUMENTS')
+  const dispatch = projectQuery(fields, name, input, signal)
   const a = input as Record<string, unknown> & {
-      projectId: string
-      offset?: number
-      limit?: number
-      createdFrom?: string
-      createdTo?: string
-    },
-    params = new URLSearchParams()
-  for (const k of Object.keys(a)) if (k !== 'projectId') params.set(k, String(a[k]))
+    projectId: string
+    offset?: number
+    limit?: number
+    createdFrom?: string
+    createdTo?: string
+  }
   for (const k of ['createdFrom', 'createdTo'])
     if (a[k] && !Number.isFinite(Date.parse(String(a[k])))) throw Error('INVALID_ARGUMENTS')
   if (a.createdFrom && a.createdTo && Date.parse(a.createdFrom) >= Date.parse(a.createdTo))
     throw Error('INVALID_ARGUMENTS')
-  const suffix = {
-    list_training_resources: 'training-resources',
-    list_resource_pools: 'resource-pools',
-    list_workloads: 'workloads',
-    list_benchmark_resource_profiles: 'benchmark/resource-profiles',
-    list_benchmark_leases: 'benchmark/leases',
-  }[name as keyof typeof fields]
+  const { compute } = readClient(get)
   const d = object(
-    await get(`/v1/projects/${a.projectId}/${suffix}${params.size ? '?' + params : ''}`, signal),
+    await dispatch({
+      list_training_resources: compute.resources,
+      list_resource_pools: compute.pools,
+      list_workloads: compute.workloads,
+      list_benchmark_resource_profiles: compute.profiles,
+      list_benchmark_leases: compute.leases,
+    }),
   )
   if (d.projectId !== undefined && d.projectId !== a.projectId) throw Error('UPSTREAM_PROJECT_MISMATCH')
   if (!Array.isArray(d.items) || d.items.length > 1000) throw Error('UPSTREAM_CONTRACT_MISMATCH')

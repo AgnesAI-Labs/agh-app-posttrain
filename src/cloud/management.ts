@@ -1,3 +1,4 @@
+import { prepare } from '../api/client.js'
 import type { CloudInput, CloudRecord } from './contracts.js'
 import { uuid } from '../training/contracts.js'
 export const administration = new Set(['member-invite', 'member-role', 'member-remove', 'token-revoke'])
@@ -15,40 +16,58 @@ export const immediate = new Set([
   'training-cancel',
 ])
 export function managementRequest(input: CloudInput): CloudRecord['request'] | undefined {
-  const base = `/v1/projects/${input.projectId}`
   switch (input.operation) {
     case 'project-create':
-      return { path: '/v1/projects', method: 'POST', body: { name: input.name } }
+      return prepare('createProject', {}, { name: input.name })
     case 'member-invite':
-      return { path: `${base}/members`, method: 'POST', body: { subject: input.subject, role: input.role } }
+      return prepare(
+        'inviteProjectMember',
+        { projectId: uuid(input.projectId) },
+        { subject: input.subject, role: input.role },
+      )
     case 'member-role':
-      return { path: `${base}/members/${input.subject}`, method: 'PATCH', body: { role: input.role } }
+      return prepare(
+        'updateProjectRole',
+        { projectId: uuid(input.projectId), subject: input.subject },
+        { role: input.role },
+      )
     case 'member-remove':
-      return { path: `${base}/members/${input.subject}`, method: 'DELETE' }
+      return prepare('removeProjectMember', { projectId: uuid(input.projectId), subject: input.subject })
     case 'invitation-answer':
-      return {
-        path: `/v1/project-invitations/${input.projectId}`,
-        method: 'POST',
-        body: { accept: input.accept },
-      }
+      return prepare(
+        'answerProjectInvitation',
+        { projectId: uuid(input.projectId) },
+        { accept: input.accept },
+      )
     case 'token-revoke':
-      return { path: `${base}/tokens/${input.tokenId}`, method: 'DELETE' }
+      return prepare('revokeProjectToken', { projectId: uuid(input.projectId), tokenId: input.tokenId })
     case 'artifact-download':
-      return { path: `${base}/training-jobs/${uuid(input.jobId)}/results/${input.artifactId}`, method: 'GET' }
+      return prepare('readProjectTrainingArtifact', {
+        projectId: uuid(input.projectId),
+        jobId: uuid(input.jobId),
+        artifactId: input.artifactId,
+      })
     case 'artifact-sign':
-      return {
-        path: `${base}/benchmark/v1/model-versions/${uuid(input.modelVersionId)}/artifacts/${input.artifactId}`,
-        method: 'GET',
-      }
+      return prepare('signArtifactInProject', {
+        projectId: uuid(input.projectId),
+        versionId: uuid(input.modelVersionId),
+        artifactId: input.artifactId,
+      })
     case 'evaluation-scale':
-      return {
-        path: `${base}/benchmark/v1/eval-jobs/${uuid(input.cloudJobId)}/scale`,
-        method: 'POST',
-        body: { desiredShards: input.desiredShards },
-      }
+      return prepare(
+        'scaleEvaluationInProject',
+        { projectId: uuid(input.projectId), cloudJobId: uuid(input.cloudJobId) },
+        { desiredShards: input.desiredShards },
+      )
     case 'evaluation-cancel':
-      return { path: `${base}/benchmark/v1/eval-jobs/${uuid(input.cloudJobId)}/cancel`, method: 'POST' }
+      return prepare('cancelEvaluationInProject', {
+        projectId: uuid(input.projectId),
+        cloudJobId: uuid(input.cloudJobId),
+      })
     case 'training-cancel':
-      return { path: `${base}/training-jobs/${uuid(input.jobId)}/cancel`, method: 'POST' }
+      return prepare('cancelProjectTrainingJob', {
+        projectId: uuid(input.projectId),
+        jobId: uuid(input.jobId),
+      })
   }
 }

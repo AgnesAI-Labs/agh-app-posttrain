@@ -1,3 +1,4 @@
+import { apiClient } from './api/client.js'
 import { PassThrough } from 'node:stream'
 import { createInterface } from 'node:readline'
 import { setTimeout as delay } from 'node:timers/promises'
@@ -29,8 +30,12 @@ export const writerArgv = () => [process.execPath, '--input-type=module', '-e', 
 // Only the authenticated platform can supply a short-lived URL. Fetch it here,
 // never in the model, a shell, or the workspace process.
 async function source(api: RequestApi, job: Download, file: DownloadFile, signal: AbortSignal) {
-  const path = '/v1/projects/' + job.projectId + '/training-jobs/' + job.jobId + '/results/' + file.id
-  const receipt = object(await api(path, { signal }))
+  const receipt = object(
+    await apiClient(api).artifact(
+      { projectId: job.projectId, jobId: job.jobId, artifactId: file.id },
+      signal,
+    ),
+  )
   const href = receipt.download_url ?? receipt.url
   if (
     typeof href !== 'string' ||

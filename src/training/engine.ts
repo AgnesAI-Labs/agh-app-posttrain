@@ -1,3 +1,4 @@
+import { apiClient, type PosttrainClient } from '../api/client.js'
 import { required } from '../contracts/required.js'
 import { assistLocale, type AssistLocale } from '../assist/locale.js'
 import { runCard, enqueueCard } from '../task-navigation.js'
@@ -47,6 +48,7 @@ export class TrainingEngine {
   private cycle: Promise<void> | undefined
   private tasks = new Set<Promise<unknown>>()
   private controller = new AbortController()
+  readonly client: PosttrainClient
   readonly api: RequestApi
   private signal: AbortSignal
   constructor(
@@ -60,6 +62,7 @@ export class TrainingEngine {
     this.signal = AbortSignal.any([signal, this.controller.signal])
     this.api = (path, init = {}) =>
       api(path, { ...init, signal: AbortSignal.any([this.signal, ...(init.signal ? [init.signal] : [])]) })
+    this.client = apiClient(this.api)
   }
   get(scope: string, id: string): RunRecord {
     const record = this.store.get(storeKey(id)) as unknown as RunRecord | undefined
@@ -161,7 +164,7 @@ export class TrainingEngine {
     })
   }
   private async membership(projectId: string, signal: AbortSignal) {
-    const projects = object(await this.api('/v1/projects', { signal }))
+    const projects = object(await this.client.projects.list({}, signal))
     if (!Array.isArray(projects.items)) throw new Error('UPSTREAM_CONTRACT_MISMATCH')
     const project = projects.items.map(object).find((row) => row.projectId === projectId)
     if (!project || !['owner', 'admin', 'editor'].includes(String(project.role)))
@@ -170,7 +173,7 @@ export class TrainingEngine {
   async validate(spec: TrainingSpec, signal: AbortSignal, progress?: RecipeProgress) {
     await this.membership(spec.projectId, signal)
     if (hasPlacement(spec)) {
-      const catalog = object(await this.api(`/v1/projects/${spec.projectId}/training-resources`, { signal }))
+      const catalog = object(await this.client.compute.resources({ projectId: spec.projectId }, signal))
       if (!Array.isArray(catalog.items)) throw Error('UPSTREAM_CONTRACT_MISMATCH')
       validatePlacement(spec, catalog.items.map(object))
     }
@@ -179,21 +182,21 @@ export class TrainingEngine {
         {
           name: 'list_datasets',
           read: () =>
-            this.api(`/v1/projects/${spec.projectId}/datasets?page=${spec.datasetPage}`, { signal }),
+            this.client.datasets.list({ projectId: spec.projectId, page: spec.datasetPage }, signal),
         },
         {
           name: 'read_training_inputs',
-          read: () => this.api(`/v1/projects/${spec.projectId}/inputs`, { signal }),
+          read: () => this.client.training.inputs({ projectId: spec.projectId }, signal),
         },
         {
           name: 'list_project_models',
-          read: () => this.api(`/v1/projects/${spec.projectId}/models?page=${spec.modelPage}`, { signal }),
+          read: () => this.client.models.list({ projectId: spec.projectId, page: spec.modelPage }, signal),
         },
         {
           name: 'list_training_recipes',
           read: () =>
             spec.recipeId || (spec.trainingOptions && Object.keys(spec.trainingOptions).length)
-              ? this.api(`/v1/projects/${spec.projectId}/training-recipes`, { signal })
+              ? this.client.training.recipes({ projectId: spec.projectId }, signal)
               : Promise.resolve(undefined),
         },
       ],
@@ -291,20 +294,22 @@ export class TrainingEngine {
         beforeCloudDispatch?.()
         dispatched = true
         const receipt = jobObservation(
-          await this.api(`/v1/projects/${record.spec.projectId}/training-jobs`, {
-            method: 'POST',
-            key: record.id,
-            body: {
-              ...placementBody(record.spec),
-              dataset_version_id: record.spec.datasetId,
-              model_version_id: record.spec.modelId,
-              ...(record.spec.recipeId ? { recipe_id: record.spec.recipeId } : {}),
-              ...(record.spec.trainingOptions && Object.keys(record.spec.trainingOptions).length
-                ? { training_options: record.spec.trainingOptions }
-                : {}),
+          await this.client.submitTraining(
+            { projectId: record.spec.projectId },
+            {
+              key: record.id,
+              body: {
+                ...placementBody(record.spec),
+                dataset_version_id: record.spec.datasetId,
+                model_version_id: record.spec.modelId,
+                ...(record.spec.recipeId ? { recipe_id: record.spec.recipeId } : {}),
+                ...(record.spec.trainingOptions && Object.keys(record.spec.trainingOptions).length
+                  ? { training_options: record.spec.trainingOptions }
+                  : {}),
+              },
+              signal,
             },
-            signal,
-          }),
+          ),
         )
         record.remoteId = receipt.id
         record.remoteState = receipt.state
@@ -339,10 +344,10 @@ export class TrainingEngine {
       record.cancellation = 'dispatching'
       this.save(record)
       try {
-        await this.api(`/v1/projects/${record.spec.projectId}/training-jobs/${record.remoteId}/cancel`, {
-          method: 'POST',
-          signal,
-        })
+        await this.client.cancelTraining(
+          { projectId: record.spec.projectId, jobId: record.remoteId },
+          { signal },
+        )
         record.cancellation = 'requested'
         record.lastError = null // Accepted is not cancelled.
       } catch (error) {
@@ -374,9 +379,9 @@ export class TrainingEngine {
         let observation: ReturnType<typeof jobObservation>
         try {
           observation = jobObservation(
-            await this.api(
-              `/v1/projects/${record.spec.projectId}/training-jobs/${record.remoteId}/observations`,
-              { signal },
+            await this.client.training.observations(
+              { projectId: record.spec.projectId, jobId: record.remoteId },
+              signal,
             ),
           )
         } catch (error) {
@@ -396,9 +401,13 @@ export class TrainingEngine {
           try {
             logs = trainingLogs(
               object(
-                await this.api(
-                  `/v1/projects/${record.spec.projectId}/training-jobs/${record.remoteId}/logs${observation.round_id ? `?round_id=${observation.round_id}` : ''}`,
-                  { signal },
+                await this.client.training.logs(
+                  {
+                    projectId: record.spec.projectId,
+                    jobId: record.remoteId,
+                    round_id: observation.round_id ?? undefined,
+                  },
+                  signal,
                 ),
               ),
               { jobId: record.remoteId, ...(observation.round_id ? { round_id: observation.round_id } : {}) },
@@ -443,29 +452,15 @@ export class TrainingEngine {
           ['allocated', 'allocating', 'releasing'].includes(String(observation.gpu.state))
         )
           record.resourceClosure = 'platform-managed-unconfirmed'
-        if (observation.harness_job_id) {
-          try {
-            const prefix = `/projects/${record.spec.projectId}/training/v1/jobs/${observation.harness_job_id}`
-            const job = object(await this.api(prefix, { signal }))
-            if (job.native_job_id !== record.remoteId) throw new Error('UPSTREAM_JOB_MISMATCH')
-            if (job.progress && typeof job.progress === 'object')
-              record.observation = mergeTrainingObservation(record.observation, {
-                ...record.observation,
-                progress: jobObservation({ ...observation, progress: job.progress }).progress,
-              })
-          } catch (error) {
-            record.lastError = errorCode(error)
-          }
-        }
         if (['cancelled', 'canceled'].includes(record.phase)) record.cancellation = 'confirmed'
         else if (record.cancellation === 'unknown') record.lastError = 'CANCELLATION_UNCONFIRMED'
         if (record.phase === 'succeeded') {
           try {
-            const prefix = `/v1/projects/${record.spec.projectId}/training-jobs/${record.remoteId}`
-            const artifacts = artifactPage(await this.api(`${prefix}/artifacts?page=1`, { signal }))
+            const job = { projectId: record.spec.projectId, jobId: record.remoteId }
+            const artifacts = artifactPage(await this.client.training.artifacts({ ...job, page: 1 }, signal))
             record.artifacts = artifacts.items
             record.result = {
-              ...trainingResult(await this.api(`${prefix}/results`, { signal })),
+              ...trainingResult(await this.client.training.results(job, signal)),
               artifactNextPage: artifacts.next_page,
               artifactTruncated: artifacts.truncated,
             }

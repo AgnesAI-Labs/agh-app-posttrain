@@ -1,3 +1,4 @@
+import { readClient } from '../api/client.js'
 import { Type } from '@sinclair/typebox'
 import { Value } from '@sinclair/typebox/value'
 import { Id } from '../cloud/contracts.js'
@@ -20,12 +21,13 @@ export function administrationQueries() {
 export async function administrationQuery(name: string, input: unknown, get: GetJson, signal?: AbortSignal) {
   const tool = administrationQueries().find((t) => t.name === name)
   if (!tool || !Value.Check(tool.inputSchema, input)) throw Error('INVALID_ARGUMENTS')
-  const a = input as { projectId: string },
-    path =
-      name === 'list_project_invitations'
-        ? '/v1/project-invitations'
-        : `/v1/projects/${a.projectId}/${name === 'list_project_members' ? 'members' : 'tokens'}`
-  const raw = (await get(path, signal)) as Record<string, unknown>
+  const a = input as { projectId: string }
+  const { projects } = readClient(get)
+  const raw = await (name === 'list_project_invitations'
+    ? projects.invitations({}, signal)
+    : name === 'list_project_members'
+      ? projects.members(a, signal)
+      : projects.tokens(a, signal))
   if (!raw || !Array.isArray(raw.items) || raw.items.length > 500) throw Error('UPSTREAM_CONTRACT_MISMATCH')
   return { ...publicEvidence(raw), items: raw.items.map((r: unknown) => publicEvidence(r)) }
 }

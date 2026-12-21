@@ -1500,6 +1500,24 @@ test('built-in benchmark import preserves all 950 cases, is atomic/durable and n
     )
     const prepared = (await run('posttrain_eval_prepare', args)).structured
     assert.equal(prepared.caseCount, 950)
+    const { cloudReviewFields } = await import('../src/ui/approval-fields.ts')
+    const { consoleRecord } = await import('../src/ui/records.ts')
+    const { configuration } = consoleRecord(evalRecords(context)[0])
+    assert.deepEqual(configuration, { name: args.name, caseCount: 950 })
+    const review = cloudReviewFields('posttrain_eval_import', {
+      ...configuration,
+      cases: [body],
+      path: original,
+    })
+    assert.deepEqual(
+      review.reviewFields.map((f) => [f.label.en, f.value]),
+      [
+        ['Benchmark name', args.name],
+        ['Cases', '950'],
+        ['Scope', { 'zh-CN': '仅保存到本地题库', en: 'Save only to local library' }],
+      ],
+    )
+    assert.equal(JSON.stringify(review).includes(original), false)
     assert.equal(prepared.registry, 'posttrain-local')
     const record = evalRecords(context)[0],
       ref = { runId: prepared.runId, specDigest: prepared.specDigest }

@@ -52,6 +52,8 @@ build 编译技能目录、共享引用、任务指引与回复上下文，校�
 node tools/toolchain/run.mjs --dir "$PLUGIN" run test:browser --monitor-only --loading-only --assistance-only --reconnect-only
 ```
 
+使用 TGZ 更新时，在「版本 → 从新来源更新」中选择「本地文件」，输入归档的绝对路径，再核对版本并批准工作台界面。AGH 将「文件夹或归档路径」记录为 `path` 来源，该来源无法申请原生界面准入。
+
 ## 同一安装包的版本验证
 
 以下是验证用的 AGH 源码版本。每份都按第一节单独准备。将 check:package 输出的 archive 路径填入 ARCHIVE。验证器打印安装包 SHA-256，依次启动各自的工具链和 Host，用独立临时目录加载同一份安装包。
@@ -62,7 +64,7 @@ node tools/toolchain/run.mjs --dir "$PLUGIN" run test:browser --monitor-only --l
 | 5.32.0 | `a979fa5f5cedcd36704e79ec55a8ea857031d62e` | 当前编译版本，支持自定义卡片 |
 
 ```sh
-ARCHIVE="/path/to/posttrain-0.23.21.tgz"
+ARCHIVE="/path/to/posttrain-0.23.32.tgz"
 node tools/toolchain/run.mjs --dir "$PLUGIN" run check:compatibility "$ARCHIVE" "/path/to/sdk-531" "$SDK"
 ```
 
@@ -102,3 +104,16 @@ node tools/toolchain/run.mjs --dir "$PLUGIN" run verify:release --runtime-only "
 向 main 提交 PR 或推送时，GitHub Actions 会自动执行上述检查。手动触发 Verify post-training plugin 会额外运行完整归档验收并上传安装包及验证记录。工作流只读取仓库，不会回写分支或发布版本。
 
 合并后，在全新的 AGH 环境中通过 Git 安装，确认界面审批后能从侧栏打开工作台。使用 `#<完整提交 SHA>` 可复测指定版本。开发用的 SDK 链接、凭据和临时目录都不应提交。
+
+## 维护平台 API
+
+工作台通过 AGH 的 Query 和 Effect 调用 REST，Agent 工具通过 MCP 调用同一组平台操作。业务模块用 `src/api/client.ts` 中的具名方法读取数据，写入前用 `prepare` 固定审批内容。提交时复核摘要、权限、项目和操作，复用原幂等键。客户端不保存登录凭据、当前项目或请求结果。账号切换时，旧会话的请求由登录服务取消。
+
+新增操作时，先核对公开 OpenAPI 和 MCP 发现结果，再更新 `src/adapters/mcp-routes.ts`。项目 Token 的列表和撤销只支持 REST，单独列在 `src/api/token-routes.ts`，不向 Agent 暴露。使用审核过的 OpenAPI 1.4.56 JSON 文件在本地生成类型，运行以下命令后检查差异并执行上面的类型检查、构建和回归测试。
+
+```sh
+node tools/toolchain/run.mjs --dir "$PLUGIN" exec node scripts/generate-api-types.mjs /path/to/openapi.json
+node tools/toolchain/run.mjs --dir "$PLUGIN" exec biome format --write src/api/wire.ts
+```
+
+生成器会对照平台规范校验路由表中声明的查询参数，生成必填查询字段、请求体和响应类型。路径和可选查询参数从路由表推导。调用方仍需校验运行时数据、核对具体任务身份并过滤敏感字段。训练配方 ID 允许使用项目目录实际发布的扩展值，提交前按项目重新校验。

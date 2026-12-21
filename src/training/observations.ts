@@ -1,3 +1,4 @@
+import { apiClient } from '../api/client.js'
 import { replyMetrics } from '../reply-charts.js'
 import { redact } from '../queries/failures.js'
 import { safeObject } from './contracts.js'
@@ -11,7 +12,9 @@ export async function workloadObservation(
   id: string,
   signal: AbortSignal,
 ) {
-  const raw = object(await api(`/v1/projects/${project}/workload-observations/${kind}/${id}`, { signal }))
+  const raw = object(
+    await apiClient(api).monitoring.workload({ projectId: project, kind, workloadId: id }, signal),
+  )
   if (
     (raw.projectId !== undefined && raw.projectId !== project) ||
     raw.workloadId !== id ||

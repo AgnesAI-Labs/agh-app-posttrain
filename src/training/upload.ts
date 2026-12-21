@@ -53,7 +53,7 @@ export async function executeUpload(
       throw new Error('UPLOAD_OUTCOME_REQUIRES_MANUAL_RECONCILIATION')
     if (source.size !== record.spec.size || (await hashSource(source, signal)) !== record.spec.sha256)
       throw new Error('UPLOAD_SOURCE_CHANGED')
-    const membership = object(await engine.api('/v1/projects', { signal }))
+    const membership = object(await engine.client.projects.list({}, signal))
     if (
       !Array.isArray(membership.items) ||
       !membership.items
@@ -65,7 +65,7 @@ export async function executeUpload(
         )
     )
       throw new Error('PROJECT_EDIT_PERMISSION_REQUIRED')
-    const base = `/v1/projects/${record.spec.projectId}`
+    const projectId = record.spec.projectId
     let dispatching = false
     try {
       record.strategy = strategy
@@ -84,7 +84,7 @@ export async function executeUpload(
         form.append('file', new Blob([Buffer.from(bytes)]), record.spec.name)
         form.append('format', record.spec.format ?? 'alpaca-sft-v1')
         dispatching = true
-        record.dataset = dataset(await engine.api(`${base}/datasets`, { method: 'POST', form, signal }))
+        record.dataset = dataset(await engine.client.publishDataset({ projectId }, { form, signal }))
         record.transferredBytes = source.size
         record.phase = record.dataset.state === 'ready' ? 'ready' : 'verifying'
         engine.save(record)
@@ -95,28 +95,30 @@ export async function executeUpload(
         engine.save(record)
         dispatching = true
         const created = object(
-          await engine.api(`${base}/dataset-uploads`, {
-            method: 'POST',
-            key: record.id,
-            body: {
-              name: record.spec.name,
-              size: source.size,
-              sha256: record.spec.sha256,
-              format: record.spec.format ?? 'alpaca-sft-v1',
-              ...(record.spec.purpose && !record.spec.requestEncoding
-                ? { purpose: record.spec.purpose }
-                : {}),
+          await engine.client.startUpload(
+            { projectId },
+            {
+              key: record.id,
+              body: {
+                name: record.spec.name,
+                size: source.size,
+                sha256: record.spec.sha256,
+                format: record.spec.format ?? 'alpaca-sft-v1',
+                ...(record.spec.purpose && !record.spec.requestEncoding
+                  ? { purpose: record.spec.purpose }
+                  : {}),
+              },
+              signal,
             },
-            signal,
-          }),
+          ),
         )
         record.remoteId = uuid(created.upload_id)
         record.phase = 'uploading'
         engine.save(record)
       }
       dispatching = false
-      const uploadPath = `${base}/dataset-uploads/${record.remoteId}`
-      const status = object(await engine.api(uploadPath, { signal }))
+      const upload = { projectId, uploadId: record.remoteId }
+      const status = object(await engine.client.datasets.upload(upload, signal))
       checkSession(record, status)
       if (status.state === 'ready') {
         record.dataset = dataset(status.dataset)
@@ -154,9 +156,7 @@ export async function executeUpload(
         if (bytes.length !== size) throw new Error('UPLOAD_SOURCE_CHANGED')
         hash.update(bytes)
         // Short-lived signed URLs stay inside the approved backend invocation, never tool output/store.
-        const part = object(
-          await engine.api(`${uploadPath}/parts`, { method: 'POST', body: { parts: [number] }, signal }),
-        )
+        const part = object(await engine.client.signParts(upload, { body: { parts: [number] }, signal }))
         if (
           uuid(part.upload_id) !== record.remoteId ||
           !Array.isArray(part.uploaded_parts) ||
@@ -180,7 +180,7 @@ export async function executeUpload(
       }
       if (hash.digest('hex') !== record.spec.sha256) throw new Error('UPLOAD_SOURCE_CHANGED')
       dispatching = true
-      const finished = object(await engine.api(`${uploadPath}/finish`, { method: 'POST', signal }))
+      const finished = object(await engine.client.finishUpload(upload, { signal }))
       checkSession(record, finished)
       if (
         !['ready', 'verifying', 'invalid', 'verify_unavailable', 'expired'].includes(String(finished.state))
@@ -227,7 +227,10 @@ function checkSession(record: UploadRecord, value: Record<string, unknown>) {
 export async function observeUpload(engine: TrainingEngine, record: UploadRecord, signal: AbortSignal) {
   if (!record.remoteId) return record
   const status = object(
-    await engine.api(`/v1/projects/${record.spec.projectId}/dataset-uploads/${record.remoteId}`, { signal }),
+    await engine.client.datasets.upload(
+      { projectId: record.spec.projectId, uploadId: record.remoteId },
+      signal,
+    ),
   )
   checkSession(record, status)
   if (

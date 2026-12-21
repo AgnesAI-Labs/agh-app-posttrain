@@ -143,7 +143,7 @@ assert.deepEqual(services[1].inputSchema.required, ['assistanceId', 'loginEpoch'
 assert.deepEqual(
   grants,
   {
-    hooks: ['context'],
+    hooks: ['context', 'turn_end'],
     ui: true,
     store: true,
     wake: true,

@@ -441,10 +441,20 @@ test('same-question comparison aligns caseId, keeps real zero, rejects incomplet
     assert.equal((await compareEvaluations(comparisonFixture(options), P, B, C, signal())).comparable, false)
   await assert.rejects(compareEvaluations(comparisonFixture(), P, B, B, signal()), /DISTINCT/)
   const cloud = [
-    { remoteId: B, request: { body: { runnerSpec: { a: 1 }, snapshotDigest: S } } },
-    { remoteId: C, request: { body: { runnerSpec: { a: 1 }, snapshotDigest: S, caseLimit: 2 } } },
+    {
+      input: { operation: 'evaluation', projectId: P },
+      remoteId: B,
+      request: { body: { runnerSpec: { a: 1 }, snapshotDigest: S } },
+    },
+    {
+      input: { operation: 'evaluation', projectId: P },
+      remoteId: C,
+      request: { body: { runnerSpec: { a: 1 }, snapshotDigest: S, caseLimit: 2 } },
+    },
   ]
   assert.equal((await compareEvaluations(comparisonFixture(), P, B, C, signal(), cloud)).comparable, false)
+  const foreign = cloud.map((r) => ({ ...r, input: { ...r.input, projectId: randomUUID() } }))
+  assert.equal((await compareEvaluations(comparisonFixture(), P, B, C, signal(), foreign)).comparable, true)
 })
 test('experiment index pages are bounded, scoped and independent of the size of notes', async () => {
   const owned = store(),
@@ -517,6 +527,7 @@ test('experiment services refuse cross-owner workspaces and stale decisions befo
   })
   const cloud = [
     {
+      input: { operation: 'evaluation', projectId: P },
       remoteId: B,
       modelVersionId: M,
       request: {
@@ -529,6 +540,7 @@ test('experiment services refuse cross-owner workspaces and stale decisions befo
       },
     },
     {
+      input: { operation: 'evaluation', projectId: P },
       remoteId: C,
       modelVersionId: D,
       request: {

@@ -1,3 +1,5 @@
+import { projectQuery } from '../api/query.js'
+import { readClient } from '../api/client.js'
 import { Type } from '@sinclair/typebox'
 import { Value } from '@sinclair/typebox/value'
 import { Id } from '../cloud/contracts.js'
@@ -36,38 +38,35 @@ export function diagnosticQueries() {
 const pick = (data: Record<string, unknown>, keys: string[]) =>
   Object.fromEntries(keys.filter((k) => data[k] !== undefined).map((k) => [k, publicEvidence(data[k])]))
 export async function diagnosticQuery(name: string, input: unknown, get: GetJson, signal?: AbortSignal) {
-  const tool = diagnosticQueries().find((t) => t.name === name)
-  if (!tool || !Value.Check(tool.inputSchema, input)) throw Error('INVALID_ARGUMENTS')
-  const a = input as Record<string, unknown> & {
-      projectId: string
-      importId: string
-      offset: number
-      limit: number
-    },
-    base = `/v1/projects/${a.projectId}`,
-    params = new URLSearchParams()
+  const dispatch = projectQuery(fields, name, input, signal)
+  const a = object(input) as {
+    projectId: string
+    importId?: string
+    jobId?: string
+    traceId?: string
+    limit?: number
+    offset?: number
+    benchmarkVersionId?: string
+    targetId?: string
+  }
   if (name === 'read_workload_trace' && [a.jobId, a.traceId].filter(Boolean).length !== 1)
     throw Error('ONE_TRACE_SELECTOR_REQUIRED')
-  for (const key of ['jobId', 'traceId', 'offset', 'limit', 'targetId', 'caseLimit', 'maxCompletionTokens'])
-    if (a[key] !== undefined) params.set(key, String(a[key]))
-  if (name === 'read_harness_data_job') params.delete('jobId')
-  const paths: Record<string, string> = {
-    read_workload_trace: `${base}/workload-traces`,
-    read_benchmark_import: `${base}/benchmark/imports/${a.importId}`,
-    read_harness_data_job: `/projects/${a.projectId}/data/v1/jobs/${a.jobId}`,
-    check_benchmark_context: `${base}/benchmark/benchmarks/${a.benchmarkVersionId}/context-check`,
-  }
-  const d = object(await get(paths[name] + (params.size ? '?' + params : ''), signal)) as Record<
-    string,
-    unknown
-  > & {
+  const client = readClient(get)
+  const d = object(
+    await dispatch({
+      read_workload_trace: client.monitoring.trace,
+      read_benchmark_import: client.benchmarks.importStatus,
+      read_harness_data_job: client.datasets.job,
+      check_benchmark_context: client.benchmarks.context,
+    }),
+  ) as Record<string, unknown> & {
     anchor?: Record<string, unknown>
     status: string
     nextOffset: number | null
     error?: Record<string, unknown>
   }
   if (d.projectId && d.projectId !== a.projectId) throw Error('UPSTREAM_PROJECT_MISMATCH')
-  if (name === 'read_benchmark_import') return benchmarkImport(d, a.importId, a.projectId)
+  if (name === 'read_benchmark_import') return benchmarkImport(d, String(a.importId), a.projectId)
   if (name === 'read_harness_data_job') {
     if (d.job_id !== a.jobId) throw Error('UPSTREAM_JOB_MISMATCH')
     return {

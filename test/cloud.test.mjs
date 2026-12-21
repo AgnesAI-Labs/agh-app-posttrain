@@ -598,6 +598,7 @@ test('evaluation freezes backend template and exact deployed model; stop acknowl
     'unknown',
     'A ready service does not resolve an unknown delete as successful',
   )
+  assert.ok(f.engine.get('A', stop.id).observedAt, 'An ambiguous stop still checks the original deployment')
   failDelete = false
   const accepted = await f.engine.execute('A', stop.id, stop.digest, signal(), true)
   assert.equal(accepted.phase, 'deleting')
