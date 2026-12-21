@@ -8587,7 +8587,7 @@ function TrainingModelPicker({
         if (source.id === "project" && status !== "loading") onOptions?.(source.query, false, true);
       },
       onRefresh: () => {
-        onOptions?.("read_training_inputs", false, inputs === "ready");
+        onOptions?.("read_training_inputs");
         onOptions?.(source.query);
       },
       onMore: () => onOptions?.(source.query, true)
@@ -9754,12 +9754,7 @@ function OperationForm({
             className: "pt-task-link",
             disabled: w.busy || status2 === "loading",
             onClick: () => {
-              if (name === "datasetId")
-                onOptions?.(
-                  "read_training_inputs",
-                  false,
-                  state.evaluationOptions?.read_training_inputs === "ready"
-                );
+              if (name === "datasetId") onOptions?.("read_training_inputs");
               onOptions?.(query);
             }
           },

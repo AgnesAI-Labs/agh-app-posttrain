@@ -125,7 +125,7 @@ assert.equal(cardClient.intelligentComponents[0].accessibility.keyboard, true)
 assert.equal(packedManifest.agnes.application, undefined)
 assert.deepEqual(packedManifest.agnes.sharedTools, manifest.agnes.sharedTools)
 assert.ok(packedManifest.agnes.sharedTools.includes('posttrain_artifact_download'))
-assert.equal(packedManifest.agnes.plugins[0].apiRange, '^5.30.0')
+for (const row of packedManifest.agnes.plugins) assert.equal(row.apiRange, '^5.31.0')
 assert.deepEqual(
   packedManifest.agnes.plugins.map((row) => row.id),
   ['ext:agh-posttrain/main', 'ext:agh-posttrain/task-card'],

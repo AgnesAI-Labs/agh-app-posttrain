@@ -58,13 +58,12 @@ node tools/toolchain/run.mjs --dir "$PLUGIN" run test:browser --monitor-only --l
 
 | Extension API | AGH 提交 | 检查目的 |
 | --- | --- | --- |
-| 5.30.0 | `9bd7af0ed6a7d4a70ec7adafe9554a89f2532bd8` | 声明的最低版本 |
-| 5.31.0 | `c8df1320add19a13773bc4d712a27604340d00d2` | 原生导航卡版本 |
+| 5.31.0 | `c8df1320add19a13773bc4d712a27604340d00d2` | 最低版本，支持任务交接、共享工具和原生导航卡 |
 | 5.32.0 | `a979fa5f5cedcd36704e79ec55a8ea857031d62e` | 当前编译版本，支持自定义卡片 |
 
 ```sh
-ARCHIVE="/path/to/posttrain-0.23.20.tgz"
-node tools/toolchain/run.mjs --dir "$PLUGIN" run check:compatibility "$ARCHIVE" "/path/to/sdk-530" "/path/to/sdk-531" "$SDK"
+ARCHIVE="/path/to/posttrain-0.23.21.tgz"
+node tools/toolchain/run.mjs --dir "$PLUGIN" run check:compatibility "$ARCHIVE" "/path/to/sdk-531" "$SDK"
 ```
 
 单版本也可以执行 `run check:activation "$ARCHIVE" --ui-acceptance`。检查覆盖隔离安装、正式加载器激活、技能正文读取、按需发现及调用工具、登录与切换账号、审批拒绝与放行。模型与远端查询用合成数据，不提交真实云任务。该流程不测真实模型命中率或各版浏览器视觉效果。自定义卡片按工具侧 API 版本、后台通道能力分别判断，旧会话可回退到原生卡或文字。
@@ -82,7 +81,7 @@ node tools/toolchain/run.mjs --dir "$PLUGIN" run check:compatibility "$ARCHIVE" 
 
 ```sh
 node tools/toolchain/run.mjs --dir "$PLUGIN" run verify:release "$SDK"
-node tools/toolchain/run.mjs --dir "$PLUGIN" run verify:release "$SDK" "$SDK530" "$SDK531"
+node tools/toolchain/run.mjs --dir "$PLUGIN" run verify:release "$SDK" "$SDK531"
 ```
 
 第一条只验证构建用的 SDK。第二条适用于另外准备了两个可信兼容版本的环境。每次验收只选一条，记录中只认实际运行过的 API 版本。默认拒绝包含未提交发布输入的工作树。本地开发可在 SDK 参数前加 `--candidate`，连同未忽略的新增源码验证，输出到 artifacts/candidates。依赖缓存完整时可加 `--offline`。

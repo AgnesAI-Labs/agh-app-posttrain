@@ -1,6 +1,6 @@
 # 新增插件界面模式：原生任务交接
 
-插件要求 Extension API `^5.30.0`。在默认应用中通过 `supportsAdditiveUi` 和 `homeEntries` 添加后训练工作台，保留 `profile.handoffs` 与同包 `task-assistant` 的绑定，省略 `agnes.application`。安装或更新时重新审阅权限及界面。
+插件要求 Extension API `^5.31.0`。在默认应用中通过 `supportsAdditiveUi` 和 `homeEntries` 添加后训练工作台，保留 `profile.handoffs` 与同包 `task-assistant` 的绑定，省略 `agnes.application`。安装或更新时重新审阅权限及界面。
 
 包级 `agnes.sharedTools` 显式列出普通会话和协助会话共用的工具。新增工具后应检查公开范围、技能依赖和原生权限，更新清单与测试。工作台授权不代替工具或云操作授权。已创建的会话保持原有工具范围。
 

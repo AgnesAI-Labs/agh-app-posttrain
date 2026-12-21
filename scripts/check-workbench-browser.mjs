@@ -3862,8 +3862,9 @@ try {
           path: join(output, `${theme}-${width}-select-training.png`),
           fullPage: true,
         })
-        await page.evaluate(() => {
+        const refreshStart = await page.evaluate(() => {
           window.blockQueries = { list_datasets: true }
+          return window.readStarts.length
         })
         await page
           .locator('.pt-studio-field')
@@ -3872,6 +3873,13 @@ try {
           .getByRole('button', { name: '刷新选项', exact: true })
           .click()
         await data.and(page.locator(':disabled')).waitFor()
+        assert.ok(
+          await page.evaluate(
+            (start) => window.readStarts.slice(start).some((r) => r.name === 'read_training_inputs'),
+            refreshStart,
+          ),
+          'Manual dataset refresh must recheck training eligibility',
+        )
         assert.equal(await data.evaluate((el) => getComputedStyle(el).cursor), 'not-allowed')
         assert.equal(await data.evaluate((el) => getComputedStyle(el).opacity), '1')
         const indicator = data.locator('..').locator('.pt-action-spinner')
@@ -4176,13 +4184,23 @@ try {
           .and(page.locator('[aria-disabled=false]'))
           .waitFor()
         await tabs.getByRole('tab', { name: '项目模型', exact: true }).click()
-        await page.evaluate(() => (window.failQueries = {}))
+        const refreshStart = await page.evaluate(() => {
+          window.failQueries = {}
+          return window.readStarts.length
+        })
         await page
           .locator('.pt-training-model-picker')
           .getByRole('button', { name: '刷新选项', exact: true })
           .click()
         const projectOption = list.getByRole('option', { name: /66666666-6666-4666-8666-666666666666/ })
         await projectOption.and(page.locator('[aria-disabled=false]')).waitFor()
+        assert.ok(
+          await page.evaluate(
+            (start) => window.readStarts.slice(start).some((r) => r.name === 'read_training_inputs'),
+            refreshStart,
+          ),
+          'Manual model refresh must recheck training eligibility',
+        )
         assert.equal(
           await list.getByRole('option', { name: /22222222-9999-4999-8999-999999999999/ }).count(),
           0,
