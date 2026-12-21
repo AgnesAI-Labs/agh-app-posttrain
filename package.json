@@ -1,6 +1,6 @@
 {
   "name": "@agh/posttrain-plugin",
-  "version": "0.23.32",
+  "version": "0.23.33",
   "private": true,
   "type": "module",
   "license": "Apache-2.0",
@@ -14,10 +14,32 @@
   },
   "files": [
     "dist/index.js",
-    "client",
+    "client/agnes.client.json",
+    "client/index.js",
+    "client/task-card/agnes.client.json",
+    "client/task-card/renderer.mjs",
     "skills",
     "README.md",
-    "docs",
+    "CHANGELOG.md",
+    "docs/README.en.md",
+    "docs/plugin.md",
+    "docs/plugin.en.md",
+    "docs/guide/agent-assistance.en.md",
+    "docs/guide/agent-assistance.md",
+    "docs/guide/datasets.en.md",
+    "docs/guide/datasets.md",
+    "docs/guide/deployment.en.md",
+    "docs/guide/deployment.md",
+    "docs/guide/evaluation.en.md",
+    "docs/guide/evaluation.md",
+    "docs/guide/experiments.en.md",
+    "docs/guide/experiments.md",
+    "docs/guide/login.en.md",
+    "docs/guide/login.md",
+    "docs/guide/resources.en.md",
+    "docs/guide/resources.md",
+    "docs/guide/training.en.md",
+    "docs/guide/training.md",
     "LICENSE",
     "NOTICE",
     "THIRD-PARTY-NOTICES.md"
@@ -32,6 +54,7 @@
     "format": "biome format --write src scripts test client/task-card/renderer.mjs",
     "format:check": "biome format src scripts test client/task-card/renderer.mjs",
     "sdk:check": "node scripts/sdk.mjs",
+    "check:docs": "node scripts/check-docs.mjs",
     "check:package": "node --import tsx scripts/check-package.mjs",
     "verify:release": "node scripts/verify-release.mjs",
     "check:compatibility": "node scripts/check-compatibility.mjs",
@@ -195,18 +218,6 @@
               "description": "用自己的数据微调模型，部署推理服务并对比评测结果。你也可以让 Agent 跟踪任务进度、分析日志。"
             }
           }
-        },
-        "configSchema": {
-          "type": "object",
-          "properties": {
-            "credentialDirectory": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 4096,
-              "description": "Deprecated compatibility field; ignored. Use the workbench Token login."
-            }
-          },
-          "additionalProperties": false
         }
       },
       {
@@ -331,7 +342,7 @@
     ]
   },
   "agnesDocs": {
-    "en": "docs/plugin.md",
+    "en": "docs/plugin.en.md",
     "zh-CN": "docs/plugin.md"
   }
 }

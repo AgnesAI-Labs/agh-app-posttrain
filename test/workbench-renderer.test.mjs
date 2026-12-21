@@ -2168,6 +2168,20 @@ test('task center uses only measured progress and scoped asset identities', asyn
   assert.equal(scoreValue('exact_match', 8 / 12), '66.67%')
   assert.equal(scoreValue('accuracy', 0), '0%')
   assert.equal(scoreValue('loss', 0.25), 0.25)
+  const historical = taskRows(
+    {
+      refs: {
+        cloud: [
+          { operation: 'planned-training', projectId: 'p', runId: 'old', retired: true, phase: 'running' },
+        ],
+      },
+    },
+    'p',
+    'models',
+    [],
+  )[0]
+  assert.equal(historical.phase, 'history')
+  assert.equal(historical.savedPhase, 'running')
   const evaluation = taskRows(
     {
       refs: {

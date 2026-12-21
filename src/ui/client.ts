@@ -98,8 +98,6 @@ function ProgressContent({ ctx }: { ctx: ClientContext }) {
   const language = useSyncExternalStore(ctx.locale.subscribe, ctx.locale.getSnapshot)
   const locale = language === 'zh-CN' ? 'zh-CN' : 'en',
     zh = locale === 'zh-CN'
-  const selectedTask = useRef<string>(),
-    followerRef = useRef<ReturnType<typeof followWorkbench>>()
   const [result, setResult] = useState<{
     readiness: typeof readiness
     binding: typeof binding
@@ -112,7 +110,6 @@ function ProgressContent({ ctx }: { ctx: ClientContext }) {
         session: ctx.session,
         availability: ctx.availability,
         profile: ctx.profile,
-        selectedTaskId: () => selectedTask.current,
       },
       (value) =>
         setResult((previous) => {
@@ -128,11 +125,7 @@ function ProgressContent({ ctx }: { ctx: ClientContext }) {
           return { readiness, binding, value, failed: false }
         }),
     )
-    followerRef.current = follower
-    return () => {
-      follower.stop()
-      followerRef.current = undefined
-    }
+    return () => follower.stop()
   }, [ctx, readiness, binding])
   if (binding?.availability !== 'active') return null
   const current = result?.readiness === readiness && result.binding === binding ? result : undefined

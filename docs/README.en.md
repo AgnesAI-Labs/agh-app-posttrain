@@ -4,7 +4,7 @@
 
 Fine-tune a model on your own data, deploy it for inference, and compare it with the original model on the same benchmark. This plugin brings all three steps into [Agnes Harness](https://github.com/AgnesAI-Labs/agnes-harness) (AGH). Inspect individual predictions in the workbench or ask an agent to follow a long-running job from chat.
 
-[Quick start](#quick-start) · [Example](#routing-support-tickets) · [Contributing](#contributing) · [Changelog](CHANGELOG.md)
+[Quick start](#quick-start) · [User guide](plugin.en.md) · [Example](#routing-support-tickets) · [Contributing](#contributing) · [Changelog](../CHANGELOG.md)
 
 ## Where to start
 
@@ -70,13 +70,13 @@ When you’re done, stop any services you no longer need in **Model assets**. Ch
 
 ## Follow a job in chat
 
-Select **Agent assistance** when submitting a job, or start a new conversation with the project and job IDs. Try asking:
+Select **Agent assistance** when submitting a job, or start a new conversation with the project and job IDs. Try these requests.
 
 > Is training loss still falling? Check once and show me the latest samples.
 >
 > Track this deployment and let me know when it’s ready or if it fails.
 
-Open a task card to return to the job details. Stopping notifications leaves the cloud job running. See the [agent guide](agent-assistance.md) for more examples.
+Open a task card to return to the job details. Stopping notifications leaves the cloud job running. See the [agent guide](guide/agent-assistance.en.md) for more examples.
 
 ## Data and permissions
 
@@ -84,13 +84,13 @@ Open a task card to return to the job details. Stopping notifications leaves the
 - Conversations and the workbench share the active account within an AGH profile. The plugin separates jobs and experiments by platform identity. Chat history and local files remain visible after an account switch. On shared machines, use separate profiles and working directories.
 - Project permissions and AGH approval policies govern uploads, job submissions, and service shutdowns. Only upload data you’re authorized to use.
 
-[Workbench guide](workbench.md) · [Account isolation](login.md) · [Training and retries](training-submission.md)
+[Workbench guide](plugin.en.md) · [Account isolation](guide/login.en.md) · [Training and retries](guide/training.en.md)
 
 ## Contributing
 
-Unit tests and isolated integration tests use synthetic data and run without a platform token. For changes to skill selection or tool use, see [Developing skills and tools](skill-maintenance.md). The detailed guides are in Simplified Chinese.
+Unit tests and isolated integration tests use synthetic data and run without a platform token. For changes to skill selection or tool use, see [Developing skills and tools](https://github.com/AgnesAI-Labs/agh-app-posttrain/blob/main/docs/development/skill-maintenance.md). The [architecture](https://github.com/AgnesAI-Labs/agh-app-posttrain/blob/main/docs/development/architecture.md) and [testing notes](https://github.com/AgnesAI-Labs/agh-app-posttrain/blob/main/docs/development/testing.md) are in Simplified Chinese.
 
-Follow the [build guide](source-build.md) to prepare the AGH source tree, preview SDK, and dependencies. Then run these commands from the plugin repository root.
+Follow the [build guide](https://github.com/AgnesAI-Labs/agh-app-posttrain/blob/main/docs/development/source-build.md) to prepare the AGH source tree, preview SDK, and dependencies. Then run these commands from the plugin repository root.
 
 ```sh
 PLUGIN="$PWD"

@@ -400,6 +400,7 @@ export function TaskDetail({
           'p',
           { role: 'status', className: 'pt-task-notice' },
           t('旧能力已停用，仅展示保存的历史记录；不再执行或轮询旧接口。'),
+          row.savedPhase ? t('保存时状态：{phase}', { phase: t(statusLabel(row.savedPhase)) }) : null,
         )
       : null,
     failed

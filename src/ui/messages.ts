@@ -1,5 +1,10 @@
 /** Plugin-owned presentation catalog. Business values are passed separately as variables. */
 export const messages: Record<string, string> = {
+  只读历史: 'Read-only history',
+  签发项目凭据: 'Issue project credential',
+  撤销项目凭据: 'Revoke project credential',
+  申请产物下载链接: 'Request artifact download link',
+  '保存时状态：{phase}': 'Last recorded state: {phase}',
   列表视图: 'List view',
   实时监控: 'Live monitor',
   查看监控: 'Monitor',

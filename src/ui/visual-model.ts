@@ -263,29 +263,9 @@ export const workflows: Record<
     cta: '准备资源申请',
   },
 }
-export const areaOf = (tool: string, args: Row, kind?: string): Area =>
-  tool.startsWith('posttrain_eval_') || tool.startsWith('posttrain_upload_') || kind === 'upload'
-    ? 'data'
-    : tool === 'posttrain_cloud_prepare'
-      ? ['freeze-benchmark', 'benchmark-archive-retry', 'benchmark-default'].includes(
-          args.request?.operation ?? '',
-        )
-        ? 'data'
-        : args.request?.operation === 'evaluation'
-          ? 'evaluation'
-          : 'models'
-      : tool.startsWith('posttrain_cloud_')
-        ? 'models'
-        : 'training'
-export function workflowOf(tool: string, args: Row): string | undefined {
-  return Object.keys(workflows).find(
-    (key) =>
-      workflows[key].tool === tool &&
-      (!workflows[key].operation || workflows[key].operation === args.request?.operation),
-  )
-}
 export const statusLabel = (phase = '') =>
   ({
+    history: '只读历史',
     invalid: '校验失败',
     downloading: '下载中',
     validating: '校验中',

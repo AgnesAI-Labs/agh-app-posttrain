@@ -604,17 +604,19 @@ export function useTaskObservation({
       row.operation === 'deployment' && !detail.progress ? { ...detail, progress: row.progress } : detail,
     ),
     phase =
-      row.phase === 'invalid'
-        ? 'invalid'
-        : row.operation === 'deployment' || row.operation === 'evaluation'
-          ? (workloadPhase(
-              row.operation,
-              observation.evaluationState,
-              aggregate.state,
-              detail.phase,
-              row.phase,
-            ) ?? '')
-          : (aggregate.state ?? detail.phase ?? ''),
+      row.retired || detail.retired
+        ? 'history'
+        : row.phase === 'invalid'
+          ? 'invalid'
+          : row.operation === 'deployment' || row.operation === 'evaluation'
+            ? (workloadPhase(
+                row.operation,
+                observation.evaluationState,
+                aggregate.state,
+                detail.phase,
+                row.phase,
+              ) ?? '')
+            : (aggregate.state ?? detail.phase ?? ''),
     lastAt =
       row.kind === 'dataset' || row.kind === 'model' || row.kind === 'benchmark'
         ? (row.createdAt ?? row.updatedAt)
@@ -629,6 +631,7 @@ export function useTaskObservation({
     reason = typeof rawReason === 'string' ? { message: rawReason } : rawReason,
     trainer = observation.trainer_summary ?? {}
   const terminal =
+      phase === 'history' ||
       aggregate.terminal === true ||
       [
         'succeeded',

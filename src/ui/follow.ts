@@ -8,7 +8,6 @@ export type Snapshot = {
 }
 type Readiness = { status: string; sessionId?: string; epoch?: number }
 export type ReadSource = {
-  selectedTaskId?(): string | undefined
   session: { readiness: { getSnapshot(): Readiness } }
   availability: { getSnapshot(): { availability: string } | undefined }
   profile: {
@@ -44,7 +43,6 @@ export function followWorkbench(source: ReadSource, notify: (value: Snapshot | n
         'posttrain.workbench.read',
         {
           sessionId: readiness.sessionId,
-          ...(source.selectedTaskId?.() ? { taskId: source.selectedTaskId() } : {}),
         },
         { sessionReads: [required(readiness.sessionId, 'READINESS_SESSIONID_REQUIRED')] },
       )

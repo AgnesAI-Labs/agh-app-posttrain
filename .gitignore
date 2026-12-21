@@ -9,3 +9,5 @@ artifacts/
 !.env.example
 .DS_Store
 .sdk/
+/TODO.md
+/design-qa.md

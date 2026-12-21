@@ -9,7 +9,7 @@ import { keyFor, read, type StateContext } from './planning/state.js'
 import { surfaceFor } from './planning/workbench.js'
 import type { RunRecord } from './training/contracts.js'
 import { executionSurface } from './training/workbench.js'
-import type { CloudRecord } from './cloud/contracts.js'
+import { isRetiredCloudOperation, labels, type CloudRecord } from './cloud/contracts.js'
 import { cloudSurface } from './cloud/workbench.js'
 
 export type WorkbenchFacts = {
@@ -27,6 +27,7 @@ type Entry = {
   createdAt: string
   updatedAt: string
   phase: string
+  operation?: string
   view: UiSurface
 }
 type Step = {
@@ -111,6 +112,21 @@ function description(entry: Entry) {
   return [metrics, steps].filter(Boolean).join('\n')
 }
 
+// Older saved cloud views have only a title. Never infer retirement for training or plan records.
+const historicalTitles = new Set(
+  Object.entries(labels)
+    .filter(([op]) => isRetiredCloudOperation(op))
+    .map(([, title]) => title),
+)
+function historical(entry: Entry) {
+  return (
+    entry.id.startsWith('cloud-') &&
+    (entry.operation === undefined
+      ? historicalTitles.has(entry.view.title)
+      : isRetiredCloudOperation(entry.operation))
+  )
+}
+
 /** Pure presentation. Each actual training is a distinct group; only retries of the same cloud intent share a row. */
 export function combinedSurface(all: Entry[], id: string, revision: number): UiSurface {
   const grouped = new Map<string, Entry[]>()
@@ -131,26 +147,35 @@ export function combinedSurface(all: Entry[], id: string, revision: number): UiS
       required(ordered.at(-1), 'EMPTY_SEQUENCE')
     return { key, attempts: ordered, selected, createdAt: ordered[0].createdAt }
   })
-  const trainings = groups.filter(
-    (group) =>
-      (group.selected.id.startsWith('execution-') && group.selected.view.title === '模型训练') ||
-      (group.selected.view.title === '模型训练' && group.selected.id.startsWith('cloud-')),
+  const current = groups.filter((group) => !historical(group.selected))
+  const trainings = current.filter(
+    (group) => group.selected.id.startsWith('execution-') && group.selected.view.title === '模型训练',
   )
   const title = (entry: Entry) =>
     trainings.length > 1 && trainings.some((group) => group.selected.id === entry.id)
       ? `模型训练 · 第 ${trainings.findIndex((group) => group.selected.id === entry.id) + 1} 次`
       : entry.view.title
-  const active = groups.filter(
+  const active = current.filter(
     (group) => running.has(group.selected.phase) || group.selected.phase === 'unknown',
   )
-  const focus = (active.length ? active.slice(-2) : groups.slice(-1)).map((group) => group.selected)
+  const focus = (active.length ? active.slice(-2) : current.slice(-1)).map((group) => group.selected)
   const latest = focus.at(-1)
   const state =
     typeof latest?.view.data.state === 'string'
       ? latest.view.data.state
-      : (latest?.view.summary ?? '执行记录')
+      : (latest?.view.summary ?? '只读历史')
   const rows: Step[] = groups.map((group) => {
     const entry = group.selected
+    if (historical(entry))
+      return {
+        id: `flow-${hash(group.key)}`,
+        label: title(entry),
+        state: 'pending',
+        status: 'history',
+        description: entry.view.summary || entry.phase,
+        details: description(entry).slice(0, 1800),
+        checkedAt: entry.updatedAt,
+      }
     const attempts = group.attempts
     const executed = attempts.filter((item) => item.phase !== 'prepared').length
     const errors = attempts.filter((item) => failed.has(item.phase)).length
@@ -265,6 +290,7 @@ function projectEntries(context: StateContext, input: WorkbenchFacts = {}) {
   const all = new Map(
     entries(context)
       .filter(visible)
+      .filter((entry) => entry.view?.title)
       .map((entry) => [entry.id, entry]),
   )
   const add = (entry: Entry) => {
@@ -303,7 +329,8 @@ function projectEntries(context: StateContext, input: WorkbenchFacts = {}) {
     })
   }
   for (const record of facts.cloud ?? []) {
-    if (record.scope !== queueKey) continue
+    // An unknown persisted operation has no display contract. Keep the other tasks visible.
+    if (record.scope !== queueKey || !Object.hasOwn(labels, record.input?.operation)) continue
     const group = ['planned-training', 'chat'].includes(record.input.operation)
       ? `cloud-${record.id}`
       : `cloud-${hash(
@@ -325,6 +352,7 @@ function projectEntries(context: StateContext, input: WorkbenchFacts = {}) {
       createdAt: record.createdAt,
       updatedAt: record.updatedAt,
       phase: record.phase,
+      operation: record.input.operation,
       view: cloudSurface(record, 'cloud', 1),
     })
   }

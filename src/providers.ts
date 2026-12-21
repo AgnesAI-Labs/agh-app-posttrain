@@ -1,15 +1,11 @@
 /** Version-owned endpoints. No Base URL environment override or local fallback. */
-export const VERSION = '0.23.32'
+export const VERSION = '0.23.33'
 export const PUBLIC_API = Object.freeze({
   baseUrl: 'https://aicloud.agnes-ai.cn/api/agh-eval',
   contractVersion: '1.4.30',
   mcpCatalogRevision: '1.4.50',
 })
 export type Provider = 'ops' | 'research'
-export const PROVIDERS = Object.freeze({
-  ops: { serverId: 'agh-posttrain-ops' },
-  research: { serverId: 'agh-posttrain-research' },
-})
 export const CAPABILITIES = Object.freeze([
   { id: 'visual-workbench', state: 'independent-console-shared-tasks-native-approval', source: 'agh-plugin' },
   { id: 'task-routing', state: 'independent-workflows-guidance-only', source: 'agh-plugin' },
@@ -17,7 +13,7 @@ export const CAPABILITIES = Object.freeze([
   { id: 'planning-workbench', state: 'implemented-native-panel', source: 'agh-plugin' },
   { id: 'mcp-onboarding', state: 'plugin-managed-streamable-http', source: 'public-1.4.30' },
   { id: 'project-catalog', state: 'read-only-implemented', source: 'public-1.4.30' },
-  { id: 'eval-capacity-lease', state: 'read-only-implemented', source: 'public-1.4.30' },
+  { id: 'eval-capacity-lease', state: 'implemented-native-approval', source: 'public-1.4.30' },
   { id: 'training-submit-observe', state: 'implemented-native-approval', source: 'public-1.4.30' },
   { id: 'local-benchmark-library', state: 'implemented-independent-native-approval', source: 'agh-plugin' },
   {

@@ -265,7 +265,14 @@ test('concurrent preparation creates a single scoped intent and cancellation sta
 test('retired operations disappear from tool input and remain readable without network, replay or background polling', async () => {
   const { Value } = await import('@sinclair/typebox/value')
   const { CloudInput } = await import('../src/cloud/contracts.ts')
-  const retired = ['inspect-model', 'upload-raw', 'prepare-data', 'training-plan', 'planned-training']
+  const retired = [
+    'inspect-model',
+    'upload-raw',
+    'prepare-data',
+    'training-plan',
+    'planned-training',
+    'token-issue',
+  ]
   const f = fixture(() => assert.fail('Retired operations cannot access platform APIs'))
   const tool = cloudTools(async () => f.engine).find((t) => t.name === 'posttrain_cloud_prepare')
   for (const [index, operation] of retired.entries()) {
@@ -299,6 +306,9 @@ test('retired operations disappear from tool input and remain readable without n
     const before = f.engine.get('A', id)
     assert.deepEqual(await f.engine.observe('A', id, signal()), before)
     assert.equal(consoleRecord(before).retired, true)
+    const panel = readWorkbench({ operationScope: 'A', store: f.store }, { cloud: [before] })
+    assert.equal(panel.state, 'ready', operation)
+    assert.equal(panel.view.data.flow[0].status, 'history', operation)
     await assert.rejects(f.engine.execute('A', id, before.digest, signal(), true), /CLOUD_OPERATION_RETIRED/)
     await assert.rejects(f.engine.cancel('A', id, before.digest, signal()), /CLOUD_OPERATION_RETIRED/)
     for (const phase of ['running', 'prepared', 'submitting', 'unknown']) {
@@ -316,6 +326,95 @@ test('retired operations disappear from tool input and remain readable without n
     await assert.rejects(f.engine.observe('B', id, signal()), /NOT_FOUND/)
   }
   assert.equal(f.calls.length, 0, 'Retired operations never reach a public or private platform route')
+})
+
+test('retired records are read-only history alongside live tasks, including old token issuance', () => {
+  const context = { operationScope: 'A', store: store() }
+  const snapshot = (id, operation, phase) => ({
+    id,
+    scope: 'A',
+    revision: 1,
+    digest: 'a'.repeat(64),
+    phase,
+    input: { operation, projectId: project },
+    createdAt: '2026-01-01T00:00:00Z',
+    updatedAt: '2026-01-01T00:00:00Z',
+  })
+  const live = snapshot(job, 'deployment', 'running')
+  const archived = snapshot(model, 'planned-training', 'running')
+  const token = snapshot(dataset, 'token-issue', 'succeeded')
+  const read = (...cloud) => readWorkbench(context, { cloud })
+  assert.equal(read(live, token).state, 'ready')
+  const view = read(live, archived, token).view
+  assert.deepEqual(
+    view.data.flow.filter((s) => s.state === 'active').map((s) => s.label),
+    ['模型部署'],
+  )
+  assert.equal(view.data.flow.filter((s) => s.status === 'history').length, 2)
+  assert.deepEqual(
+    view.components.filter((c) => c.title === '当前任务').map((c) => view.data[c.dataKey]),
+    ['模型部署'],
+  )
+  assert.equal(
+    read(archived).view.components.some((c) => c.title === '当前任务'),
+    false,
+  )
+  assert.equal(archived.phase, 'running')
+
+  // Older persisted views had no operation and could share their title with current training runs.
+  const saved = {
+    version: 1,
+    createdAt: archived.createdAt,
+    updatedAt: archived.updatedAt,
+    phase: archived.phase,
+    view: cloudSurface(archived, 'cloud', 1),
+  }
+  for (const kind of ['cloud', 'execution']) {
+    const id = `${kind}-${archived.id}`
+    context.store.set(`workbench-entry:A:${id}`, { ...saved, id, group: id })
+  }
+  const restored = read(live).view.data.flow
+  assert.deepEqual(
+    restored
+      .filter((s) => s.label === '模型训练')
+      .map((s) => s.status)
+      .sort(),
+    ['history', 'running'],
+  )
+  assert.equal(read(live, snapshot(dataset, 'unrecognized-operation', 'running')).state, 'ready')
+})
+
+test('retired cloud tools return the saved phase without waiting for a live update', async () => {
+  const f = fixture(() => assert.fail('No network for historical tasks'))
+  const tools = cloudTools(
+    async () => f.engine,
+    async () => true,
+    false,
+    'conversation',
+  )
+  const context = { operationScope: 'A', origin: 'visual', signal: AbortSignal.timeout(500), timeoutMs: 6000 }
+  const record = {
+    id: job,
+    scope: 'A',
+    revision: 1,
+    digest: 'a'.repeat(64),
+    phase: 'running',
+    input: { operation: 'planned-training', projectId: project },
+    createdAt: '2026-01-01T00:00:00Z',
+    updatedAt: '2026-01-01T00:00:00Z',
+  }
+  f.engine.save(record)
+  const before = f.engine.get('A', job)
+  const status = await tools
+    .find((t) => t.name === 'posttrain_cloud_status')
+    .execute({ runId: job, watchSeconds: 3 }, context)
+  assert.equal(status.structured.readOnly, true)
+  assert.equal(status.structured.phase, 'running')
+  const list = await tools.find((t) => t.name === 'posttrain_cloud_list').execute({}, context)
+  assert.equal(list.structured.records[0].readOnly, true)
+  assert.equal(list.structured.records[0].phase, 'running')
+  assert.deepEqual(f.engine.get('A', job), before)
+  assert.equal(f.calls.length, 0)
 })
 
 test('evaluation freezes backend template and exact deployed model; stop acknowledgement is not resource release', async () => {
