@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises'
 import { verifySdk } from './sdk.mjs'
 import { build } from 'esbuild'
 import { compileSkills } from './skill-bundle.mjs'
@@ -19,6 +20,12 @@ const clientTypes = spawnSync(process.execPath, [tsc, '-p', 'tsconfig.client.jso
   stdio: 'inherit',
 })
 if (clientTypes.status !== 0) process.exit(clientTypes.status ?? 1)
+const manifest = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8'))
+if (
+  manifest.exports['.'] !== './dist/index.js' ||
+  manifest.version !== (await import('../dist/providers.js')).VERSION
+)
+  throw Error('Check the plugin entry and version in package.json and src/providers.ts')
 const { skills, watchGuides, replySections } = await compileSkills()
 const backend = await build({
   absWorkingDir: root,

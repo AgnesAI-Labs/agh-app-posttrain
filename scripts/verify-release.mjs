@@ -9,7 +9,11 @@ import { parseArgs } from 'node:util'
 
 const root = fileURLToPath(new URL('../', import.meta.url))
 const { values, positionals } = parseArgs({
-  options: { candidate: { type: 'boolean' }, offline: { type: 'boolean' } },
+  options: {
+    candidate: { type: 'boolean' },
+    offline: { type: 'boolean' },
+    'runtime-only': { type: 'boolean' },
+  },
   allowPositionals: true,
 })
 if (!positionals.length)
@@ -18,7 +22,9 @@ const targets = await Promise.all(positionals.map((path) => realpath(path)))
 const [sdk] = targets
 const git = (...args) => execFileSync('git', args, { cwd: root, encoding: 'utf8' })
 const revision = git('rev-parse', 'HEAD').trim()
+const runtime = ['dist/index.js', 'client/index.js', 'client/agnes.client.json', 'THIRD-PARTY-NOTICES.md']
 const inputs = [
+  'dist/index.js',
   '.node-version',
   'package.json',
   'pnpm-lock.yaml',
@@ -38,6 +44,7 @@ const inputs = [
   'skills',
   'mcp',
 ]
+if (!values.candidate) git('ls-files', '--error-unmatch', '--', ...runtime)
 const status = () => git('status', '--porcelain', '-uall', '--', ...inputs)
 if (!values.candidate && status())
   throw Error('Release inputs must be committed. Use --candidate for a local review build.')
@@ -76,8 +83,21 @@ try {
   const manifest = JSON.parse(await readFile(join(work, 'package.json'), 'utf8'))
   run('exec', 'node', 'scripts/link-local.mjs', sdk)
   run('install', '--frozen-lockfile', '--ignore-scripts', ...(values.offline ? ['--offline'] : []))
-  for (const script of ['sdk:check', 'format:check', 'typecheck', 'build', 'test', 'test:e2e'])
-    run('run', script)
+  for (const script of ['sdk:check', 'format:check', 'typecheck', 'build']) run('run', script)
+  const original = new Map(sources)
+  for (const path of runtime) {
+    if (digest(await readFile(join(work, path))) !== original.get(path))
+      throw Error('Stale runtime file: ' + path + '. Run the plugin build and commit its outputs.')
+  }
+  console.log('Git runtime files match a clean build.')
+  if (!values['runtime-only']) await verifyArchive(manifest, sources)
+} finally {
+  await rm(stage, { recursive: true, force: true })
+}
+
+async function verifyArchive(manifest, sources) {
+  run('run', 'test')
+  run('run', 'test:e2e')
   run('run', 'test:browser', '--completion-only')
   run('exec', 'node', '--import', 'tsx', 'scripts/check-task-cards.mjs')
   run('exec', 'node', '--import', 'tsx', 'scripts/eval-skills.mjs', 'export', join(stage, 'skills'))
@@ -120,6 +140,4 @@ try {
   await writeFile(join(output, basename(inspection.archive)), artifact, { flag: 'wx' })
   await writeFile(join(output, 'verification.json'), JSON.stringify(receipt, null, 2) + '\n', { flag: 'wx' })
   console.log('Verified archive directory', output)
-} finally {
-  await rm(stage, { recursive: true, force: true })
 }

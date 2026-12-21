@@ -89,4 +89,17 @@ node tools/toolchain/run.mjs --dir "$PLUGIN" run verify:release "$SDK" "$SDK530"
 
 正式模式产物位于 artifacts/releases 下，按版本和完整 SHA-256 分目录。verification.json 包含源码内容摘要、基线提交、候选标志、实际 SDK 版本、Node 版本、检查项目与包告警。验收成功后不要再次打包替换归档。签名、权限审阅和真实模型验收仍需单独处理。
 
-GitHub Actions 的 Verify post-training plugin 由维护者手动触发。默认使用固定的构建 SDK，若该仓库需要访问授权，在 Actions 配置仅能读取 SDK 的 AGH_SDK_READ_TOKEN。该权限仅用于检出代码，不传入插件。任务只上传已验收的包与记录，不发布版本。
+## 从 Git 安装与发布
+
+AGH 会把 Git 地址解析到具体提交，直接读取仓库根目录的 `package.json`。开发构建与 Git 安装都使用 `dist/index.js`，工作台使用 `client/agnes.client.json` 和 `client/index.js`。会话卡片沿用 `client/task-card/`。归档由 AGH 的打包器从同一份构建结果生成。
+
+1. 修改源码后执行上面的 `run build`，把生成的三个运行文件和有变化的 `THIRD-PARTY-NOTICES.md` 与源码一同提交。发版时同步更新 `package.json` 和 `src/providers.ts` 的版本。
+2. 提交后，在 SDK 根目录执行以下检查。它会在临时目录重新安装冻结依赖、构建并逐字节核对运行文件。若文件缺失或过期，请重新构建并提交。
+
+```sh
+node tools/toolchain/run.mjs --dir "$PLUGIN" run verify:release --runtime-only "$SDK"
+```
+
+向 main 提交 PR 或推送时，GitHub Actions 会自动执行上述检查。手动触发 Verify post-training plugin 会额外运行完整归档验收并上传安装包及验证记录。工作流只读取仓库，不会回写分支或发布版本。
+
+合并后，在全新的 AGH 环境中通过 Git 安装，确认界面审批后能从侧栏打开工作台。使用 `#<完整提交 SHA>` 可复测指定版本。开发用的 SDK 链接、凭据和临时目录都不应提交。
