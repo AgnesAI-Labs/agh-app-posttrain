@@ -498,12 +498,7 @@ export function OperationForm({
                 className: 'pt-task-link',
                 disabled: w.busy || status === 'loading',
                 onClick: () => {
-                  if (name === 'datasetId')
-                    onOptions?.(
-                      'read_training_inputs',
-                      false,
-                      state.evaluationOptions?.read_training_inputs === 'ready',
-                    )
+                  if (name === 'datasetId') onOptions?.('read_training_inputs')
                   onOptions?.(query)
                 },
               },

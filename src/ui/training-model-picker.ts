@@ -60,7 +60,7 @@ export function TrainingModelPicker({
         if (source.id === 'project' && status !== 'loading') onOptions?.(source.query, false, true)
       },
       onRefresh: () => {
-        onOptions?.('read_training_inputs', false, inputs === 'ready')
+        onOptions?.('read_training_inputs')
         onOptions?.(source.query)
       },
       onMore: () => onOptions?.(source.query, true),
