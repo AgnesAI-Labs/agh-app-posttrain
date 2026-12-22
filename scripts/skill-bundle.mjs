@@ -1,21 +1,19 @@
 import { readFile } from 'node:fs/promises'
 
+async function readSkillText(path) {
+  return (await readFile(new URL(`../skills/${path}`, import.meta.url), 'utf8')).replace(/\r\n/g, '\n')
+}
+
 // Compile the exact prompt surfaces sent to the Host and check the budgets before bundling.
 export async function compileSkills() {
   const catalog = JSON.parse(await readFile(new URL('../skills/catalog.json', import.meta.url), 'utf8'))
-  const boundaries = await readFile(new URL('../skills/references/boundaries.md', import.meta.url), 'utf8')
-  const responseStyle = await readFile(
-    new URL('../skills/references/response-style.md', import.meta.url),
-    'utf8',
-  )
-  const chartStyle = await readFile(
-    new URL('../skills/references/chart-expression.md', import.meta.url),
-    'utf8',
-  )
+  const boundaries = await readSkillText('references/boundaries.md')
+  const responseStyle = await readSkillText('references/response-style.md')
+  const chartStyle = await readSkillText('references/chart-expression.md')
   const skills = await Promise.all(
     catalog.map(async ({ name, description, references = [], replyGuide }) => {
       if (!/^posttrain-[a-z-]+$/.test(name)) throw Error('SKILL_NAME_INVALID')
-      const source = await readFile(new URL(`../skills/${name}/SKILL.md`, import.meta.url), 'utf8')
+      const source = await readSkillText(`${name}/SKILL.md`)
       if (!source.startsWith(`---\nname: ${name}\ndescription: ${description}\n---\n`))
         throw Error('SKILL_CATALOG_MISMATCH: ' + name)
       if (replyGuide && !references.includes(replyGuide)) throw Error('SKILL_REPLY_GUIDE_UNPACKAGED: ' + name)
@@ -27,7 +25,7 @@ export async function compileSkills() {
       const resources = await Promise.all(
         references.map(async (reference) => {
           if (!/^[a-z-]+\.md$/.test(reference)) throw Error('SKILL_REFERENCE_INVALID')
-          return readFile(new URL(`../skills/references/${reference}`, import.meta.url), 'utf8')
+          return readSkillText(`references/${reference}`)
         }),
       )
       return {
@@ -55,7 +53,7 @@ export async function compileSkills() {
   })) {
     const guide = catalog.find((entry) => entry.name === 'posttrain-' + name)?.replyGuide
     if (!guide) throw Error('WATCH_GUIDE_MISSING: ' + kind)
-    watchGuides[kind] = await readFile(new URL('../skills/references/' + guide, import.meta.url), 'utf8')
+    watchGuides[kind] = await readSkillText(`references/${guide}`)
   }
   if (Buffer.byteLength(JSON.stringify(replySections)) > 1400) throw Error('REPLY_CONTEXT_TOO_LARGE')
   // Check the shipped prompt surfaces including inlined references, not the developer docs.

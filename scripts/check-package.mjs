@@ -6,7 +6,7 @@ import { createRequire } from 'node:module'
 import { execFileSync } from 'node:child_process'
 import { mkdtemp, writeFile, readFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { join, sep } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
 // Development check through AGH's public package export, with a disposable profile.
@@ -24,7 +24,7 @@ for (const id of Object.keys(manifest.dependencies ?? {}))
     `Bundled dependency must not require another managed plugin: ${id}`,
   )
 const archive = await packPlugin(plugin, join(root, `posttrain-${manifest.version}.tgz`))
-const entries = execFileSync('tar', ['-tzf', archive], { encoding: 'utf8', maxBuffer: 2 * 1024 * 1024 })
+const entries = execFileSync('tar', ['-tzf', archive], { encoding: 'utf8', maxBuffer: 2 * 1024 * 1024 }).replace(/\r\n/g, '\n')
 checkArchiveDocs(entries)
 assert.ok(
   !entries
@@ -194,7 +194,10 @@ const manager = createPackageManager({
     'managedServices',
   ],
 })
-const preview = await manager.inspect(join(root, 'profile'), { type: 'file', ref: `file:${archive}` })
+const preview = await manager.inspect(join(root, 'profile'), {
+  type: 'file',
+  ref: `file:${archive.split(sep).join('/')}`,
+})
 console.log(
   JSON.stringify(
     {

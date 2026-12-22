@@ -4,14 +4,14 @@ import { join, posix } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
 const root = fileURLToPath(new URL('../', import.meta.url))
-const read = (file) => readFileSync(join(root, file), 'utf8')
+const read = (file) => readFileSync(join(root, file), 'utf8').replace(/\r\n/g, '\n')
 const manifest = JSON.parse(read('package.json'))
 const shipped = manifest.files.filter((file) => file.startsWith('docs/') || file.endsWith('.md'))
 const entryPoints = ['README.md', 'docs/README.en.md', 'CHANGELOG.md']
 
 export function checkArchiveDocs(entries) {
   const docs = entries
-    .split('\n')
+    .split(/\r?\n/)
     .filter(
       (p) => /^package\/(docs\/|.*\.md$)/i.test(p) && !p.endsWith('/') && !p.startsWith('package/skills/'),
     )

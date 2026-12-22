@@ -3,7 +3,7 @@ import { sdkVersion, hostRoot, hostPath, hostVersion } from './sdk.mjs'
 import assert from 'node:assert/strict'
 import { mkdtemp, mkdir, rm, readFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { join, resolve, sep } from 'node:path'
 import {
   randomUUID,
   createHash,
@@ -96,9 +96,9 @@ const formReads = new Set()
 let pendingForm
 const model = { id: randomUUID(), name: 'synthetic-workbench-model' }
 const query = { query: 'list_project_models', args: { projectId } }
-let provider
+const providerInstances = []
 function providerFactory(profile) {
-  provider = new ScriptedProvider({
+  const instance = new ScriptedProvider({
     models: profile.provider.routes.flatMap((route) => route.models ?? []),
     scripts: [
       [
@@ -131,7 +131,8 @@ function providerFactory(profile) {
       ],
     ],
   })
-  return provider
+  providerInstances.push(instance)
+  return instance
 }
 globalThis.fetch = async (url, init = {}) => {
   const base = 'https://aicloud.agnes-ai.cn/api/agh-eval/v1'
@@ -235,7 +236,7 @@ globalThis.fetch = async (url, init = {}) => {
   })
 }
 try {
-  const source = { type: 'file', ref: `file:${archive}` }
+  const source = { type: 'file', ref: `file:${resolve(archive).split(sep).join('/')}` }
   const preview = await manager.inspect(profile, source)
   assert.deepEqual(preview.blockers, [])
   const entry = await manager.install(profile, source, { expectedIntegrity: preview.integrity })
@@ -485,6 +486,11 @@ try {
   const chat = await host.createSession({ key: 'ordinary-model-query', cwd: root, preset: 'standard' })
   await chat.enqueue('next-turn', { actor: chat.d.actor, content: [{ type: 'text', text: '2+2=?' }] })
   await chat.run({ until: 'turn-end', signal: AbortSignal.timeout(15000) })
+  // A composition change can assemble another provider before the first conversation runs.
+  // Select the actual conversation provider by observed calls, independent of assembly order.
+  const usedProviders = providerInstances.filter((instance) => instance.calls.length > 0)
+  assert.equal(usedProviders.length, 1, 'Exactly one provider handles the ordinary-chat fixture')
+  const provider = usedProviders[0]
   const first = provider.calls[0]
   const offered = first.tools.filter((t) => t.name.startsWith('posttrain_'))
   console.log(
@@ -553,7 +559,7 @@ try {
     JSON.stringify(provider.calls.at(-1).messages).includes(model.id),
     'Ordinary chat must receive the synthetic model',
   )
-  assert.ok(!JSON.stringify(provider.calls).includes(token))
+  assert.ok(providerInstances.every((instance) => !JSON.stringify(instance.calls).includes(token)))
   await chat.close()
   let nativeUiAcceptance = false
   if (process.argv.includes('--ui-acceptance')) {

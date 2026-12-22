@@ -113,12 +113,14 @@ const ui = (
     absWorkingDir: aghRoot,
     stdin: {
       contents: 'export {Icon,reportSuccess,resolveFeedback} from "@agnes/web-ui"',
-      resolveDir: aghRoot + '/packages/web-client',
+      resolveDir: aghRoot + '/packages/web',
     },
     bundle: true,
     platform: 'browser',
     format: 'esm',
     external: ['react'],
+    // The fixture supplies its own page styles and only consumes the shared UI functions.
+    loader: { '.css': 'empty' },
     banner: {
       js: "import * as fixtureReact from 'react';const require=name=>{if(name==='react')return fixtureReact.default??fixtureReact;if(name==='react/jsx-runtime')return fixtureReact;throw Error('Unexpected fixture external '+name)};",
     },
@@ -2150,7 +2152,12 @@ async function completionChecks(page, theme, width) {
 }
 let browser
 try {
-  browser = await chromium.launch({ headless: true })
+  browser = await chromium.launch({
+    headless: true,
+    ...(process.env.AGH_CHROMIUM_PATH
+      ? { executablePath: process.env.AGH_CHROMIUM_PATH, args: ['--disable-gpu'] }
+      : {}),
+  })
   const artifactOnly = flags['artifact-only']
   if (artifactOnly)
     for (const [origin, outcome] of [

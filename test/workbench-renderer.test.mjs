@@ -2,11 +2,10 @@ import { hostPath } from '../scripts/sdk.mjs'
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import React from 'react'
-import { createRequire } from 'node:module'
+import { createRequire, registerHooks } from 'node:module'
 import { pathToFileURL } from 'node:url'
 import { readFile } from 'node:fs/promises'
 import { AjvJsonSchemaValidator } from '@modelcontextprotocol/sdk/validation/ajv'
-import { apply, mountNativeWorkbench } from '../client/index.js'
 import { createLoginMonitor } from '../src/ui/login-state.ts'
 import {
   canLaunchAssistance,
@@ -19,6 +18,17 @@ import { workbenchReadService } from '../src/ui/read.ts'
 import { keyFor } from '../src/planning/state.ts'
 import { TrainingEngine } from '../src/training/engine.ts'
 import { publishWorkbench, readWorkbench } from '../src/workbench.ts'
+
+// The browser loads the Host's shared styles normally. Node's DOM fixture exercises the
+// same components without a CSS bundler.
+const styleHook = registerHooks({
+  load(url, context, nextLoad) {
+    if (url.endsWith('.css')) return { format: 'module', source: '', shortCircuit: true }
+    return nextLoad(url, context)
+  },
+})
+const { apply, mountNativeWorkbench } = await import('../client/index.js')
+styleHook.deregister()
 
 const require = createRequire(hostPath('packages/web-client/package.json'))
 const { Window } = await import(pathToFileURL(require.resolve('happy-dom')).href)

@@ -1,3 +1,8 @@
+*.mjs text eol=lf
+*.ts text eol=lf
+*.tsx text eol=lf
+*.css text eol=lf
+/THIRD-PARTY-NOTICES.md text eol=lf
 /dist/index.js text eol=lf linguist-generated=true
 /client/index.js text eol=lf linguist-generated=true
 /client/agnes.client.json text eol=lf linguist-generated=true

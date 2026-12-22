@@ -1,10 +1,10 @@
 import { hostRoot, hostVersion } from '../scripts/sdk.mjs'
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { readFile, mkdtemp, mkdir, copyFile, rm } from 'node:fs/promises'
+import { readFile, mkdtemp, mkdir, copyFile, cp, readdir, writeFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 import { createPluginTestHost, createAuthorTestkit, ScriptedProvider } from '@agnes/host/author-testkit'
 import { createLoader } from '@agnes/host'
 import { Context } from '@agnes/cordis'
@@ -17,6 +17,36 @@ import { RequestError } from '../src/training/http.ts'
 const releaseNotes = /\b\d+\.\d+\.\d+\b|Eval 5\.3|资源与诊断增补|没有评测规格目录|No card choice/i
 const skillCatalog = JSON.parse(await readFile(new URL('../skills/catalog.json', import.meta.url), 'utf8'))
 import { registrationCommands } from '../scripts/setup-mcp.mjs'
+
+async function readReference(name) {
+  const text = await readFile(new URL(`../skills/references/${name}`, import.meta.url), 'utf8')
+  return text.replace(/\r\n/g, '\n')
+}
+
+test('skill bundles are identical for CRLF and LF checkouts', async () => {
+  const temporary = await mkdtemp(join(tmpdir(), 'posttrain-skill-line-endings-'))
+  try {
+    await cp(new URL('../skills/', import.meta.url), join(temporary, 'skills'), { recursive: true })
+    await mkdir(join(temporary, 'scripts'))
+    await copyFile(
+      new URL('../scripts/skill-bundle.mjs', import.meta.url),
+      join(temporary, 'scripts/skill-bundle.mjs'),
+    )
+    const files = await readdir(join(temporary, 'skills'), { recursive: true })
+    const markdown = files
+      .filter((file) => file.endsWith('.md'))
+      .map((file) => join(temporary, 'skills', file))
+    for (const path of markdown) await writeFile(path, (await readFile(path, 'utf8')).replace(/\r\n/g, '\n'))
+    const { compileSkills } = await import(pathToFileURL(join(temporary, 'scripts/skill-bundle.mjs')).href)
+    const expected = await compileSkills()
+    for (const path of markdown) await writeFile(path, (await readFile(path, 'utf8')).replace(/\n/g, '\r\n'))
+    const actual = await compileSkills()
+    assert.deepEqual(actual, expected)
+    assert.ok(actual.skills.every(({ body }) => !body.includes('\r\n')))
+  } finally {
+    await rm(temporary, { recursive: true, force: true })
+  }
+})
 
 test('AGH public author host mounts status tool/query and disposes registrations', async () => {
   // Validate the distribution's actual external module contract, not checkout dependency resolution.
@@ -254,18 +284,12 @@ test('all packaged Skills resolve resource references and unload with plugin lif
       ),
     )
     const skills = registry.snapshot().list()
-    const responseStyle = await readFile(
-      new URL('../skills/references/response-style.md', import.meta.url),
-      'utf8',
-    )
+    const responseStyle = await readReference('response-style.md')
     assert.equal(
       first.sections.find((section) => section.id === 'posttrain:reply-style').content,
       responseStyle,
     )
-    const chartStyle = await readFile(
-      new URL('../skills/references/chart-expression.md', import.meta.url),
-      'utf8',
-    )
+    const chartStyle = await readReference('chart-expression.md')
     assert.ok(Buffer.byteLength(JSON.stringify(first.sections)) <= 1400)
     assert.equal(new Set(first.sections.map((section) => section.id)).size, first.sections.length)
     assert.equal(first.sections.length, 1, 'Only compact shared rules are always injected')
@@ -315,10 +339,7 @@ test('all packaged Skills resolve resource references and unload with plugin lif
         ['posttrain-monitor', 'posttrain-compare'].includes(skill.name),
       )
       for (const other of skillCatalog.filter((entry) => entry.replyGuide)) {
-        const guide = await readFile(
-          new URL('../skills/references/' + other.replyGuide, import.meta.url),
-          'utf8',
-        )
+        const guide = await readReference(other.replyGuide)
         assert.equal(
           read.content.includes(guide),
           other.name === skill.name,
@@ -327,7 +348,7 @@ test('all packaged Skills resolve resource references and unload with plugin lif
       }
       assert.equal(skill.description, definition.description)
       for (const reference of definition.references ?? []) {
-        const body = await readFile(new URL('../skills/references/' + reference, import.meta.url), 'utf8')
+        const body = await readReference(reference)
         assert.ok(read.content.includes(body), `${skill.name} inlines its packaged reference ${reference}`)
       }
       if (skill.name !== 'posttrain-assist')
@@ -460,11 +481,8 @@ test('real Host requests contain reply policy without a skill_read or a status t
       await session.drive(12)
     }
     assert.ok(provider.calls.length >= 2, 'Both conversation turns reached the model boundary')
-    const common = await readFile(new URL('../skills/references/response-style.md', import.meta.url), 'utf8')
-    const charts = await readFile(
-      new URL('../skills/references/chart-expression.md', import.meta.url),
-      'utf8',
-    )
+    const common = await readReference('response-style.md')
+    const charts = await readReference('chart-expression.md')
     assert.match(charts, /静默省略/, 'The model must omit ineligible or repeated charts silently')
     assert.match(charts, /直接插入/, 'Eligible charts must still appear inline')
     for (const request of provider.calls) {
@@ -474,10 +492,7 @@ test('real Host requests contain reply policy without a skill_read or a status t
       assert.ok(request.system.includes(common), 'Shared reply policy must reach the actual model request')
       assert.ok(!request.system.includes(charts), 'Chart syntax loads only with relevant skills or evidence')
       for (const entry of skillCatalog.filter((entry) => entry.replyGuide)) {
-        const guide = await readFile(
-          new URL('../skills/references/' + entry.replyGuide, import.meta.url),
-          'utf8',
-        )
+        const guide = await readReference(entry.replyGuide)
         assert.ok(!request.system.includes(guide), entry.name + ' guide stays out of unrelated requests')
       }
     }
