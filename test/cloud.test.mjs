@@ -95,7 +95,11 @@ test('prepared deployment is durable, idempotent and isolated; rejection and unk
     async () => f.engine,
     async () => true,
   ).find((t) => t.name === 'posttrain_cloud_prepare')
-  await prepare.execute({ request: deployInput, locale: 'zh-CN' }, { operationScope: 'A', signal: signal() })
+  const preparedReply = await prepare.execute(
+    { request: deployInput, locale: 'zh-CN' },
+    { operationScope: 'A', signal: signal() },
+  )
+  assert.deepEqual(preparedReply.structured, JSON.parse(preparedReply.content[0].text))
   const prepared = await f.engine.prepare('A', deployInput, signal(), null)
   assert.equal(prepared.locale, 'zh-CN')
   assert.equal(
@@ -431,7 +435,8 @@ test('evaluation freezes backend template and exact deployed model; stop acknowl
     expired = false,
     wrongBenchmark = false,
     invalidTemplate = false,
-    leaseSelectable = true
+    leaseSelectable = true,
+    stopServiceName
   const f = fixture((path, init) => {
     if (path.includes('/bmv_synthetic/context-check?')) {
       assert.equal(new URL(path, 'https://example.test').searchParams.get('targetId'), 'synthetic-target')
@@ -465,6 +470,7 @@ test('evaluation freezes backend template and exact deployed model; stop acknowl
       }
       return {
         deploymentId: wrongIdentity ? revision : deployment,
+        ...(stopServiceName ? { name: stopServiceName } : {}),
         ...(wrongProject ? { projectId: revision } : {}),
         ...(expired ? { expiresAt: '2000-01-01T00:00:00Z' } : {}),
         state: deleted ? 'deleted' : 'ready',
@@ -671,6 +677,28 @@ test('evaluation freezes backend template and exact deployed model; stop acknowl
     f.calls.every((call) => !call.method || call.method === 'GET'),
     'Changed resources must be refused before a write',
   )
+  const prepareStop = cloudTools(
+    async () => f.engine,
+    async () => true,
+    false,
+    'conversation',
+  ).find((tool) => tool.name === 'posttrain_cloud_prepare')
+  for (const name of [undefined, 'synthetic-service']) {
+    stopServiceName = name
+    const scope = name ? 'named-stop' : 'unnamed-stop'
+    const reply = await prepareStop.execute(
+      { request: { operation: 'stop-deployment', projectId: project, deploymentId: deployment } },
+      { operationScope: scope, signal: signal() },
+    )
+    assert.equal(reply.structured.phase, 'prepared')
+    assert.equal(reply.structured.deploymentId, deployment)
+    assert.equal(reply.structured.remoteId, null)
+    assert.equal(reply.structured.serviceName, name)
+    assert.deepEqual(reply.structured, JSON.parse(reply.content[0].text))
+    assert.equal(f.engine.get(scope, reply.structured.runId).digest, reply.structured.specDigest)
+  }
+  stopServiceName = undefined
+  assert.ok(f.calls.every((call) => !call.method || call.method === 'GET'))
   for (const phase of ['accepted', 'queued', 'starting', 'running']) {
     const current = f.engine.get('A', base.id)
     current.id = crypto.randomUUID()

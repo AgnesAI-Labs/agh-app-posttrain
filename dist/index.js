@@ -37185,7 +37185,8 @@ function cloudResult(record2, workbench) {
     readOnly: isRetiredCloudOperation(record2.input.operation),
     instruction: isRetiredCloudOperation(record2.input.operation) ? "\u65E7\u80FD\u529B\u5DF2\u505C\u7528\uFF0C\u4EC5\u53EF\u67E5\u770B\u4FDD\u5B58\u7684\u5386\u53F2\u8BB0\u5F55\u3002\u65B0\u8BAD\u7EC3\u4E0E\u4E0A\u4F20\u4F7F\u7528\u5F53\u524D\u4E13\u7528\u5DE5\u5177\u3002" : "\u672C\u5730\u64CD\u4F5C\u8BB0\u5F55\u4EC5\u5728\u5F53\u524D\u7A7A\u95F4\u6709\u6548\u3002\u4E91\u7AEF\u53D7\u7406\u540E\u53EF\u6309\u9879\u76EE\u4E0E\u5B8C\u6574\u4EFB\u52A1 ID \u67E5\u8BE2\u3002\u4F1A\u8BDD\u7B80\u77ED\u62A5\u544A\u5173\u952E\u8FDB\u5C55\u3001\u7ED3\u679C\u548C\u963B\u585E\uFF0C\u6807\u6E05\u5E73\u53F0\u4EFB\u52A1\u53CA\u6A21\u578B\u7248\u672C ID\u3002prepared \u4E0D\u8868\u793A\u5DF2\u6267\u884C\uFF1B\u6210\u529F\u5220\u9664\u53D7\u7406\u4E0D\u8868\u793A\u8D44\u6E90\u5DF2\u91CA\u653E\u3002"
   };
-  return { content: [{ type: "text", text: JSON.stringify(result4) }], structured: result4 };
+  const text2 = JSON.stringify(result4);
+  return { content: [{ type: "text", text: text2 }], structured: JSON.parse(text2) };
 }
 function cloudTools(getEngine, present, customCards = false, surface = "workbench") {
   const show = async (context, record2) => present ? present(context, { cloud: [record2] }) : showCloud(context, record2);

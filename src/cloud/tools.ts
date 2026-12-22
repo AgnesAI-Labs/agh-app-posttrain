@@ -89,7 +89,9 @@ export function cloudResult(record: CloudRecord, workbench?: boolean) {
       ? '旧能力已停用，仅可查看保存的历史记录。新训练与上传使用当前专用工具。'
       : '本地操作记录仅在当前空间有效。云端受理后可按项目与完整任务 ID 查询。会话简短报告关键进展、结果和阻塞，标清平台任务及模型版本 ID。prepared 不表示已执行；成功删除受理不表示资源已释放。',
   }
-  return { content: [{ type: 'text' as const, text: JSON.stringify(result) }], structured: result }
+  // Keep both representations on the JSON wire contract, including omitted optional fields.
+  const text = JSON.stringify(result)
+  return { content: [{ type: 'text' as const, text }], structured: JSON.parse(text) as typeof result }
 }
 export function cloudTools(
   getEngine: () => Promise<CloudEngine>,
