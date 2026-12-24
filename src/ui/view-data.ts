@@ -121,7 +121,14 @@ interface TaskFields {
   plan?: Row & { revision: number }
   planRevision?: number
   position?: number
-  queue?: Row
+  queue?: Row | null
+  queuePosition?: number
+  queuedCount?: number
+  queueDepth?: number
+  maxQueueDepth?: number
+  maxQueueWaitSeconds?: number
+  estimateRangeSeconds?: number[]
+  retryAfterSeconds?: number
   readinessProbe?: Row
   reason?: Row | string
   reasonCodes?: string[]
@@ -367,6 +374,7 @@ interface ObservationFields {
   percent?: number | null
   phases?: Record<string, Row>
   platform?: Row
+  delivery?: Row
   progress?: Row
   quality?: string
   retained?: boolean

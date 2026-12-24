@@ -1,9 +1,11 @@
+import { weightRoutes } from '../api/weight-routes.js'
 import { hasControl } from '../contracts/control-characters.js'
 import { RequestError, type RequestApi } from '../training/http.js'
+import { estimateRoute } from '../api/estimate-route.js'
 import { mcpRoutes } from './mcp-routes.js'
 
 /** One fixed operation, argument and idempotency contract for REST and MCP. */
-export function publicRoute(path: string, init: Parameters<RequestApi>[1] = {}) {
+export function publicRoute(path: string, init: Parameters<RequestApi>[1] = {}, rest = false) {
   const [pathname, search = ''] = path.split('?')
   if (
     path.split('?').length > 2 ||
@@ -14,7 +16,7 @@ export function publicRoute(path: string, init: Parameters<RequestApi>[1] = {}) 
   )
     throw new RequestError('INVALID_ROUTE', 'rejected')
   const method = init.method ?? 'GET'
-  for (const route of mcpRoutes) {
+  for (const route of rest ? [...mcpRoutes, estimateRoute, ...weightRoutes] : mcpRoutes) {
     if (route.method !== method) continue
     const keys = [...route.path.matchAll(/\{(\w+)\}/g)].map((match) => match[1])
     const expression = route.path

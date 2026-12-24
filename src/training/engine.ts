@@ -1,5 +1,5 @@
 import { apiClient, type PosttrainClient } from '../api/client.js'
-import { required } from '../contracts/required.js'
+import { recipeCatalog } from '../contracts/recipe-catalog.js'
 import { assistLocale, type AssistLocale } from '../assist/locale.js'
 import { runCard, enqueueCard } from '../task-navigation.js'
 import { hasPlacement, validatePlacement, placementBody } from '../contracts/placement.js'
@@ -186,7 +186,11 @@ export class TrainingEngine {
         },
         {
           name: 'read_training_inputs',
-          read: () => this.client.training.inputs({ projectId: spec.projectId }, signal),
+          read: () =>
+            this.client.training.inputs(
+              { projectId: spec.projectId, recipe_id: spec.recipeId ?? undefined },
+              signal,
+            ),
         },
         {
           name: 'list_project_models',
@@ -230,16 +234,10 @@ export class TrainingEngine {
     if (spec.recipeId || (spec.trainingOptions && Object.keys(spec.trainingOptions).length)) {
       if (!spec.recipeId || !/^[a-zA-Z0-9_.@/-]{1,128}$/.test(spec.recipeId))
         throw new Error('TRAINING_RECIPE_REQUIRED')
-      const recipes = object(recipeResult)
-      if (
-        !Array.isArray(recipes.items) ||
-        !recipes.items.map(object).some((row) => row.recipeId === spec.recipeId)
+      const recipe = recipeCatalog(object(recipeResult)).find(
+        (row) => row.available && row.recipeId === spec.recipeId,
       )
-        throw new Error('TRAINING_RECIPE_NOT_AVAILABLE')
-      const recipe = required(
-        recipes.items.map(object).find((row) => row.recipeId === spec.recipeId),
-        'MISSING_RECORD',
-      )
+      if (!recipe) throw Error('TRAINING_RECIPE_NOT_AVAILABLE')
       if (!recipeMatchesAxes(recipe, spec)) throw Error('TRAINING_RECIPE_AXES_MISMATCH')
       if (recipe.datasetFormat && dataset.format !== recipe.datasetFormat)
         throw Error('TRAINING_DATASET_FORMAT_MISMATCH')

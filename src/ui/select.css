@@ -177,3 +177,10 @@
     }
   }
 }
+
+:is(.pt-console, .pt-studio, .pt-task-drawer) select option.pt-locked-option:disabled {
+  color: var(--pt-muted);
+  filter: grayscale(1);
+  opacity: 0.72;
+  cursor: not-allowed;
+}

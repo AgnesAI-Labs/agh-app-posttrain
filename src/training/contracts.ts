@@ -1,3 +1,5 @@
+import { queueFacts } from '../contracts/queue.js'
+import { computeSnapshot } from '../queries/visual-training.js'
 import { placementEvidence } from '../contracts/placement-evidence.js'
 import type { Placement } from '../contracts/placement.js'
 import { publicEvidence } from '../contracts/evidence.js'
@@ -168,7 +170,53 @@ export function jobObservation(value: unknown) {
     return trainer
   }
   const trainer = summary(data.trainer_summary)
+  const snapshot = computeSnapshot(data.compute_snapshot)
+  const checkpoint =
+    data.latest_checkpoint && typeof data.latest_checkpoint === 'object'
+      ? object(data.latest_checkpoint)
+      : undefined
+  const output = data.output && typeof data.output === 'object' ? object(data.output) : undefined
+  const version = output?.model_version_id
+  const config =
+    data.reproducible_config && typeof data.reproducible_config === 'object'
+      ? object(data.reproducible_config)
+      : undefined
+  const rawOptions = config?.effective_options
+  const effective =
+    rawOptions && typeof rawOptions === 'object'
+      ? Object.fromEntries(
+          Object.entries(rawOptions).filter(
+            ([k, v]) =>
+              [
+                'learning_rate',
+                'max_steps',
+                'num_train_epochs',
+                'lora_rank',
+                'per_device_train_batch_size',
+                'gradient_accumulation_steps',
+              ].includes(k) &&
+              typeof v === 'number' &&
+              Number.isFinite(v),
+          ),
+        )
+      : undefined
+  const objective = data.training_objective ?? config?.training_objective
+  const method = data.update_method ?? config?.update_method
   return {
+    ...(Object.hasOwn(data, 'queue') ? { queue: queueFacts(data.queue) } : {}),
+    ...(snapshot ? { compute_snapshot: snapshot } : {}),
+    ...(typeof version === 'string' && UUID.test(version) && data.state === 'succeeded'
+      ? { outputModelId: version }
+      : {}),
+    ...(checkpoint && Number.isSafeInteger(checkpoint.step) ? { checkpointStep: checkpoint.step } : {}),
+    ...(typeof objective === 'string' && ['sft', 'cpt', 'dpo', 'grpo'].includes(objective)
+      ? { trainingObjective: objective }
+      : {}),
+    ...(typeof method === 'string' && ['lora', 'qlora', 'full', 'freeze'].includes(method)
+      ? { updateMethod: method }
+      : {}),
+    ...(effective ? { observedOptions: effective } : {}),
+    ...(config ? safeObject(config, ['model_version_id', 'dataset_version_id', 'recipe_id']) : {}),
     ...placementEvidence(data),
     round_id: typeof data.round_id === 'string' ? uuid(data.round_id) : null,
     attempt_id: typeof data.attempt_id === 'string' ? uuid(data.attempt_id) : null,

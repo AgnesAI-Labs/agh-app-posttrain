@@ -2,7 +2,7 @@ import { parseTaskTarget } from '../task-target.js'
 import { consoleRecord, trainingOutputReference } from './records.js'
 import type { ServiceDef } from '@agnes/extension-api'
 import { readWorkbench, type WorkbenchFacts } from '../workbench.js'
-import { keyFor, read as readPlan } from '../planning/state.js'
+import { keyFor, planArgs, read as readPlan } from '../planning/state.js'
 import { evalRecords } from '../eval-benchmark.js'
 import type { RunRecord } from '../training/contracts.js'
 import { requireConsole } from '../operations/console.js'
@@ -134,21 +134,7 @@ export function workbenchReadService(
             id: plan.id,
             revision: plan.revision,
             phase: plan.phase,
-            args: {
-              action: 'update',
-              ...plan.request,
-              projectId: plan.projectId,
-              modelId: plan.modelId,
-              datasetId: plan.datasetId,
-              ...Object.fromEntries(
-                ['site', 'gpuModel', 'gpuCount', 'preferredGpuModels']
-                  .filter((k) => (plan as typeof plan & Record<string, unknown>)[k] != null)
-                  .map((k) => [k, (plan as typeof plan & Record<string, unknown>)[k]]),
-              ),
-              ...(plan.recipeId ? { recipeId: plan.recipeId } : {}),
-              ...(plan.recipeSourceId !== undefined ? { recipeSourceId: plan.recipeSourceId } : {}),
-              trainingOptions: plan.trainingOptions ?? {},
-            },
+            args: planArgs(plan),
             blockers: plan.blockers.slice(0, 8),
             missing: plan.missing.slice(0, 8),
             checks: plan.checks.map(({ id, label, state }) => ({ id, label, state })),

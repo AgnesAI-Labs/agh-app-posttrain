@@ -1,3 +1,4 @@
+import { activeQueue, queueText } from './queue.js'
 import * as React from 'react'
 import { Facts } from './facts.js'
 import { deploymentTitle, remoteRows, workloadPrice } from './task-center-model.js'
@@ -49,13 +50,11 @@ function allocation(r: Row) {
     .join(' · ')
 }
 function progress(r: Row, t: Copy) {
-  const p = r.progress ?? {},
-    q = r.queue ?? {}
+  const queue = queueText(r, t)
+  if (queue) return queue
+  const p = r.progress ?? {}
   const unit = p.unit === 'steps' ? t('步') : p.unit === 'cases' ? t('题') : p.unit
   return [
-    numeric(q.position) ? t('排队第 {n} 位', { n: q.position }) : null,
-    numeric(q.jobsAhead) ? t('前方 {n} 个任务', { n: q.jobsAhead }) : null,
-    numeric(q.estimatedWaitSeconds) ? t('预计等待') + ' ' + wait(q.estimatedWaitSeconds) : null,
     numeric(p.completed)
       ? [p.completed + (numeric(p.total) ? ' / ' + p.total : ''), unit].filter(Boolean).join(' ')
       : null,
@@ -66,7 +65,7 @@ function progress(r: Row, t: Copy) {
 }
 export function WorkloadSnapshot({ row: r, t, aggregate }: { row: Row; t: Copy; aggregate: Row }) {
   const [show, toggle] = React.useState(false)
-  const q = r.queue ?? {}
+  const q = activeQueue(r) ?? {}
   return (
     <details className="rc-snapshot">
       <summary>
@@ -85,7 +84,10 @@ export function WorkloadSnapshot({ row: r, t, aggregate }: { row: Row; t: Copy; 
           ['报价时间', time(workloadPrice(r)?.updatedAt)],
           ['排队状态', q.state && t(statusLabel(q.state))],
           ['排队范围', q.scope],
-          ['排队位置', q.position],
+          ['排队位置', q.position ?? q.queuePosition],
+          ['资源池排队', q.queueDepth],
+          ['队列上限', q.maxQueueDepth],
+          ['最长排队时间', wait(q.maxQueueWaitSeconds)],
           ['前方任务数', q.jobsAhead],
           ['已等待', wait(q.waitSeconds)],
           ['预计等待', wait(q.estimatedWaitSeconds)],
@@ -329,7 +331,7 @@ function TaskList({
                         {r.phase && r.phase !== r.state && <span> · {t(statusLabel(r.phase))}</span>}
                         <small>{progress(r, t)}</small>
                         <small className="rc-reason">
-                          {description(r.queue?.reason) || description(r.reason)}
+                          {description(activeQueue(r)?.reason) || description(r.reason)}
                         </small>
                       </td>
                       {hasResources && (

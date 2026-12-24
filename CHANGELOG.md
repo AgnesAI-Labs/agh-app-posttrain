@@ -1,5 +1,52 @@
 # 更新记录与 Release notes
 
+## 0.23.34
+
+- 训练、评测和部署展示平台返回的排队预估与实时队列位置。队列已满时提示重试时间，部署排队期间暂停保留时间倒计时。
+
+- 可视化训练的配置、确认、监控和任务操作面板在画布内展开。桌面上画布自动缩放，窄屏上保留顶部预览。
+
+- 可视化训练移除排队时的重复资源入口。计算环节按事件耗时和类型调节回放节奏，沿连线过渡。监控、节点详情和操作抽屉采用统一的悬浮面板。
+
+- 模型结构读取时显示旋转粒子球，加载后展开详情。逐层适配器按绑定路径统计，模板和未确认的参数量单独说明。
+
+- 训练画布对批量到达的计算事件逐个回放，中心特效与高亮同步，实时步数和指标独立更新。
+
+- 提交训练时，校验配置和准备请求各调用一次 AGH，保留原生审批。
+
+- 训练校验和进度刷新只写入新增或变化的工作台记录，减少历史任务较多时的等待和连接超时。
+
+- 可视化训练在计算事件延迟上报时自动重试，结束后补查历史事件。监控面板的 Epoch 最多显示三位小数。
+
+- 训练步数预估以本地化明细展示计算依据，并在 GPU 卡数待分配时说明可以继续提交。
+
+- 按配方筛选训练模型并在提交前复核。画布对齐 SFT、CPT、DPO 和 GRPO 的计算环节，支持并行打分及组内明细。缺少事件时展示灰色流程，冻结微调仅展示基础架构。
+
+- 接入训练步数预估、计算事件、历史曲线与模型结构。发布阶段显示上传进度，微步不可用时保留常规阶段和步数。
+
+- 工作台各模块的操作消息改为可关闭的悬浮提示。修复画布节点文字裁切、监控区过窄、浅色连线过淡和审批恢复后停留在空画布的问题。
+
+- 新建训练时，「项目模型」只显示当前项目已保留且可继续训练的训练产物和导入版本，平台基础模型单独列出。
+
+### English
+
+- Training, evaluation and deployment show platform queue estimates and current positions. Full queues show retry guidance. Deployment retention stays paused while queued.
+
+- The training canvas replays batches of reported stages in order, keeping the animation in sync with the pipeline while metrics stay current.
+
+- Training validation and preparation now each use one AGH effect. Native approval still gates submission.
+
+- Training validation and progress updates now save only new or changed workbench entries to reduce delays and connection timeouts with large histories.
+
+- Localized step estimate details and clarified that pending GPU allocation does not prevent submission.
+
+- Filter and validate training models by recipe. Updated SFT, CPT, DPO and GRPO pipelines support parallel scoring and group details. Missing events leave the diagram gray. Frozen fine-tuning shows only the base architecture.
+
+- Added platform step estimates, compute events, historical curves, model metadata and upload progress. Jobs without compute events retain stage and step tracking.
+
+- Added dismissible floating notifications across the workbench. Fixed clipped canvas labels, monitor sizing, light theme connection contrast and navigation after approval recovery.
+- When starting training, **Project models** shows only retained training outputs and imports eligible for further training in the current project. Platform base models appear separately.
+
 ## 0.23.33
 
 - 会话进度面板将已停用的任务标为只读历史，保留最后记录的状态。查询旧任务立即返回。旧凭据签发记录可与当前任务一起查看。

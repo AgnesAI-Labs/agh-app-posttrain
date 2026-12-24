@@ -11,7 +11,9 @@ import { pollDelay, pendingEvidence } from '../contracts/evidence.js'
 import type { Row } from './visual-model.js'
 import { activeStates, observedProgress, workloadPhase, taskTimes } from './task-center-model.js'
 import { unwrap } from './view-data.js'
+import { mergePoints, useTrainingStreams, type Snapshot } from './training-streams.js'
 type ObservationOptions = {
+  visual?: boolean
   ctx: ClientContext
   row: Row
   workspaceId: string
@@ -29,6 +31,7 @@ type ObservationOptions = {
 
 export function useTaskObservation({
   ctx,
+  visual,
   row,
   workspaceId,
   readQuery,
@@ -598,8 +601,8 @@ export function useTaskObservation({
     metricFilter,
   ])
   const detail = evidence ?? row,
-    observation = detail.observation ?? {},
-    aggregate = observation.aggregate ?? {},
+    base = detail.observation ?? {},
+    aggregate = base.aggregate ?? {},
     progress = observedProgress(
       row.operation === 'deployment' && !detail.progress ? { ...detail, progress: row.progress } : detail,
     ),
@@ -609,27 +612,25 @@ export function useTaskObservation({
         : row.phase === 'invalid'
           ? 'invalid'
           : row.operation === 'deployment' || row.operation === 'evaluation'
-            ? (workloadPhase(
-                row.operation,
-                observation.evaluationState,
-                aggregate.state,
-                detail.phase,
-                row.phase,
-              ) ?? '')
+            ? (workloadPhase(row.operation, base.evaluationState, aggregate.state, detail.phase, row.phase) ??
+              '')
             : (aggregate.state ?? detail.phase ?? ''),
     lastAt =
       row.kind === 'dataset' || row.kind === 'model' || row.kind === 'benchmark'
         ? (row.createdAt ?? row.updatedAt)
-        : (observation.evaluationObservedAt ??
+        : (base.evaluationObservedAt ??
           aggregate.observedAt ??
-          observation.observed_at ??
+          base.observed_at ??
           detail.observedAt ??
           row.observedAt ??
           detail.receivedAt),
     stale = failed || (!!lastAt && Date.now() - Date.parse(lastAt) > 120000 && activeStates.has(phase ?? '')),
-    rawReason = aggregate.reason ?? observation.reason,
+    rawReason = aggregate.reason ?? base.reason,
     reason = typeof rawReason === 'string' ? { message: rawReason } : rawReason,
-    trainer = observation.trainer_summary ?? {}
+    original =
+      (attempt
+        ? base.attempts?.find((a) => a.attempt_id === attempt)?.trainer_summary
+        : base.trainer_summary) ?? {}
   const terminal =
       phase === 'history' ||
       aggregate.terminal === true ||
@@ -649,6 +650,58 @@ export function useTaskObservation({
     gpuProject = detail.projectId ?? row.projectId,
     gpuKey = JSON.stringify([gpuProject, gpuJob, round, attempt]),
     gpuEnabled = row.kind === 'training' && tab === 'monitor' && !!gpuJob && !!gpuProject
+
+  const matching = (!round || round === base.round_id) && (!attempt || attempt === base.attempt_id)
+  const targetRound = round || base.round_id,
+    targetAttempt = attempt || (matching ? base.attempt_id : undefined)
+  const streams = useTrainingStreams(
+    read,
+    gpuJob && gpuProject
+      ? {
+          projectId: gpuProject,
+          jobId: gpuJob,
+          ...(targetRound ? { round_id: targetRound } : {}),
+          ...(targetAttempt ? { attempt_id: targetAttempt } : {}),
+        }
+      : undefined,
+    terminal,
+    Number(base.poll_after_seconds),
+    row.kind === 'training' &&
+      !row.retired &&
+      tab !== 'preview' &&
+      gpuJob === base.id &&
+      (!round || round === base.round_id),
+    JSON.stringify([workspaceId, generation, reload]),
+    !!visual,
+  )
+  const historyPoints = streams?.history
+  const trainer: Row = historyPoints
+    ? {
+        ...original,
+        downsampled: historyPoints.downsampled,
+        trainWindow: historyPoints.trainWindow,
+        evaluationWindow: historyPoints.evaluationWindow,
+        trend: mergePoints(historyPoints.train, original.trend),
+        evaluation: mergePoints(historyPoints.evaluation, original.evaluation),
+      }
+    : original
+  const observation: Row = attempt
+    ? {
+        ...base,
+        attempts: base.attempts?.map((a) =>
+          a.attempt_id === attempt ? { ...a, trainer_summary: trainer } : a,
+        ),
+      }
+    : { ...base, trainer_summary: trainer }
+  const currentSnapshot = matching ? (base.compute_snapshot as Snapshot | undefined) : undefined
+  const snapshot =
+    streams?.snapshot &&
+    streams.snapshot.coverage !== 'unavailable' &&
+    (!currentSnapshot ||
+      currentSnapshot.coverage === 'unavailable' ||
+      String(streams.snapshot.updated_at) > String(currentSnapshot.updated_at))
+      ? streams.snapshot
+      : currentSnapshot
   const gpuScope = useReadScope(JSON.stringify([gpuKey, gpuReload]))
   useEffect(() => {
     if (!gpuEnabled) return
@@ -684,12 +737,15 @@ export function useTaskObservation({
     if (entry) entry.budget = { reads: 0 }
     setGpuReload((n) => n + 1)
   }
-  const trainerSamples =
-    trainerRead?.scope === scope && trainerRead.round === round && trainerRead.attempt === attempt
+  const trainerSamples = historyPoints?.train?.length
+    ? (trainer.trend?.length ?? 0)
+    : trainerRead?.scope === scope && trainerRead.round === round && trainerRead.attempt === attempt
       ? trainerRead.count
       : '正在读取…'
   return {
     trainerSamples,
+    trace: streams?.trace,
+    snapshot,
     probe,
     overviewReady,
     pendingDetail,

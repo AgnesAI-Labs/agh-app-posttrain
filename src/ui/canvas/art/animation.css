@@ -1,0 +1,165 @@
+.pt-canvas-art .firing,
+.pt-canvas-art .chipTrace,
+.pt-canvas-art .diskRing {
+  opacity: 0;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .pt-canvas-art .meridians,
+  .pt-canvas-art .networkBody {
+    transform-origin: 60px 60px;
+  }
+  .pt-canvas-art .meridians {
+    animation: pt-art-orbit 21s linear infinite;
+  }
+  .pt-canvas-art .networkBody {
+    animation: pt-art-tilt 8s ease-in-out infinite alternate;
+  }
+  .pt-canvas-art .firing {
+    opacity: 0.95;
+    stroke-dasharray: 9 62;
+    animation: pt-art-trace 2.2s linear infinite;
+  }
+  .pt-canvas-art .synapse {
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: pt-art-fire 3.2s ease-in-out var(--delay) infinite;
+  }
+  .pt-canvas-art .diskRead {
+    stroke-dasharray: 18 78;
+    animation: pt-art-read 3s ease-in-out var(--delay) infinite;
+  }
+  .pt-canvas-art .readLed {
+    animation: pt-art-activity 2s ease-in-out var(--delay) infinite;
+  }
+  .pt-canvas-art .diskRing {
+    transform-origin: 60px 34px;
+    animation: pt-art-upload 3.6s cubic-bezier(0.18, 0.54, 0.65, 1) var(--delay) infinite;
+  }
+  .pt-canvas-art .controlKnob,
+  .pt-canvas-art .rail {
+    animation: pt-art-adjust 5.6s ease-in-out var(--delay) infinite;
+  }
+  .pt-canvas-art .rail {
+    animation-name: pt-art-fillRail;
+    transform-box: fill-box;
+    transform-origin: left;
+  }
+  .pt-canvas-art .computeCell {
+    animation: pt-art-cycle 2.8s ease-in-out var(--delay) infinite;
+  }
+  .pt-canvas-art .chipTrace {
+    stroke-dasharray: 28 80;
+    animation: pt-art-circuit 3.2s linear infinite;
+    opacity: 1;
+  }
+}
+@keyframes pt-art-orbit {
+  from {
+    transform: rotate(32deg);
+  }
+  to {
+    transform: rotate(392deg);
+  }
+}
+@keyframes pt-art-tilt {
+  from {
+    transform: rotate(-10deg) scaleX(0.96);
+  }
+  to {
+    transform: rotate(12deg) scaleY(0.95);
+  }
+}
+@keyframes pt-art-trace {
+  to {
+    stroke-dashoffset: -142;
+  }
+}
+@keyframes pt-art-fire {
+  0%,
+  55%,
+  100% {
+    opacity: 0.15;
+  }
+  72% {
+    opacity: 0.68;
+    transform: scale(1.35);
+  }
+}
+@keyframes pt-art-read {
+  0% {
+    stroke-dashoffset: 14;
+  }
+  75%,
+  100% {
+    stroke-dashoffset: -82;
+  }
+}
+@keyframes pt-art-activity {
+  0%,
+  24%,
+  100% {
+    opacity: 0.25;
+  }
+  38%,
+  69% {
+    opacity: 1;
+  }
+}
+@keyframes pt-art-upload {
+  0% {
+    transform: scale(0.48);
+    opacity: 0;
+  }
+  28% {
+    opacity: 0.85;
+  }
+  95%,
+  100% {
+    transform: translateY(-17px) scale(0.96);
+    opacity: 0;
+  }
+}
+@keyframes pt-art-adjust {
+  0%,
+  12%,
+  92%,
+  100% {
+    transform: translateX(0);
+  }
+  42%,
+  61% {
+    transform: translateX(var(--gap));
+  }
+}
+@keyframes pt-art-fillRail {
+  0%,
+  12%,
+  92%,
+  100% {
+    transform: scaleX(1);
+  }
+  42%,
+  61% {
+    transform: scaleX(var(--ratio));
+  }
+}
+@keyframes pt-art-cycle {
+  0%,
+  100% {
+    opacity: 0.42;
+    fill: #487dff;
+  }
+  36% {
+    opacity: 1;
+    fill: #c6faff;
+  }
+  60% {
+    opacity: 0.88;
+    fill: #749cff;
+  }
+}
+@keyframes pt-art-circuit {
+  to {
+    stroke-dashoffset: -216;
+  }
+}

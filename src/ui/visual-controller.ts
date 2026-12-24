@@ -1,3 +1,4 @@
+import { queueFull } from './queue.js'
 import { transientReads } from './lookup.js'
 import { ingestFile } from './file-ingest.js'
 import { required } from '../contracts/required.js'
@@ -62,6 +63,11 @@ export function useVisualWorkspace({
     assistAvailable = canLaunchAssistance(ctx)
   const [agentAssist, setAgentAssist] = useState(false),
     assistRef = useRef(false)
+  const [recoveredTraining, setRecoveredTraining] = useState<{
+    taskId: string
+    runId?: string
+    remoteId?: string
+  }>()
   const [trainingSubmission, setTrainingSubmission] = useState<SubmissionState>(),
     trainingAttempt = useRef<{ live: boolean; phase: SubmissionPhase; operationId?: string }>()
 
@@ -527,17 +533,30 @@ export function useVisualWorkspace({
           value = result?.structured ?? result
         if (recovery.tool === 'posttrain_eval_import' && result) rememberImport(result)
         setLastResult(result)
+        const training = recovery.tool === 'posttrain_training_submit'
         if (
-          recovery.taskId === edit.current.selected &&
-          edit.current.tool === 'posttrain_training_prepare' &&
+          training &&
+          !result?.isError &&
           (value?.remoteId ||
             ['accepted', 'pending', 'queued', 'running', 'starting', 'succeeded', 'completed'].includes(
               value?.phase ?? '',
             ) ||
             output?.assistance?.id)
-        )
-          setTrainingSubmission({ phase: 'submitting', active: false, outcome: 'accepted' })
-        if (!output?.assistance) setNotice('原操作已完成。')
+        ) {
+          const runId =
+            value?.runId ??
+            output?.assistance?.runId ??
+            state?.tasks?.find((task: Row) => task.id === recovery.taskId)?.run?.runId
+          if (recovery.taskId === edit.current.selected && edit.current.tool === 'posttrain_training_prepare')
+            setTrainingSubmission({ phase: 'submitting', active: false, outcome: 'accepted', runId })
+          setRecoveredTraining({ taskId: recovery.taskId, runId, remoteId: value?.remoteId })
+          if (background) refresh()
+        }
+        if (!output?.assistance)
+          setNotice(
+            queueFull(value, t) ||
+              (training ? operationMessage('posttrain_training_submit', result) : '原操作已完成。'),
+          )
       }
     } catch (error) {
       const ended =
@@ -794,7 +813,16 @@ export function useVisualWorkspace({
         if (!current() || pendingFile.current) return
         input = edit.current.args
       }
-      if (edit.current.dirty && !(await save(current))) return
+      const retire =
+        name === 'posttrain_cloud_prepare' &&
+        input.request?.operation === 'model-release' &&
+        edit.current.dirty &&
+        edit.current.revision === 0
+      if (retire && !catalog.some((item) => item.name === 'posttrain_cloud_execute' && item.approval)) {
+        setNotice('操作暂不可用。')
+        return
+      }
+      if (!retire && edit.current.dirty && !(await save(current))) return
       if (!current()) return
       busyRef.current = true
       setBusy(true)
@@ -823,7 +851,39 @@ export function useVisualWorkspace({
           ...(plan ? { expectedRevision: plan.revision } : {}),
         }
       }
-      const output = await command('invoke', name, input, edit.current.revision, undefined, current)
+      const taskId = edit.current.selected
+      let output = await command('invoke', name, input, edit.current.revision, undefined, current)
+      if (retire && current() && !output.result?.isError) {
+        const frozen = output.result?.structured,
+          revision = output.preparedRevision
+        if (
+          edit.current.selected !== taskId ||
+          typeof revision !== 'number' ||
+          !Number.isSafeInteger(revision) ||
+          revision < 1 ||
+          frozen?.phase !== 'prepared' ||
+          !frozen.runId ||
+          !frozen.specDigest ||
+          frozen.operation !== 'model-release' ||
+          !input.request?.projectId ||
+          !input.request.modelVersionId ||
+          Object.entries(input.request).some(([key, value]) => frozen.review?.[key] !== value)
+        )
+          throw Error('请求状态已变化，请重新检查本次配置。')
+        edit.current = { ...edit.current, revision, dirty: false }
+        setRevision(revision)
+        setDirty(false)
+        onSelect(taskId)
+        name = 'posttrain_cloud_execute'
+        output = await command(
+          'invoke',
+          name,
+          { runId: frozen.runId, specDigest: frozen.specDigest },
+          revision,
+          { taskId, revision },
+          current,
+        )
+      }
       if (current()) {
         if (fileFlow && output.result?.isError) {
           setNotice('')
@@ -846,7 +906,7 @@ export function useVisualWorkspace({
         if (name === 'posttrain_eval_import') rememberImport(result)
         setLastResult(result)
         if (!output.assistance && !output.assistancePending) {
-          setNotice(operationMessage(name, result))
+          setNotice(queueFull(result.structured ?? result, t) || operationMessage(name, result))
           drawerNotice.current =
             !!pending &&
             name === 'posttrain_cloud_prepare' &&
@@ -1049,29 +1109,7 @@ export function useVisualWorkspace({
       setDirty(false)
       onSelect(row.id)
     }
-    const task = async (id: string, expectedTool: string) => {
-      check()
-      const snapshot = unwrap(
-        await ctx.profile.services.query('posttrain.console.read', { workspaceId, taskId: id }),
-      )
-      check()
-      const row = snapshot.controls?.selectedTask
-      if (row?.id !== id || row.tool !== expectedTool || !Number.isSafeInteger(row.revision))
-        throw Error('TRAINING_CONFIGURATION_CHANGED')
-      return { row, plan: snapshot.controls?.plan }
-    }
-    const call = async (name: string, input: Row, target: DraftTask) => {
-      check()
-      const output = await command(
-        'invoke',
-        name,
-        input,
-        target.revision,
-        { taskId: target.id, revision: target.revision },
-        current,
-      )
-      check()
-      const result = output.result ?? output
+    const checkResult = (result: Row) => {
       setLastResult(result)
       if (result.isError)
         throw Error(
@@ -1079,7 +1117,7 @@ export function useVisualWorkspace({
             ? 'TRAINING_RECIPE_PENDING'
             : String(result.structured?.reason ?? '') || '训练准备失败，请查看返回原因。',
         )
-      return { output, result, value: (result.structured ?? result) as Row }
+      return result.structured ?? result
     }
     busyRef.current = true
     setBusy(true)
@@ -1095,49 +1133,44 @@ export function useVisualWorkspace({
             ...input
           } = clone(edit.current.args),
           id = edit.current.selected
-        if (edit.current.dirty) {
-          const saved = unwrap(
-            await command(
-              'save',
-              'posttrain_plan',
-              { ...input, action: _action ?? 'start' },
-              edit.current.revision,
-              { taskId: id, revision: edit.current.revision },
+        const args = { ...input, action: _action === 'start' || !_action ? 'start' : 'update' }
+        const preflight = async (action: 'validate' | 'prepare', details: Row) => {
+          check()
+          const operationId = crypto.randomUUID()
+          if (trainingAttempt.current) trainingAttempt.current.operationId = operationId
+          const output = unwrap(
+            await localEffect(
+              'posttrain.console.training',
+              {
+                workspaceId,
+                taskId: id,
+                expectedRevision: edit.current.revision,
+                args,
+                action,
+                ...details,
+              },
+              { operationId },
               current,
             ),
           )
           check()
-          if (!saved.task) throw Error('TRAINING_CONFIGURATION_CHANGED')
-          adopt(saved.task)
-          if (saved.planRevision) planRevision.current = saved.planRevision
+          if (output.error) throw Error(output.error)
+          return output
         }
-        const authoritative = await task(id, 'posttrain_plan')
-        if (authoritative.plan) assertTrainingDraft(authoritative.plan, input)
-        const action = authoritative.plan ? 'update' : 'start'
-        const reusable =
-          authoritative.plan?.phase === 'draft-ready' &&
-          !authoritative.plan.blockers?.length &&
-          !authoritative.plan.missing?.length
-        const checked =
-          reusable && authoritative.plan
-            ? { value: authoritative.plan, result: { structured: authoritative.plan } }
-            : await call(
-                'posttrain_plan',
-                {
-                  ...input,
-                  action,
-                  ...(authoritative.plan ? { expectedRevision: authoritative.plan.revision } : {}),
-                },
-                authoritative.row,
-              )
-        if (checked.value.revision !== undefined && Number.isSafeInteger(checked.value.revision))
-          planRevision.current = checked.value.revision
+        const checked = await preflight('validate', { save: edit.current.dirty })
+        const plan = checked.plan
         if (
-          checked.value.phase !== 'draft-ready' ||
-          checked.value.blockers?.length ||
-          checked.value.missing?.length
-        ) {
-          const checks = checked.value.checks ?? []
+          !plan ||
+          checked.task?.id !== id ||
+          checked.task.tool !== 'posttrain_plan' ||
+          !Number.isSafeInteger(checked.task.revision)
+        )
+          throw Error('TRAINING_CONFIGURATION_CHANGED')
+        adopt({ ...checked.task, args })
+        planRevision.current = plan.revision
+        setLastResult({ structured: plan })
+        if (plan.phase !== 'draft-ready' || plan.blockers?.length || plan.missing?.length) {
+          const checks = plan.checks ?? []
           const recipeUnavailable = checks.some(
             ({ failure }: Row) =>
               failure?.query === 'list_training_recipes' &&
@@ -1155,79 +1188,75 @@ export function useVisualWorkspace({
             recipeUnavailable,
             unavailable,
           })
-          setNotice(unavailable ? '' : operationMessage('posttrain_plan', checked.result))
+          setNotice(unavailable ? '' : operationMessage('posttrain_plan', { structured: plan }))
           return
         }
-        const verified = await task(id, 'posttrain_plan')
-        if (
-          !verified.plan ||
-          verified.plan.id !== checked.value.id ||
-          verified.plan?.revision !== checked.value.revision
-        )
-          throw Error('TRAINING_CONFIGURATION_CHANGED')
-        assertTrainingDraft(verified.plan, input)
-        const confirmed = await call(
-          'posttrain_plan',
-          {
-            ...input,
-            action: 'confirm',
-            expectedRevision: checked.value.revision,
-            confirmation: '用户在独立工作台点击提交训练，请求按当前配置开始训练；云端提交仍需原生审批。',
-          },
-          verified.row,
-        )
-        if (
-          confirmed.value.phase !== 'confirmed-draft' ||
-          confirmed.value.blockers?.length ||
-          confirmed.value.missing?.length
-        )
-          throw Error('TRAINING_CONFIGURATION_CHANGED')
-        planRevision.current = required(confirmed.value.revision, 'TRAINING_CONFIGURATION_CHANGED')
+        assertTrainingDraft(plan, input)
         trainingPhase('preparing')
-        const target = { id: crypto.randomUUID(), tool: 'posttrain_training_prepare', args: {}, revision: 0 }
-        const saved = unwrap(
-          await command('save', target.tool, {}, 0, { taskId: target.id, revision: 0 }, current),
+        const prepared = await preflight('prepare', { planId: plan.id, planRevision: plan.revision })
+        const result = required(prepared.result, 'TRAINING_PREPARATION_NOT_CONFIRMED')
+        if (result.isError && prepared.task?.id === id && prepared.task.tool === 'posttrain_plan') {
+          adopt({ ...prepared.task, args })
+          if (prepared.planRevision) planRevision.current = prepared.planRevision
+        }
+        const frozen = checkResult(result)
+        assertPreparedTraining(frozen, input, required(plan.id, 'TRAINING_CONFIGURATION_CHANGED'))
+        preparedTask = required(prepared.task, 'TRAINING_CONFIGURATION_CHANGED')
+        if (
+          preparedTask.tool !== 'posttrain_training_prepare' ||
+          preparedTask.run?.runId !== frozen.id ||
+          preparedTask.run?.specDigest !== frozen.digest
+        )
+          throw Error('TRAINING_CONFIGURATION_CHANGED')
+        planRevision.current = required(prepared.planRevision, 'TRAINING_CONFIGURATION_CHANGED')
+      } else {
+        // Reopening an existing request has no fresh preflight receipt.
+        const taskId = edit.current.selected
+        const snapshot = unwrap(
+          await ctx.profile.services.query('posttrain.console.read', { workspaceId, taskId }),
         )
         check()
-        if (!saved.task) throw Error('TRAINING_CONFIGURATION_CHANGED')
-        const prepared = await call('posttrain_training_prepare', {}, saved.task)
-        assertPreparedTraining(
-          prepared.value,
-          input,
-          required(confirmed.value.id, 'TRAINING_CONFIGURATION_CHANGED'),
-        )
-        const frozen = await task(target.id, target.tool)
-        preparedTask = frozen.row
+        const row = snapshot.controls?.selectedTask
         if (
-          preparedTask.run?.runId !== prepared.value.id ||
-          preparedTask.run?.specDigest !== prepared.value.digest
+          row?.id !== taskId ||
+          row.tool !== 'posttrain_training_prepare' ||
+          !Number.isSafeInteger(row.revision)
         )
           throw Error('TRAINING_CONFIGURATION_CHANGED')
-      } else preparedTask = (await task(edit.current.selected, 'posttrain_training_prepare')).row
+        preparedTask = row
+      }
       check()
       if (!preparedTask.canExecute || preparedTask.run?.phase !== 'prepared')
         throw Error('原操作尚待核对，请继续核对原记录，勿重复提交。')
       adopt(preparedTask)
       trainingPhase('approval')
       const run = preparedTask.run,
-        submitted = await call(
+        output = await command(
+          'invoke',
           'posttrain_training_submit',
           { runId: run.runId, specDigest: run.specDigest, platformDefaults: run.platformDefaults ?? true },
-          preparedTask,
+          preparedTask.revision,
+          { taskId: preparedTask.id, revision: preparedTask.revision },
+          current,
         )
+      check()
+      const result = output.result ?? output
+      const submitted = checkResult(result)
       setTrainingSubmission({
         phase: attempt.phase,
         active: false,
-        outcome:
-          submitted.value.remoteId ||
-          ['accepted', 'pending', 'queued', 'running', 'starting', 'succeeded', 'completed'].includes(
-            submitted.value.phase ?? '',
-          )
+        runId: run.runId,
+        outcome: queueFull(submitted, t)
+          ? 'blocked'
+          : submitted.remoteId ||
+              ['accepted', 'pending', 'queued', 'running', 'starting', 'succeeded', 'completed'].includes(
+                submitted.phase ?? '',
+              )
             ? 'accepted'
             : 'uncertain',
       })
-      if (!submitted.output.assistance && !submitted.output.assistancePending)
-        setNotice(operationMessage('posttrain_training_submit', submitted.result))
+      if (!output.assistance && !output.assistancePending)
+        setNotice(queueFull(submitted, t) || operationMessage('posttrain_training_submit', result))
     } catch (error) {
       if (pending.cancelled && valid() && !identity.current.failed) return
       if (mountedHere()) {
@@ -1580,6 +1609,7 @@ export function useVisualWorkspace({
     downloads,
     dismissDownload,
     messageTaskId,
+    recoveredTraining,
     assistSession,
     trainingSubmission: trainingSubmission?.active
       ? {

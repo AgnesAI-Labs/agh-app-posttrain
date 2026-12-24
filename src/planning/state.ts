@@ -229,3 +229,21 @@ export function derive(plan: Plan, confirmation?: string) {
   plan.executionReady =
     plan.phase === 'confirmed-draft' && trainingRequirementError(plan.request, plan.recipeId) === null
 }
+
+export function planArgs(plan: Plan) {
+  return {
+    action: 'update',
+    ...plan.request,
+    projectId: plan.projectId,
+    modelId: plan.modelId,
+    datasetId: plan.datasetId,
+    ...Object.fromEntries(
+      ['site', 'gpuModel', 'gpuCount', 'preferredGpuModels']
+        .filter((k) => (plan as typeof plan & Record<string, unknown>)[k] != null)
+        .map((k) => [k, (plan as typeof plan & Record<string, unknown>)[k]]),
+    ),
+    ...(plan.recipeId ? { recipeId: plan.recipeId } : {}),
+    ...(plan.recipeSourceId !== undefined ? { recipeSourceId: plan.recipeSourceId } : {}),
+    trainingOptions: plan.trainingOptions ?? {},
+  }
+}

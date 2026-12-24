@@ -2,6 +2,7 @@
 // Only the operations admitted by the plugin and their transitive wire types are emitted.
 import { readFileSync, writeFileSync } from 'node:fs'
 import { mcpRoutes } from '../src/adapters/mcp-routes.ts'
+import { estimateRoute } from '../src/api/estimate-route.ts'
 import { tokenRoutes } from '../src/api/token-routes.ts'
 
 const spec = JSON.parse(readFileSync(process.argv[2], 'utf8'))
@@ -62,7 +63,7 @@ function shape(s) {
 const requiredQuery = []
 const inputs = [],
   outputs = []
-for (const route of [...mcpRoutes, ...tokenRoutes]) {
+for (const route of [...mcpRoutes, ...tokenRoutes, estimateRoute]) {
   const op = spec.paths[route.path]?.[route.method.toLowerCase()]
   if (op?.operationId !== route.operation) throw Error(route.operation)
   const parameters = [...(spec.paths[route.path].parameters ?? []), ...(op.parameters ?? [])].map(resolve)

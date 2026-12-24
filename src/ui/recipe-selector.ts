@@ -22,8 +22,8 @@ export function RecipeSelector({
   onRefresh: () => void
   t: import('./messages.js').Copy
 }) {
-  const { recipes, recipe } = trainingSelection(state, args),
-    custom = recipeIsCustom(args, recipe),
+  const { catalog, recipes, recipe } = trainingSelection(state, args),
+    custom = (!args.recipeId || !!recipe) && recipeIsCustom(args, recipe),
     status = state.evaluationOptions?.list_training_recipes
   const source = recipes.find((r: Row) => r.recipeId === (args.recipeSourceId ?? args.recipeId)),
     name = source?.name ?? source?.recipeId ?? args.recipeSourceId
@@ -62,6 +62,12 @@ export function RecipeSelector({
     )
   }
   const placeholder = !recipes.length ? '暂无可用配方，请刷新' : '请选择训练配方'
+  const option = (value: string, label: string, enabled: boolean) =>
+    h(
+      'option',
+      { key: value, value, disabled: !enabled, className: enabled ? undefined : 'pt-locked-option' },
+      enabled ? label : label + '  🔒',
+    )
   const axis = (key: 'trainingObjective' | 'updateMethod', label: string, value: string, values: string[]) =>
     h(
       'div',
@@ -77,7 +83,17 @@ export function RecipeSelector({
             onAxis(key, e.target.value || undefined),
         },
         h('option', { value: '' }, t('请选择')),
-        ...values.map((v) => h('option', { key: v, value: v }, v)),
+        ...values.map((v) =>
+          option(
+            v,
+            v,
+            recipes.some(
+              (r) =>
+                r[key] === v &&
+                (key === 'trainingObjective' || !objective || r.trainingObjective === objective),
+            ),
+          ),
+        ),
       ),
     )
   return h(
@@ -104,7 +120,7 @@ export function RecipeSelector({
               name ? t('自定义（基于 {name}）', { name }) : t('自定义配置'),
             )
           : null,
-        ...recipes.map((r: Row) => h('option', { key: r.recipeId, value: r.recipeId }, r.name ?? r.recipeId)),
+        ...catalog.map((r) => option(r.recipeId, r.name ?? r.recipeId, recipes.includes(r))),
       ),
       h('small', null, t('配方会带入配置；训练目标、更新方式和参数均可调整，修改后显示自定义。')),
     ),
@@ -138,11 +154,11 @@ export function RecipeSelector({
       'div',
       { className: 'pt-task-form-grid' },
       axis('trainingObjective', '训练目标', objective, [
-        ...new Set<string>(recipes.map((r: Row) => r.trainingObjective).filter((s): s is string => !!s)),
+        ...new Set<string>(catalog.map((r: Row) => r.trainingObjective).filter((s): s is string => !!s)),
       ]),
       axis('updateMethod', '参数更新方式', method, [
         ...new Set<string>(
-          recipes
+          catalog
             .filter((r: Row) => !objective || r.trainingObjective === objective)
             .map((r: Row) => r.updateMethod)
             .filter((s): s is string => !!s),

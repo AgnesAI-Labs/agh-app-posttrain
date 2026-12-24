@@ -1,3 +1,5 @@
+import { createPlanTool } from '../src/planning/tool.ts'
+import { trainingTools } from '../src/training/tools.ts'
 import { bindingKey } from '../src/planning/state.ts'
 import { invokeOperation } from '../src/operations/context.ts'
 import { consoleActor } from '../src/operations/console.ts'
@@ -42,6 +44,120 @@ function store() {
     },
   }
 }
+test('console training checks the selected draft and freezes only that revision without submitting', async () => {
+  const domain = store(),
+    scope = 'synthetic-console',
+    taskId = randomUUID()
+  const context = {
+    actor: { id: 'synthetic', role: 'owner' },
+    source: 'client-web',
+    store: domain,
+    signal: signal(),
+  }
+  domain.set('console-space:' + C, { id: C, scope, owner: consoleActor(context) })
+  const engine = new TrainingEngine(
+    domain,
+    async () => assert.fail('Unexpected remote request'),
+    context.signal,
+  )
+  const reads = {
+    check_connection: { remoteHealth: 'reachable', subject: S },
+    list_projects: { items: [{ projectId: P, name: 'P', role: 'owner' }] },
+    list_project_models: { items: [{ id: M, name: 'M', ready_at: '2026-01-01T00:00:00Z' }] },
+    list_datasets: { items: [{ id: D, name: 'D', state: 'ready', can_train: true }] },
+    read_training_inputs: { datasets: [D], models: [M] },
+    list_training_recipes: {
+      items: [{ recipeId: 'sft-lora-v1', trainingObjective: 'sft', updateMethod: 'lora' }],
+    },
+  }
+  engine.client = {
+    projects: { list: async () => reads.list_projects },
+    datasets: { list: async () => reads.list_datasets },
+    training: {
+      inputs: async () => reads.read_training_inputs,
+      recipes: async () => reads.list_training_recipes,
+    },
+    models: { list: async () => reads.list_project_models },
+  }
+  const runtime = { uiStore: store(), training: engine, auth: { require: () => ({ epoch: 'epoch' }) } }
+  const defs = uiServices(
+    async () => runtime,
+    [createPlanTool(undefined, async () => 'epoch'), ...trainingTools(async () => engine)],
+    (t) => ({
+      store: domain,
+      operationScope: t.scope,
+      workbenchTaskId: t.taskId,
+      signal: context.signal,
+      origin: 'visual',
+      tools: {
+        invoke: async (name, { query }) => {
+          assert.equal(name, 'posttrain_project_read')
+          return { structured: reads[query] }
+        },
+      },
+    }),
+  )
+  const service = defs.find((d) => d.name === 'posttrain.console.training')
+  assert.equal(checkServiceDef(service).ok, true)
+  const args = {
+    action: 'start',
+    projectId: P,
+    modelId: M,
+    datasetId: D,
+    goal: 'train',
+    successCriteria: 'review',
+    recipeId: 'sft-lora-v1',
+    trainingObjective: 'sft',
+    updateMethod: 'lora',
+  }
+  const validate = { action: 'validate', workspaceId: C, taskId, expectedRevision: 0, save: true, args }
+  const call = (input) => service.handler(input, { ...context, admission: { operationId: randomUUID() } })
+  assert.equal((await call({ ...validate, workspaceId: J })).error, 'CONSOLE_ACCESS_DENIED')
+  assert.equal((await call({ ...validate, args: { ...args, action: 'confirm' } })).error, 'UI_INPUT_INVALID')
+  const checked = await call(validate)
+  assert.equal(checked.plan?.phase, 'draft-ready', JSON.stringify(checked))
+  const prepare = {
+    action: 'prepare',
+    workspaceId: C,
+    taskId,
+    args,
+    expectedRevision: checked.task.revision,
+    planId: checked.plan.id,
+    planRevision: checked.plan.revision,
+  }
+  assert.equal(
+    (await call({ ...prepare, planRevision: prepare.planRevision + 1 })).error,
+    'TRAINING_CONFIGURATION_CHANGED',
+  )
+  assert.equal(
+    (await call({ ...prepare, args: { ...args, modelId: B } })).error,
+    'TRAINING_CONFIGURATION_CHANGED',
+  )
+  assert.equal((await call(validate)).error, 'UI_REVISION_CONFLICT')
+  assert.deepEqual(engine.list(scope), [])
+  reads.list_datasets.items[0].can_train = false
+  const refused = await call(prepare)
+  assert.equal(refused.result.isError, true)
+  assert.deepEqual(engine.list(scope), [])
+  reads.list_datasets.items[0].can_train = true
+  const retry = await call({ ...validate, save: false, expectedRevision: refused.task.revision })
+  const frozen = await call({
+    ...prepare,
+    expectedRevision: retry.task.revision,
+    planRevision: retry.plan.revision,
+  })
+  assert.equal(frozen.task?.canExecute, true, JSON.stringify(frozen))
+  assert.equal(frozen.task.run.runId, frozen.result.structured.id)
+  assert.equal(frozen.task.run.specDigest, frozen.result.structured.digest)
+  assert.equal(frozen.result.structured.spec.planId, checked.plan.id)
+  assert.equal((await call(prepare)).error, 'UI_REVISION_CONFLICT')
+  assert.deepEqual(
+    engine.list(scope).map((r) => r.phase),
+    ['prepared'],
+  )
+  assert.equal(defs.find((d) => d.name === 'posttrain.ui.execute').effectPolicy.requiresApproval, 'always')
+})
+
 test('new administrative operations freeze closed paths and bodies; refusal and native execution stay separate', async () => {
   const owned = store(),
     calls = [],

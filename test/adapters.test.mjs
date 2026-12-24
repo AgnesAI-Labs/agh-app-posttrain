@@ -987,6 +987,24 @@ test('REST and MCP resolve each supported operation, query and replay key identi
   await rest(path, { method: 'POST', form })
   assert.equal(wire.body, form)
   assert.equal(wire.headers.has('Content-Type'), false)
+  const full = workbenchRest('synthetic', async () =>
+    Response.json(
+      {
+        code: 'queue_full',
+        details: { queueDepth: 30, maxQueueDepth: 30, retryAfterSeconds: 25, token: 'PRIVATE' },
+      },
+      { status: 429 },
+    ),
+  )
+  await assert.rejects(
+    full('/v1/projects/example/training-jobs', { method: 'POST', key: 'retry-123' }),
+    (e) => {
+      assert.equal(e.code, 'queue_full')
+      assert.equal(e.outcome, 'rejected')
+      assert.deepEqual(e.evidence.details, { queueDepth: 30, maxQueueDepth: 30, retryAfterSeconds: 25 })
+      return true
+    },
+  )
   const blocked = workbenchRest('synthetic', async () => {
     throw Error('unexpected transport')
   })
@@ -1115,4 +1133,608 @@ test('typed client refuses a foreign row, project or operation on replay before 
     () => pathFor('readProjectDeployment', { projectId: 'alpha', deploymentId: '../beta' }),
     /INVALID_ROUTE/,
   )
+})
+
+import { visualQuery, computeSnapshot } from '../src/queries/visual-training.ts'
+import { mergeTrainingObservation } from '../src/training/live-observation.ts'
+import { decoder } from '../src/ui/canvas/structure/profile.ts'
+import { traceState, foldEvents, mergePoints } from '../src/ui/training-streams.ts'
+import { playback, queueReplay, replayDelay } from '../src/ui/canvas/pipeline/route.ts'
+import { graph } from '../src/ui/canvas/pipeline/graph.ts'
+test('Recipe input directory passes only the selected recipe through REST and MCP', async () => {
+  const projectId = '11111111-1111-4111-8111-111111111111'
+  const read = (recipeId) =>
+    invoke('research', 'read_training_inputs', { projectId, recipeId }, async (path) => {
+      assert.equal(path, '/v1/projects/' + projectId + '/inputs?recipe_id=dpo-lora-v1')
+      assert.deepEqual((await mcpArguments(path)).args.query, { recipe_id: 'dpo-lora-v1' })
+      return { models: [], datasets: [] }
+    })
+  await read('dpo-lora-v1')
+  await assert.rejects(read('x&other=y'), /INVALID_ARGUMENTS/)
+})
+test('V26 pipeline highlights each reported phase and keeps DPO scores parallel', () => {
+  const events = {
+    sft: [
+      'load_data',
+      'tokenize',
+      'batch',
+      'forward',
+      'loss',
+      'backward',
+      'accumulate',
+      'optimizer_step',
+      'evaluate',
+      'save_checkpoint',
+      'export_model',
+    ],
+    cpt: [
+      'load_corpus',
+      'tokenize',
+      'batch',
+      'next_token',
+      'token_loss',
+      'backward',
+      null,
+      'optimizer_step',
+      'evaluate',
+      'save_checkpoint',
+      'export_model',
+      'pack',
+    ],
+    dpo: [
+      'load_pairs',
+      'encode_pairs',
+      'pair_batch',
+      'policy_score',
+      'preference_loss',
+      'backward',
+      null,
+      'optimizer_step',
+      'evaluate',
+      'save_checkpoint',
+      'export_model',
+      'reference_score',
+    ],
+    grpo: [
+      'load_prompts',
+      'encode_prompts',
+      'prompt_batch',
+      'rollout',
+      'policy_loss',
+      'backward',
+      null,
+      'optimizer_step',
+      'evaluate',
+      'save_checkpoint',
+      'export_model',
+      'reward',
+      'advantage',
+    ],
+  }
+  for (const [objective, phases] of Object.entries(events)) {
+    const { nodes, links } = graph(objective)
+    phases.forEach((phase, id) => {
+      if (!phase) return
+      const trace = foldEvents(traceState(), {
+        coverage: 'full',
+        events: [{ seq: 1, state: 'started', span_id: 'x', phase }],
+      })
+      const view = playback({ objective, running: true, trace })
+      assert.deepEqual([...view.active], [id], phase)
+      assert.ok(nodes.some((n) => n.id === id))
+    })
+    if (objective === 'dpo') {
+      assert.equal(nodes.length, 11)
+      for (const score of [3, 11]) {
+        assert.ok(links.some(([a, b]) => a === 2 && b === score))
+        assert.ok(links.some(([a, b]) => a === score && b === 4))
+      }
+      const view = playback({
+        objective,
+        running: true,
+        snapshot: {
+          coverage: 'full',
+          active_spans: [{ phase: 'policy_score' }, { phase: 'reference_score' }],
+        },
+      })
+      assert.deepEqual([...view.active], [3, 11])
+    }
+  }
+})
+
+test('Batched compute events play in sequence without delaying counters or replaying duplicate pages', () => {
+  const phases = ['forward', 'loss', 'backward', 'accumulate', 'optimizer_step']
+  const page = {
+    coverage: 'full',
+    events: phases.flatMap((phase, i) =>
+      ['started', 'completed'].map((state, j) => ({
+        phase,
+        state,
+        step: 24,
+        at: '2026-01-01T10:20:29Z',
+        seq: 2 * i + j + 1,
+        span_id: String(i),
+        duration_ms: 20,
+      })),
+    ),
+  }
+  const trace = foldEvents(traceState(), page)
+  const input = {
+    objective: 'sft',
+    running: true,
+    trace,
+    snapshot: {
+      updated_at: '2026-01-01T10:20:30Z',
+      current_phase: 'optimizer_step',
+      global_step: 25,
+      accumulation_done: 2,
+      accumulation_target: 2,
+    },
+  }
+  const frames = queueReplay('sft', [], trace.replay)
+  assert.equal(frames[0].duration_ms, 20)
+  const delays = frames.map(replayDelay)
+  assert.ok(Math.min(...delays) >= 900)
+  assert.ok(new Set(delays).size >= 4)
+  assert.ok(replayDelay({ ...frames[0], duration_ms: 1500 }) > delays[0])
+  assert.ok(replayDelay({ ...frames[0], duration_ms: 60000 }) <= 2300)
+  const first = playback(input, frames)
+  assert.deepEqual([...first.active], [3])
+  assert.equal(first.accumulated, 2)
+  assert.equal(first.times[7], 0.02)
+  assert.equal(first.states.has(7), false)
+  assert.deepEqual(
+    frames.map((_, i) => playback(input, frames.slice(i)).index),
+    [3, 4, 5, 6, 7],
+  )
+  assert.deepEqual(foldEvents(trace, page).replay, [])
+  const batch = Array.from({ length: 36 }, (_, step) => phases.map((phase) => ({ step, phase }))).flat()
+  const sampled = queueReplay('sft', [], [{ phase: 'batch' }, ...batch, { phase: 'save_checkpoint' }])
+  assert.deepEqual(
+    sampled.map((f) => f.phase),
+    ['batch', ...phases, 'save_checkpoint'],
+  )
+  assert.equal(sampled[1].step, 35)
+  const next = queueReplay('sft', frames.slice(2), batch)
+  assert.deepEqual(
+    next.map((f) => f.phase),
+    [...phases.slice(2), ...phases],
+  )
+  const parallel = queueReplay(
+    'dpo',
+    [],
+    [
+      { phase: 'reference_score', step: 1 },
+      { phase: 'policy_score', step: 1 },
+      { phase: 'preference_loss', step: 1 },
+    ],
+  )
+  assert.equal(parallel.length, 2)
+  assert.deepEqual([...playback({ ...input, objective: 'dpo' }, parallel).active], [11, 3])
+  assert.deepEqual(queueReplay('sft', [], [{ phase: 'unmapped' }]), [])
+  assert.equal(playback(input, []).index, 7)
+  for (const stop of [{ done: true }, { delivering: true }, { running: false }])
+    assert.equal(playback({ ...input, ...stop }, trace.replay).active.size, 0)
+})
+
+test('Structure counts explicit layer bindings only, independently of camera hit regions', () => {
+  const snapshot = {
+    structure_status: 'ready',
+    base_architecture: { num_hidden_layers: 22, hidden_size: 2048 },
+    adapter: {
+      method: 'lora',
+      rank: 8,
+      binding_coverage: 'partial',
+      binding_source: 'training_manifest',
+      target_modules: ['q_proj', 'v_proj'],
+      bindings: [
+        { module: 'model.layers.10.self_attn.v_proj' },
+        { module: 'model.layers.10.self_attn.v_proj' },
+        { module: 'model.layers.21.self_attn.v_proj' },
+        { module: 'model.layers.22.self_attn.q_proj' },
+        { module: 'q_proj' },
+      ],
+    },
+  }
+  const profile = decoder(snapshot)
+  assert.equal(profile.boundCount, 2)
+  assert.equal(
+    decoder({ ...snapshot, adapter: { ...snapshot.adapter, binding_source: undefined } }).boundCount,
+    0,
+  )
+  assert.equal(
+    decoder({ ...snapshot, adapter: { ...snapshot.adapter, binding_coverage: 'template_only' } }).boundCount,
+    0,
+  )
+  assert.deepEqual([...profile.byLayer.keys()], [11, 22])
+  assert.equal(profile.byLayer.get(11).size, 1)
+  assert.equal(profile.byLayer.get(11).has('q_proj'), false)
+  assert.equal(decoder(snapshot, true).boundCount, 0)
+  assert.equal(
+    decoder({ ...snapshot, adapter: { method: 'lora', target_modules: ['v_proj'] } }).boundCount,
+    0,
+  )
+})
+
+test('Visual reads use fixed project routes, project safe fields, reject mismatches and recover expired cursors', async () => {
+  const projectId = '11111111-1111-4111-8111-111111111111',
+    jobId = '22222222-2222-4222-8222-222222222222'
+  const signal = new AbortController().signal
+  const at = '2026-01-01T10:20:30Z'
+  const read = (name, args, reply) =>
+    visualQuery(
+      workbenchRest('synthetic', async (url, init) => reply(new URL(url), init)),
+      name,
+      { projectId, ...args },
+      signal,
+    )
+  const eventPage = {
+    schema_version: 1,
+    job_id: jobId,
+    observed_at: at,
+    pipeline_version: 'sft-lora-v1',
+    coverage: 'full',
+    has_more: false,
+    next_cursor: 'next',
+    events: [
+      {
+        seq: 1,
+        span_id: 'a',
+        at,
+        phase: 'forward',
+        state: 'completed',
+        duration_ms: 55,
+        untrusted: 'hidden',
+      },
+      { seq: 2, span_id: 'b', at, phase: 'backward', state: 'started' },
+    ],
+  }
+  const page = await read('read_training_compute_events', { jobId, after: 'a+b' }, (url) => {
+    assert.equal(
+      url.pathname,
+      new URL(PUBLIC_API.baseUrl).pathname +
+        '/v1/projects/' +
+        projectId +
+        '/training-jobs/' +
+        jobId +
+        '/compute-events',
+    )
+    assert.equal(url.searchParams.get('after'), 'a+b')
+    return json(eventPage)
+  })
+  assert.equal(page.events[0].untrusted, undefined)
+  const trace = foldEvents(foldEvents(traceState(), page), page)
+  const phase = playback({
+    objective: 'sft',
+    running: true,
+    trace,
+    snapshot: computeSnapshot({ phase_totals_ms: { forward: 55 } }),
+  })
+  assert.equal(phase.times[3], 0.055)
+  assert.equal(phase.index, 5)
+  assert.equal(
+    playback({
+      objective: 'sft',
+      running: true,
+      trace: foldEvents(trace, { coverage: 'unavailable', events: [] }),
+    }).active.size,
+    0,
+  )
+  const unavailable = { coverage: 'unavailable', events: [] }
+  const recovered = playback({
+    objective: 'sft',
+    running: true,
+    trace: foldEvents(traceState(), unavailable),
+    snapshot: computeSnapshot({ coverage: 'full', current_phase: 'loss', micro_step: 2 }),
+  })
+  assert.equal(recovered.coverage, 'full')
+  assert.equal(recovered.index, 4)
+  assert.equal(recovered.micro, 2)
+  const paused = foldEvents(trace, unavailable)
+  assert.equal(paused.totals.get('forward'), 55)
+  assert.equal(foldEvents(paused, page).totals.get('forward'), 55)
+  const stale = playback({
+    objective: 'sft',
+    running: true,
+    trace,
+    snapshot: computeSnapshot({ coverage: 'unavailable', active_spans: [], updated_at: at }),
+  })
+  assert.equal(stale.index, 5)
+  assert.equal(
+    playback({
+      objective: 'sft',
+      running: true,
+      trace: foldEvents(traceState(), { coverage: 'full', events: [] }),
+    }).available,
+    false,
+  )
+  assert.deepEqual(
+    await read('read_training_compute_events', { jobId }, () => new Response('{}', { status: 410 })),
+    { expired: true },
+  )
+  await assert.rejects(
+    read('read_training_compute_events', { jobId, attempt_id: projectId }, () => json(eventPage)),
+    /UPSTREAM_JOB_MISMATCH/,
+  )
+  const groupPage = (events) => ({
+    coverage: 'full',
+    pipeline_version: 'grpo-lora-v1',
+    events: events.map((e, i) => ({ seq: i + 1, step: 2, state: 'completed', ...e })),
+  })
+  const grouped = foldEvents(
+    traceState(),
+    groupPage([
+      {
+        phase: 'reward',
+        group_id: 'a',
+        group_size: 2,
+        members: [
+          { index: 1, reward: 0 },
+          { index: 0, reward: 1 },
+        ],
+      },
+      { phase: 'advantage', group_id: 'a', members: [{ index: 0, advantage: 0.8 }] },
+      { phase: 'policy_loss' },
+    ]),
+  )
+  assert.deepEqual(
+    grouped.members?.map((m) => [m.index, m.reward, m.advantage]),
+    [
+      [0, 1, 0.8],
+      [1, 0, undefined],
+    ],
+  )
+  assert.equal(grouped.groupSize, 2)
+  assert.equal(
+    foldEvents(grouped, groupPage([{ seq: 4, phase: 'rollout', group_id: 'b' }])).members,
+    undefined,
+  )
+  assert.equal(foldEvents(grouped, groupPage([{ seq: 4, step: 3, phase: 'rollout' }])).members, undefined)
+  const result = await read('read_training_series', { jobId, kind: 'evaluation' }, (url) => {
+    assert.equal(url.searchParams.get('kind'), 'evaluation')
+    return json({
+      job_id: jobId,
+      kind: 'evaluation',
+      retention_window: '24h',
+      points: [{ step: 1, eval_loss: 0, metrics: { unknown: 'hidden' } }],
+      total_count: 1,
+      next_cursor: null,
+      has_more: false,
+      downsampled: false,
+    })
+  })
+  assert.equal(result.retention_window, '24h')
+  assert.deepEqual(result.points, [{ step: 1, eval_loss: 0 }])
+  const structure = {
+    structure_status: 'ready',
+    base_architecture: { num_hidden_layers: 12, hidden_size: 768 },
+    adapter: { method: 'full' },
+  }
+  assert.equal(decoder(structure).method, 'full')
+  const frozen = decoder(structure, true)
+  assert.equal(frozen.layers, 12)
+  assert.equal(frozen.method, 'freeze')
+  assert.equal(
+    decoder({ ...structure, adapter: { method: 'lora', target_modules: ['q_proj'] } }, true).adapter,
+    false,
+  )
+  assert.deepEqual(mergePoints([{ step: 1, loss: 0 }], [{ step: 1, learning_rate: 0.1 }]), [
+    { step: 1, loss: 0, learning_rate: 0.1 },
+  ])
+  await assert.rejects(
+    read('read_model_structure', { modelVersionId: jobId }, () =>
+      json({ model_version_id: projectId, structure_status: 'ready' }),
+    ),
+    /UPSTREAM_MODEL_MISMATCH/,
+  )
+  const model = { modelVersionId: jobId }
+  const capabilities = { tensor_inventory: true, weight_diff: true, graph: true, tiles: true, values: false }
+  const info = await read('read_model_structure', model, () =>
+    json({ ...structure, model_version_id: jobId, capabilities, training: { trainable_params: 0 } }),
+  )
+  assert.deepEqual(info.capabilities, capabilities)
+  assert.equal(info.training.trainable_params, 0)
+  const analysis = await read('read_weight_analysis', model, (url) => {
+    assert.equal(url.pathname.endsWith('/models/' + jobId + '/weight-analysis'), true)
+    return json({
+      analysis_id: 'wa-1',
+      status: 'partial',
+      layers: [{ layer_index: 17, stats: null }],
+      other_modules: [
+        { module_path: 'model.embed_tokens', shape_source: 'checkpoint_header', storage_url: 'private' },
+        'lm_head.weight',
+        'model.norm',
+      ],
+    })
+  })
+  assert.deepEqual(analysis.other_modules, ['embed_tokens', 'lm_head'])
+  const partial = await read('read_weight_analysis', model, () =>
+    json({
+      status: 'partial',
+      other_modules: [
+        { module_path: 'lm_head', shape_source: 'config_template' },
+        'position_embeddings',
+        'model.tok_embeddings.weight',
+        'model.layers.1.embedding',
+        { name: 'unknown' },
+      ],
+    }),
+  )
+  assert.deepEqual(partial.other_modules, ['embed_tokens'])
+  const layer = { ...model, analysis_id: analysis.analysis_id, layer_index: 17 }
+  const tensor = {
+    layer_index: 17,
+    tensor_id: 't-17-v',
+    shape: [256, 2048],
+    dtype: 'float32',
+    shape_source: 'checkpoint_header',
+    module_path: 'model.layers.17.self_attn.v_proj',
+    role: 'weight',
+    numel: 524288,
+    stats: { changed_count: 0 },
+    storage_url: 'private',
+  }
+  const tensors = await read('read_weight_tensors', layer, (url) => {
+    assert.equal(url.searchParams.get('layer_index'), '17')
+    assert.equal(url.searchParams.get('analysis_id'), 'wa-1')
+    return json({ analysis_id: 'wa-1', items: [tensor], next_cursor: null })
+  })
+  assert.equal(tensors.items[0].stats.changed_count, 0)
+  assert.equal(tensors.items[0].storage_url, undefined)
+  await assert.rejects(
+    read('read_weight_tensors', layer, () => json({ analysis_id: 'wa-2', items: [] })),
+    /MISMATCH/,
+  )
+  await assert.rejects(
+    read('read_weight_tensors', layer, () =>
+      json({ analysis_id: 'wa-1', items: [{ ...tensor, layer_index: 0 }] }),
+    ),
+    /MISMATCH/,
+  )
+  const slice = {
+    ...model,
+    analysis_id: 'wa-1',
+    tensorId: 't-17-v',
+    row_start: 0,
+    col_start: 0,
+    row_end: 1,
+    col_end: 1,
+  }
+  await assert.rejects(
+    read('read_weight_values', { ...slice, row_end: 17 }, () => assert.fail()),
+    /UI_INPUT_INVALID/,
+  )
+  await assert.rejects(
+    read('read_weight_values', { ...slice, tensorId: '../a' }, () => assert.fail()),
+    /UI_INPUT_INVALID/,
+  )
+  const values = await read('read_weight_values', slice, (url) => {
+    assert.ok(url.pathname.endsWith('/tensors/t-17-v/values'))
+    return json({
+      analysis_id: 'wa-1',
+      tensor_id: 't-17-v',
+      trained_values: [[0]],
+      delta_values: null,
+      base_values: null,
+      actual_range: { row_start: 0, col_start: 0, row_end: 1, col_end: 1 },
+    })
+  })
+  assert.deepEqual(values.trained_values, [[0]])
+  const tileInput = {
+    ...slice,
+    row_end: 4,
+    col_end: 4,
+    bins_y: 1,
+    bins_x: 1,
+    view: 'delta',
+    aggregation: 'mean_abs',
+  }
+  const tile = {
+    analysis_id: 'wa-1',
+    tensor_id: 't-17-v',
+    view: 'delta',
+    aggregation: 'mean_abs',
+    actual_range: { row_start: 0, row_end: 4, col_start: 0, col_end: 4 },
+    row_edges: [0, 4],
+    col_edges: [0, 4],
+    grid: [[0]],
+    counts: [[16]],
+    missing_mask: [[false]],
+  }
+  assert.deepEqual((await read('read_weight_tiles', tileInput, () => json(tile))).grid, [[0]])
+  await assert.rejects(
+    read('read_weight_tiles', tileInput, () => json({ ...tile, tensor_id: 'other' })),
+    /MISMATCH/,
+  )
+  const graph = {
+    model_version_id: jobId,
+    graph_id: 'g',
+    layer_index: 17,
+    view: 'trained',
+    source: 'checkpoint_header',
+    coverage: 'complete',
+    nodes: [{ node_id: 'v', op_type: 'linear', tensor_ids: ['t-17-v'] }],
+    edges: [],
+  }
+  const graphArgs = { ...model, layer_index: 17, view: 'trained' }
+  assert.deepEqual((await read('read_structure_graph', graphArgs, () => json(graph))).nodes, graph.nodes)
+  await assert.rejects(
+    read('read_structure_graph', graphArgs, () =>
+      json({ ...graph, edges: [{ from_node: 'v', to_node: 'missing' }] }),
+    ),
+    /MISMATCH/,
+  )
+  const automatic = await read(
+    'estimate_training_steps',
+    { dataset_id: jobId, recipe_id: 'sft-lora-v1', training_options: {} },
+    (_, init) => {
+      assert.equal(Object.hasOwn(JSON.parse(init.body), 'gpu_count'), false)
+      return json({
+        estimated_total_steps: null,
+        queue_forecast: {
+          queue_depth: 3,
+          max_queue_depth: 30,
+          jobs_ahead: 3,
+          estimate_range_seconds: [147, 294],
+          token: 'PRIVATE',
+        },
+        samples: 48,
+        gpu_count: null,
+        assumptions: [],
+        unavailable_reason: 'gpu_count_unknown',
+      })
+    },
+  )
+  assert.deepEqual(automatic.queue_forecast, {
+    queue_depth: 3,
+    max_queue_depth: 30,
+    jobs_ahead: 3,
+    estimate_range_seconds: [147, 294],
+  })
+  assert.equal(automatic.unavailable_reason, 'gpu_count_unknown')
+  const estimate = { dataset_id: jobId, recipe_id: 'sft-lora-v1', training_options: { max_steps: 28 } }
+  await read('estimate_training_steps', estimate, (url, init) => {
+    assert.equal(
+      url.pathname,
+      new URL(PUBLIC_API.baseUrl).pathname + '/v1/projects/' + projectId + '/training-jobs/estimate',
+    )
+    assert.equal(init.method, 'POST')
+    assert.deepEqual(JSON.parse(init.body), { ...estimate, max_steps: 28 })
+    return json({ estimated_total_steps: 28, assumptions: [], unavailable_reason: null })
+  })
+  await assert.rejects(
+    read('estimate_training_steps', { ...estimate, extra: true }, () => {
+      throw Error('Unexpected request')
+    }),
+    /UI_INPUT_INVALID/,
+  )
+})
+test('Model upload preserves steps when snapshot goes blank and ignores bytes from other attempts', () => {
+  const job = { id: 'job', attempt_id: 'current', round_id: 'round' }
+  const previous = mergeTrainingObservation(null, {
+    ...job,
+    compute_snapshot: { global_step: 64, total_steps: 64 },
+  })
+  const o = mergeTrainingObservation(
+    previous,
+    {
+      ...job,
+      phase: 'delivering',
+      compute_snapshot: { global_step: null },
+      aggregate: { progress: { unit: 'bytes', completed: 900, total: 1000 } },
+    },
+    {
+      jobId: 'job',
+      attemptId: 'current',
+      roundId: 'round',
+      items: [
+        { event: 'upload_cos', details: { bytes: 30, total_bytes: 100, speed_bps: 5 } },
+        { event: 'upload_cos', attemptId: 'wrong', details: { bytes: 80, total_bytes: 100 } },
+      ],
+    },
+  )
+  assert.equal(o.progress.global_step, 64)
+  assert.equal(o.progress.total_steps, 64)
+  assert.equal(o.delivery.bytes, 30)
+  assert.equal(o.delivery.speed_bps, 5)
 })

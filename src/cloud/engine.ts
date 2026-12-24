@@ -280,9 +280,12 @@ export class CloudEngine {
       .filter((row) => row.intentDigest === fingerprint)
       .sort((a, b) => (a.attempt ?? 0) - (b.attempt ?? 0))
       .at(-1)
-    // A dismissed download approval leaves an unexecuted request. Reuse only
-    // that exact frozen request. Execution still needs a fresh native decision.
-    if (prior?.phase === 'prepared' && ['artifact-sign', 'artifact-download'].includes(input.operation))
+    // Reopening a dismissed approval for the exact same target reuses its frozen
+    // request. Execution still needs a fresh native decision.
+    if (
+      prior?.phase === 'prepared' &&
+      ['artifact-sign', 'artifact-download', 'model-release'].includes(input.operation)
+    )
       return prior
     if (prior && !newAttempt) return this.materialize(prior)
     if (
@@ -853,6 +856,8 @@ export class CloudEngine {
         record.phase = 'releasing'
         return
       case 'model-release':
+        if (raw.state !== 'retired' || uuid(raw.modelVersionId) !== uuid(record.input.modelVersionId))
+          throw Error('UPSTREAM_MODEL_RELEASE_MISMATCH')
         record.remoteId = uuid(raw.modelVersionId)
         record.phase = 'retired'
         return

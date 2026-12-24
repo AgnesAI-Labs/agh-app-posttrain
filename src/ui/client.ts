@@ -179,6 +179,7 @@ function ProgressContent({ ctx }: { ctx: ClientContext }) {
 
 function ConsoleContent({
   ctx,
+  connectionIssue,
   loginEpoch,
   defaultWorkspaceId,
   target,
@@ -186,6 +187,7 @@ function ConsoleContent({
   ctx: ClientContext
   target?: TaskTarget | null
   loginEpoch: string
+  connectionIssue?: React.ReactNode
   defaultWorkspaceId?: string
 }) {
   const t = useCopy(ctx)
@@ -354,6 +356,7 @@ function ConsoleContent({
       lang: language,
       'aria-label': t('后训练工作台'),
     },
+    message || !spaceId || !snapshot ? connectionIssue : null,
     message || !spaceId || !snapshot ? heading() : null,
     message
       ? h(
@@ -433,8 +436,8 @@ export function ConsolePage({ ctx, selection }: { ctx: ClientContext; selection?
     ? h(
         'div',
         { className: 'pt-console-shell' },
-        login.failed ? h(ConnectionNotice, { ctx, refresh: login.refresh }) : null,
         h(ConsoleContent, {
+          connectionIssue: login.failed ? h(ConnectionNotice, { ctx, refresh: login.refresh }) : null,
           key: login.status.epoch,
           ctx,
           target,

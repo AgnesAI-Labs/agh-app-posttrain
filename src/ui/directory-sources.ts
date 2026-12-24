@@ -37,7 +37,6 @@ export const prerequisites: Record<string, string[]> = {
   resources: ['read_capacity', 'list_benchmark_resource_profiles'],
   chat: ['list_deployments'],
   stop: ['list_deployments'],
-  'model-release': ['list_project_models'],
   'benchmark-default': ['list_benchmark_catalog'],
 }
 

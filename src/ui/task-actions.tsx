@@ -32,7 +32,7 @@ export function TaskActions({
   return h(
     'div',
     { className: 'pt-task-actions' },
-    row.kind === 'model'
+    row.kind === 'model' && row.phase !== 'retired'
       ? button('退役版本', () =>
           onAction('model-release', {
             request: { operation: 'model-release', projectId: row.projectId, modelVersionId: row.id },

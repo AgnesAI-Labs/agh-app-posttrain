@@ -1,5 +1,10 @@
 /** Plugin-owned presentation catalog. Business values are passed separately as variables. */
 export const messages: Record<string, string> = {
+  '应用配置后，可在画布中继续编辑。': 'You can continue editing these settings on the canvas.',
+  确认训练: 'Review training',
+  可视化训练: 'Visual training',
+  训练画布: 'Training canvas',
+  应用到画布: 'Apply to canvas',
   只读历史: 'Read-only history',
   签发项目凭据: 'Issue project credential',
   撤销项目凭据: 'Revoke project credential',
@@ -558,6 +563,8 @@ export const messages: Record<string, string> = {
   刷新资源: 'Refresh resources',
   '优先卡型（可选）': 'Preferred GPU models (optional)',
   '优先卡型列表（每行一项）': 'Preferred GPU models (one per line)',
+  '仅列出项目授权的资源组合。自动分配以平台实际受理为准。':
+    'Only authorized resource combinations are listed. Placement is confirmed on acceptance.',
   '仅列出项目授权的资源组合。报价不是结算金额；自动分配以平台实际受理为准。':
     'Only authorized resource combinations are listed. Quotes are not settled charges. Placement is confirmed on acceptance.',
   任务类型: 'Workload type',
@@ -964,8 +971,8 @@ export const messages: Record<string, string> = {
   '仅可使用已就绪且未到期的模型服务。': 'Only ready, unexpired model services can be used.',
   '训练数据使用 Alpaca JSON / JSONL，至少包含 instruction 与 output。':
     'Use Alpaca JSON / JSONL with instruction and output fields.',
-  '保留时间从平台受理开始计算，包含排队和冷启动。建议首次验证保留 1800 秒；权重准备 100% 后仍需等待服务就绪。':
-    'Lifetime starts when accepted, including queue and cold start. Allow 1800 seconds for a first run; 100% weight preparation still requires service readiness.',
+  '排队期间不消耗服务保留时间，获得资源后开始计时。权重准备完成后仍需等待服务就绪。':
+    'Service lifetime starts when resources are assigned. Wait for readiness after the weights finish loading.',
   '使用原本地服务记录；本次只操作此服务。':
     'Using the original local service record. This operation targets only this service.',
   停止服务请求: 'Stop service request',
@@ -974,9 +981,26 @@ export const messages: Record<string, string> = {
   评测此服务: 'Evaluate this service',
   登记为云端题集: 'Register as cloud benchmark',
   '权重准备（不代表服务就绪）': 'Weight preparation (not service readiness)',
-  '预计排队时间已超过剩余有效期；此请求可能在就绪前到期。请等待原请求结束后调整保留时间。':
-    'Estimated queue time exceeds the remaining lifetime. This request may expire before readiness. Adjust the lifetime after the original request ends.',
-  '服务有效期包含排队与启动时间。': 'Service lifetime includes queue and startup time.',
+  '排队期间不消耗服务保留时间，获得资源后开始计时。': 'Service lifetime starts when resources are assigned.',
+  '预计等待时间超过排队剩余时限。': 'Estimated wait exceeds the remaining queue timeout.',
+  资源池排队预估: 'Pool wait estimates',
+  刷新排队预估: 'Refresh wait estimate',
+  队列上限: 'Queue limit',
+  最长排队时间: 'Queue timeout',
+  本项目最前排位: 'First project position',
+  排队预估: 'Wait estimate',
+  '{s} 秒': '{s} s',
+  '{m} 分钟': '{m} min',
+  '预计等待 {range} 分钟': 'Estimated wait {range} min',
+  '预计等待 {range} 秒': 'Estimated wait {range} s',
+  '当前排队 {value}': 'Queued {value}',
+  '队列已满（{value}）': 'Queue full ({value})',
+  队列已满: 'Queue full',
+  '请在 {s} 秒后重试': 'Try again in {s} s',
+  请稍后重试: 'Try again later',
+  '已到队首，等待调度': 'First in line, awaiting scheduling',
+  '预计 {s} 秒后启动': 'Estimated start in {s} s',
+  '已等待 {time}': 'Waited {time}',
   '剩余 {seconds} 秒': '{seconds} seconds remaining',
   训练结果: 'Training result',
   查看训练产物: 'View training artifacts',
@@ -1037,6 +1061,8 @@ export const messages: Record<string, string> = {
   成员: 'Members',
   待处理邀请: 'Pending invitations',
   故障事件: 'Failure events',
+  '当前配方不支持已选模型，请重新选择基础模型。':
+    'The selected model is unavailable for this recipe. Choose a different base model.',
   模型额度: 'Model quota',
   评测容量: 'Evaluation capacity',
   默认生成预算: 'Default generation budget',
@@ -1191,7 +1217,9 @@ export const messages: Record<string, string> = {
   准备下载: 'Prepare download',
   准备调整: 'Prepare scaling',
   准备取消: 'Prepare cancellation',
-  准备退役: 'Prepare retirement',
+  申请退役: 'Request retirement',
+  '核对模型版本后申请退役，批准前不会执行。':
+    'Check the model version before requesting retirement. Nothing runs until you approve.',
   学习率采样: 'Learning rate samples',
   利用率历史采样: 'Utilization samples',
   '采样超出百分比范围，暂不绘制仪表。':
@@ -1689,6 +1717,7 @@ export const messages: Record<string, string> = {
   保留我的修改: 'Keep my changes',
   查看该草稿: 'View this draft',
   有一项操作等待审批或结果核对: 'An operation is awaiting approval or result verification',
+  关闭提示: 'Dismiss notification',
   继续核对原审批: 'Continue checking original approval',
   资产与记录: 'Assets & records',
   数据与题集库: 'Datasets & benchmarks',

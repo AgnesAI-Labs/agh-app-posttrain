@@ -1,10 +1,10 @@
 import { Spinner } from './loading.js'
 import { createElement as h, useEffect, useState } from 'react'
-import type { Row } from './visual-model.js'
 export type SubmissionPhase = 'checking' | 'preparing' | 'approval' | 'submitting' | 'handoff'
 export type SubmissionState = {
   phase: SubmissionPhase
   active: boolean
+  runId?: string
   paused?: boolean
   retryingRecipe?: boolean
   recipeUnavailable?: boolean
@@ -12,81 +12,7 @@ export type SubmissionState = {
   reason?: string
   outcome?: 'accepted' | 'blocked' | 'stopped' | 'uncertain'
 }
-const canonical = (value: unknown): unknown =>
-  Array.isArray(value)
-    ? value.map(canonical)
-    : value && typeof value === 'object'
-      ? Object.fromEntries(
-          Object.keys(value)
-            .sort()
-            .map((key) => [key, canonical((value as Record<string, unknown>)[key])]),
-        )
-      : value
-/** Refuse an unexpectedly prepared draft before asking the Host to authorize its frozen request. */
-export function assertPreparedTraining(result: Row, input: Row, planId: string) {
-  if (
-    result.kind !== 'training' ||
-    result.phase !== 'prepared' ||
-    !result.id ||
-    !result.digest ||
-    !result.spec ||
-    !planId
-  )
-    throw Error('TRAINING_PREPARATION_NOT_CONFIRMED')
-  const spec = result.spec
-  if (
-    spec.planId !== planId ||
-    ['projectId', 'modelId', 'datasetId'].some(
-      (key) => String(spec[key]).toLowerCase() !== String(input[key]).toLowerCase(),
-    ) ||
-    [
-      'site',
-      'gpuModel',
-      'gpuCount',
-      'preferredGpuModels',
-      'recipeId',
-      'trainingObjective',
-      'updateMethod',
-    ].some((key) => JSON.stringify(spec[key]) !== JSON.stringify(input[key])) ||
-    ['goal', 'successCriteria'].some(
-      (key) => String(spec[key] ?? '').trim() !== String(input[key] ?? '').trim(),
-    ) ||
-    JSON.stringify(canonical(spec.trainingOptions ?? {})) !==
-      JSON.stringify(canonical(input.trainingOptions ?? {}))
-  )
-    throw Error('TRAINING_CONFIGURATION_CHANGED')
-}
-/** A fresh revision is usable only when it still represents the exact clicked business configuration. */
-export function assertTrainingDraft(plan: Row, input: Row) {
-  const args = plan.args
-  if (!plan.id || !Number.isSafeInteger(plan.revision) || !args) throw Error('TRAINING_CONFIGURATION_CHANGED')
-  if (
-    ['projectId', 'modelId', 'datasetId'].some(
-      (key) => String(args[key] ?? '').toLowerCase() !== String(input[key] ?? '').toLowerCase(),
-    ) ||
-    [
-      'site',
-      'gpuModel',
-      'gpuCount',
-      'preferredGpuModels',
-      'recipeId',
-      'recipeSourceId',
-      'trainingObjective',
-      'updateMethod',
-      'method',
-      'goal',
-      'successCriteria',
-      'resourcePreference',
-      'budget',
-      'constraints',
-    ].some(
-      (key) => input[key] !== undefined && String(args[key] ?? '').trim() !== String(input[key] ?? '').trim(),
-    ) ||
-    JSON.stringify(canonical(args.trainingOptions ?? {})) !==
-      JSON.stringify(canonical(input.trainingOptions ?? {}))
-  )
-    throw Error('TRAINING_CONFIGURATION_CHANGED')
-}
+export { assertTrainingDraft, assertPreparedTraining } from './training-intent.js'
 export const submissionTitles: Record<SubmissionPhase, string> = {
   checking: '正在校验训练配置…',
   preparing: '正在准备训练请求…',

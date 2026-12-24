@@ -1,6 +1,8 @@
 import { redact } from '../queries/failures.js'
 /** Shared, browser-safe projection of measured Trainer evidence. Never estimate missing steps. */
 type Row = Record<string, unknown> & {
+  delivery?: Row
+  compute_snapshot?: { global_step?: number | null; total_steps?: number | null }
   phases?: Record<string, Row>
   details?: Record<string, unknown>
   progress?: Row | null
@@ -184,12 +186,23 @@ export function mergeTrainingObservation(
       else if (summary.global_step === latest.global_step) latest = { ...latest, ...summary }
     }
   }
+  let delivery = incoming.phase === 'delivering' ? old?.delivery : undefined
   for (const event of events) {
     if (event.roundId && incoming.round_id && event.roundId !== incoming.round_id) continue
     if (event.attemptId && incoming.attempt_id && event.attemptId !== incoming.attempt_id) continue
     const d = event.details ?? {},
       step = count(d.global_step) ?? count(d.step) ?? count(event.global_step) ?? count(event.step),
       loss = number(d.loss) ?? number(event.loss)
+    if (
+      incoming.phase === 'delivering' &&
+      event.event === 'upload_cos' &&
+      count(d.bytes) != null &&
+      Number(d.total_bytes) > 0 &&
+      count(d.total_bytes) &&
+      Number(d.bytes) <= Number(d.total_bytes) &&
+      (!delivery || Number(d.bytes) >= Number(delivery.bytes))
+    )
+      delivery = { bytes: d.bytes, total_bytes: d.total_bytes, speed_bps: count(d.speed_bps) }
     if (count(d.total_steps) !== undefined) plannedTotal = count(d.total_steps)
     if (step === undefined) continue
     if (loss !== undefined && points.get(step)?.source !== 'native_workflow_logs') {
@@ -243,11 +256,12 @@ export function mergeTrainingObservation(
         }
       : null
   const detailed = incoming.progress ?? {},
-    aggregateProgress = aggregate.progress ?? {}
+    aggregateProgress = aggregate.progress?.unit === 'bytes' ? {} : (aggregate.progress ?? {})
   const measured = [
     ...(metricScope ? [count(aggregateProgress.completed)] : []),
     count(detailed.global_step),
-    count(detailed.completed),
+    count(incoming.compute_snapshot?.global_step),
+    detailed.unit === 'bytes' ? undefined : count(detailed.completed),
     count(latest?.global_step),
     ...(fresh && last ? [last.step] : []),
   ].filter((v): v is number => v !== undefined)
@@ -261,7 +275,8 @@ export function mergeTrainingObservation(
     : ((metricScope ? count(aggregateProgress.completed) : undefined) ?? count(old?.progress?.global_step))
   const total =
     count(detailed.total_steps) ??
-    count(detailed.total) ??
+    count(incoming.compute_snapshot?.total_steps) ??
+    (detailed.unit === 'bytes' ? undefined : count(detailed.total)) ??
     (metricScope ? count(aggregateProgress.total) : undefined) ??
     plannedTotal ??
     count(old?.progress?.total_steps)
@@ -271,6 +286,7 @@ export function mergeTrainingObservation(
       : (number(detailed.percent) ?? (metricScope ? number(aggregateProgress.percent) : undefined) ?? null)
   return {
     ...incoming,
+    ...(delivery ? { delivery } : {}),
     reported_trainer_source: incoming.reported_trainer_source ?? incoming.trainer_source ?? null,
     ...(logScope && logs.telemetry ? { telemetry: trainerTelemetry(logs.telemetry) } : {}),
     trainer_summary: summary,

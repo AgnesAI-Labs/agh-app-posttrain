@@ -172,6 +172,7 @@ test('native workbench renders supplied facts safely and preserves reading posit
           : /后训练工作台.*列表视图实时监控/,
       )
       assert.match(host.container.textContent, language === 'en' ? /My training/ : /我的训练/)
+      assert.match(host.container.textContent, language === 'en' ? /Visual training/ : /可视化训练/)
       assert.doesNotMatch(
         host.container.textContent,
         /posttrain\.copy\.|新建任务|当前任务|草稿已保存|已保存的草稿/,
@@ -1626,7 +1627,7 @@ test('recipe selectors use advertised settings and project inputs without static
       },
       {
         query: 'read_training_inputs',
-        args: { projectId: 'p' },
+        args: { projectId: 'p', recipeId: 'sft-lora-v1' },
         value: { models: ['result-model'], datasets: ['train'] },
       },
       {
@@ -1643,7 +1644,46 @@ test('recipe selectors use advertised settings and project inputs without static
   }
   const t = (s) => s,
     args = { projectId: 'p', recipeId: 'sft-lora-v1', trainingOptions: { lora_rank: 16 } }
+  const { describe } = await import('../src/ui/canvas/data.ts')
+  assert.equal(
+    describe({ state, args: { ...args, modelId: 'unavailable' } }, undefined, t).modelId,
+    undefined,
+  )
+  assert.equal(
+    describe({ state, args: { ...args, modelId: 'result-model' } }, undefined, t).modelId,
+    'result-model',
+  )
   assert.equal(trainingSelection(state, args).updateMethod, 'lora')
+  const [loraRecipe, fullRecipe] = state.catalogs[0].value.items
+  const gated = {
+    catalogs: [
+      {
+        ...state.catalogs[0],
+        value: {
+          items: [loraRecipe, fullRecipe],
+          recipes: [
+            { ...loraRecipe, available: false },
+            { ...fullRecipe, available: true },
+          ],
+        },
+      },
+    ],
+  }
+  const staleSelection = trainingSelection(gated, args)
+  assert.equal(staleSelection.recipe, undefined)
+  assert.deepEqual(
+    staleSelection.recipes.map((r) => r.recipeId),
+    [fullRecipe.recipeId],
+  )
+  assert.deepEqual(
+    staleSelection.catalog.map((r) => r.recipeId),
+    [loraRecipe.recipeId, fullRecipe.recipeId],
+  )
+  assert.deepEqual(
+    assetOptions('modelId', state, { ...args, recipeId: 'sft-full-v1' }, t),
+    [],
+    'A previous recipe cannot authorize a new selection',
+  )
   assert.deepEqual(
     assetOptions('recipeId', state, args, t).map((o) => o.value),
     ['sft-lora-v1', 'sft-full-v1'],
@@ -1677,6 +1717,45 @@ test('recipe selectors use advertised settings and project inputs without static
     ['base-one'],
     'Base source excludes historical outputs and non-trainable catalog entries',
   )
+  const projectIds = () => assetOptions('modelId', state, args, t, 'project').map((o) => o.value)
+  assert.deepEqual(projectIds(), [], 'Unverified versions stay hidden before project ownership loads')
+  const quota = { projectId: 'p', items: [] }
+  state.catalogs.push({ query: 'read_model_quota', args: { projectId: 'p' }, value: quota })
+  assert.deepEqual(projectIds(), [], 'A new project has no outputs even if all platform bases are visible')
+  const retained = (modelVersionId, reservationKind) => ({
+    modelVersionId,
+    reservationKind,
+    retentionState: 'retained',
+  })
+  quota.items.push(
+    retained('result-model', 'training_output'),
+    retained('result-two', 'model_import'),
+    retained('base-one', 'model_import'),
+    retained('unavailable', 'training_output'),
+    retained('unlisted', 'training_output'),
+  )
+  const candidates = state.catalogs.find((c) => c.query === 'list_project_models').value.items
+  const eligibleIds = state.catalogs.find((c) => c.query === 'read_training_inputs').value.models
+  for (const id of ['temporary', 'reserved', 'not-ready', 'unknown', 'base-on-next-page']) {
+    candidates.push({ id, name: 'Base model', ready_at: id === 'not-ready' ? null : '2026-12-08' })
+    eligibleIds.push(id)
+  }
+  quota.items.push(
+    retained('temporary', 'temporary_output'),
+    { ...retained('reserved', 'model_import'), retentionState: 'reserved' },
+    retained('not-ready', 'training_output'),
+  )
+  state.catalogs.find((c) => c.query === 'list_base_models').value.next_page = 2
+  assert.deepEqual(projectIds(), ['result-model', 'result-two'])
+  quota.projectId = 'other'
+  assert.deepEqual(projectIds(), [], 'Reject mismatched project responses')
+  quota.projectId = 'p'
+  state.plan = { args, models: candidates }
+  const withoutInputs = {
+    ...state,
+    catalogs: state.catalogs.filter((c) => c.query !== 'read_training_inputs'),
+  }
+  assert.deepEqual(assetOptions('modelId', withoutInputs, args, t, 'project'), [], 'No draft fallback')
   const projectOptions = assetOptions('modelId', state, args, t, 'project')
   assert.equal(
     projectOptions.filter((o) => o.label.startsWith('Prior output')).length,
@@ -2114,6 +2193,30 @@ test('task center uses only measured progress and scoped asset identities', asyn
     true,
   )
   assert.equal(deploymentLifetime({}, now).remaining, null)
+  assert.equal(
+    deploymentLifetime({ state: 'queued', queue: { position: 1 }, expiresAt: '2026-12-08T12:10:00Z' }, now)
+      .remaining,
+    null,
+  )
+  const { queueText, queueFull } = await import('../src/ui/queue.ts')
+  const { copy } = await import('../src/ui/messages.ts')
+  const t = (s, v) => copy('zh-CN', s, v)
+  const q = { position: 4, queueDepth: 7, jobsAhead: 3, waitSeconds: 42, estimateRangeSeconds: [168, 336] }
+  assert.match(queueText({ state: 'queued', queue: q }, t), /4.*7.*前方.*3.*3.*6.*分钟.*42/)
+  assert.match(queueText({ state: 'pending', queue: { position: 1, jobsAhead: 0 } }, t), /队首/)
+  assert.equal(queueText({ state: 'running', queue: q }, t), '')
+  assert.equal(queueText({ state: 'queued', queue: null, aggregate: { queue: q } }, t), '')
+  assert.match(
+    queueFull(
+      {
+        lastError: 'queue_full',
+        errorEvidence: { details: { queueDepth: 30, maxQueueDepth: 30, retryAfterSeconds: 25 } },
+      },
+      t,
+    ),
+    /30.*30.*25/,
+  )
+  assert.equal(queueFull({ lastError: 'rate_limited' }, t), '')
   const linked = {
     refs: {
       cloud: [
@@ -3431,6 +3534,10 @@ test('option directories expire, refresh explicitly and never cross a login, wor
   let now = 0
   const cache = createOptionCache(() => now)
   const scope = { loginEpoch: 'one', workspaceId: 'work', projectId: 'A', generation: 0 }
+  await assert.rejects(
+    cache.read(scope, 'read_model_quota', { projectId: 'A', page: 2 }, async () => ({ projectId: 'B' })),
+    /READ_SCOPE_CHANGED/,
+  )
   const args = { availability: 'prepared', page: 1 }
   const source = async () => ({ items: ['old'] })
   const fresh = async () => ({ items: ['fresh'] })

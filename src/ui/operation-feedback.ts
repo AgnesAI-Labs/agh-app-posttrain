@@ -15,6 +15,7 @@ export function operationMessage(tool: string, result: Row) {
   if (value.phase === 'unknown') return '提交结果待核对；请保留原请求，不要重复创建任务。'
   if (['failed', 'rejected', 'blocked'].includes(value.phase ?? '') || value.lastError)
     return '操作未完成，请查看错误码与诊断详情。'
+  if (value.operation === 'model-release' && value.phase === 'retired') return '模型已退役'
   if (value.phase === 'prepared') return '请求已准备，尚未提交。请确认本次操作。'
   return ['ready', 'succeeded', 'completed'].includes(value.phase ?? '')
     ? '操作已完成，请查看结果并继续下一步。'

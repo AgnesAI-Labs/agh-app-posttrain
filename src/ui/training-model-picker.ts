@@ -31,8 +31,12 @@ export function TrainingModelPicker({
     },
   ]
   const groups: ModelGroup[] = sources.map((source) => {
-    const status = state.evaluationOptions?.[source.query],
-      inputs = state.evaluationOptions?.read_training_inputs
+    const queries = source.id === 'project' ? [source.query, 'read_model_quota'] : [source.query]
+    const statuses = [...queries, 'read_training_inputs'].map((q) => state.evaluationOptions?.[q])
+    const more = queries.filter((q) => {
+      const page = q === source.query ? source.catalog : cached(state, q, args.projectId)
+      return page?.next_page != null
+    })
     return {
       id: source.id,
       label: source.label,
@@ -53,17 +57,20 @@ export function TrainingModelPicker({
             },
           }
         }),
-      loading: status === 'loading' || inputs === 'loading',
-      unavailable: status === 'unavailable' || inputs === 'unavailable',
-      hasMore: source.catalog?.next_page != null,
+      loading: statuses.includes('loading'),
+      unavailable: statuses.includes('unavailable'),
+      hasMore: more.length > 0,
       onVisit: () => {
-        if (source.id === 'project' && status !== 'loading') onOptions?.(source.query, false, true)
+        if (source.id === 'project')
+          for (const q of queries) if (state.evaluationOptions?.[q] !== 'loading') onOptions?.(q, false, true)
       },
       onRefresh: () => {
         onOptions?.('read_training_inputs')
-        onOptions?.(source.query)
+        for (const q of queries) onOptions?.(q)
       },
-      onMore: () => onOptions?.(source.query, true),
+      onMore: () => {
+        for (const q of more) onOptions?.(q, true)
+      },
     }
   })
   return h(

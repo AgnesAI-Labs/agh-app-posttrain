@@ -1,3 +1,4 @@
+import { queueFacts } from '../contracts/queue.js'
 import { diagnosticEvidence } from '../queries/failures.js'
 import { placementEvidence } from '../contracts/placement-evidence.js'
 import { PlacementFields } from '../contracts/placement.js'
@@ -6,9 +7,8 @@ import { Type, type Static, type TProperties } from '@sinclair/typebox'
 import { object } from '../contracts/queries.js'
 import { safeObject } from '../training/contracts.js'
 
-export const Id = Type.String({
-  pattern: '^[a-fA-F0-9]{8}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{12}$',
-})
+import { Id } from '../contracts/identifier.js'
+export { Id }
 const benchmarkVersionId = Type.String({ pattern: '^[a-zA-Z0-9_-]{1,128}$' })
 const name = Type.String({ minLength: 1, maxLength: 128, pattern: '^[a-zA-Z0-9_.@/-]+$' })
 const operation = <T extends string, P extends TProperties>(value: T, fields: P) =>
@@ -457,7 +457,8 @@ export function projection(value: unknown): Record<string, unknown> {
         ])
     }
   }
-  for (const key of ['queue', 'lastError', 'modelArchive'])
+  if (Object.hasOwn(data, 'queue')) result.queue = queueFacts(data.queue)
+  for (const key of ['lastError', 'modelArchive'])
     if (data[key] && typeof data[key] === 'object')
       result[key] = safeObject(data[key], [
         'position',
