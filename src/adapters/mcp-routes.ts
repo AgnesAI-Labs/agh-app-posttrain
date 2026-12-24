@@ -2,6 +2,27 @@
 export const mcpRoutes = [
   {
     method: 'GET',
+    path: '/v1/projects/{projectId}/training-jobs/{jobId}/compute-events',
+    operation: 'read_training_compute_events',
+    key: false,
+    query: { round_id: 'string', attempt_id: 'string', after: 'string', limit: 'integer' },
+  },
+  {
+    method: 'GET',
+    path: '/v1/projects/{projectId}/training-jobs/{jobId}/trainer-series',
+    operation: 'read_training_series',
+    key: false,
+    query: { round_id: 'string', attempt_id: 'string', kind: 'string', cursor: 'string', limit: 'integer' },
+  },
+  {
+    method: 'GET',
+    path: '/v1/projects/{projectId}/models/{modelVersionId}/structure',
+    operation: 'read_model_structure',
+    key: false,
+    query: {},
+  },
+  {
+    method: 'GET',
     path: '/v1/projects/{projectId}/training-resources',
     operation: 'listProjectTrainingResources',
     key: false,
@@ -121,7 +142,7 @@ export const mcpRoutes = [
     path: '/v1/projects/{projectId}/inputs',
     operation: 'readProjectTrainingInputs',
     key: false,
-    query: {},
+    query: { recipe_id: 'string' },
   },
   {
     method: 'GET',

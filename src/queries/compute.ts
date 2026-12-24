@@ -1,3 +1,4 @@
+import { queueFacts } from '../contracts/queue.js'
 import { projectQuery } from '../api/query.js'
 import { readClient } from '../api/client.js'
 import { priceQuote, placementEvidence } from '../contracts/placement-evidence.js'
@@ -129,7 +130,7 @@ export async function computeQuery(name: string, input: unknown, get: GetJson, s
             'memoryTotalGb',
             'memoryAvailableGb',
           ]),
-          queue: pick(r.queue, ['queuedCount', 'projectQueuedCount', 'projectRunningCount']),
+          queue: queueFacts(r.queue),
           prices: Array.isArray(r.prices) ? r.prices.slice(0, 128).map(priceQuote) : [],
         }
       if (name === 'list_benchmark_resource_profiles')
@@ -192,19 +193,7 @@ export async function computeQuery(name: string, input: unknown, get: GetJson, s
         ]),
         ...placementEvidence(r),
         progress: pick(r.progress, ['unit', 'completed', 'total', 'percent', 'observedAt']),
-        queue:
-          r.queue == null
-            ? null
-            : pick(r.queue, [
-                'state',
-                'scope',
-                'position',
-                'jobsAhead',
-                'waitSeconds',
-                'estimatedWaitSeconds',
-                'reason',
-                'observedAt',
-              ]),
+        queue: queueFacts(r.queue),
         reason: publicEvidence(r.reason),
       }
     }),

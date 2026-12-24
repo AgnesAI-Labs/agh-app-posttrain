@@ -249,7 +249,11 @@ export function createPlanTool(present?: PresentWorkbench, loginEpoch?: () => Pr
             [
               {
                 name: 'read_training_inputs',
-                read: () => query(context, 'read_training_inputs', { projectId: plan.projectId }),
+                read: () =>
+                  query(context, 'read_training_inputs', {
+                    projectId: plan.projectId,
+                    ...(plan.recipeId ? { recipeId: plan.recipeId } : {}),
+                  }),
               },
               {
                 name: 'list_training_recipes',

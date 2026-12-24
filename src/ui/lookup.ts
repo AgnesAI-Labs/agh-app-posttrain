@@ -46,6 +46,15 @@ export function optionArgs(name: string, projectId: string, flow?: string, page 
 }
 
 export const transientReads = [
+  'estimate_training_steps',
+  'read_model_structure',
+  'read_weight_analysis',
+  'read_weight_tensors',
+  'read_structure_graph',
+  'read_weight_tiles',
+  'read_weight_values',
+  'read_training_compute_events',
+  'read_training_series',
   ...Object.values(formLookups).map(({ query }) => query),
   ...formLookups.training.sources,
   'list_projects',

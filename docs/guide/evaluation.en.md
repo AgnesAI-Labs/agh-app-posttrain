@@ -8,3 +8,5 @@
 4. Open the evaluation details to inspect progress, answers, and scores. For unscored cases, check for empty answers and format mismatches with the scorer.
 
 Use the same benchmark version and scope for both models before [comparing results](experiments.en.md).
+
+Check the estimated wait for the evaluation pool before submitting. Track the queue in the evaluation details.

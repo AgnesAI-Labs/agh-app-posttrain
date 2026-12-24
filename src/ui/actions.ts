@@ -1,3 +1,5 @@
+import { trainingPreflight, type PreflightInput } from './training-preflight.js'
+import { isVisualQuery, visualQuery } from '../queries/visual-training.js'
 import { parseTaskTarget } from '../task-target.js'
 import { readForm } from './form-query.js'
 import { formLookups, transientReads } from './lookup.js'
@@ -20,7 +22,7 @@ import type { AssistCoordinator, AssistanceReceipt } from '../assist/coordinator
 import type { LoginSession } from '../auth/session.js'
 export type UiRuntime = {
   assist?: AssistCoordinator
-  auth?: Pick<LoginSession, 'require'>
+  auth?: Pick<LoginSession, 'require' | 'request'>
   uiStore: OwnedStore
   training?: Pick<import('../training/engine.js').TrainingEngine, 'get'>
   cloud?: Pick<import('../cloud/engine.js').CloudEngine, 'get'>
@@ -149,7 +151,7 @@ function projectReadCode(status?: number) {
 export function uiServices(
   getRuntime: () => Promise<UiRuntime>,
   tools: ToolDef[],
-  contextFor: (ticket: Ticket, c: ServiceContext) => OperationContext,
+  contextFor: (ticket: Pick<Ticket, 'scope' | 'taskId' | 'session'>, c: ServiceContext) => OperationContext,
 ) {
   const lookup = (name: string) => {
     const t = tools.find((t) => t.name === name && supported(t))
@@ -408,7 +410,27 @@ export function uiServices(
           : assistanceFailed
             ? { assistance: { state: 'connection-failed', error: 'ASSIST_UNAVAILABLE' } }
             : {}
-      const output = t.action === 'save' ? result : { result, ...assistanceFields }
+      // Return the revision saved by observeOperation without a second workspace snapshot.
+      const prepared =
+        t.action === 'invoke' &&
+        t.tool === 'posttrain_cloud_prepare' &&
+        t.args.request?.operation === 'model-release' &&
+        c.store
+          ? getTask(c.store, t.scope, t.taskId)
+          : undefined
+      const output =
+        t.action === 'save'
+          ? result
+          : {
+              result,
+              ...assistanceFields,
+              ...(prepared?.tool === t.tool &&
+              prepared.run?.phase === 'prepared' &&
+              prepared.preparedArgsDigest === hashValue(t.args) &&
+              hashValue(prepared.args) === prepared.preparedArgsDigest
+                ? { preparedRevision: prepared.revision }
+                : {}),
+            }
       // Receipts store only compact identities, not report contents or dataset bytes.
       t.result = { completed: true, ...output }
       t.state = 'done'
@@ -806,7 +828,7 @@ export function uiServices(
         return service.handler(input, c)
       },
     })) as ServiceDef[]
-  // Only transient, fixed GET operations may use the profile query path.
+  // Only fixed reads, including the side-effect-free estimate POST, use the profile query path.
   const direct: ServiceDef = {
     name: 'posttrain.console.lookup',
     scope: 'profile',
@@ -910,6 +932,21 @@ export function uiServices(
       // A card only expands after the current account's directory authorizes its project.
       // If optional enrichment fails the ordinary, independently retryable reads still work.
       const result = await readTiming.run(timing, async () => {
+        if (isVisualQuery(query)) {
+          const auth = (await getRuntime()).auth
+          if (!auth || auth.require().epoch !== loginEpoch) throw Error('POSTTRAIN_LOGIN_CHANGED')
+          const structured = await auth.request(
+            (session) =>
+              visualQuery(
+                session.client.rest,
+                query,
+                args,
+                AbortSignal.any([session.controller.signal, c.signal]),
+              ),
+            'query',
+          )
+          return { structured, isError: false }
+        }
         const form = Object.values(formLookups).find((f) => f.query === query)
         if (form) return readForm(form, args, invoke, c.signal)
         const read = async () => {
@@ -969,8 +1006,67 @@ export function uiServices(
       })
     },
   }
-  return [...definitions, ...standalone, direct].map((service) => {
-    if (!service.name.endsWith('.bind') && !service.name.endsWith('.ingest')) return service
+  const training: ServiceDef = {
+    name: 'posttrain.console.training',
+    scope: 'profile',
+    kind: 'effect',
+    effectPolicy: policy(false),
+    inputSchema: {
+      type: 'object',
+      required: ['workspaceId', 'taskId', 'expectedRevision', 'action', 'args'],
+      properties: {
+        workspaceId: id,
+        taskId: id,
+        expectedRevision: { type: 'integer', minimum: 0 },
+        action: { enum: ['validate', 'prepare'] },
+        args: jsonObject,
+        save: { type: 'boolean' },
+        planId: id,
+        planRevision: { type: 'integer', minimum: 1 },
+      },
+      additionalProperties: false,
+    },
+    outputSchema,
+    timeoutMs: 30000,
+    maxResultBytes: 1048576,
+    async handler(raw, c) {
+      const input = raw as PreflightInput
+      const { scope } = requireConsole(c, input.workspaceId)
+      if (!c.admission) throw Error('UI_NATIVE_ADMISSION_REQUIRED')
+      const { operationId } = c.admission
+      const runtime = await getRuntime()
+      const { workspaceId, taskId } = input
+      const operation = contextFor({ scope, taskId }, c)
+      // Only advertise a live recipe retry. No reusable dispatch ticket is issued.
+      const progressId = randomUUID()
+      operation.recipeProgress = (waiting) => {
+        if (!waiting) return runtime.uiStore.delete(ticketKey(progressId))
+        c.signal.throwIfAborted()
+        runtime.uiStore.set(
+          ticketKey(progressId),
+          clean({
+            id: progressId,
+            actor: actorKey(c),
+            scope,
+            workspaceId,
+            taskId,
+            operationId,
+            loginEpoch: runtime.auth?.require().epoch,
+            action: 'invoke',
+            tool: 'posttrain_plan',
+            args: {},
+            state: 'running',
+            retryingRecipe: true,
+            expiresAt: Date.now() + 30000,
+          }),
+        )
+      }
+      return clean(await trainingPreflight(input, operation, lookup))
+    },
+  }
+  return [...definitions, ...standalone, direct, training].map((service) => {
+    if (service !== training && !service.name.endsWith('.bind') && !service.name.endsWith('.ingest'))
+      return service
     const handler = service.handler
     return {
       ...service,

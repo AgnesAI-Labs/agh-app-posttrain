@@ -115,7 +115,7 @@ export const workflows: Record<
     operation: 'model-release',
     title: '退役模型版本',
     primary: ['modelVersionId'],
-    cta: '准备退役',
+    cta: '申请退役',
   },
   'benchmark-default': {
     tool: 'posttrain_cloud_prepare',
@@ -402,12 +402,26 @@ export function cached(state: Row, query: string, project?: string) {
   )?.value
 }
 
+export function trainingInputs(state: Row, args: Row) {
+  return state.catalogs?.find(
+    (c: Row) =>
+      c.query === 'read_training_inputs' &&
+      c.args?.projectId === args.projectId &&
+      (c.args?.recipeId || undefined) === (args.recipeId || undefined),
+  )?.value
+}
+
 export function trainingSelection(state: Row, args: Row) {
-  const recipes = (
-    args.projectId ? (cached(state, 'list_training_recipes', args.projectId)?.items ?? []) : []
-  ).filter((r: Row) => r.recipeId && r.trainingObjective && r.updateMethod)
+  const source = args.projectId ? cached(state, 'list_training_recipes', args.projectId) : undefined
+  const items = source?.items ?? []
+  const details = new Map(items.map((r) => [r.recipeId, r]))
+  const catalog = (Array.isArray(source?.recipes) ? source.recipes : items)
+    .map((row: Row) => ({ ...details.get(row.recipeId), ...row }))
+    .filter((r): r is Row & { recipeId: string } => !!(r.recipeId && r.trainingObjective && r.updateMethod))
+  const recipes = catalog.filter((r) => r.available !== false && details.has(r.recipeId))
   const recipe = recipes.find((r: Row) => r.recipeId === args.recipeId)
   return {
+    catalog,
     recipes,
     recipe,
     trainingObjective: args.trainingObjective || recipe?.trainingObjective || '',
@@ -435,18 +449,36 @@ export function assetOptions(
     return named(items('list_projects').length ? items('list_projects') : (state.plan?.projects ?? []))
   if (key === 'modelId') {
     if (!project) return []
-    const inputs = cached(state, 'read_training_inputs', project)
+    const inputs = trainingInputs(state, args)
     // Catalog membership defines platform bases. Never infer model origin from display names.
     const base = (state.catalogs ?? []).find(
       (c: Row) => c.query === 'list_base_models' && c.args?.availability === 'prepared',
     )?.value
-    const rows =
+    let rows =
       modelSource === 'base'
         ? (base?.items ?? []).filter((r: Row) => r.trainable !== false)
         : items('list_project_models')
+    if (modelSource === 'project') {
+      // The available-model directory includes shared bases. Only retained project
+      // versions prove ownership, even when the base directory has more pages.
+      const quota = cached(state, 'read_model_quota', project)
+      if (!inputs || quota?.projectId !== project) return []
+      const retained = new Set(
+        (quota.items ?? [])
+          .filter(
+            (r: Row) =>
+              r.retentionState === 'retained' &&
+              (r.reservationKind === 'training_output' || r.reservationKind === 'model_import') &&
+              typeof r.modelVersionId === 'string',
+          )
+          .map((r: Row) => r.modelVersionId),
+      )
+      for (const row of base?.items ?? []) retained.delete(row.id)
+      rows = rows.filter((r: Row) => retained.has(r.id))
+    }
     const allowed = inputs
       ? rows.filter((r: Row) => inputs.models?.some((id) => id === r.id) && !!r.ready_at)
-      : modelSource !== 'base' && state.plan?.args?.projectId === project
+      : !args.recipeId && modelSource !== 'base' && state.plan?.args?.projectId === project
         ? (state.plan.models ?? []).filter(
             (model): model is Row => typeof model === 'object' && model !== null,
           )
@@ -551,7 +583,7 @@ export function assetOptions(
   }
   if (key === 'modelVersionId') return deploymentModelOptions(state, project, t)
   if (key === 'datasetId') {
-    const inputs = cached(state, 'read_training_inputs', project)
+    const inputs = trainingInputs(state, args)
     const format = trainingSelection(state, args).recipe?.datasetFormat
     return trainingDatasetOptions(
       cached(state, 'list_datasets', project)?.items ??

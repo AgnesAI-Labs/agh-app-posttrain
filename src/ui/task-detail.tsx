@@ -1,18 +1,13 @@
+import { queueText, queueFull, activeQueue } from './queue.js'
+import { TrainingCanvas } from './canvas/index.js'
+import { Fragment } from 'react'
 import { TaskActions } from './task-actions.js'
 import { TaskMonitor } from './task-monitor.js'
 import { TaskCases } from './task-cases.js'
 import { useDetailAssembly } from './module-stage.js'
 import { Loading } from './loading.js'
 import { EventList } from './event-list.js'
-import {
-  Stats,
-  ServiceOverview,
-  EvaluationOverview,
-  DiagnosticHint,
-  duration,
-  byteSize,
-  Fields,
-} from './insights.js'
+import { Stats, ServiceOverview, EvaluationOverview, DiagnosticHint, duration, byteSize } from './insights.js'
 import { scorerLabel } from './data-workflow.js'
 import { BenchmarkImportPanel } from './benchmark-import-panel.js'
 import { trainingOutputId } from './model-identity.js'
@@ -37,6 +32,7 @@ import {
 } from './task-center-model.js'
 import { useTaskObservation } from './use-task-observation.js'
 export function TaskDetail({
+  visual,
   ctx,
   row,
   entry,
@@ -60,6 +56,7 @@ export function TaskDetail({
 }: Pick<Parameters<typeof TaskActions>[0], 'row' | 'onRefresh' | 'onAction'> &
   Partial<Pick<Parameters<typeof TaskActions>[0], 'onRecordAction' | 'onResume'>> & {
     ctx: import('@agnes/web-client').ClientContext
+    visual?: { operation?: React.ReactNode; onNew: () => void; onEvaluate: () => void }
     entry?: React.MutableRefObject<string | null>
     benchmarks?: Row[]
     services?: Row[]
@@ -101,11 +98,14 @@ export function TaskDetail({
     reason,
     trainer,
     trainerSamples,
+    trace,
+    snapshot,
     terminal,
     gpuState,
     refreshGpu,
     clearExtra,
   } = useTaskObservation({
+    visual: !!visual,
     ctx,
     row,
     workspaceId,
@@ -121,7 +121,10 @@ export function TaskDetail({
     metricFilter,
   })
   const resultVersion =
-    detail.result?.versionId ?? detail.result?.platform?.model_version_id ?? trainingOutputId(row)
+    detail.result?.versionId ??
+    detail.result?.platform?.model_version_id ??
+    (row.kind === 'training' ? observation.outputModelId : undefined) ??
+    trainingOutputId(row)
   const deliveryWaiting =
     !resultVersion &&
     reason?.code === 'model_registration_unconfirmed' &&
@@ -293,7 +296,11 @@ export function TaskDetail({
   const summary =
       observation.summaryMetrics ?? (terminal && Number.isFinite(row.score) ? { score: row.score } : {}),
     partial = terminal && Object.keys(summary).length ? undefined : observation.partialMetrics,
-    lifetime = deploymentLifetime(observation)
+    current = { ...observation, state: phase, terminal },
+    queueMessage = workload && !stale ? queueText(current, t) : '',
+    queueError = queueFull(detail, t),
+    maxQueueWait = activeQueue(current)?.maxQueueWaitSeconds,
+    lifetime = deploymentLifetime(current)
   const times = taskTimes(row, observation, phase)
   const endAt = times.finish ?? times.release ?? times.observed
   const syncedAt = detail.receivedAt ?? (row.local ? row.observedAt : undefined)
@@ -304,196 +311,9 @@ export function TaskDetail({
     failed || (waitForOverview ? !pendingDetail || (tab === 'overview' && overviewReady) : !!extra),
     entry,
   )
-  return h(
-    'section',
-    { ref: detailRoot, className: workload ? 'pt-task-detail ptx-compact' : 'pt-task-detail' },
-    h(
-      'button',
-      { type: 'button', className: 'pt-task-back', onClick: onBack },
-      h(Icon, { name: 'arrow-left', size: 16 }),
-      t('返回列表'),
-    ),
-    h(
-      'header',
-      { className: 'pt-task-heading' },
-      h(
-        'div',
-        null,
-        h(
-          'h2',
-          null,
-          recordName(
-            row.operation === 'evaluation'
-              ? {
-                  ...row,
-                  benchmarkName: row.benchmarkName ?? observation.benchmarkName,
-                  benchmarkVersionId: config.benchmarkVersionId,
-                  modelVersionId: config.modelVersionId,
-                }
-              : row,
-          ),
-        ),
-        h(
-          'p',
-          null,
-          workload
-            ? h(
-                'code',
-                { title: row.remoteId ?? row.id },
-                t(row.local && !row.remoteId ? '本地请求 · {id}' : '任务 ID · {id}', {
-                  id: String(row.remoteId ?? row.id).slice(0, 8),
-                }),
-              )
-            : null,
-          h(
-            'span',
-            { className: `pt-task-status is-${phase}` },
-            t(deliveryWaiting ? '等待模型登记' : statusLabel(phase)),
-          ),
-          history
-            ? endAt
-              ? h(
-                  'span',
-                  null,
-                  t(times.finish ? '结束时间' : times.release ? '资源释放时间' : '终态观测时间'),
-                  ' ',
-                  new Date(endAt).toLocaleString(locale),
-                )
-              : null
-            : h('span', null, lastAt ? new Date(lastAt).toLocaleString(locale) : t('尚未取得观测')),
-          history && syncedAt
-            ? h('span', null, t('同步时间'), ' ', new Date(syncedAt).toLocaleString(locale))
-            : null,
-        ),
-      ),
-      h(TaskActions, {
-        row,
-        detail,
-        observation,
-        phase:
-          (pendingDetail || failed) &&
-          row.remoteId &&
-          (row.operation === 'evaluation' || row.operation === 'deployment')
-            ? 'checking'
-            : phase,
-        resultVersion,
-        deliveryWaiting,
-        button,
-        onAction,
-        onRecordAction,
-        onRefresh,
-        onResume,
-        setReload,
-      }),
-    ),
-    row.assistanceId && ctx.profile.handoffs && retryAssistance && !busy
-      ? h(
-          'div',
-          { className: 'pt-task-notice is-warning' },
-          h('span', null, t('尚未确认跟踪会话。重试仅启动 Agent 协助，会使用模型额度，不会重复提交任务。')),
-          button('重试 Agent 协助', () => retryAssistance(row)),
-        )
-      : null,
-    row.workloadKind ? h(WorkloadSnapshot, { row, t, aggregate }) : null,
-    row.retired
-      ? h(
-          'p',
-          { role: 'status', className: 'pt-task-notice' },
-          t('旧能力已停用，仅展示保存的历史记录；不再执行或轮询旧接口。'),
-          row.savedPhase ? t('保存时状态：{phase}', { phase: t(statusLabel(row.savedPhase)) }) : null,
-        )
-      : null,
-    failed
-      ? h(
-          'p',
-          { role: 'status', className: 'pt-task-notice is-warning' },
-          t('最新观测暂不可用；保留上次数据，请重试。'),
-        )
-      : null,
-    h(
-      'nav',
-      { 'aria-label': t('任务详情'), className: 'pt-task-detail-tabs' },
-      ...tabs.map(([id, label]) =>
-        h(
-          'button',
-          {
-            key: id,
-            type: 'button',
-            'aria-current': tab === id ? 'page' : undefined,
-            onClick: () => {
-              if (id !== tab) clearExtra()
-              setTab(id)
-              setOffset(0)
-            },
-          },
-          t(label),
-        ),
-      ),
-    ),
-    tab === 'overview' &&
-      phase !== 'prepared' &&
-      phase !== 'invalid' &&
-      !(row.operation === 'evaluation' && terminal) &&
-      !(row.operation === 'deployment' && pendingDetail && progress.percent === null) &&
-      showProgress(phase, terminal, progress)
-      ? h(PhaseStream, {
-          active: !terminal && heartbeatActive(phase, progress.phase) && !stale && !!lastAt,
-          percent: progress.percent,
-          label: t(
-            terminal
-              ? statusLabel(phase)
-              : deliveryWaiting
-                ? '等待模型登记'
-                : statusLabel(progress.phase ?? phase),
-          ),
-          caption: progressCopy,
-          qualifier:
-            row.kind === 'training'
-              ? t('训练步数')
-              : row.operation === 'deployment'
-                ? t('权重准备（不代表服务就绪）')
-                : undefined,
-          tone: !deliveryWaiting && ['failed', 'unknown', 'rejected'].includes(phase) ? 'warning' : 'normal',
-          theme,
-        })
-      : null,
-    workload && reason ? h(DiagnosticHint, { reason, phase, t }) : null,
-    waiting && workload && onResources ? button('查看资源与任务', onResources) : null,
-    diagnostics
-      ? h('details', { className: 'ptx-diagnostics' }, h('summary', null, t('技术诊断')), diagnostics)
-      : null,
-    row.operation === 'deployment' &&
-      lifetime.remaining !== null &&
-      !['expired', 'released', 'deleted', 'failed', 'stopped'].includes(phase) &&
-      lifetime.atRisk
-      ? h(
-          'p',
-          {
-            role: lifetime.atRisk ? 'alert' : 'status',
-            className: `pt-task-notice${lifetime.atRisk ? ' is-warning' : ''}`,
-          },
-          t(
-            lifetime.atRisk
-              ? '预计排队时间已超过剩余有效期；此请求可能在就绪前到期。请等待原请求结束后调整保留时间。'
-              : '服务有效期包含排队与启动时间。',
-          ),
-          ' ',
-          duration(lifetime.remaining, t),
-        )
-      : null,
-    !failed &&
-      (checkingAccess ||
-        (pendingDetail && overviewReady && evidence?.receivedAt && tab === 'overview') ||
-        (tab !== 'monitor' && extra?.refreshing))
-      ? h(Loading, { t, label: t('正在刷新，保留上次结果。') })
-      : null,
-    tab !== 'overview' && extra?.unavailable
-      ? h(
-          'p',
-          { className: 'pt-task-notice is-warning', role: 'alert' },
-          t('最新观测暂不可用；保留上次数据，请重试。'),
-        )
-      : null,
+  const body = h(
+    Fragment,
+    null,
     tab === 'overview'
       ? h(
           'div',
@@ -634,7 +454,9 @@ export function TaskDetail({
               : row.kind === 'training'
                 ? h(SampleChart, {
                     title: t('Loss 趋势'),
-                    points: (trainer.trend ?? []).map((p: Row) => ({ x: p.step, y: p.loss })),
+                    points: (trainer.trend ?? [])
+                      .filter((p) => typeof p.loss === 'number')
+                      .map((p: Row) => ({ x: p.step, y: p.loss })),
                     unit: 'Loss',
                     t,
                     live: !terminal && activeStates.has(phase) && !stale,
@@ -643,32 +465,23 @@ export function TaskDetail({
                     retained: observation.samples_retained,
                     complete: terminal,
                   })
-                : row.operation === 'deployment' && observation.queue
-                  ? h(Fields, {
-                      title: '排队信息',
-                      t,
-                      items: [
-                        ['排队位置', observation.queue.position],
-                        ['预计等待秒数', observation.queue.estimatedWaitSeconds],
-                      ],
-                    })
-                  : (preparation.length || observation.queue) &&
-                      ['model-import', 'model-download'].includes(row.operation ?? '')
-                    ? h(
-                        'section',
-                        { className: 'pt-task-card' },
-                        h('h3', null, t(row.kind === 'upload' ? '上传与校验' : '资源准备')),
-                        h('dl', null, ...preparation.map(([k, v]) => field(k, v))),
-                        observation.queue
-                          ? h(
-                              'dl',
-                              null,
-                              field('排队位置', observation.queue.position),
-                              field('预计等待秒数', observation.queue.estimatedWaitSeconds),
-                            )
-                          : null,
-                      )
-                    : null,
+                : (preparation.length || observation.queue) &&
+                    ['model-import', 'model-download'].includes(row.operation ?? '')
+                  ? h(
+                      'section',
+                      { className: 'pt-task-card' },
+                      h('h3', null, t(row.kind === 'upload' ? '上传与校验' : '资源准备')),
+                      h('dl', null, ...preparation.map(([k, v]) => field(k, v))),
+                      observation.queue
+                        ? h(
+                            'dl',
+                            null,
+                            field('排队位置', observation.queue.position),
+                            field('预计等待秒数', observation.queue.estimatedWaitSeconds),
+                          )
+                        : null,
+                    )
+                  : null,
             ['dataset', 'upload'].includes(row.kind ?? '')
               ? h(
                   'section',
@@ -772,7 +585,7 @@ export function TaskDetail({
                   t,
                 }),
               ),
-          detail.lastError
+          detail.lastError && !queueError
             ? h(
                 'p',
                 { role: 'status', className: 'pt-task-notice is-warning' },
@@ -835,6 +648,237 @@ export function TaskDetail({
               t,
               button,
             }),
+  )
+  return h(
+    'section',
+    { ref: detailRoot, className: workload ? 'pt-task-detail ptx-compact' : 'pt-task-detail' },
+    h(
+      'button',
+      { type: 'button', className: 'pt-task-back', onClick: onBack },
+      h(Icon, { name: 'arrow-left', size: 16 }),
+      t('返回列表'),
+    ),
+    h(
+      'header',
+      { className: 'pt-task-heading' },
+      h(
+        'div',
+        null,
+        h(
+          'h2',
+          null,
+          recordName(
+            row.operation === 'evaluation'
+              ? {
+                  ...row,
+                  benchmarkName: row.benchmarkName ?? observation.benchmarkName,
+                  benchmarkVersionId: config.benchmarkVersionId,
+                  modelVersionId: config.modelVersionId,
+                }
+              : row,
+          ),
+        ),
+        h(
+          'p',
+          null,
+          workload
+            ? h(
+                'code',
+                { title: row.remoteId ?? row.id },
+                t(row.local && !row.remoteId ? '本地请求 · {id}' : '任务 ID · {id}', {
+                  id: String(row.remoteId ?? row.id).slice(0, 8),
+                }),
+              )
+            : null,
+          h(
+            'span',
+            { className: `pt-task-status is-${phase}` },
+            t(deliveryWaiting ? '等待模型登记' : statusLabel(phase)),
+          ),
+          history
+            ? endAt
+              ? h(
+                  'span',
+                  null,
+                  t(times.finish ? '结束时间' : times.release ? '资源释放时间' : '终态观测时间'),
+                  ' ',
+                  new Date(endAt).toLocaleString(locale),
+                )
+              : null
+            : h('span', null, lastAt ? new Date(lastAt).toLocaleString(locale) : t('尚未取得观测')),
+          history && syncedAt
+            ? h('span', null, t('同步时间'), ' ', new Date(syncedAt).toLocaleString(locale))
+            : null,
+        ),
+      ),
+      h(TaskActions, {
+        row,
+        detail,
+        observation,
+        phase:
+          (pendingDetail || failed) &&
+          row.remoteId &&
+          (row.operation === 'evaluation' || row.operation === 'deployment')
+            ? 'checking'
+            : phase,
+        resultVersion,
+        deliveryWaiting,
+        button,
+        onAction,
+        onRecordAction,
+        onRefresh,
+        onResume,
+        setReload,
+      }),
+    ),
+    row.assistanceId && ctx.profile.handoffs && retryAssistance && !busy
+      ? h(
+          'div',
+          { className: 'pt-task-notice is-warning' },
+          h('span', null, t('尚未确认跟踪会话。重试仅启动 Agent 协助，会使用模型额度，不会重复提交任务。')),
+          button('重试 Agent 协助', () => retryAssistance(row)),
+        )
+      : null,
+    row.workloadKind ? h(WorkloadSnapshot, { row, t, aggregate }) : null,
+    row.retired
+      ? h(
+          'p',
+          { role: 'status', className: 'pt-task-notice' },
+          t('旧能力已停用，仅展示保存的历史记录；不再执行或轮询旧接口。'),
+          row.savedPhase ? t('保存时状态：{phase}', { phase: t(statusLabel(row.savedPhase)) }) : null,
+        )
+      : null,
+    failed
+      ? h(
+          'p',
+          { role: 'status', className: 'pt-task-notice is-warning' },
+          t('最新观测暂不可用；保留上次数据，请重试。'),
+        )
+      : null,
+    visual
+      ? null
+      : h(
+          'nav',
+          { 'aria-label': t('任务详情'), className: 'pt-task-detail-tabs' },
+          ...tabs.map(([id, label]) =>
+            h(
+              'button',
+              {
+                key: id,
+                type: 'button',
+                'aria-current': tab === id ? 'page' : undefined,
+                onClick: () => {
+                  if (id !== tab) clearExtra()
+                  setTab(id)
+                  setOffset(0)
+                },
+              },
+              t(label),
+            ),
+          ),
+        ),
+    queueError ? h('p', { role: 'alert', className: 'pt-task-notice is-warning' }, queueError) : null,
+    !visual && queueMessage
+      ? h('p', { role: 'status', className: 'pt-observation-note' }, queueMessage)
+      : null,
+    !visual &&
+      !queueMessage &&
+      tab === 'overview' &&
+      phase !== 'prepared' &&
+      phase !== 'invalid' &&
+      !(row.operation === 'evaluation' && terminal) &&
+      !(row.operation === 'deployment' && pendingDetail && progress.percent === null) &&
+      showProgress(phase, terminal, progress)
+      ? h(PhaseStream, {
+          active: !terminal && heartbeatActive(phase, progress.phase) && !stale && !!lastAt,
+          percent: progress.percent,
+          label: t(
+            terminal
+              ? statusLabel(phase)
+              : deliveryWaiting
+                ? '等待模型登记'
+                : statusLabel(progress.phase ?? phase),
+          ),
+          caption: progressCopy,
+          qualifier:
+            row.kind === 'training'
+              ? t('训练步数')
+              : row.operation === 'deployment'
+                ? t('权重准备（不代表服务就绪）')
+                : undefined,
+          tone: !deliveryWaiting && ['failed', 'unknown', 'rejected'].includes(phase) ? 'warning' : 'normal',
+          theme,
+        })
+      : null,
+    workload && reason ? h(DiagnosticHint, { reason, phase, t }) : null,
+    !visual && waiting && workload && onResources ? button('查看资源与任务', onResources) : null,
+    diagnostics
+      ? h('details', { className: 'ptx-diagnostics' }, h('summary', null, t('技术诊断')), diagnostics)
+      : null,
+    row.operation === 'deployment' && waiting
+      ? h(
+          'p',
+          { className: 'pt-observation-note' },
+          t('排队期间不消耗服务保留时间，获得资源后开始计时。'),
+          maxQueueWait != null ? ' ' + t('最长排队时间') + ' ' + duration(maxQueueWait, t) : null,
+          lifetime.atRisk && lifetime.remaining !== null
+            ? h(
+                'strong',
+                null,
+                ' ',
+                t('预计等待时间超过排队剩余时限。'),
+                ' ',
+                duration(lifetime.remaining, t),
+              )
+            : null,
+        )
+      : null,
+    !failed &&
+      (checkingAccess ||
+        (pendingDetail && overviewReady && evidence?.receivedAt && tab === 'overview') ||
+        (tab !== 'monitor' && extra?.refreshing))
+      ? h(Loading, { t, label: t('正在刷新，保留上次结果。') })
+      : null,
+    tab !== 'overview' && extra?.unavailable
+      ? h(
+          'p',
+          { className: 'pt-task-notice is-warning', role: 'alert' },
+          t('最新观测暂不可用；保留上次数据，请重试。'),
+        )
+      : null,
+    visual && row.kind === 'training'
+      ? h(TrainingCanvas, {
+          operation: visual.operation,
+          dark: theme === 'dark',
+          english: locale === 'en',
+          t,
+          job: {
+            ...visual,
+            trace,
+            snapshot,
+            readQuery,
+            row,
+            config,
+            phase,
+            progress,
+            trainer,
+            observation,
+            terminal,
+            stale,
+            resultVersion,
+            tab,
+            changeTab: (id: string) => {
+              if (tab !== id) clearExtra()
+              setTab(id)
+              setOffset(0)
+            },
+            content: body,
+            title: recordName(row),
+            busy,
+            onAction,
+          },
+        })
+      : body,
   )
 }
 function metric(label: string, value: unknown) {

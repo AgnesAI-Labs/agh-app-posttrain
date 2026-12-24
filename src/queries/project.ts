@@ -10,6 +10,7 @@ import { IntegrationError, type GetJson } from '../adapters/public-api.js'
 import { argumentsFor, object, page, pick, UUID } from '../contracts/queries.js'
 import { artifactPage, jobObservation, trainingResult } from '../training/contracts.js'
 import { cloudQueries, cloudQuery } from '../cloud/queries.js'
+const recipePattern = /^[a-zA-Z0-9_.@/-]{1,128}$/
 const uuid = { type: 'string', pattern: UUID.source }
 const input = (properties = {}, required: string[] = []) => ({
   type: 'object',
@@ -65,8 +66,10 @@ function definitionsFor(provider: Provider) {
         ),
         tool(
           'read_training_inputs',
-          'Read the project-visible fixed model/dataset ids. Does not submit training.',
-          input({ projectId: uuid }, ['projectId']),
+          'Read visible model and dataset IDs, optionally restricted to a training recipe.',
+          input({ projectId: uuid, recipeId: { type: 'string', pattern: recipePattern.source } }, [
+            'projectId',
+          ]),
         ),
         tool(
           'list_project_models',
@@ -213,8 +216,13 @@ export async function invoke(
     ])
   }
   if (name === 'read_training_inputs') {
-    const args = argumentsFor(value, ['projectId'])
-    const data = object(await client.training.inputs({ projectId: args.projectId }, signal))
+    const { recipeId, ...rest } = object(value)
+    const args = argumentsFor(rest, ['projectId'])
+    if (recipeId !== undefined && (typeof recipeId !== 'string' || !recipePattern.test(recipeId)))
+      throw new IntegrationError('INVALID_ARGUMENTS')
+    const data = object(
+      await client.training.inputs({ projectId: args.projectId, recipe_id: recipeId }, signal),
+    )
     if (
       !Array.isArray(data.models) ||
       !Array.isArray(data.datasets) ||

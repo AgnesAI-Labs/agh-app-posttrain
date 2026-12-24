@@ -80,7 +80,7 @@ function fixture(extra = {}) {
     if (path === '/v1/projects') return { items: [{ projectId: project, role: extra.role ?? 'editor' }] }
     if (path.includes('/datasets?'))
       return { items: [{ id: data, state: 'ready', can_train: extra.canTrain ?? true }] }
-    if (path.endsWith('/inputs')) return { models: [model], datasets: [data] }
+    if (path.split('?')[0].endsWith('/inputs')) return { models: [model], datasets: [data] }
     if (path.includes('/models?')) return { items: [{ id: model, ready_at: '2026-12-01T00:00:00Z' }] }
     if (path.startsWith('/v1/base-models?'))
       return { items: [{ id: model, ready_at: '2026-12-01T00:00:00Z' }] }
@@ -252,7 +252,25 @@ test('confirmed recipe and all advertised training options freeze exactly, reval
     updateMethod: 'full',
     trainingOptions: { learning_rate: 0.0002 },
   }
+  const revoked = fixture({
+    route: (path) =>
+      path.endsWith('/training-recipes')
+        ? {
+            items: [
+              {
+                recipeId: dynamicSpec.recipeId,
+                trainingObjective: 'dpo',
+                updateMethod: 'full',
+                options: { learning_rate: { type: 'number', minimum: 0.00001, maximum: 0.001 } },
+              },
+            ],
+            recipes: [{ recipeId: dynamicSpec.recipeId, available: false }],
+          }
+        : undefined,
+  })
+  await assert.rejects(revoked.engine.validate(dynamicSpec, signal()), /TRAINING_RECIPE_NOT_AVAILABLE/)
   await dynamic.engine.validate(dynamicSpec, signal())
+  assert.ok(dynamic.calls.some(({ path }) => path.endsWith('/inputs?recipe_id=team%2Fdpo-full-v3')))
   await assert.rejects(
     dynamic.engine.validate({ ...dynamicSpec, updateMethod: 'lora' }, signal()),
     /AXES_MISMATCH/,

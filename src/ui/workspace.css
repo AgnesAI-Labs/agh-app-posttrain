@@ -107,7 +107,7 @@
 }
 .pt-workbench .pt-task-center .pt-task-nav {
   display: grid;
-  grid-template-columns: repeat(7, minmax(0, 1fr));
+  grid-template-columns: repeat(8, minmax(0, 1fr));
   gap: 4px;
   margin-bottom: 20px;
   background: var(--pt-card);
@@ -424,9 +424,6 @@
 @container pt-workspace (max-width: 900px) {
   .pt-workbench .pt-task-center .pt-task-nav {
     grid-template-columns: repeat(12, minmax(0, 1fr));
-  }
-  .pt-workbench .pt-task-center .pt-task-nav > button:nth-child(n + 5) {
-    grid-column: span 4;
   }
   .pt-workbench .pt-task-center .pt-task-nav > button {
     grid-column: span 3;

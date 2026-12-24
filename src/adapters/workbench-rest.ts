@@ -7,8 +7,8 @@ import { timedCall } from './read-timing.js'
 // The same profile-owned, fixed origin as the public MCP client. No URL or headers from the UI.
 export function workbenchRest(token: string, fetcher: typeof fetch = fetch): RequestApi {
   return async (path, init = {}) => {
-    const { route } = publicRoute(path, init)
-    const write = route.method !== 'GET'
+    const { route } = publicRoute(path, init, true)
+    const write = route.method !== 'GET' && route.operation !== 'estimateTrainingSteps'
     if (
       init.form &&
       (route.operation !== 'publishProjectDataset' ||

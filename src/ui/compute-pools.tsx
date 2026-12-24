@@ -1,3 +1,4 @@
+import { capacityText, waitEstimate } from './queue.js'
 import * as React from 'react'
 import {
   Badge,
@@ -67,7 +68,12 @@ function Capacity({ pool: p, t }: { pool: Row; t: Copy }) {
           ['可用 CPU', reliable && numeric(c.cpuAvailable) && c.cpuAvailable],
           ['总内存', numeric(c.memoryTotalGb) && c.memoryTotalGb + ' GB'],
           ['可用内存', reliable && numeric(c.memoryAvailableGb) && c.memoryAvailableGb + ' GB'],
-          ['资源池排队', numeric(q.queuedCount) && q.queuedCount],
+          [
+            '资源池排队',
+            numeric(q.maxQueueDepth) ? capacityText(q, t) || undefined : (q.queueDepth ?? q.queuedCount),
+          ],
+          ['本项目最前排位', q.queuePosition],
+          ['排队预估', reliable ? waitEstimate(q, t) || undefined : undefined],
           ['本项目排队', numeric(q.projectQueuedCount) && q.projectQueuedCount],
           ['本项目运行中', numeric(q.projectRunningCount) && q.projectRunningCount],
         ]}

@@ -38,6 +38,7 @@ export function createOptionCache(now = () => performance.now()) {
     }
     const fetchPage = async () => {
       const value = await source()
+      if (name === 'read_model_quota' && value.projectId !== projectId) throw Error('READ_SCOPE_CHANGED')
       if (
         value.next_page != null &&
         (!Number.isSafeInteger(value.next_page) ||

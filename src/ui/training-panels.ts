@@ -124,7 +124,11 @@ function sampleTable(points: Row[], t: import('./messages.js').Copy) {
           h(
             'thead',
             null,
-            h('tr', null, ...['采样步数', 'Loss', '学习率'].map((k) => h('th', { key: k }, t(k)))),
+            h(
+              'tr',
+              null,
+              ...['采样步数', 'Loss', '学习率', '观测时间'].map((k) => h('th', { key: k }, t(k))),
+            ),
           ),
           h(
             'tbody',
@@ -136,6 +140,7 @@ function sampleTable(points: Row[], t: import('./messages.js').Copy) {
                 h('td', null, displayValue(p.step)),
                 h('td', null, displayValue(p.loss)),
                 h('td', null, displayValue(p.learning_rate)),
+                h('td', null, p.observedAt ?? '—'),
               ),
             ),
           ),
@@ -494,7 +499,9 @@ export function TrainingMonitor({
               title: t('训练器评估 Loss'),
               variant: 'scatter',
               live,
-              points: evaluation.map((p: Row) => ({ x: p.step, y: p.loss })),
+              points: evaluation
+                .filter((p) => typeof p.loss === 'number')
+                .map((p: Row) => ({ x: p.step, y: p.loss })),
               unit: t('训练器内部评估采样，不是基准评测结果。'),
               t,
               locale,
@@ -508,8 +515,29 @@ export function TrainingMonitor({
         { className: 'pt-observation-disclosure' },
         h('summary', null, t('查看训练器采样明细')),
         h('h4', null, t('训练 Loss')),
+        trainer.trainWindow
+          ? h(
+              'p',
+              { className: 'pt-observation-note' },
+              (locale === 'en' ? 'Retention window · ' : '保留窗口 · ') + trainer.trainWindow,
+            )
+          : null,
+        trainer.downsampled
+          ? h(
+              'p',
+              { className: 'pt-observation-note' },
+              locale === 'en' ? 'Partial or downsampled series' : '曲线展示部分采样或降采样结果',
+            )
+          : null,
         sampleTable(trend, t),
         evaluation.length ? h('h4', null, t('训练器评估 Loss')) : null,
+        evaluation.length && trainer.evaluationWindow
+          ? h(
+              'p',
+              { className: 'pt-observation-note' },
+              (locale === 'en' ? 'Retention window · ' : '保留窗口 · ') + trainer.evaluationWindow,
+            )
+          : null,
         sampleTable(evaluation, t),
       ),
     ),

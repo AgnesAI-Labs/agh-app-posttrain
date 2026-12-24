@@ -13,6 +13,7 @@ import { parseArgs } from 'node:util'
 const switches = [
   'additive-only',
   'approval-only',
+  'canvas-only',
   'artifact-only',
   'assistance-only',
   'completion-only',
@@ -67,6 +68,7 @@ const submissionCases = [
   ['light', 1280, 'closed-preparing'],
   ['light', 1280, 'closed-deployment'],
   ['light', 1280, 'closed-evaluation'],
+  ['light', 1280, 'queue-full'],
   ['light', 1280, 'unknown'],
   ['light', 1280, 'stale-plan'],
 ]
@@ -325,6 +327,12 @@ fixtureCatalogs.push(
     },
   },
 )
+const recipeFixture = fixtureCatalogs.find((c) => c.query === 'list_training_recipes').value
+recipeFixture.recipes = [
+  ...recipeFixture.items.map((r) => ({ ...r, available: true })),
+  { recipeId: 'grpo-lora-v1', trainingObjective: 'grpo', updateMethod: 'lora', available: false },
+  { recipeId: 'sft-qlora-v1', trainingObjective: 'sft', updateMethod: 'qlora', available: false },
+]
 fixtureCatalogs.push({
   query: 'read_serving_profiles',
   args: { projectId },
@@ -382,6 +390,14 @@ formCatalog.push(
       properties: {
         request: {
           anyOf: [
+            {
+              type: 'object',
+              properties: {
+                operation: { const: 'model-release' },
+                projectId: { type: 'string' },
+                modelVersionId: { type: 'string' },
+              },
+            },
             {
               type: 'object',
               properties: {
@@ -447,6 +463,44 @@ import {createElement as h,createRoot} from 'react'; import {apply} from '/plugi
 document.documentElement.dataset.theme=new URL(location.href).searchParams.get('theme')==='dark'?'dark':'light';
 let loggedIn=!new URL(location.href).searchParams.has('login');let readiness={status:'ready',sessionId:'A',epoch:1};let binding={availability:'active',lifetime:'profile'};const bindingSubscribers=new Set();const subscribers=new Set();let nextRevision=1;let hold=false;let release;let entry;const disposed=[];
 const fixtureRead=(name,args)=>{
+ const now=new Date().toISOString();
+ if(name==='estimate_training_steps'&&window.autoEstimate){
+  const count=args.gpu_count;
+  return {queue_forecast:{queue_depth:3,max_queue_depth:30,jobs_ahead:3,estimate_range_seconds:[147,294]},estimated_total_steps:count===2?24:null,gpu_count:count??null,assumptions:['samples=48 (source=dataset:'+args.dataset_id+')','gpu_count='+(count??'unknown')+' (per_device_train_batch_size=1, gradient_accumulation_steps=1)','num_train_epochs=1.0','packing=false (1 sample per training sequence)','future_hint=private'],unavailable_reason:count?null:'gpu_count_unknown'}
+ }
+ if(name==='estimate_training_steps')return {estimated_total_steps:37,steps_per_epoch:37,effective_global_batch_size:4,assumptions:['Synthetic sample count']}
+ if(name==='read_model_structure' && window.structureUnavailable)return {model_version_id:args.modelVersionId,structure_status:'unavailable'}
+ if(name==='read_weight_analysis')return {analysis_id:'w1',other_modules:innerWidth===980?[]:['lm_head','embed_tokens'],comparison_mode:innerWidth===980?'single_version':'exported',status:'partial',reason_code:'on_demand_layer_inspection'}
+ if(name==='read_weight_tensors')return {analysis_id:'w1',items:[{layer_index:args.layer_index,tensor_id:'v',module_path:'model.layers.'+args.layer_index+'.self_attn.v_proj',shape_source:args.layer_index===0?'config_template':'checkpoint_header',shape:[256,2048],dtype:'bfloat16',numel:524288,role:'weight',available_views:['trained','base','delta'],comparison_status:'compared',stats:{changed_count:innerWidth===1440?524288:0,epsilon:0}}]}
+ if(name==='read_structure_graph')return {graph_id:'g',model_version_id:args.modelVersionId,view:args.view,layer_index:args.layer_index,source:args.layer_index===0?'config_template':'checkpoint_header',coverage:'complete',nodes:[{op_type:'linear',node_id:'v',tensor_ids:['v']}],edges:[]}
+ if(name==='read_weight_tiles'){
+ const matrix=fn=>Array.from({length:32},(_,y)=>Array.from({length:64},(_,x)=>fn(y,x)))
+ const flat=args.view==='delta'&&innerWidth!==1440
+ return {analysis_id:'w1',tensor_id:'v',view:args.view,aggregation:args.aggregation,row_edges:Array.from({length:33},(_,i)=>i*8),col_edges:Array.from({length:65},(_,i)=>i*32),grid:matrix((y,x)=>flat?0:(Math.sin(x*3+y)*Math.cos(y*41+x)*.28+.48+Math.sin(x*67)*.16)),counts:matrix(()=>256),missing_mask:matrix((y,x)=>!flat&&x===1&&y===0)}
+ }
+ if(name==='read_weight_values')return {analysis_id:'w1',tensor_id:'v',base_values:[[0.375]],trained_values:[[0.375]],delta_values:[[0]]}
+ if(name==='read_model_structure')return {model_version_id:args.modelVersionId,structure_status:'ready',capabilities:{tensor_inventory:true,weight_diff:true,graph:true,tiles:true,values:innerWidth===1512},training:{trainable_params:null},artifact:{total_params:1100000000},base_architecture:{model_type:'llama',num_hidden_layers:22,hidden_size:2048,num_attention_heads:32},adapter:{method:'lora',binding_coverage:'partial',binding_source:'training_manifest',rank:13,trainable_params:0,total_params:1100000000,merge_state:'merged',target_modules:['q_proj','v_proj'],bindings:[{module:window.sparseBinding?'model.layers.1.self_attn.v_proj':'v_proj',group:'attention',shape:[256,2048],lora_a_shape:[13,2048],lora_b_shape:[256,13],params_per_layer:29952,total_module_params:window.sparseBinding?29952:658944}]}}
+ if(name==='read_training_compute_events'&&window.lateHistory&&args.jobId.startsWith('99999999')){
+  if(window.lateHistory==='pending'){window.lateHistory='ready';return {job_id:args.jobId,pipeline_version:'sft-lora-v1',coverage:'unavailable',events:[],has_more:false,next_cursor:null}}
+  const last=args.after==='history'
+  return {job_id:args.jobId,pipeline_version:'sft-lora-v1',coverage:'full',events:[{seq:last?2:1,span_id:last?'b':'a',phase:last?'export_model':'forward',state:'completed',duration_ms:last?1200:600,at:now}],has_more:!last,next_cursor:last?null:'history'}
+ }
+ if(name==='read_training_compute_events'&&window.noEvents)return {job_id:args.jobId,coverage:'unavailable',events:[],has_more:false,next_cursor:null}
+ if(name==='read_training_compute_events'&&window.canvasObjective==='grpo')return {job_id:args.jobId,pipeline_version:window.canvasRecipe,coverage:'full',events:[{seq:1,phase:'advantage',span_id:'a',step:24,state:'started',at:now,group_id:'g',group_size:4,members:[1,0,0,0].map((reward,index)=>({index,reward,advantage:index?-0.29:0.87}))}],has_more:false,next_cursor:'1'}
+ if(name==='read_training_compute_events'&&window.canvasObjective==='cpt')return {job_id:args.jobId,pipeline_version:window.canvasRecipe,coverage:'full',events:[{seq:1,phase:'pack',span_id:'a',state:'started',at:now}],has_more:false,next_cursor:'1'}
+ if(name==='read_training_compute_events'&&window.canvasObjective==='dpo')return {job_id:args.jobId,pipeline_version:'dpo-lora-v1',coverage:'full',events:['policy_score','reference_score'].map((phase,index)=>({seq:index+1,phase,span_id:'s'+index,branch_id:index?'reference':'policy',state:'started',at:now})),has_more:false,next_cursor:'2'}
+ if(name==='read_training_compute_events'&&window.canvasRecipe&&!window.recoveredCursor){window.recoveredCursor=true;return {expired:true}}
+ if(name==='read_training_compute_events'&&window.batchedEvents)return {job_id:args.jobId,coverage:'full',events:[
+   ...['forward','loss','backward','accumulate','optimizer_step'].map((phase,i)=>({phase,seq:i+1,step:23,state:'completed',span_id:String(i),duration_ms:400,at:now})),
+   {seq:6,step:24,span_id:'live',phase:'backward',state:'started',at:now}
+ ],has_more:false,next_cursor:'6'}
+ if(name==='read_training_compute_events')return {job_id:args.jobId,coverage:'full',events:[{seq:1,span_id:'a',phase:'forward',state:'completed',duration_ms:400,at:now},{seq:2,span_id:'b',phase:'backward',state:'started',at:now}],has_more:false,next_cursor:'2'}
+ if(name==='read_training_series'&&args.kind==='train'&&window.canvasRecipe&&!args.cursor)return {job_id:args.jobId,kind:args.kind,points:[{step:2,loss:2.011,observed_at:now}],has_more:true,next_cursor:'next'}
+ if(name==='read_training_series')return {job_id:args.jobId,kind:args.kind,points:args.kind==='train'?[{step:3,loss:1.9381,observed_at:now}]:[],downsampled:false,has_more:false,next_cursor:null}
+
+ if(name==='read_model_quota'&&window.quotaMode==='empty')return {projectId:args.projectId,items:[],next_page:null}
+ if(name==='read_model_quota'&&window.quotaMode==='paged'&&args.page===1)return {projectId:args.projectId,items:[{modelVersionId:null,reservationKind:'training_output',retentionState:'reserved'}],next_page:2}
+ if(name==='read_model_quota')return {projectId:args.projectId,items:[{modelVersionId:'66666666-6666-4666-8666-666666666666',reservationKind:'model_import',retentionState:'retained'}],next_page:null}
  if(name==='list_projects'&&window.noProjectAccess)return {items:[]};
  if(name==='list_projects'&&window.multiProject)return {items:[{projectId:'${projectId}',name:'示例训练项目',role:'owner'},{projectId:'${modelId}',name:'只读示例项目',role:'viewer'}]};
  if(window.moduleReview&&name==='list_datasets')return {items:[
@@ -461,10 +515,11 @@ const fixtureRead=(name,args)=>{
  if(name==='list_training_resources')return {defaultSite:'synthetic',defaultGpuCount:1,items:[{site:'synthetic',gpuModel:'A100',gpuCount:1,price:{currency:'CNY',perGpuHour:'2.0000',perHour:'2.0000'}},{site:'synthetic',gpuModel:'A100',gpuCount:2,price:{currency:'CNY',perGpuHour:'2.0000',perHour:'4.0000'}}]};
  if(name==='list_benchmark_resource_profiles')return {items:[{resourceProfile:'cpu-small',cpu:2,memoryGb:4,gpu:0,supported:true,available:true},{resourceProfile:'gpu-1x',cpu:4,memoryGb:16,gpu:1,supported:true,available:false,unavailableReason:'observation_incomplete'}]};
  if(name==='list_benchmark_leases')return {items:[],offset:0,nextOffset:null};
+ if(name==='list_resource_pools'&&args.purpose&&window.queuePreview)return {items:[{poolId:'pool-'+args.purpose,purpose:args.purpose,freshness:'fresh',queue:{queueDepth:2,maxQueueDepth:20,estimateRangeSeconds:[90,192]}}]}
  if(name==='list_resource_pools')return {projectId:args.projectId,items:[{poolId:'synthetic-pool',purpose:'training',site:'synthetic',status:'observation_incomplete',freshness:'stale',capacity:{gpuTotal:4,gpuAvailable:null},queue:{queuedCount:0},gpuModels:['A100'],prices:[]}]};
- if(name==='list_workloads')return {projectId:args.projectId,summary:{total:23},offset:args.offset??0,nextOffset:(args.offset??0)+args.limit<23?(args.offset??0)+args.limit:null,items:Array.from({length:Math.min(args.limit,23-(args.offset??0))},(_,i)=>({workloadId:'aaaaaaaa-aaaa-4aaa-8aaa-'+String((args.offset??0)+i).padStart(12,'0'),kind:args.kind??'training',name:'统一任务 '+((args.offset??0)+i+1),state:'running',gpuCount:1,site:'synthetic',gpuIds:['GPU-synthetic'],progress:{},queue:{}}))};
+ if(name==='list_workloads')return {projectId:args.projectId,summary:{total:23},offset:args.offset??0,nextOffset:(args.offset??0)+args.limit<23?(args.offset??0)+args.limit:null,items:Array.from({length:Math.min(args.limit,23-(args.offset??0))},(_,i)=>({workloadId:'aaaaaaaa-aaaa-4aaa-8aaa-'+String((args.offset??0)+i).padStart(12,'0'),kind:args.kind??'training',name:'统一任务 '+((args.offset??0)+i+1),state:args.status==='queued'?'queued':'running',gpuCount:1,site:'synthetic',gpuIds:['GPU-synthetic'],progress:{},queue:args.status==='queued'?{position:4,queueDepth:7,jobsAhead:3,waitSeconds:42,estimateRangeSeconds:[168,336]}:null}))};
 
- const now=new Date().toISOString();
+
  if(window.historicalReview && name==='read_workload_observation'&&args.kind==='deployment')return {kind:'deployment',workloadId:args.workloadId,state:'deleted',terminal:true,observedAt:now,finishedAt:'2025-01-01T10:00:00Z'};
  if(window.historicalReview && name==='read_deployment')return {state:'deleted',finishedAt:'2025-01-01T10:00:00Z',expiresAt:'2025-01-01T11:00:00Z'};
  if(name==='list_training_jobs'&&window.experimentTest)return {items:[{id:'88888888-8888-4888-8888-888888888888',model_version_id:'11111111-1111-4111-8111-111111111111',name:'中文选择题 · SFT',state:'completed'}]};
@@ -495,10 +550,11 @@ const fixtureRead=(name,args)=>{
   if(name==='read_training_logs')return {jobId:id,items:[],telemetry:{phases:stage===4?{trainer_step_observed:{timestamp:now,details:{global_step:4,loss:.8,epoch:.08}}}:{}}};
  }
 
- if(name==='list_training_jobs')return {items:[{id:'88888888-8888-4888-8888-888888888888',name:'中文客服 · SFT',model_name:'示例中文模型',dataset_name:'示例训练集',state:'running',phase:'running',created_at:now,...(window.tableMetrics?{progress:{global_step:24,total_steps:80},trainer_summary:{last_loss:0.7341,trend:[{step:1,loss:1.2},{step:24,loss:0.7341}]}}:{})}],next_page:null};
+ if(name==='list_training_jobs')return {items:[{id:'88888888-8888-4888-8888-888888888888',name:'中文客服 · '+(window.canvasObjective||'sft').toUpperCase(),...(window.canvasRecipe?{recipe_id:window.canvasRecipe}:{}),model_name:'示例中文模型',dataset_name:'示例训练集',state:'running',phase:'running',created_at:now,...(window.tableMetrics?{progress:{global_step:24,total_steps:80},trainer_summary:{last_loss:0.7341,trend:[{step:1,loss:1.2},{step:24,loss:0.7341}]}}:{})}],next_page:null};
  if((name==='read_workload_observation'||name==='read_training_observations')&&window.failObservations)throw Error('SYNTHETIC_OBSERVATION_UNAVAILABLE');
+ if(name==='read_workload_observation'&&window.queueTest)return {kind:args.kind,workloadId:args.workloadId,state:'queued',phase:'queued',terminal:false,observedAt:now,pollAfterSeconds:1,queue:{position:4,queueDepth:7,jobsAhead:3,waitSeconds:42,estimateRangeSeconds:[168,336]}}
  if(name==='read_workload_observation')return {kind:args.kind,workloadId:args.workloadId,state:window.observationState??'running',phase:window.observationState??'running',terminal:window.observationState==='completed',observedAt:now,pollAfterSeconds:2,progress:window.missingTotal?null:{completed:window.aggregateStep??24,total:80,percent:30,unit:args.kind==='evaluation'?'cases':'steps'},lastSuccessfulObservationAt:now,stageProgress:window.observationState==='completed'?undefined:{completed:1024,total:4096,percent:25,unit:'bytes',phase:'model_export',observedAt:now},stages:window.noStageHistory?[]:[{stage:'gpu_train_export',phase:window.observationState==='completed'?'succeeded':'running',startedAt:now,finishedAt:window.observationState==='completed'?now:null,observedAt:now,count:1}],metrics:[{name:'train/loss',value:.734125,step:24,observedAt:now,source:'synthetic_trainer'}]};
- if(name==='read_training_observations')return {progress:{global_step:window.trainerStep??24,total_steps:80,epoch:1.2,epoch_total:3,epoch_step:4,epoch_steps_total:20,step_seconds_p50:.24,as_of:now,estimated_finish_at:'2026-12-08T12:00:00Z',unavailable_reason:null},trainer_state:'available',trainer_source:'synthetic_trainer',gpu:{state:'allocated',device_count:1,observed_at:now},trainer_summary:{global_step:24,last_loss:.734125,epoch:1.2,log_updated_at:now,effective_options:{learning_rate:.0001,num_train_epochs:3,per_device_train_batch_size:4,max_steps:80,lora_rank:8},evaluation:[{step:12,loss:.8,learning_rate:.00002},{step:24,loss:.65,learning_rate:.00001}],trend:[{step:1,loss:2.2,learning_rate:.0001},{step:6,loss:1.8,learning_rate:.00005},{step:12,loss:1.2,learning_rate:.00002},{step:24,loss:.734125,learning_rate:.00001}]},rounds:[],attempts:[]};
+ if(name==='read_training_observations')return {id:args.jobId,progress:{global_step:window.trainerStep??24,total_steps:80,epoch:window.noEvents?2.3541666666666665:1.2,epoch_total:3,epoch_step:4,epoch_steps_total:20,step_seconds_p50:.24,as_of:now,estimated_finish_at:'2026-12-08T12:00:00Z',unavailable_reason:null},trainer_state:'available',trainer_source:'synthetic_trainer',gpu:{state:'allocated',device_count:1,observed_at:now},trainer_summary:{global_step:24,last_loss:.734125,epoch:1.2,log_updated_at:now,effective_options:{learning_rate:.0001,num_train_epochs:3,per_device_train_batch_size:4,max_steps:80,lora_rank:8},evaluation:[{step:12,loss:.8,learning_rate:.00002},{step:24,loss:.65,learning_rate:.00001}],trend:[{step:1,loss:2.2,learning_rate:.0001},{step:6,loss:1.8,learning_rate:.00005},{step:12,loss:1.2,learning_rate:.00002},{step:24,loss:.734125,learning_rate:.00001}]},rounds:[],attempts:[]};
  if(name==='read_training_gpu_metrics'&&window.gpuMissing)return {status:'unavailable',quality:'missing',reasonCodes:['gpu_observation_pending'],devices:[]};
  if(name==='read_training_gpu_metrics')return {status:'ok',quality:'fresh',source:window.contract1445?'training_pod_nvidia_smi':'runner_nvml',latestSampleAt:now,stepSeconds:60,reasonCodes:[],stage:{stage:'trainer',phase:'gpu_train_export',state:'running',startedAt:now,finishedAt:null},devices:[{deviceRef:'GPU 0',metrics:Object.fromEntries(['util_percent','fb_used_mib','fb_free_mib','fb_total_mib','temperature_c','power_w'].map((k,i)=>[k,[{at:new Date(Date.now()-60000).toISOString(),value:0},{at:now,value:[74,1024,8192,9216,45,128][i]}]])),sampleCountByMetric:Object.fromEntries(['util_percent','fb_used_mib','fb_free_mib','fb_total_mib','temperature_c','power_w'].map(k=>[k,2]))}]};
  if(name==='read_deployment_metrics')return {stepSeconds:60,series:[{name:'gpu.utilization',deviceRef:'GPU 0',unit:'%',samples:[{at:new Date(Date.now()-60000).toISOString(),value:0},{at:now,value:74}]}]};
@@ -552,7 +608,22 @@ if(input.target && t.args.query==='list_projects' && structured.items?.some(p=>p
  linkedDetail:observe('read_'+kind,kind==='deployment'?{deploymentId:taskId,projectId}:{cloudJobId:taskId,projectId})}}}}
 }
 return {state:'completed',output:{result:{structured}}};}
-const ctx={agnes:{workspace:{list:async()=>({items:window.projects??[{path:'/synthetic/AGH',workspaceId:'route-project',name:'AGH',available:true}]}),ensure:async name=>{window.projects??=[];const workspace=window.projects.find(r=>r.name===name)??{path:'/synthetic/'+name,workspaceId:'post-training-project',name,available:true};if(!window.projects.includes(workspace))window.projects.push(workspace);return {workspace}}},session:{list:async({q})=>({items:window.chatSessions?.has(q.text)?[{sessionId:q.text,...window.chatTitles?.get(q.text)}]:[]}),rename:async(id,title)=>{window.chatTitles??=new Map();window.chatTitles.set(id,{title,titleSource:'user'});return {title,archived:false}}},createSession:async options=>{window.chatCreates??=[];window.chatCreates.push(options);window.chatSessions??=new Map();if(!window.chatSessions.has(options.sessionKey))window.chatSessions.set(options.sessionKey,{id:options.sessionKey});const session=window.chatSessions.get(options.sessionKey);session.followUp=async()=>{throw Error('USER_INPUT_MUST_NOT_BE_FABRICATED')};if(window.failCreation){window.failCreation=false;throw Error('SYNTHETIC_CREATE_RESPONSE_LOST')}return session},call:async()=>({decisions:window.nativeDecision?[{handle:{id:window.nativeDecision.id}}]:[]}),services:{call:async(name)=>{if(name==='posttrain.assist.session'&&!window.oldAssistant)return {protocol:'ordinary-v1',sessionId:readiness.sessionId};throw Error('SESSION_QUERY_NOT_ALLOWED_IN_CONSOLE')},effect:async(name,input,options)=>{window.effectCalls.push({name,input,session:true});if(name==='posttrain.assist.start'){window.chatAttempts.push({id:options.sessionId,input,...options});window.chatInputs.set(options.operationId,{id:options.sessionId,input,...options});if(window.failAssistance)throw Error('SYNTHETIC_LOST_RESPONSE');return {queued:true}}if(name==='posttrain.console.link'){const ticketId=crypto.randomUUID(),operationId=crypto.randomUUID();tickets.set(ticketId,{connect:input.workspaceId||'S-'+readiness.sessionId,sessionId:readiness.sessionId});if(window.holdLink){window.linkHeld=true;await new Promise(resolve=>window.releaseLink=resolve)}return {output:{ticketId,operationId,service:'posttrain.console.connect'}}};throw Error('UNEXPECTED_SESSION_EFFECT')}}},session:{readiness:{getSnapshot:()=>readiness,subscribe:fn=>{subscribers.add(fn);return()=>subscribers.delete(fn)}}},availability:{getSnapshot:()=>binding,subscribe:fn=>{bindingSubscribers.add(fn);return()=>bindingSubscribers.delete(fn)}},theme:{getSnapshot:()=>document.documentElement.dataset.theme||'light',subscribe:()=>()=>{}},locale:{t:(key,vars)=>{const catalogs=[...localeCatalogs.values()].reverse();const template=catalogs.map(c=>c[locale]?.[key]).find(v=>v!==undefined)??catalogs.map(c=>c.en?.[key]).find(v=>v!==undefined)??key;return template.replace(/\\{(\\w+)\\}/g,(match,name)=>vars&&Object.hasOwn(vars,name)?String(vars[name]):match)},getSnapshot:()=>locale,subscribe:fn=>{localeListeners.add(fn);return()=>localeListeners.delete(fn)},register:(namespace,catalog)=>{localeCatalogs.set(namespace,catalog);return()=>localeCatalogs.delete(namespace)},bind:namespace=>(key,vars)=>{const template=localeCatalogs.get(namespace)?.[locale]?.[key]??localeCatalogs.get(namespace)?.en?.[key]??key;return template.replace(/\\{(\\w+)\\}/g,(match,name)=>vars&&Object.hasOwn(vars,name)?String(vars[name]):match)}},effect:fn=>disposed.push(fn()),homeEntries:{register:value=>{consoleEntry=value;disposed.push(()=>consoleEntry=undefined);return()=>consoleEntry=undefined}},workbenchPanels:{register:value=>{entry=value;disposed.push(()=>{entry=undefined});return()=>{entry=undefined}}},profile:{services:{effect:async(name,input)=>{
+async function trainingStep(t){
+const before=tasks.get(t.taskId);
+if(t.action==='save'){const task={id:t.taskId,revision:t.expectedRevision+1,tool:t.tool,args:structuredClone(t.args),title:t.tool==='posttrain_eval_prepare'?'评测题集':'训练草案',source:'visual',session:t.session,updatedAt:new Date().toISOString()};if(t.tool==='posttrain_plan'){plan??={id:crypto.randomUUID(),revision:0};plan={...plan,id:!before&&t.args.action==='start'?crypto.randomUUID():plan.id,revision:plan.revision+1,phase:'draft-ready',blockers:['需要重新校验'],args:structuredClone(t.args)}}tasks.set(task.id,task);activeTaskId=task.id;nextRevision++;const savedPlanRevision=plan?.revision??null;if(window.prevalidatedRefresh&&t.tool==='posttrain_plan'){plan.revision+=3;plan.blockers=[];}return {state:'completed',output:{task,planRevision:savedPlanRevision}}}if(t.action==='invoke'&&t.tool==='posttrain_plan'&&plan){if(t.args.action!=='start'&&t.args.expectedRevision!==plan.revision)throw Error('POSTTRAIN_REVISION_CONFLICT');if(t.args.action!=='confirm'&&window.holdSubmitCheck){t.retryingRecipe=window.coldRecipe;window.submitCheckHeld=true;await new Promise(resolve=>window.releaseSubmitCheck=resolve);t.retryingRecipe=false}
+ if(t.args.action!=='confirm'){window.submitCheckValidated=true;if(window.refreshBindingOnCheck)binding={...binding,...(window.changeBindingIdentity?{activationId:'different-activation'}:{})};if(window.refreshBindingOnCheck&&!window.changeBindingIdentity)for(const notify of bindingSubscribers)notify();if(window.failSubmitCheck)throw Error('SYNTHETIC_VALIDATION_UNAVAILABLE');}
+ const {action,confirmation,expectedRevision,...values}=t.args;plan={...plan,revision:plan.revision+1,phase:window.validationUnavailable||window.validationBlocked?'blocked':action==='confirm'?'confirmed-draft':'draft-ready',blockers:window.validationUnavailable?['平台查询未完成，尚无法判断训练配置是否有效；请重试或检查权限。']:window.validationBlocked?['基础模型版本未就绪或不在当前查询页；请核对页码']:[],missing:[],checks:[...(window.validationUnavailable?[{id:'project',label:'查询训练输入、数据与配方',state:'error',failure:{query:'list_training_recipes',code:window.coldRecipe?'recipe_observation_unavailable':'MCP_HTTP_ERROR',status:503}}]:[]),{id:'identity',label:'连接项目平台',state:'done'},{id:'validate',label:'校验版本与训练资格',state:window.validationUnavailable?'pending':window.validationBlocked?'error':'done'}],args:{...values,action:'update'}};
+ tasks.set(t.taskId,{...before,args:{...plan.args,expectedRevision:plan.revision},revision:before.revision+1,updatedAt:new Date().toISOString()});activeTaskId=t.taskId;nextRevision++;
+ return {state:'completed',output:{result:{structured:{id:plan.id,revision:plan.revision,phase:plan.phase,blockers:plan.blockers,missing:plan.missing,checks:plan.checks}}}};
+}
+if(t.action==='invoke'&&t.tool==='posttrain_training_prepare'&&plan){if(window.holdSubmitPrepare){window.submitPrepareHeld=true;await new Promise(resolve=>window.releaseSubmitPrepare=resolve)}
+ if(plan.phase!=='confirmed-draft')throw Error('CONFIRMED_TRAINING_PLAN_REQUIRED');const runId=crypto.randomUUID(),digest='d'.repeat(64);
+ tasks.set(t.taskId,{...before,run:{runId,specDigest:digest,phase:'prepared',kind:'training'},canExecute:true,updatedAt:new Date().toISOString()});activeTaskId=t.taskId;nextRevision++;
+ refs.training.push({runId,phase:'prepared',kind:'training',specDigest:digest,projectId:plan.args.projectId,name:'新的训练请求'});
+ return {state:'completed',output:{result:{structured:{id:runId,digest,phase:'prepared',kind:'training',spec:{...plan.args,planId:plan.id,...(window.swapPreparedConfig?{modelId:'66666666-6666-4666-8666-666666666666'}:{})}}}}};
+}
+}
+const ctx={agnes:{workspace:{list:async()=>({items:window.projects??[{path:'/synthetic/AGH',workspaceId:'route-project',name:'AGH',available:true}]}),ensure:async name=>{window.projects??=[];const workspace=window.projects.find(r=>r.name===name)??{path:'/synthetic/'+name,workspaceId:'post-training-project',name,available:true};if(!window.projects.includes(workspace))window.projects.push(workspace);return {workspace}}},session:{list:async({q})=>({items:window.chatSessions?.has(q.text)?[{sessionId:q.text,...window.chatTitles?.get(q.text)}]:[]}),rename:async(id,title)=>{window.chatTitles??=new Map();window.chatTitles.set(id,{title,titleSource:'user'});return {title,archived:false}}},createSession:async options=>{window.chatCreates??=[];window.chatCreates.push(options);window.chatSessions??=new Map();if(!window.chatSessions.has(options.sessionKey))window.chatSessions.set(options.sessionKey,{id:options.sessionKey});const session=window.chatSessions.get(options.sessionKey);session.followUp=async()=>{throw Error('USER_INPUT_MUST_NOT_BE_FABRICATED')};if(window.failCreation){window.failCreation=false;throw Error('SYNTHETIC_CREATE_RESPONSE_LOST')}return session},call:async()=>({decisions:window.nativeDecision?[{handle:{id:window.nativeDecision.id}}]:[]}),services:{call:async(name)=>{if(name==='posttrain.assist.session'&&!window.oldAssistant)return {protocol:'ordinary-v1',sessionId:readiness.sessionId};throw Error('SESSION_QUERY_NOT_ALLOWED_IN_CONSOLE')},effect:async(name,input,options)=>{window.effectCalls.push({name,input,session:true});if(name==='posttrain.assist.start'){window.chatAttempts.push({id:options.sessionId,input,...options});window.chatInputs.set(options.operationId,{id:options.sessionId,input,...options});if(window.failAssistance)throw Error('SYNTHETIC_LOST_RESPONSE');return {queued:true}}if(name==='posttrain.console.link'){const ticketId=crypto.randomUUID(),operationId=crypto.randomUUID();tickets.set(ticketId,{connect:input.workspaceId||'S-'+readiness.sessionId,sessionId:readiness.sessionId});if(window.holdLink){window.linkHeld=true;await new Promise(resolve=>window.releaseLink=resolve)}return {output:{ticketId,operationId,service:'posttrain.console.connect'}}};throw Error('UNEXPECTED_SESSION_EFFECT')}}},session:{readiness:{getSnapshot:()=>readiness,subscribe:fn=>{subscribers.add(fn);return()=>subscribers.delete(fn)}}},availability:{getSnapshot:()=>binding,subscribe:fn=>{bindingSubscribers.add(fn);return()=>bindingSubscribers.delete(fn)}},theme:{getSnapshot:()=>document.documentElement.dataset.theme||'light',subscribe:fn=>{window.addEventListener('fixture-theme',fn);return()=>window.removeEventListener('fixture-theme',fn)}},locale:{t:(key,vars)=>{const catalogs=[...localeCatalogs.values()].reverse();const template=catalogs.map(c=>c[locale]?.[key]).find(v=>v!==undefined)??catalogs.map(c=>c.en?.[key]).find(v=>v!==undefined)??key;return template.replace(/\\{(\\w+)\\}/g,(match,name)=>vars&&Object.hasOwn(vars,name)?String(vars[name]):match)},getSnapshot:()=>locale,subscribe:fn=>{localeListeners.add(fn);return()=>localeListeners.delete(fn)},register:(namespace,catalog)=>{localeCatalogs.set(namespace,catalog);return()=>localeCatalogs.delete(namespace)},bind:namespace=>(key,vars)=>{const template=localeCatalogs.get(namespace)?.[locale]?.[key]??localeCatalogs.get(namespace)?.en?.[key]??key;return template.replace(/\\{(\\w+)\\}/g,(match,name)=>vars&&Object.hasOwn(vars,name)?String(vars[name]):match)}},effect:fn=>disposed.push(fn()),homeEntries:{register:value=>{consoleEntry=value;disposed.push(()=>consoleEntry=undefined);return()=>consoleEntry=undefined}},workbenchPanels:{register:value=>{entry=value;disposed.push(()=>{entry=undefined});return()=>{entry=undefined}}},profile:{services:{effect:async(name,input,options)=>{
 window.effectCalls.push({name,input});
 if(name==='posttrain.experiments.save'){
  const prior=window.experiments?.find(r=>r.id===input.experimentId)
@@ -598,6 +669,32 @@ if(name==='posttrain.console.ingest'&&window.holdIngest){
  return {state:'completed',output:{error:'UI_INPUT_INVALID'}}
 }
 if(name==='posttrain.console.ingest')return {state:'completed',output:{received:input.offset+atob(input.data).length,total:input.size,path:input.offset+atob(input.data).length===input.size?'posttrain-file://'+input.fileId+'/'+input.name:null}};
+if(name==='posttrain.console.training'){
+ const {taskId,workspaceId:session,expectedRevision,args}=input
+ const t={taskId,session,expectedRevision,args,tool:'posttrain_plan',operationId:options.operationId}
+ if((tasks.get(taskId)?.revision??0)!==expectedRevision)throw Error('UI_REVISION_CONFLICT')
+ if(input.action==='validate'){
+   if(input.save)await trainingStep({...t,action:'save'})
+   t.action='invoke'
+   t.args={...args,action:plan?'update':'start',expectedRevision:plan?.revision}
+   tickets.set(options.operationId,t)
+   try{
+     if(window.prevalidatedRefresh){
+       window.submitCheckHeld=true;await new Promise(resolve=>window.releaseSubmitCheck=resolve)
+     }else await trainingStep(t)
+   }finally{tickets.delete(options.operationId)}
+   const checked=structuredClone(plan)
+   if(window.changePlanAfterValidation)plan.revision++
+   return {state:'completed',output:{task:tasks.get(taskId),plan:checked}}
+ }
+ if(plan.id!==input.planId||plan.revision!==input.planRevision)return {state:'completed',output:{error:'TRAINING_CONFIGURATION_CHANGED'}}
+ await trainingStep({...t,action:'invoke',args:{...args,action:'confirm',expectedRevision:plan.revision}})
+ const preparedId=crypto.randomUUID()
+ const prepare={taskId:preparedId,session,tool:'posttrain_training_prepare',args:{},expectedRevision:0}
+ await trainingStep({...prepare,action:'save'})
+ const response=await trainingStep({...prepare,action:'invoke'})
+ return {state:'completed',output:{task:tasks.get(preparedId),planRevision:plan.revision,...response.output}}
+}
 if(name==='posttrain.console.bind'){const ticketId=crypto.randomUUID();tickets.set(ticketId,{...input,session:input.workspaceId});return {state:'completed',output:{ticketId,operationId:input.operationId,service:input.action==='invoke'&&formCatalog.some(tool=>tool.name===input.tool&&tool.approval)?'posttrain.ui.execute':'posttrain.ui.local'}}}
 const t=tickets.get(input.ticketId);if(!t||!spaces.some(s=>s.id===t.session))throw Error('SCOPE_MISMATCH');
 if(t.action==='invoke'&&(t.tool==='posttrain_training_submit'||t.tool==='posttrain_upload_execute'||(window.artifactTest||t.args.runId===window.freezeRun)&&t.tool==='posttrain_cloud_execute')){
@@ -608,6 +705,7 @@ if(t.action==='invoke'&&(t.tool==='posttrain_training_submit'||t.tool==='posttra
  if(!t.answer)return {state:'refused'};
  if(window.holdSubmitDispatch){window.submitDispatchHeld=true;await new Promise(resolve=>window.releaseSubmitDispatch=resolve)}
  if(window.submitResponseUnknown)return {state:'unknown'};
+ if(window.queueFull)return t.receipt={state:'completed',output:{result:{structured:{id:t.args.runId,phase:'rejected',lastError:'queue_full',errorEvidence:{code:'queue_full',details:{queueDepth:30,maxQueueDepth:30,retryAfterSeconds:25}}}}}};
  if(t.tool==='posttrain_upload_execute'){
   const task=tasks.get(t.taskId)
   if(task.run.runId!==t.args.runId||task.run.specDigest!==t.args.specDigest)throw Error('UPLOAD_CHANGED')
@@ -622,6 +720,14 @@ if(t.action==='invoke'&&(t.tool==='posttrain_training_submit'||t.tool==='posttra
  if(t.tool==='posttrain_cloud_execute'){
   const task=tasks.get(t.taskId),review=task.args.request
   if(t.args.specDigest!==task.run.specDigest||t.args.runId!==task.run.runId)throw Error('WRONG_ARTIFACT')
+  if(review.operation==='model-release'){
+   if(t.expectedRevision!==task.revision)throw Error('STALE_REVISION')
+   task.run.phase='retired';task.canExecute=false
+   window.retiredVersions.push(review.modelVersionId)
+   const receipt={...t.args,review,operation:review.operation,projectId:review.projectId,phase:'retired',remoteId:review.modelVersionId}
+   refs.cloud.push(receipt)
+   return t.receipt={state:'completed',output:{result:{structured:receipt}}}
+  }
   if(review.operation==='freeze-benchmark'){
    task.run.phase='ready';task.canExecute=false
    return t.receipt={state:'completed',output:{result:{structured:{runId:t.args.runId,phase:'ready',operation:review.operation,review}}}}
@@ -634,12 +740,7 @@ if(t.action==='invoke'&&(t.tool==='posttrain_training_submit'||t.tool==='posttra
 }
 const before=tasks.get(t.taskId);if((before?.revision??0)!==t.expectedRevision)return {state:'refused',code:'UI_REVISION_CONFLICT'};
 if(t.action==='invoke'&&t.tool==='posttrain_project_read')throw Error('READ_DISPATCHED_AS_EFFECT');
-if(t.action==='save'){const task={id:t.taskId,revision:t.expectedRevision+1,tool:t.tool,args:structuredClone(t.args),title:t.tool==='posttrain_eval_prepare'?'评测题集':'训练草案',source:'visual',session:t.session,updatedAt:new Date().toISOString()};if(t.tool==='posttrain_plan'){plan??={id:crypto.randomUUID(),revision:0};plan={...plan,id:!before&&t.args.action==='start'?crypto.randomUUID():plan.id,revision:plan.revision+1,phase:'draft-ready',blockers:['需要重新校验'],args:structuredClone(t.args)}}tasks.set(task.id,task);activeTaskId=task.id;nextRevision++;const savedPlanRevision=plan?.revision??null;if(window.prevalidatedRefresh&&t.tool==='posttrain_plan'){plan.revision+=3;plan.blockers=[];}return {state:'completed',output:{task,planRevision:savedPlanRevision}}}if(t.action==='invoke'&&t.tool==='posttrain_plan'&&plan){if(t.args.action!=='start'&&t.args.expectedRevision!==plan.revision)throw Error('POSTTRAIN_REVISION_CONFLICT');if((t.args.action!=='confirm'||window.holdSubmitConfirmation)&&window.holdSubmitCheck){t.retryingRecipe=window.coldRecipe;window.submitCheckHeld=true;await new Promise(resolve=>window.releaseSubmitCheck=resolve);t.retryingRecipe=false}
- if(t.args.action!=='confirm'){window.submitCheckValidated=true;if(window.refreshBindingOnCheck)binding={...binding,...(window.changeBindingIdentity?{activationId:'different-activation'}:{})};if(window.refreshBindingOnCheck&&!window.changeBindingIdentity)for(const notify of bindingSubscribers)notify();if(window.failSubmitCheck)throw Error('SYNTHETIC_VALIDATION_UNAVAILABLE');}
- const {action,confirmation,expectedRevision,...values}=t.args;plan={...plan,revision:plan.revision+1,phase:window.validationUnavailable||window.validationBlocked?'blocked':action==='confirm'?'confirmed-draft':'draft-ready',blockers:window.validationUnavailable?['平台查询未完成，尚无法判断训练配置是否有效；请重试或检查权限。']:window.validationBlocked?['基础模型版本未就绪或不在当前查询页；请核对页码']:[],missing:[],checks:[...(window.validationUnavailable?[{id:'project',label:'查询训练输入、数据与配方',state:'error',failure:{query:'list_training_recipes',code:window.coldRecipe?'recipe_observation_unavailable':'MCP_HTTP_ERROR',status:503}}]:[]),{id:'identity',label:'连接项目平台',state:'done'},{id:'validate',label:'校验版本与训练资格',state:window.validationUnavailable?'pending':window.validationBlocked?'error':'done'}],args:{...values,action:'update'}};
- tasks.set(t.taskId,{...before,args:{...plan.args,expectedRevision:plan.revision},revision:before.revision+1,updatedAt:new Date().toISOString()});activeTaskId=t.taskId;nextRevision++;
- return {state:'completed',output:{result:{structured:{id:plan.id,revision:plan.revision,phase:plan.phase,blockers:plan.blockers,missing:plan.missing,checks:plan.checks}}}};
-}
+if(t.action==='save'||t.tool==='posttrain_plan'||t.tool==='posttrain_training_prepare')return trainingStep(t)
 if(t.action==='invoke'&&t.tool==='posttrain_execution_status'&&window.pendingUpload){
  if(window.pendingUpload.id!==t.args.runId)throw Error('WRONG_UPLOAD')
  if(window.verifyUpload){window.verifyUpload=false;return {state:'completed',output:{result:{structured:window.pendingUpload}}}}
@@ -654,6 +755,12 @@ if(t.action==='invoke'&&t.tool==='posttrain_upload_prepare'){
 if(t.action==='invoke'&&t.tool==='posttrain_cloud_prepare'){
  if(window.holdCloudPrepare)await new Promise(resolve=>window.releaseCloudPrepare=resolve)
  const runId=crypto.randomUUID(),digest='e'.repeat(64),operation=t.args.request.operation;
+ if(window.artifactTest&&operation==='model-release'){
+  const review=t.args.request
+  const run={runId,specDigest:digest,phase:'prepared',kind:'cloud',operation}
+  tasks.set(t.taskId,{id:t.taskId,session:t.session,tool:t.tool,revision:7,args:t.args,run,canExecute:true,updatedAt:new Date().toISOString()})
+  return {state:'completed',output:{preparedRevision:7,result:{structured:{...run,review}}}}
+ }
  if(window.artifactTest&&operation.startsWith('artifact-')){
   tasks.set(t.taskId,{id:t.taskId,session:t.session,tool:t.tool,revision:1,args:t.args,run:{runId,specDigest:digest,phase:'prepared',kind:'cloud'},canExecute:true,updatedAt:new Date().toISOString()})
   return {state:'completed',output:{result:{structured:{runId,specDigest:digest,phase:'prepared',operation,review:t.args.request}}}}
@@ -665,12 +772,6 @@ if(t.action==='invoke'&&t.tool==='posttrain_cloud_prepare'){
  }
  refs.cloud.push({runId,phase:'prepared',operation,projectId:t.args.request.projectId,name:operation,specDigest:digest});
  return {state:'completed',output:{result:{structured:{id:runId,digest,phase:'prepared',operation,review:t.args.request}}}};
-}
-if(t.action==='invoke'&&t.tool==='posttrain_training_prepare'&&plan){if(window.holdSubmitPrepare){window.submitPrepareHeld=true;await new Promise(resolve=>window.releaseSubmitPrepare=resolve)}
- if(plan.phase!=='confirmed-draft')throw Error('CONFIRMED_TRAINING_PLAN_REQUIRED');const runId=crypto.randomUUID(),digest='d'.repeat(64);
- tasks.set(t.taskId,{...before,run:{runId,specDigest:digest,phase:'prepared',kind:'training'},canExecute:true,updatedAt:new Date().toISOString()});activeTaskId=t.taskId;nextRevision++;
- refs.training.push({runId,phase:'prepared',kind:'training',specDigest:digest,projectId:plan.args.projectId,name:'新的训练请求'});
- return {state:'completed',output:{result:{structured:{id:runId,digest,phase:'prepared',kind:'training',spec:{...plan.args,planId:plan.id,...(window.swapPreparedConfig?{modelId:'66666666-6666-4666-8666-666666666666'}:{})}}}}};
 }
 return {state:'completed',output:{result:{structured:{phase:'prepared'}}}}
 },readOperation:async(name,operationId,options)=>{
@@ -1315,6 +1416,11 @@ async function computeChecks(page, theme, width) {
     ),
   )
   assert.equal(await field('任务状态').inputValue(), 'queued')
+  await panel
+    .getByText(/排队第 4 \/ 7 位.*前方 3 个任务.*预计等待 3–6 分钟.*已等待 42 秒/)
+    .first()
+    .waitFor()
+  await capture('queue')
   await button('恢复站点筛选').click()
   assert.equal(await field('任务状态').inputValue(), '')
   assert.equal(await panel.locator('.rc-chip').innerText(), 'synthetic')
@@ -2154,6 +2260,8 @@ try {
   const artifactOnly = flags['artifact-only']
   if (artifactOnly)
     for (const [origin, outcome] of [
+      ['model', 'retire'],
+      ['model', 'decline-retirement'],
       ['training', 'resume'],
       ['model', 'resume'],
       ['training', 'approve'],
@@ -2199,6 +2307,55 @@ try {
         } else {
           await button('模型资产').click()
           await button('模型版本').click()
+          if (outcome === 'retire' || outcome === 'decline-retirement') {
+            const rows = page.getByRole('row').filter({ has: button('退役版本') })
+            await rows.nth(1).waitFor()
+            const target = rows.first()
+            await page.evaluate(() => {
+              window.retiredVersions = []
+              window.blockQueries = { list_project_models: true }
+            })
+            const started = Date.now()
+            if (outcome === 'decline-retirement')
+              await target.getByRole('button', { name: '查看详情' }).click()
+            await (outcome === 'retire' ? target : page)
+              .getByRole('button', { name: '退役版本', exact: true })
+              .click()
+            const review = page.getByRole('dialog').filter({ hasText: '退役模型版本' })
+            await review.getByText('示例中文模型', { exact: true }).waitFor({ timeout: 3000 })
+            const version = await review.locator('code').first().innerText({ timeout: 3000 })
+            assert.ok([modelId, '22222222-9999-4999-8999-999999999999'].includes(version))
+            await review.getByRole('button', { name: '申请退役' }).click()
+            await button('允许一次').waitFor({ timeout: 3500 })
+            assert.deepEqual(await page.evaluate(() => window.retiredVersions), [])
+            assert.equal(
+              await page.evaluate(
+                () => window.blockedReads?.some((r) => r.name === 'list_project_models') ?? false,
+              ),
+              false,
+            )
+            assert.equal(
+              await page.evaluate(() =>
+                window.effectCalls.some(
+                  (c) => c.input.action === 'save' && c.input.args?.request?.operation === 'model-release',
+                ),
+              ),
+              false,
+            )
+            const approval = Date.now()
+            await button(outcome === 'retire' ? '允许一次' : '拒绝').click()
+            if (outcome === 'retire') {
+              await rows.nth(1).waitFor({ state: 'hidden', timeout: 4000 })
+              await rows.first().waitFor({ timeout: 2000 })
+              assert.deepEqual(await page.evaluate(() => window.retiredVersions), [version])
+            } else {
+              await review.waitFor({ timeout: 4000 })
+              assert.deepEqual(await page.evaluate(() => window.retiredVersions), [])
+            }
+            assert.deepEqual(errors, [])
+            results.push({ origin, outcome, prepareMs: approval - started, receiptMs: Date.now() - approval })
+            continue
+          }
           await button('查看详情').first().click()
           await button('下载产物').click()
         }
@@ -2490,8 +2647,8 @@ try {
       )
       assert.equal(await page.getByRole('button', { name: '提交训练', exact: true }).count(), 1)
       await page.evaluate((outcome) => {
+        window.submissionStart = window.effectCalls.length
         window.prevalidatedRefresh = outcome === 'prevalidated-refresh'
-        window.holdSubmitConfirmation = outcome === 'prevalidated-refresh'
         window.refreshBindingOnCheck = ['binding-refresh', 'binding-changed'].includes(outcome)
         window.changeBindingIdentity = outcome === 'binding-changed'
         window.failSubmitCheck = outcome === 'check-failed'
@@ -2503,6 +2660,7 @@ try {
         window.swapPreparedConfig = outcome === 'changed'
         window.holdSubmitDispatch = outcome === 'slow-dispatch'
         window.submitResponseUnknown = outcome === 'unknown'
+        window.queueFull = outcome === 'queue-full'
         window.changePlanAfterValidation = outcome === 'stale-plan'
       }, outcome)
       await page.getByRole('button', { name: '提交训练', exact: true }).dblclick()
@@ -2600,6 +2758,7 @@ try {
         )
         await page.evaluate(() => {
           window.validationUnavailable = false
+          window.submissionStart = window.effectCalls.length
           window.coldRecipe = false
         })
         await retry.click()
@@ -2671,6 +2830,21 @@ try {
         )
       } else {
         await page.waitForFunction(() => window.submitPrepareHeld === true)
+        assert.deepEqual(
+          await page.evaluate(() =>
+            window.effectCalls
+              .slice(window.submissionStart)
+              .filter(
+                (c) =>
+                  c.name === 'posttrain.console.training' ||
+                  (c.name === 'posttrain.console.bind' &&
+                    ['posttrain_plan', 'posttrain_training_prepare'].includes(c.input.tool)),
+              )
+              .map((c) => c.input.action),
+          ),
+          ['validate', 'prepare'],
+          'Training preflight only needs one host effect per phase',
+        )
         await progress.getByText('正在准备训练请求…', { exact: true }).waitFor()
         assert.equal(await page.getByLabel('业务目标', { exact: true }).inputValue(), '一次提交并清晰反馈')
         await page.screenshot({
@@ -2743,6 +2917,11 @@ try {
               .getByRole('status', { name: '训练提交进度', exact: true })
               .getByText('已停止后续准备', { exact: true })
               .waitFor()
+          } else if (outcome === 'queue-full') {
+            await page.getByText('队列已满（30 / 30） · 请在 25 秒后重试', { exact: true }).first().waitFor()
+            assert.equal(await page.getByText('提交结果待核对', { exact: true }).count(), 0)
+            assert.equal(await page.evaluate(() => window.acceptedTrainingCount ?? 0), 0)
+            await page.screenshot({ path: join(output, 'queue-full.png') })
           } else if (outcome === 'unknown') {
             await page.getByText('提交结果待核对', { exact: true }).waitFor()
             assert.equal(await page.getByRole('button', { name: '提交训练', exact: true }).count(), 0)
@@ -3148,6 +3327,15 @@ try {
         path: join(output, `${theme}-${width}-partial-directories.png`),
         fullPage: true,
       })
+      const warning = page
+        .locator('.pt-task-notice.is-warning')
+        .filter({ hasText: '读取失败；已有数据保留。' })
+      const directoryTop = () =>
+        page.locator('.pt-directory').evaluate((el) => el.getBoundingClientRect().top)
+      const beforeDismiss = await directoryTop()
+      await warning.getByRole('button', { name: '关闭提示' }).click()
+      assert.equal(await warning.count(), 0)
+      assert.equal(await directoryTop(), beforeDismiss)
       await page.evaluate(() => {
         window.blockQueries = { read_workload_observation: true }
         window.failQueries = {}
@@ -3690,7 +3878,13 @@ try {
       ['light', 1280],
       ['dark', 390],
     ])
-      for (const outcome of ['allowed', 'refused', 'receipt-outage', 'receipt-outage-refused']) {
+      for (const outcome of [
+        'allowed',
+        'canvas-recovery',
+        'refused',
+        'receipt-outage',
+        'receipt-outage-refused',
+      ]) {
         const page = await browser.newPage({ viewport: { width, height: 1000 } }),
           errors = []
         page.on('pageerror', (e) => errors.push(e.message))
@@ -3717,6 +3911,23 @@ try {
           await page.waitForFunction(() => window.approvalReads.length > 0)
           assert.equal(await page.locator('dialog.pt-task-drawer').evaluate((el) => el.open), false)
           assert.equal(await page.evaluate(() => window.acceptedTrainingCount ?? 0), 0)
+          if (outcome === 'canvas-recovery') {
+            await page.evaluate(() => window.openProgress())
+            await page.getByLabel('所属项目', { exact: true }).waitFor({ state: 'detached' })
+            await page.evaluate(() => window.openConsole('C'))
+            await page.getByLabel('所属项目', { exact: true }).selectOption(projectId)
+            const button = (name) => page.getByRole('button', { name, exact: true })
+            await button('可视化训练').click()
+            const resume = button('继续核对原审批')
+            await resume.waitFor({ timeout: 6000 })
+            const top = () => page.locator('.pt-vc').evaluate((el) => el.getBoundingClientRect().top)
+            const before = await top()
+            await button('关闭提示').click()
+            assert.equal(await resume.count(), 0)
+            assert.equal(await top(), before)
+            await page.getByRole('button', { name: /^待核对/ }).click()
+            await resume.click()
+          }
           if (outcome.startsWith('receipt-outage')) {
             await page.evaluate(() => (window.failReceiptPoll = true))
             await page.getByRole('status').filter({ hasText: 'synthetic receipt outage' }).waitFor()
@@ -3735,10 +3946,21 @@ try {
             .click()
           const expected = outcome.endsWith('refused')
             ? '操作被拒绝；当前输入仍保留。'
-            : outcome === 'receipt-outage'
-              ? '原操作已完成。'
-              : '平台已受理，请查看任务进度；受理不代表完成。'
-          await page.getByText(expected, { exact: true }).waitFor()
+            : '平台已受理，请查看任务进度；受理不代表完成。'
+          const feedback = page.getByText(expected, { exact: true })
+          await feedback.waitFor()
+          if (outcome === 'canvas-recovery') {
+            await page.locator('.pt-task-detail .pt-vc').waitFor({ timeout: 6000 })
+            assert.match(await page.locator('.pt-task-detail').innerText(), /新的训练请求/)
+            assert.equal(await page.getByText('原操作已完成。').count(), 0)
+          }
+          if (!outcome.endsWith('refused')) {
+            const dismiss = page.getByRole('button', { name: '关闭提示', exact: true })
+            assert.equal(await dismiss.count(), 1, 'One dismissible submission notice')
+            await page.screenshot({ path: join(output, theme + '-' + outcome + '-bubble.png') })
+            await dismiss.click()
+            await feedback.waitFor({ state: 'hidden' })
+          }
           assert.equal(
             await page.evaluate(() => window.acceptedTrainingCount ?? 0),
             outcome.endsWith('refused') ? 0 : 1,
@@ -4325,14 +4547,23 @@ try {
         await tabs.getByRole('tab', { name: '项目模型', exact: true }).click()
         const refreshStart = await page.evaluate(() => {
           window.failQueries = {}
+          window.quotaMode = 'empty'
           return window.readStarts.length
         })
-        await page
-          .locator('.pt-training-model-picker')
-          .getByRole('button', { name: '刷新选项', exact: true })
-          .click()
+        const picker = page.locator('.pt-training-model-picker')
+        const refresh = picker.getByRole('button', { name: '刷新选项', exact: true })
+        await refresh.click()
+        await picker.getByText('当前分类暂无可训练模型。', { exact: true }).waitFor()
+        assert.equal(await list.getByRole('option').count(), 0, 'New project hides shared bases')
+        await page.evaluate(() => {
+          window.quotaMode = 'paged'
+        })
+        await refresh.click()
+        await picker.getByRole('button', { name: '加载更多选项', exact: true }).click()
         const projectOption = list.getByRole('option', { name: /66666666-6666-4666-8666-666666666666/ })
         await projectOption.and(page.locator('[aria-disabled=false]')).waitFor()
+        assert.equal(await list.getByRole('option').count(), 1, 'Only the project import is shown')
+        assert.equal(await list.getByRole('option', { name: new RegExp(modelId) }).count(), 0)
         assert.ok(
           await page.evaluate(
             (start) => window.readStarts.slice(start).some((r) => r.name === 'read_training_inputs'),
@@ -4426,6 +4657,24 @@ try {
         await page.close()
       }
     }
+  const checkRecipeLocks = async (page) => {
+    for (const [id, value] of [
+      ['pt-training-recipe', 'grpo-lora-v1'],
+      ['pt-recipe-trainingObjective', 'grpo'],
+      ['pt-recipe-updateMethod', 'qlora'],
+    ]) {
+      const option = page.locator(`#${id} option[value="${value}"]`)
+      assert.equal(await option.isDisabled(), true)
+      assert.match(await option.textContent(), /🔒/)
+      assert.equal(await option.getAttribute('title'), null)
+    }
+    assert.equal(await page.locator('#pt-recipe-trainingObjective option[value="sft"]').isEnabled(), true)
+  }
+  const checkTrainingResources = async (page) => {
+    const section = page.getByRole('region', { name: '算力配置', exact: true })
+    await section.getByRole('button', { name: '刷新资源', exact: true }).waitFor()
+    assert.doesNotMatch(await section.innerText(), /卡时参考价|报价|待定价|CNY|GPU\/h/)
+  }
   if (recipeOnly)
     for (const [theme, width] of [
       ['light', 1280],
@@ -4444,10 +4693,17 @@ try {
       await page.getByLabel('所属项目', { exact: true }).selectOption(projectId)
       await page.getByRole('button', { name: '新建训练', exact: true }).click()
       await page.getByLabel('训练配方', { exact: true }).and(page.locator(':enabled')).waitFor()
+      await checkTrainingResources(page)
+      await page.evaluate(() => {
+        window.queuePreview = true
+        window.autoEstimate = true
+      })
       const picker = page.getByLabel('训练配方', { exact: true }),
         before = await page.evaluate(() => window.effectCalls.length)
       await picker.selectOption('sft-lora-v1')
+      await checkRecipeLocks(page)
       await page.getByLabel('训练数据集', { exact: true }).selectOption(modelId)
+      await page.getByText(/当前排队 3 \/ 30.*前方 3 个任务.*预计等待 3–5 分钟/).waitFor()
       await page.getByLabel('参数更新方式', { exact: true }).selectOption('full')
       assert.match(await picker.locator('option:checked').textContent(), /自定义/)
       assert.equal(
@@ -4506,6 +4762,20 @@ try {
         /Custom \(based on sft-lora-v1\)/,
       )
       assert.equal(await page.getByLabel('Learning rate', { exact: true }).inputValue(), '0.0003')
+      await page.evaluate(() => window.setLocale('zh-CN'))
+      const nav = page.getByRole('navigation', { name: '后训练功能分区' })
+      for (const [area, action, purpose] of [
+        ['模型资产', '部署模型', 'deployment'],
+        ['模型评测', '新建评测', 'evaluation'],
+      ]) {
+        await page.getByRole('button', { name: '关闭操作面板', exact: true }).click()
+        await nav.getByRole('button', { name: area, exact: true }).click()
+        await page.getByRole('button', { name: action, exact: true }).click()
+        const forecast = page.getByText('pool-' + purpose + ' · 当前排队 2 / 20 · 预计等待 2–4 分钟')
+        await forecast.waitFor()
+        await page.getByRole('button', { name: '刷新排队预估' }).click()
+        await forecast.waitFor()
+      }
       assert.deepEqual(errors, [])
       results.push({
         theme,
@@ -4521,6 +4791,529 @@ try {
       })
       await page.close()
     }
+  if (flags['canvas-only']) {
+    for (const [theme, width, objective = 'sft'] of [
+      ['light', 1440],
+      ['dark', 1440],
+      ['light', 390],
+      ['dark', 980, 'dpo'],
+      ['dark', 1536, 'dpo'],
+      ['light', 1500, 'cpt'],
+      ['dark', 1520, 'grpo'],
+      ['light', 1512],
+    ]) {
+      const page = await browser.newPage({ viewport: { width, height: width === 1512 ? 792 : 960 } })
+      page.setDefaultTimeout(7500)
+      const errors = []
+      page.on('pageerror', (e) => errors.push(e.message))
+      const click = (name) => page.getByRole('button', { name, exact: true }).click()
+      const shot = (name) =>
+        page.screenshot({
+          animations: 'disabled',
+          path: join(output, theme + '-' + width + '-canvas-' + name + '.png'),
+        })
+      try {
+        await page.goto('http://127.0.0.1:' + server.address().port + '/?theme=' + theme)
+        await page.waitForFunction(() => !!window.openConsole)
+        await page.evaluate((goal) => {
+          window.completedTraining()
+          window.tableMetrics = true
+          window.autoEstimate = innerWidth === 1512 || innerWidth === 980 || innerWidth === 390
+          window.noEvents = innerWidth === 1512
+          window.canvasObjective = goal
+          window.canvasRecipe = goal + '-lora-v1'
+          window.openConsole('C')
+        }, objective)
+        await page.getByLabel('所属项目', { exact: true }).selectOption(projectId)
+        await click('可视化训练')
+        const canvas = page.locator('.pt-vc')
+        await canvas.locator('.vc-node:enabled').first().waitFor()
+        assert.equal(await canvas.locator('.vc-node').count(), 5)
+        assert.doesNotMatch(await canvas.innerText(), /快速查看|直接完成|离线演示/)
+        if (width === 1512)
+          await page.evaluate(() => {
+            document.body.style.paddingLeft = '260px'
+          })
+        const clipped = () =>
+          canvas
+            .locator('.vc-node strong, .vc-node small')
+            .evaluateAll((els) =>
+              els.filter((el) => el.scrollHeight > el.clientHeight + 1).map((el) => el.textContent),
+            )
+        await shot('draft')
+        assert.deepEqual(await clipped(), [], 'Node labels must not be vertically clipped')
+        const checkDock = async (panel) => {
+          await panel.waitFor()
+          await canvas.evaluate(async (el) => {
+            const parts = el.querySelectorAll(':scope > .vc-work, :scope > .vc-panel, :scope > dialog[open]')
+            await Promise.all([...parts].flatMap((part) => part.getAnimations().map((a) => a.finished)))
+          })
+          assert.equal(
+            await panel.evaluate((el) => el.matches(':modal')),
+            false,
+            'Canvas controls must stay non-modal',
+          )
+          assert.ok(
+            await panel.evaluate((el) => {
+              const host = el.closest('.pt-vc')
+              if (!host) return false
+              const outer = host.getBoundingClientRect(),
+                box = el.getBoundingClientRect()
+              const work = host.querySelector('.vc-work').getBoundingClientRect()
+              return (
+                box.top >= outer.top &&
+                box.left >= outer.left &&
+                box.right <= outer.right &&
+                box.bottom <= outer.bottom &&
+                (work.bottom <= box.top + 1 || work.right <= box.left + 1) &&
+                el.scrollWidth <= el.clientWidth + 1
+              )
+            }),
+            'Panel must fit inside the canvas and leave desktop nodes unobstructed',
+          )
+        }
+        const node = async (i) => {
+          await canvas.locator('.vc-node').nth(i).click()
+          await checkDock(page.getByRole('dialog'))
+        }
+        await node(0)
+        await selectTrainingModel(page, modelId)
+        await click('应用到画布')
+        await node(1)
+        await page.getByRole('dialog').getByLabel('训练数据集', { exact: true }).selectOption(modelId)
+        await click('应用到画布')
+        await node(2)
+        await page.getByRole('dialog').getByLabel('训练配方', { exact: true }).selectOption('sft-lora-v1')
+        await checkRecipeLocks(page)
+        const automatic = await page.evaluate(() => window.autoEstimate)
+        const checkEstimate = async () => {
+          const dialog = page.getByRole('dialog')
+          await dialog.getByText('GPU 卡数由平台自动分配，暂时无法预估步数。可直接提交训练。').waitFor()
+          await dialog.getByText(/当前排队 3 \/ 30.*前方 3 个任务.*预计等待 3–5 分钟/).waitFor()
+          const summary = dialog.getByText('预估依据', { exact: true })
+          await summary.click()
+          const details = dialog
+            .locator('details')
+            .filter({ has: page.locator('summary', { hasText: '预估依据' }) })
+          const copy = await details.innerText()
+          assert.match(copy, /48 条/)
+          assert.match(copy, /单卡批量/)
+          assert.match(copy, /梯度累积/)
+          assert.match(copy, /未启用/)
+          assert.doesNotMatch(copy, /gpu_count|dataset:|private|packing=|samples=/)
+          assert.ok(await details.evaluate((el) => el.scrollWidth <= el.clientWidth + 1))
+          await details.evaluate((el) => el.scrollIntoView({ block: 'center' }))
+        }
+        if (automatic) await checkEstimate()
+        else await page.getByText('预计总步数 37').waitFor()
+        await page.waitForFunction(() =>
+          window.readStarts.some(
+            (r) => r.name === 'read_training_inputs' && r.args.recipeId === 'sft-lora-v1',
+          ),
+        )
+        await shot('recipe')
+        await click('应用到画布')
+        await node(3)
+        await page.getByLabel('GPU 卡型', { exact: true }).waitFor()
+        await checkTrainingResources(page)
+        await click('应用到画布')
+        await click('开始训练')
+        await checkDock(page.getByRole('dialog'))
+        await shot('confirm')
+        if (width === 1512 || width === 390) {
+          const dialog = canvas.getByRole('dialog')
+          await dialog.getByLabel('业务目标', { exact: true }).fill('保留编辑')
+          await node(1)
+          await dialog.getByRole('heading', { name: '训练数据集', exact: true }).waitFor()
+          await dialog.getByRole('button', { name: '确认训练', exact: true }).click()
+          assert.equal(await dialog.getByLabel('业务目标', { exact: true }).inputValue(), '保留编辑')
+          await page.keyboard.press('Escape')
+          await dialog.waitFor({ state: 'hidden' })
+          await click('开始训练')
+          await checkDock(dialog)
+        }
+        if (automatic) {
+          await checkEstimate()
+          await shot('estimate')
+          const gpu = page.getByRole('dialog').getByLabel('GPU 卡数', { exact: true })
+          await gpu.selectOption('2')
+          await page.getByText('预计总步数 24').waitFor()
+          await gpu.selectOption('')
+          await page.getByText('GPU 卡数由平台自动分配，暂时无法预估步数。可直接提交训练。').waitFor()
+        }
+        assert.equal(
+          await page.getByRole('dialog').getByLabel('训练数据集', { exact: true }).inputValue(),
+          modelId,
+        )
+        assert.equal(
+          await page.getByRole('dialog').getByLabel('训练配方', { exact: true }).inputValue(),
+          'sft-lora-v1',
+        )
+        assert.ok(await page.getByRole('button', { name: '提交训练', exact: true }).isDisabled())
+        await click('关闭')
+        await click('训练任务')
+        if (width === 1512 || width === 390)
+          await page.evaluate(() => {
+            window.queueTest = true
+          })
+        await click('中文客服 · ' + objective.toUpperCase())
+        if (width === 1512 || width === 390) {
+          const queued = canvas.locator('.vc-queue')
+          await queued.waitFor()
+          assert.match(
+            await queued.innerText(),
+            /排队第 4 \/ 7 位.*前方 3 个任务.*预计等待 3–6 分钟.*已等待 42 秒/,
+          )
+          assert.ok(await queued.evaluate((el) => el.scrollWidth <= el.clientWidth + 1))
+          await shot('queued')
+          await page.evaluate(() => {
+            window.queueTest = false
+          })
+          await queued.waitFor({ state: 'detached' })
+        }
+        await canvas.locator('.vc-sphere').waitFor()
+        await canvas.locator('[role=progressbar][aria-valuenow="30"]').waitFor()
+        if (width === 1440) await page.waitForTimeout(2100)
+        await shot('live')
+        if (width === 1512) {
+          for (const part of ['.vc-tools', '.vc-progress'])
+            assert.ok(
+              await canvas.locator(part).evaluate((el) => el.getBoundingClientRect().bottom <= innerHeight),
+              part + ' outside viewport',
+            )
+        }
+        await click('训练监控')
+        await canvas.locator('.pt-visual-loop').waitFor()
+        await checkDock(canvas.locator('.vc-panel'))
+        assert.equal(await page.getByRole('button', { name: '查看资源与任务', exact: true }).count(), 0)
+        await canvas
+          .locator('.vc-panel')
+          .evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)))
+        assert.ok(
+          await canvas.locator('.vc-panel').evaluate((el) => {
+            const box = el.getBoundingClientRect(),
+              outer = el.closest('.pt-vc').getBoundingClientRect()
+            return (
+              box.top > outer.top &&
+              box.right < outer.right &&
+              box.bottom < outer.bottom &&
+              parseFloat(getComputedStyle(el).borderRadius) >= 14
+            )
+          }),
+        )
+        // The monitor resizes the canvas. ResizeObserver and React may commit on different frames.
+        await canvas.locator('.vc-stage').evaluate(async (el) => {
+          const deadline = performance.now() + 750
+          let stableFrames = 0
+          while (stableFrames < 2) {
+            await new Promise((resolve) => requestAnimationFrame(resolve))
+            const rect = el.getBoundingClientRect()
+            const nodes = [...el.querySelectorAll('.vc-node')]
+            const clipped = nodes.find((item) => {
+              const bounds = item.getBoundingClientRect()
+              return (
+                bounds.left < rect.left ||
+                bounds.right > rect.right ||
+                bounds.top < rect.top ||
+                bounds.bottom > rect.bottom
+              )
+            })
+            if (!nodes.length || clipped) {
+              if (performance.now() > deadline)
+                throw Error('Clipped or missing node: ' + (clipped?.title ?? 'no nodes'))
+              stableFrames = 0
+            } else stableFrames++
+          }
+        })
+        if (width === 1512) {
+          await canvas.getByText('等待计算事件上报，图中仅展示配方流程。').waitFor()
+          await canvas.locator('.pt-loop-summary').getByText('2.354', { exact: true }).waitFor()
+          assert.equal(await canvas.locator('.pt-loop-node').count(), 11)
+          assert.equal(
+            await canvas.locator('.pt-loop-node[aria-current],.pt-loop-node[data-past="true"]').count(),
+            0,
+          )
+          await page.evaluate(() => {
+            window.noEvents = false
+            window.batchedEvents = true
+            window.replayed = []
+            const observer = new MutationObserver(() => {
+              const node = document.querySelector('.pt-loop-node[aria-current="step"]')
+              if (!node?.title.includes('回放') || window.replayed.at(-1)?.id === node.dataset.phase) return
+              const subtitle = document.querySelector('.vc-sphere code')
+              window.replayed.push({
+                time: performance.now(),
+                moving: document.querySelectorAll('.pt-loop-route g[data-line="active"] .pt-loop-pulse')
+                  .length,
+                subtitle: subtitle.textContent,
+                singleLine:
+                  subtitle.offsetHeight <= Math.ceil(parseFloat(getComputedStyle(subtitle).lineHeight)),
+                id: node.dataset.phase,
+                node: node.querySelector('b').textContent,
+                engine: document.querySelector('.vc-sphere strong').textContent,
+                step: document.querySelector('.pt-loop-summary span:nth-child(2) b').textContent,
+              })
+              if (window.replayed.length === 5) observer.disconnect()
+            })
+            observer.observe(document.querySelector('.pt-vc'), {
+              subtree: true,
+              attributes: true,
+              attributeFilter: ['aria-current', 'title'],
+            })
+          })
+          await page.waitForFunction(() => window.replayed.length === 5, null, { timeout: 20000 })
+          const replayed = await page.evaluate(() => window.replayed)
+          assert.deepEqual(
+            replayed.map((r) => r.id),
+            ['3', '4', '5', '6', '7'],
+          )
+          const gaps = replayed.slice(1).map((frame, i) => frame.time - replayed[i].time)
+          assert.ok(
+            gaps.every((gap) => gap >= 850),
+            JSON.stringify(gaps),
+          )
+          assert.ok(replayed.slice(1).every((frame) => frame.moving === 1))
+          for (const frame of replayed) {
+            assert.equal(frame.node, frame.engine)
+            assert.equal(frame.subtitle, '回放 · Step 23')
+            assert.equal(frame.singleLine, true)
+            assert.equal(frame.step, '24 / 80')
+          }
+          await canvas
+            .locator('.pt-loop-node[data-phase="5"][aria-current="step"][title*="执行中"]')
+            .waitFor()
+          await canvas.locator('.pt-loop-node[data-phase="3"]').getByText('0.4 s').waitFor()
+          assert.equal(await canvas.locator('.pt-loop-note').count(), 0)
+        } else if (objective === 'grpo') {
+          await canvas.locator('.pt-loop-node[aria-current="step"]').getByText('组内优势').waitFor()
+          assert.equal(await canvas.locator('.pt-loop-node').count(), 12)
+          await canvas.getByText('组内得分 · 4 / 4').click()
+          assert.equal(await canvas.locator('.pt-visual-loop tbody tr').count(), 4)
+          await canvas.getByText('组内得分 · 4 / 4').click()
+        } else if (objective === 'cpt') {
+          await canvas.locator('.pt-loop-node[aria-current="step"]').getByText('序列拼接').waitFor()
+          assert.equal(await canvas.locator('.pt-loop-node').count(), 11)
+        } else if (objective === 'dpo') {
+          await canvas.locator('.pt-loop-node[aria-current="step"]').getByText('策略打分').waitFor()
+          await canvas.locator('.pt-loop-node[aria-current="step"]').getByText('参考打分').waitFor()
+          assert.equal(await canvas.locator('.pt-loop-node').count(), 11)
+        } else {
+          await canvas.locator('.pt-loop-node[data-phase="5"][aria-current="step"]').waitFor()
+          await canvas.locator('.pt-loop-node[data-phase="3"]').getByText('0.4 s').waitFor()
+        }
+        if (width >= 1500) await page.waitForTimeout(2100)
+        await shot('pipeline')
+        if (width === 1440) {
+          for (const palette of [theme === 'light' ? 'dark' : 'light', theme]) {
+            await page.evaluate((value) => {
+              document.documentElement.dataset.theme = value
+              window.dispatchEvent(new Event('fixture-theme'))
+            }, palette)
+            await page
+              .locator(
+                '.pt-vc[data-palette="' + palette + '"] .pt-visual-loop[data-palette="' + palette + '"]',
+              )
+              .waitFor()
+            await canvas.locator('[role=progressbar][aria-valuenow="30"]').waitFor()
+          }
+        }
+        await canvas.locator('.vc-tabs').getByText('训练监控').click()
+        await canvas.locator('.pt-training-monitor').waitFor()
+        await page.waitForFunction(() =>
+          window.readStarts.some((r) => r.name === 'read_training_series' && r.args.cursor === 'next'),
+        )
+        await page.waitForFunction(() =>
+          document
+            .querySelector('.pt-training-monitor table')
+            ?.closest('.pt-training-monitor')
+            ?.textContent.includes('1.9381'),
+        )
+        await shot('monitor')
+        await canvas.locator('.vc-tabs').getByText('日志').click()
+        await canvas.locator('.vc-panelhead button').click()
+        await click('返回列表')
+        if (width === 1440)
+          await page.evaluate(() => {
+            window.receiptTest = true
+          })
+        if (width === 1512)
+          await page.evaluate(() => {
+            window.lateHistory = 'pending'
+          })
+        await click('已完成的历史训练')
+        if (width === 1512) {
+          await click('训练监控')
+          await canvas
+            .locator('.pt-loop-node[data-phase="10"]')
+            .getByText('1.2 s')
+            .waitFor({ timeout: 12000 })
+          await canvas.locator('.pt-loop-node[data-phase="3"]').getByText('0.6 s').waitFor()
+          await canvas.locator('.vc-panelhead button').click()
+        }
+        if (width === 1536) await page.emulateMedia({ reducedMotion: 'reduce' })
+        await page.evaluate(() => {
+          window.structureUnavailable = innerWidth === 1500
+          window.blockQueries = { read_model_structure: true }
+          window.sparseBinding = innerWidth === 1440
+        })
+        await click('模型结构')
+        await page.waitForFunction(() => window.blockedReads?.some((r) => r.name === 'read_model_structure'))
+        const scene = canvas.locator('.ms-scene canvas')
+        await scene.waitFor()
+        assert.equal(await canvas.locator('.ms-panel').count(), 0)
+        const center = async (locator) =>
+          locator.evaluate((el) => {
+            const box = el.getBoundingClientRect()
+            return box.x + box.width / 2
+          })
+        const loadingX = await center(scene)
+        assert.ok(Math.abs(loadingX - (await center(canvas.locator('.pt-ms')))) < 3)
+        await page.waitForFunction(() => {
+          const c = document.querySelector('.ms-scene canvas')
+          return c.width > 0 && c.getContext('2d').getImageData(c.width / 2, c.height / 2, 1, 1).data[3] > 0
+        })
+        await shot('loading')
+        await page.evaluate(() => {
+          window.blockQueries = {}
+          window.blockedReads.find((r) => r.name === 'read_model_structure').resolve()
+        })
+        if (width === 1500) {
+          await canvas.getByText('暂无模型结构').waitFor()
+          assert.equal(await scene.count(), 0)
+          await page.evaluate(() => {
+            window.structureUnavailable = false
+          })
+          await canvas.getByRole('button', { name: '重试', exact: true }).click()
+        }
+        await canvas.locator('.ms-panel').waitFor()
+        await canvas.getByText('1,100,000,000', { exact: true }).waitFor()
+        await canvas.getByText(/按需读取权重/).waitFor()
+        assert.doesNotMatch(await canvas.locator('.ms-panel').innerText(), /0 \/ 1,100,000,000/)
+        await canvas.locator('.pt-ms').evaluate((el) =>
+          Promise.all(
+            el
+              .getAnimations({ subtree: true })
+              .filter((a) => Number.isFinite(a.effect.getComputedTiming().endTime))
+              .map((a) => a.finished),
+          ),
+        )
+        if (width >= 1440) assert.ok(loadingX - (await center(scene)) > 100)
+        if (width === 1440) await canvas.getByText('Rank 13').waitFor()
+        const labels = await canvas.locator('.ms-scene canvas').getAttribute('aria-label')
+        assert.equal(labels.includes('LM Head'), width !== 980)
+        assert.equal(labels.includes('Embedding'), width !== 980)
+        await shot('architecture')
+        if (width === 1440) await canvas.getByText('已定位 1 个模块').waitFor()
+        assert.deepEqual(
+          await canvas.locator('.ms-keys [data-bound="true"]').allTextContents(),
+          width === 1440 ? ['02'] : [],
+        )
+        await canvas.locator('.ms-keys button').first().click()
+        await canvas.getByText('平台未提供本层可核实的数据。').waitFor()
+        assert.doesNotMatch(await canvas.locator('.pt-ms').innerText(), /v_proj|RMSNorm|SiLU|Wx|524,288/)
+        await click('下一层')
+        await canvas.locator('.ms-list').getByRole('button', { name: 'v_proj', exact: true }).waitFor()
+        await canvas.getByText('256 × 2,048', { exact: true }).waitFor()
+        await canvas
+          .locator('.ms-row')
+          .filter({ hasText: '元素数量' })
+          .getByText('524,288', { exact: true })
+          .waitFor()
+        await canvas.locator(width === 980 || width === 1440 ? '.wi-map' : '.wi-uniform').waitFor()
+        await canvas.locator('.wi-links').waitFor()
+        if (width === 980) {
+          assert.doesNotMatch(await canvas.locator('.pt-ms').innerText(), /基础权重|权重差异|训练前后差异/)
+        } else {
+          await click('基础权重')
+          await canvas.locator('.wi-map').waitFor()
+          await click('权重差异')
+          await canvas.locator(width === 1440 ? '.wi-map' : '.wi-uniform').waitFor()
+          await click('训练后权重')
+          await canvas.locator('.wi-map').waitFor()
+        }
+        assert.equal(await canvas.getByText('按坐标核对原值').count(), width === 1512 ? 1 : 0)
+        if (width === 1512) {
+          await canvas.getByText('按坐标核对原值').click()
+          await click('读取')
+          await canvas.locator('.wi-values').getByText('0.375').first().waitFor()
+        }
+        assert.equal(
+          await page.evaluate(() => window.readStarts.some((r) => r.name === 'read_weight_values')),
+          width === 1512,
+        )
+        if (width === 1440) {
+          await click('权重差异')
+          const field = canvas.locator('.wi-map canvas').first()
+          await field.focus()
+          await field.press('Enter')
+          await field.press('ArrowRight')
+          await canvas.locator('.wi-readout').getByText('无数据').waitFor()
+          await field.press('ArrowRight')
+          assert.match(await canvas.locator('.wi-readout').innerText(), /64–95/)
+          await field.press('Escape')
+          assert.doesNotMatch(
+            await canvas.locator('.wi-content').innerText(),
+            /色块|柔和动效|暂停动效|播放动效/,
+          )
+        }
+        if (width === 1440 || width === 1536) {
+          const moving = await canvas.locator('.wi-fx').evaluate(async (el) => {
+            const before = el.toDataURL()
+            const start = performance.now()
+            while (performance.now() - start < 150)
+              await new Promise((resolve) => requestAnimationFrame(resolve))
+            return el.toDataURL() !== before
+          })
+          assert.equal(moving, width === 1440)
+          assert.ok(
+            await canvas
+              .locator('.wi-y span')
+              .evaluateAll((ticks) => ticks.every((el) => el.getBoundingClientRect().height < 20)),
+          )
+        }
+        await shot('projection')
+        await click('查看产物')
+        await canvas.locator('.vc-facts').waitFor()
+        await checkDock(canvas.locator('.vc-panel'))
+        if (width === 1512) {
+          await canvas.getByRole('button', { name: '部署此模型版本' }).click()
+          await checkDock(canvas.getByRole('dialog'))
+          await shot('deploy')
+          await canvas.getByRole('button', { name: '关闭操作面板' }).click()
+          await canvas.locator('.vc-facts').waitFor()
+        }
+        await page.evaluate(() => {
+          window.receiptTest = false
+        })
+        assert.deepEqual(errors, [])
+        assert.equal(
+          await page.evaluate(() =>
+            window.effectCalls.some((c) => c.input?.tool === 'posttrain_training_submit'),
+          ),
+          false,
+        )
+        if (theme === 'light' && width === 1440) {
+          await click('可视化训练')
+          await click('开始训练')
+          await page.getByLabel('业务目标', { exact: true }).fill('一次提交并清晰反馈')
+          await page.getByLabel('验收条件', { exact: true }).fill('完成训练并登记版本')
+          await click('提交训练')
+          await click('允许一次')
+          await page.waitForFunction(() => window.acceptedTrainingCount === 1)
+          await page.locator('.pt-task-detail .pt-vc').waitFor()
+          assert.equal(await page.evaluate(() => window.acceptedTrainingCount), 1)
+          assert.deepEqual(errors, [])
+        }
+        results.push({ theme, width, canvas: true })
+      } catch (e) {
+        await shot('failure')
+        console.error(errors, (await page.locator('body').innerText()).slice(-540))
+        throw e
+      } finally {
+        await page.close()
+      }
+    }
+  }
   if (monitorOnly)
     for (const [theme, width, lang, noStageHistory] of [
       ['light', 1280, 'zh-CN', false],
@@ -4551,7 +5344,7 @@ try {
       await preview.getByRole('heading', { name: '中文客服 · SFT' }).waitFor()
       await preview.locator('.pt-task-chart svg[role="img"]').waitFor()
       await page.evaluate((locale) => window.setLocale(locale), lang)
-      assert.equal(await page.locator('.pt-task-nav button').count(), 7)
+      assert.equal(await page.locator('.pt-task-nav button').count(), 8)
       assert.equal(await preview.evaluate((node) => node.scrollWidth <= node.clientWidth + 1), true)
       await page.getByRole('button', { name: lang === 'en' ? 'List view' : '列表视图', exact: true }).click()
       await page.evaluate(() => window.setLocale('zh-CN'))
@@ -4962,6 +5755,7 @@ try {
   receiptOnly ||
   recipeOnly ||
   monitorOnly ||
+  flags['canvas-only'] ||
   reconnectOnly ||
   assistanceOnly ||
   completionOnly ||
@@ -5175,6 +5969,7 @@ try {
   receiptOnly ||
   recipeOnly ||
   monitorOnly ||
+  flags['canvas-only'] ||
   reconnectOnly ||
   assistanceOnly ||
   completionOnly ||
@@ -5256,7 +6051,7 @@ try {
     })
     await page.getByRole('navigation', { name: '后训练功能分区' }).waitFor()
     const nav = page.getByRole('navigation', { name: '后训练功能分区' })
-    assert.equal(await nav.getByRole('button').count(), 7)
+    assert.equal(await nav.getByRole('button').count(), 8)
     await page.getByLabel('所属项目', { exact: true }).selectOption(projectId)
     await computeChecks(page, theme, width)
     await nav.getByRole('button', { name: '我的训练', exact: true }).click()

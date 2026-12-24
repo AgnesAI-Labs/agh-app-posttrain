@@ -13,6 +13,24 @@ export function Price({ price, t }: { price?: Row | null; t: Copy }) {
         : `${price.currency} ${price.perHour}/h · ${price.perGpuHour}/GPU/h`,
   )
 }
+function DeploymentPrice({ rows, value, t }: { rows: Row[]; value: Row; t: Copy }) {
+  const filtered = rows.filter(
+    (r) =>
+      (!value.site || r.site === value.site) &&
+      (!value.gpuModel || r.gpuModel === value.gpuModel) &&
+      (value.gpuCount === undefined || r.gpuCount === value.gpuCount) &&
+      (!value.resourceProfile ||
+        value.resourceProfile === 'auto' ||
+        r.resourceProfile === value.resourceProfile),
+  )
+  return h(
+    'span',
+    null,
+    t('卡时参考价'),
+    ' · ',
+    h(Price, { price: filtered.length === 1 ? filtered[0].price : null, t }),
+  )
+}
 export function PlacementSelector({
   state,
   value,
@@ -34,15 +52,6 @@ export function PlacementSelector({
     catalog = cached(state, query, value.projectId),
     rows: Row[] = catalog?.items ?? [],
     status = state.evaluationOptions?.[query]
-  const filtered = rows.filter(
-    (r) =>
-      (!value.site || r.site === value.site) &&
-      (!value.gpuModel || r.gpuModel === value.gpuModel) &&
-      (value.gpuCount === undefined || r.gpuCount === value.gpuCount) &&
-      (!value.resourceProfile ||
-        value.resourceProfile === 'auto' ||
-        r.resourceProfile === value.resourceProfile),
-  )
   const unique = (key: string) => [
     ...new Set(
       rows
@@ -130,13 +139,7 @@ export function PlacementSelector({
     h(
       'div',
       { className: 'pt-task-actions' },
-      h(
-        'span',
-        null,
-        t('卡时参考价'),
-        ' · ',
-        h(Price, { price: filtered.length === 1 ? filtered[0].price : null, t }),
-      ),
+      mode === 'deployment' ? h(DeploymentPrice, { rows, value, t }) : null,
       h(
         'button',
         {
@@ -151,7 +154,9 @@ export function PlacementSelector({
     h(
       'p',
       { className: 'pt-observation-note' },
-      t('仅列出项目授权的资源组合。报价不是结算金额；自动分配以平台实际受理为准。'),
+      mode === 'training'
+        ? t('仅列出项目授权的资源组合。自动分配以平台实际受理为准。')
+        : t('仅列出项目授权的资源组合。报价不是结算金额；自动分配以平台实际受理为准。'),
     ),
     h(
       'details',

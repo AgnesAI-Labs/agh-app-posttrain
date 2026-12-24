@@ -533,15 +533,17 @@
   border: 0;
 }
 .pt-task-drawer {
-  height: 100dvh;
-  max-height: 100dvh;
+  --drawer-inset: clamp(8px, 1.65vw, 22px);
+  box-sizing: border-box;
+  height: auto;
+  max-height: calc(100dvh - 2 * var(--drawer-inset));
   width: 570px;
-  max-width: 95vw;
-  margin: 0 0 0 auto;
-  border: 0;
-  border-left: 1px solid var(--pt-line);
+  max-width: calc(100vw - 2 * var(--drawer-inset));
+  margin: auto var(--drawer-inset) auto auto;
+  border: 1px solid color-mix(in srgb, var(--pt-blue) 14%, var(--pt-line));
+  border-radius: 18px;
   padding: 0;
-  background: var(--pt-card);
+  background: linear-gradient(140deg, #668df41f, transparent 45%), var(--pt-card);
   color: var(--pt-text);
   font:
     13px / 1.65 -apple-system,
@@ -549,24 +551,25 @@
     "Segoe UI",
     "PingFang SC",
     sans-serif;
-  box-shadow: -10px 0 50px #142d3b1c;
+  box-shadow: 0 18px 56px #071b4030;
 }
 .pt-task-drawer::backdrop {
-  background: #14232c66;
-  backdrop-filter: blur(2px);
+  background: #08143245;
+  backdrop-filter: blur(3px);
 }
 .pt-task-drawer > header {
   display: flex;
   align-items: start;
   justify-content: space-between;
   gap: 20px;
-  padding: 25px 28px;
+  padding: 21px 24px 17px;
   border-bottom: 1px solid var(--pt-line);
 }
 .pt-task-drawer h2 {
-  font-size: 21px;
+  font-size: 19px;
+  line-height: 1.5;
   margin: 0;
-  font-weight: 600;
+  font-weight: 650;
 }
 .pt-task-icon {
   display: grid;
@@ -579,7 +582,9 @@
   cursor: pointer;
 }
 .pt-task-form {
-  padding: 26px 28px;
+  padding: 20px 24px;
+  scrollbar-width: thin;
+  scrollbar-color: var(--pt-line) transparent;
 }
 .pt-task-form-section {
   border-bottom: 1px solid var(--pt-line);
@@ -587,7 +592,8 @@
   padding-bottom: 23px;
 }
 .pt-task-form h3 {
-  font-size: 12px;
+  color: var(--pt-blue);
+  font-size: 13px;
   font-weight: 600;
   margin: 0 0 18px;
 }
@@ -775,7 +781,6 @@
     min-height: 44px;
   }
   .pt-task-drawer {
-    max-width: 100vw;
     width: 100vw;
   }
   .pt-task-drawer > header,
@@ -922,8 +927,8 @@
   align-items: center;
   flex-wrap: wrap;
   gap: 9px;
-  padding: 16px 28px;
-  min-height: 76px;
+  padding: 14px 24px;
+  min-height: 68px;
   border-top: 1px solid var(--pt-line);
   background: var(--pt-card);
   box-shadow: 0 -6px 18px #142d3b05;
@@ -2102,7 +2107,7 @@ svg .pt-measured-glow {
 }
 
 .pt-task-nav {
-  grid-template-columns: repeat(7, minmax(0, 1fr));
+  grid-template-columns: repeat(8, minmax(0, 1fr));
 }
 @media (max-width: 900px) {
   .pt-task-nav {
@@ -2553,4 +2558,136 @@ svg .pt-measured-glow {
     min-height: 42px;
     padding-block: 6px;
   }
+}
+
+/* Keep transient feedback in the plugin's scrollport, including inside a native dialog. */
+.pt-notice-anchor {
+  position: sticky;
+  top: 0;
+  height: 0;
+  flex: none;
+  z-index: 12;
+  pointer-events: none;
+}
+.pt-notice-stack {
+  position: absolute;
+  inset: 0 0 auto;
+  display: grid;
+  justify-items: center;
+  max-height: min(45dvh, 430px);
+  overflow-y: auto;
+  padding: 12px 8px 24px;
+  scrollbar-width: thin;
+}
+.pt-notice-stack > :is(.pt-task-load-status, .pt-pending-list) {
+  display: contents;
+}
+.pt-notice-stack > .pt-download-notices {
+  display: grid;
+  pointer-events: auto;
+}
+.pt-notice-stack .pt-bubble,
+.pt-task-center .pt-notice-reopen {
+  pointer-events: auto;
+  max-width: min(100%, 490px);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0 0 8px;
+  padding: 10px 12px 10px 16px;
+  border-radius: 15px;
+  box-shadow:
+    0 6px 22px #06183222,
+    0 1px 4px #0618320f;
+  background: color-mix(in srgb, var(--pt-card) 96%, var(--pt-accent) 4%);
+  backdrop-filter: blur(14px);
+  color: var(--pt-text);
+  font-size: 13px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+.pt-notice-stack .pt-bubble.is-warning {
+  background: color-mix(in srgb, var(--pt-card) 93%, #eea52c);
+}
+.pt-notice-anchor .pt-notice-stack .pt-bubble > svg {
+  flex: none;
+  color: var(--pt-accent);
+}
+.pt-notice-anchor .pt-notice-stack .is-warning > svg {
+  color: var(--agnes-status-warning, #b4750a);
+}
+.pt-notice-stack .pt-bubble > div {
+  min-width: 0;
+}
+.pt-notice-stack .pt-bubble > button,
+.pt-task-center .pt-notice-reopen {
+  cursor: pointer;
+  color: var(--pt-muted);
+  background: var(--pt-card);
+  border: 1px solid var(--pt-line);
+  border-radius: 20px;
+}
+.pt-notice-stack .pt-bubble > button {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+}
+.pt-task-center .pt-notice-reopen {
+  padding: 4px 10px;
+  font-size: 12px;
+}
+.pt-notice-stack .pt-bubble > button:hover,
+.pt-task-center .pt-notice-reopen:hover {
+  color: var(--pt-accent);
+  border-color: currentColor;
+}
+.pt-bubble .pt-task-submit-inline {
+  margin: 0;
+}
+.pt-notice-stack .pt-bubble .pt-task-btn {
+  padding: 4px 8px;
+  margin-inline-start: 6px;
+}
+.pt-bubble a {
+  margin-inline-start: 6px;
+}
+
+.pt-step-estimate {
+  border: 1px solid var(--pt-line);
+  background: color-mix(in srgb, var(--pt-accent-soft) 34%, var(--pt-card));
+  padding: 12px 16px;
+  border-radius: 10px;
+}
+.pt-step-estimate [role="status"] {
+  color: var(--pt-text);
+}
+.pt-task-form .pt-step-estimate details {
+  margin: 6px 0 0;
+}
+.pt-task-form .pt-step-estimate details > summary {
+  color: var(--pt-accent);
+  min-height: 0;
+}
+.pt-step-estimate dl {
+  margin: 9px 0 0;
+  border-top: 1px solid var(--pt-line);
+  padding-top: 10px;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr));
+  gap: 6px 28px;
+}
+.pt-task-form .pt-step-estimate dl > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  overflow-wrap: anywhere;
+}
+.pt-task-form .pt-step-estimate dd {
+  margin: 0;
+  color: var(--pt-text);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
 }

@@ -72,6 +72,119 @@ function fixture(route = () => undefined, owned = store(), wakes) {
     calls,
   }
 }
+test('model retirement rechecks the admin and accepts only the approved version receipt', async () => {
+  let role = 'admin',
+    response
+  const request = { operation: 'model-release', projectId: project, modelVersionId: model }
+  const f = fixture((path, init) => {
+    if (path === '/v1/projects') return { items: [{ projectId: project, role }] }
+    assert.equal(path, '/v1/projects/' + project + '/models/' + model + '/release')
+    assert.equal(init.method, 'POST')
+    return response
+  })
+  for (const [index, value] of [
+    { modelVersionId: revision, state: 'retired' },
+    { modelVersionId: model, state: 'pending' },
+    { modelVersionId: model, state: 'retired' },
+  ].entries()) {
+    const scope = 'release-' + index
+    const prepared = await f.engine.prepare(scope, request, signal(), null)
+    const reopened = await f.engine.prepare(scope, request, signal(), null, true)
+    assert.equal(reopened.id, prepared.id)
+    const execute = () => f.engine.execute(scope, reopened.id, reopened.digest, signal())
+    role = 'editor'
+    await assert.rejects(execute(), /ADMIN_PERMISSION/)
+    role = 'admin'
+    response = value
+    const result = await execute()
+    assert.equal(result.phase, index === 2 ? 'retired' : 'unknown')
+    if (index === 2) {
+      assert.equal(result.remoteId, model)
+      assert.equal((await execute()).phase, 'retired')
+    }
+  }
+  assert.equal(f.calls.filter((c) => c.method === 'POST').length, 3)
+})
+test('retirement goes from the selected version to native approval without a separate draft save', async () => {
+  const { consoleServices } = await import('../src/operations/console.ts')
+  const { uiServices } = await import('../src/ui/actions.ts')
+  const f = fixture((path) =>
+    path === '/v1/projects'
+      ? { items: [{ projectId: project, role: 'owner' }] }
+      : { modelVersionId: model, state: 'retired' },
+  )
+  const base = {
+    store: f.store,
+    signal: signal(),
+    actor: { id: 'console-user', org: 'local', role: 'user', deptPath: [], attrs: {} },
+    source: 'client-web',
+    admission: { operationId: crypto.randomUUID() },
+  }
+  const { workspace } = await consoleServices()
+    .find((s) => s.name === 'posttrain.console.open')
+    .handler({}, base)
+  const runtime = { uiStore: store(), cloud: f.engine }
+  const services = uiServices(
+    async () => runtime,
+    cloudTools(
+      async () => f.engine,
+      async () => true,
+    ),
+    (ticket, c) => ({
+      store: c.store,
+      operationScope: ticket.scope,
+      signal: c.signal,
+      approval: c.admission.approval,
+      origin: 'visual',
+      workbenchTaskId: ticket.taskId,
+    }),
+  )
+  const service = (name) => services.find((s) => s.name === name)
+  const taskId = crypto.randomUUID()
+  const bind = (tool, args, expectedRevision) =>
+    service('posttrain.console.bind').handler(
+      {
+        workspaceId: workspace.id,
+        operationId: crypto.randomUUID(),
+        taskId,
+        expectedRevision,
+        tool,
+        args,
+        action: 'invoke',
+      },
+      base,
+    )
+  const request = { operation: 'model-release', projectId: project, modelVersionId: model }
+  const local = await bind('posttrain_cloud_prepare', { request, newAttempt: true }, 0)
+  assert.equal(local.service, 'posttrain.ui.local')
+  const output = await service(local.service).handler(
+    { ticketId: local.ticketId },
+    { ...base, admission: { operationId: local.operationId } },
+  )
+  assert.equal(output.result.structured.phase, 'prepared')
+  assert.ok(output.preparedRevision > 0)
+  const { runId, specDigest } = output.result.structured
+  const bound = await bind('posttrain_cloud_execute', { runId, specDigest }, output.preparedRevision)
+  assert.equal(bound.service, 'posttrain.ui.execute')
+  const effect = service(bound.service),
+    input = { ticketId: bound.ticketId }
+  const prepared = await effect.prepare(input, base)
+  assert.deepEqual(
+    prepared.presentation.reviewFields.map((field) => field.value),
+    [project, model],
+  )
+  await assert.rejects(effect.handler(input, base), /NATIVE_APPROVAL/)
+  assert.equal(
+    f.calls.some((c) => c.method === 'POST'),
+    false,
+  )
+  const result = await effect.handler(input, {
+    ...base,
+    admission: { prepared, approval: {}, operationId: bound.operationId },
+  })
+  assert.equal(result.result.structured.phase, 'retired')
+  assert.equal(result.result.structured.remoteId, model)
+})
 const deployInput = {
   operation: 'deployment',
   projectId: project,
@@ -1289,6 +1402,24 @@ test('parallel training metrics remain separate and long history stays inside th
     updatedAt: '2025-01-01T00:00:00Z',
   }))
   await publishWorkbench(context, { executions: history })
+  // A draft refresh must stay read-only for existing history, even across scan pages.
+  const written = []
+  context.store = {
+    ...owned,
+    set(key, value) {
+      if (key.startsWith('workbench-entry:')) written.push(value.id)
+      owned.set(key, value)
+    },
+  }
+  assert.equal(await publishWorkbench(context, { plan: { phase: 'checking' }, executions: [base] }), true)
+  assert.equal(written.length, 0, 'Unchanged history must not consume the store write budget')
+  const updated = {
+    ...base,
+    observation: { trainer_summary: { global_step: 6, last_loss: 0.05 } },
+  }
+  assert.equal(await publishWorkbench(context, { executions: [updated, other] }), true)
+  assert.deepEqual(written, [`execution-${base.id}`])
+  assert.ok(Object.values(readWorkbench(context).view.data).some((value) => value?.loss === 0.05))
   last = {
     ...readWorkbench(context).view,
     id: workbenchHandle(context).id,
@@ -2055,7 +2186,7 @@ test('1.4.50 compute catalogs preserve null capacity, prices and server paginati
         status: 'observation_incomplete',
         freshness: 'stale',
         capacity: { gpuTotal: 4, gpuAvailable: null },
-        queue: { queuedCount: 0 },
+        queue: { queuedCount: 0, maxQueueDepth: 30, estimateRangeSeconds: [0, 30], token: 'PRIVATE_HOST' },
         prices: [price],
         hostname: 'PRIVATE_HOST',
         nodeIp: '10.0.0.1',
@@ -2063,7 +2194,23 @@ test('1.4.50 compute catalogs preserve null capacity, prices and server paginati
     ],
   }))
   assert.equal(pools.items[0].capacity.gpuAvailable, null)
-  assert.equal(pools.items[0].queue.queuedCount, 0)
+  assert.deepEqual(pools.items[0].queue, { queuedCount: 0, maxQueueDepth: 30, estimateRangeSeconds: [0, 30] })
+  const queue = {
+    queueDepth: 7,
+    position: 4,
+    jobsAhead: 3,
+    waitSeconds: 42,
+    estimateRangeSeconds: [168, 336],
+    maxQueueWaitSeconds: 1800,
+  }
+  const { projection } = await import('../src/cloud/contracts.ts')
+  const { jobObservation } = await import('../src/training/contracts.ts')
+  assert.deepEqual(projection({ queue: { ...queue, privateKey: 'x' } }).queue, queue)
+  assert.deepEqual(jobObservation({ id: job, state: 'pending', phase: 'pending', queue }).queue, queue)
+  assert.equal(
+    projection({ queue: { estimateRangeSeconds: [90, 2] } }).queue?.estimateRangeSeconds,
+    undefined,
+  )
   assert.equal(pools.items[0].prices[0].perGpuHour, '1.2500')
   assert.doesNotMatch(JSON.stringify(pools), /PRIVATE_HOST|10.0.0.1/)
   const args = { projectId: project, kind: 'training', offset: 10, limit: 10 }
@@ -2074,9 +2221,12 @@ test('1.4.50 compute catalogs preserve null capacity, prices and server paginati
       offset: 10,
       nextOffset: 20,
       summary: { total: 35 },
-      items: [{ workloadId: job, kind: 'training', state: 'queued', gpuIds: ['GPU-synthetic'], price }],
+      items: [
+        { workloadId: job, kind: 'training', state: 'queued', queue, gpuIds: ['GPU-synthetic'], price },
+      ],
     }
   })
+  assert.deepEqual(page.items[0].queue, queue)
   assert.equal(page.summary.total, 35)
   assert.equal(page.nextOffset, 20)
   assert.deepEqual(page.items[0].gpuIds, ['GPU-synthetic'])

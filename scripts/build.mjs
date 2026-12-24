@@ -109,6 +109,7 @@ await writeFile(
           'posttrain.console.read',
           'posttrain.console.catalog',
           'posttrain.console.lookup',
+          'posttrain.console.training',
           'posttrain.console.bind',
           'posttrain.console.ingest',
         ],

@@ -353,6 +353,7 @@ try {
             'posttrain.console.read',
             'posttrain.console.catalog',
             'posttrain.console.lookup',
+            'posttrain.console.training',
             'posttrain.console.bind',
             'posttrain.console.ingest',
           ].map((name) => ({ extension: owner, name, range: '*' })),
@@ -569,6 +570,19 @@ try {
     assert.equal((await profile('posttrain.console.list', {})).output.workspaces.length, 1)
     const independentState = async () => (await profile('posttrain.console.read', { workspaceId })).output
     assert.equal((await independentState()).state, 'empty')
+    const staleTraining = await profile(
+      'posttrain.console.training',
+      {
+        workspaceId,
+        taskId: randomUUID(),
+        action: 'validate',
+        expectedRevision: 1,
+        args: { action: 'update' },
+      },
+      randomUUID(),
+    )
+    assert.equal(staleTraining.state, 'completed', JSON.stringify(staleTraining))
+    assert.equal(staleTraining.output.error, 'UI_REVISION_CONFLICT')
     const lookup = await profile('posttrain.console.lookup', {
       workspaceId,
       loginEpoch: (await loginCall('posttrain.auth.status')).output.epoch,

@@ -283,6 +283,37 @@ test('recipe axes, runtime and OpenAPI 3.0 option bounds survive the read facade
     })),
     /NOT_ADVERTISED/,
   )
+  const sft = { recipeId: 'sft-lora-v1', trainingObjective: 'sft', updateMethod: 'lora' }
+  const grpo = { recipeId: 'grpo-lora-v1', trainingObjective: 'grpo', updateMethod: 'lora' }
+  const readRecipes = (data) => invoke('research', 'list_training_recipes', { projectId }, async () => data)
+  const gated = await readRecipes({
+    items: [sft, grpo],
+    recipes: [
+      { ...grpo, available: false, unavailableMessage: 'PRIVATE' },
+      { ...sft, available: true, policyMode: 'internal_only' },
+      { recipeId: 'dpo-full-v1', trainingObjective: 'dpo', updateMethod: 'full', status: 'unavailable' },
+    ],
+  })
+  assert.deepEqual(
+    gated.recipes.map((r) => [r.recipeId, r.available]),
+    [
+      ['grpo-lora-v1', false],
+      ['sft-lora-v1', true],
+      ['dpo-full-v1', false],
+    ],
+  )
+  assert.deepEqual(
+    gated.items.map((r) => r.recipeId),
+    [sft.recipeId],
+  )
+  assert.doesNotMatch(JSON.stringify(gated), /PRIVATE/)
+  const legacy = await readRecipes({ items: [sft], unavailable: [grpo] })
+  assert.deepEqual(
+    legacy.recipes.map((r) => r.available),
+    [true, false],
+  )
+  const closed = await readRecipes({ recipes: [{ ...sft, available: false }] })
+  assert.deepEqual(closed.items, [])
   assert.equal(recipes.items[0].optionsRuntimeDigest, 'a'.repeat(64))
   assert.equal(recipes.items[0].trainingObjective, 'sft')
   assert.equal(recipes.items[0].updateMethod, 'lora')

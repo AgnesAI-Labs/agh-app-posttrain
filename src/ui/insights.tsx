@@ -1,3 +1,4 @@
+import { isWaiting } from './queue.js'
 import * as React from 'react'
 import type { Copy } from './messages.js'
 import type { Row } from './view-data.js'
@@ -101,7 +102,7 @@ export function ServiceOverview({
   probe?: Row
 }) {
   const managed = d.accessScope === 'managed_benchmark_runner'
-  const expires = d.queue?.requestExpiresAt ?? d.expiresAt ?? d.aggregate?.expiresAt
+  const expires = isWaiting(phase) ? undefined : (d.expiresAt ?? d.aggregate?.expiresAt)
   const url =
     typeof d.inferenceUrl === 'string' && /^https:\/\/aicloud\.agnes-ai\.cn\/[^?#]*$/.test(d.inferenceUrl)
       ? d.inferenceUrl

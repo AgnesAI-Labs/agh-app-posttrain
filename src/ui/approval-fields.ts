@@ -81,6 +81,11 @@ export function cloudReviewFields(
       ].filter((f) => f.value),
     }
   if (tool !== 'posttrain_cloud_execute') return fallback
+  if (request.operation === 'model-release')
+    return {
+      title: label('退役模型版本', 'Retire model version'),
+      reviewFields: [project, field('模型版本 ID', 'Model version ID', request.modelVersionId)],
+    }
   if (request.operation === 'stop-deployment')
     return {
       title: label('停止模型服务', 'Stop model service'),

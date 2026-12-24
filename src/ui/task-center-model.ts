@@ -1,3 +1,4 @@
+import { isWaiting } from './queue.js'
 import type { Row, Area } from './visual-model.js'
 export const activeStates = new Set([
   'waiting_resources',
@@ -429,8 +430,12 @@ export function displayValue(v: unknown) {
 }
 
 export function deploymentLifetime(observation: Row, now = Date.now()) {
-  const queue = observation.queue ?? observation.aggregate?.queue,
-    expiresAt = queue?.requestExpiresAt ?? observation.expiresAt ?? observation.aggregate?.expiresAt
+  const state = observation.state ?? observation.aggregate?.state ?? observation.phase
+  const queued = isWaiting(state) || (!state && !!(observation.queue ?? observation.aggregate?.queue))
+  const queue = queued ? (observation.aggregate?.queue ?? observation.queue) : undefined
+  const expiresAt = queued
+    ? queue?.requestExpiresAt
+    : (observation.expiresAt ?? observation.aggregate?.expiresAt)
   const expires = Date.parse(expiresAt ?? ''),
     remaining = Number.isFinite(expires) ? Math.max(0, Math.ceil((expires - now) / 1000)) : null
   const wait = queue?.estimatedWaitSeconds

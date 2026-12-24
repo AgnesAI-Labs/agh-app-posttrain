@@ -86,7 +86,7 @@ node tools/toolchain/run.mjs --dir "$PLUGIN" run verify:release --runtime-only "
 
 工作台通过 AGH 的 Query 和 Effect 调用 REST，Agent 工具通过 MCP 调用同一组平台操作。业务模块用 `src/api/client.ts` 中的具名方法读取数据，写入前用 `prepare` 固定审批内容。提交时复核摘要、权限、项目和操作，复用原幂等键。客户端不保存登录凭据、当前项目或请求结果。账号切换时，旧会话的请求由登录服务取消。
 
-新增操作时，先核对公开 OpenAPI 和 MCP 发现结果，再更新 `src/adapters/mcp-routes.ts`。项目 Token 的列表和撤销只支持 REST，单独列在 `src/api/token-routes.ts`，不向 Agent 暴露。使用审核过的 OpenAPI 1.4.56 JSON 文件在本地生成类型，运行以下命令后检查差异并执行上面的类型检查、构建和回归测试。
+新增操作时，先核对公开 OpenAPI 和 MCP 发现结果，再更新 `src/adapters/mcp-routes.ts`。项目 Token 的列表和撤销只支持 REST，单独列在 `src/api/token-routes.ts`，不向 Agent 暴露。训练步数预估是只读 REST POST，单独列在 `src/api/estimate-route.ts`。使用审核过的 OpenAPI 1.4.59 JSON 文件在本地生成类型，运行以下命令后检查差异并执行上面的类型检查、构建和回归测试。
 
 ```sh
 node tools/toolchain/run.mjs --dir "$PLUGIN" exec node scripts/generate-api-types.mjs /path/to/openapi.json

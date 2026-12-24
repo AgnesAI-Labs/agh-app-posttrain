@@ -2,10 +2,11 @@ import { publicRoute } from '../adapters/public-route.js'
 import { mcpRoutes } from '../adapters/mcp-routes.js'
 import type { GetJson } from '../adapters/public-api.js'
 import { RequestError, type RequestApi } from '../training/http.js'
+import { estimateRoute } from './estimate-route.js'
 import { tokenRoutes } from './token-routes.js'
 import type { RequiredQuery, RequestBodies, Responses } from './wire.js'
 
-const routes = [...mcpRoutes, ...tokenRoutes]
+const routes = [...mcpRoutes, ...tokenRoutes, estimateRoute]
 type Route = (typeof routes)[number]
 export type Operation = Route['operation']
 type Endpoint<K extends Operation> = Extract<Route, { operation: K }>
@@ -23,7 +24,7 @@ export type Params<K extends Operation> = { [P in Segment<Endpoint<K>['path']>]:
 type Get = Extract<Route, { method: 'GET' }>['operation']
 type Signed = 'readProjectTrainingArtifact' | 'signArtifactInProject'
 type Read = Exclude<Get, Signed>
-type Write = Exclude<Operation, Get>
+type Write = Exclude<Operation, Get | 'estimateTrainingSteps'>
 export type ApprovedOperation = Write | Signed
 type Body<K extends Operation> = K extends keyof RequestBodies ? [body: RequestBodies[K]] : []
 // The project recipe catalog can also advertise custom recipe IDs validated by TrainingEngine.
@@ -135,6 +136,7 @@ export function readClient(get: GetJson) {
       job: read('readProjectHarnessDataJob'),
     },
     models: {
+      structure: read('read_model_structure'),
       list: read('listProjectModels'),
       base: read('listPreparedPlatformBaseModels'),
       quota: read('getProjectModelQuota'),
@@ -144,6 +146,8 @@ export function readClient(get: GetJson) {
       trainingResult: read('exportTrainingResultInProject'),
     },
     training: {
+      events: read('read_training_compute_events'),
+      series: read('read_training_series'),
       list: read('listProjectTrainingJobs'),
       get: read('readProjectTrainingJob'),
       inputs: read('readProjectTrainingInputs'),

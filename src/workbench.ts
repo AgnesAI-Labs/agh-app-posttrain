@@ -2,6 +2,7 @@ import { required } from './contracts/required.js'
 import type { OperationContext as ToolContext } from './operations/context.js'
 import type { EvalBenchmarkRecord } from './eval-benchmark.js'
 import { createHash, randomUUID } from 'node:crypto'
+import { isDeepStrictEqual } from 'node:util'
 import type { UiSurface } from '@agnes/protocol'
 import { validIntelligentSurface } from '@agnes/protocol'
 import type { Plan } from './planning/contracts.js'
@@ -287,12 +288,13 @@ function projectEntries(context: StateContext, input: WorkbenchFacts = {}) {
     entry.phase !== 'draft' &&
     !entry.id.startsWith('draft-') &&
     (!entry.id.startsWith('plan-') || entry.phase === 'confirmed-draft')
-  const all = new Map(
+  const stored = new Map(
     entries(context)
       .filter(visible)
       .filter((entry) => entry.view?.title)
       .map((entry) => [entry.id, entry]),
   )
+  const all = new Map(stored)
   const add = (entry: Entry) => {
     const previous = all.get(entry.id)
     if (previous && previous.version > entry.version) return
@@ -413,11 +415,14 @@ function projectEntries(context: StateContext, input: WorkbenchFacts = {}) {
       view,
     })
   }
-  return [...all.values()]
+  return { all: [...all.values()], stored }
 }
 
 export function readWorkbench(context: StateContext, input: WorkbenchFacts = {}) {
-  const all = projectEntries(context, input)
+  return workbenchSnapshot(projectEntries(context, input).all)
+}
+
+function workbenchSnapshot(all: Entry[]) {
   if (!all.length) return { state: 'empty', revision: 'empty', view: null }
   try {
     const surface = combinedSurface(all, 'posttrain-native', 1)
@@ -445,10 +450,13 @@ export async function publishWorkbench(
       const store = required(context.store, 'STORE_UNAVAILABLE'),
         previous = workbenchHandle(context),
         closed = clone(previous?.closed ?? [])
-      const all = projectEntries(context, input)
+      const { all, stored } = projectEntries(context, input)
       // An intentionally empty activity feed is a successful projection, not a UI failure.
       if (!all.length) return true
-      if (readWorkbench(context, input).state !== 'ready') return false
+      if (workbenchSnapshot(all).state !== 'ready') return false
+      // Each Host write checks the whole namespace. Compare the final projection, including
+      // metrics that can change without a new record revision.
+      const changed = all.filter((entry) => !isDeepStrictEqual(stored.get(entry.id), entry))
       const legacy = new Map<string, Handle & { key?: string }>()
       const remember = (value: unknown, key?: string) => {
         const handle = value as Handle | undefined
@@ -473,6 +481,7 @@ export async function publishWorkbench(
           const key = `cloud-ui:${record.id}`
           remember(store.get(key), key)
         }
+      if (!changed.length && previous?.native && !legacy.size) return true
       const handle: Handle = {
         native: true,
         id: previous?.id ?? `posttrain-workbench-${randomUUID()}`,
@@ -481,13 +490,14 @@ export async function publishWorkbench(
       }
       try {
         store.transaction(() => {
-          for (const entry of all) store.set(prefix(context) + entry.id, clone(entry))
+          for (const entry of changed) store.set(prefix(context) + entry.id, clone(entry))
           store.set(refKey(context), clone(handle))
         })
       } catch {
         context.signal.throwIfAborted()
         return false
       }
+      let retired = false
       for (const old of legacy.values()) {
         try {
           const result = await context.tools.invoke(
@@ -497,6 +507,7 @@ export async function publishWorkbench(
           )
           if (!result.isError) {
             if (old.key) store.delete(old.key)
+            retired = true
             closed.push({ id: old.id, revision: old.revision })
             if (closed.length > 64) closed.splice(0, closed.length - 64)
           }
@@ -504,7 +515,7 @@ export async function publishWorkbench(
           context.signal.throwIfAborted()
         }
       }
-      store.set(refKey(context), clone(handle))
+      if (retired) store.set(refKey(context), clone(handle))
       return true
     })
   queues.set(queueKey, work)

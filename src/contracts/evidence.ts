@@ -1,3 +1,4 @@
+import { queueRejection, queueFacts } from './queue.js'
 /** Public diagnostic facts only. Secret values and payloads never enter durable receipts. */
 const keys = new Set(
   `failedStage executorStage errorType attempts gpuModel gpuIds price perGpuHour perHour currency gpuId historical schedulingBlocker nextCheckAt causeObservedAt context_length modelContextLimit inferenceReadTimeoutSeconds servingProfile startupParameters modelReleaseId nativeModelId nativeInstanceId accessScope gpuCount weightNetworkBytes siteTransferBytes hubDownloads percent speedBps totalBytes telemetryCoverage sampleCount cancellationRequested lengthLimitedCases errorMessage id modelId datasetId revision invitedBy accepted pending acknowledged cancellation type versionId manifestVersionId weightVersionId files algorithm value artifact_id digest artifact baseModel dataset metrics serving jobId method caseId score verdict responseText traceRef traceSource requestTrace requestId traceId cloudJobId deploymentId projectId workloadId kind state status phase terminal observedAt createdAt updatedAt startedAt finishedAt lastSuccessfulObservationAt pollAfterSeconds resourceReleasedAt releasedAt expiresAt reason reasonCodes code errorNumber causeCode causeErrorNumber category stage message nextAction evidenceState retryable retryAction retryAfterSeconds exitCode upstreamHttpStatus shards shardId shardIndex ordinal podUid podName nativeJobId nativeShardId nativeId namespace cluster executionMode provider site region allocatedShards desiredShards activeShards completedShards failedShards count total completed failed succeeded queued running durationSeconds resourceSeconds cpuSeconds gpuSeconds memoryGbSeconds resourceTime cpu memoryGb gpu deviceRef resourceProfile progress counts diagnostics diagnostic lastError attempt attemptId attempt_id round_id timestamp at event level bytes total_bytes speed_bps duration_seconds global_step loss epoch source unit modelVersionId model_version_id benchmarkVersionId snapshotDigest targetId runId caseLimit caseCount maxCompletionTokens temperature top_p topP stopSequences scorer runnerSpecDigest receiptRef receiptExpiresAt secretAvailable tokenId name scopes revokedAt subjects members subject role invitedAt invitation accepted blockers modelVersionId usage prompt_tokens completion_tokens total_tokens responseId finish_reason model weightDigest manifestSha256 manifestVersion artifactId size sha256 contentType filename format artifact_ref observedModel totalCases completedCases allocated started finished ready shardsTotal totalShards workerId executionId elapsedSeconds activeSeconds resources worker sourceRevision license split taskFamily language generation readinessProbe latencyMs aggregation availability availabilityReason queue position estimatedWaitSeconds requestExpiresAt estimateBasis activeLeaseExpiresAt resourceLease budget schema schemaVersion`.split(
@@ -23,9 +24,15 @@ export function publicEvidence(value: unknown, depth = 0): unknown {
   if (value && typeof value === 'object')
     return Object.fromEntries(
       Object.entries(value)
-        .filter(([k]) => keys.has(k))
+        .filter(
+          ([k]) =>
+            keys.has(k) || (k === 'details' && (value as Record<string, unknown>).code === 'queue_full'),
+        )
         .slice(0, 100)
-        .map(([k, v]) => [k, publicEvidence(v, depth + 1)]),
+        .map(([k, v]) => [
+          k,
+          k === 'details' ? queueRejection(v) : k === 'queue' ? queueFacts(v) : publicEvidence(v, depth + 1),
+        ]),
     )
   return null
 }

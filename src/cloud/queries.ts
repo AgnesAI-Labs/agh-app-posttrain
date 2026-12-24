@@ -1,3 +1,4 @@
+import { recipeCatalog } from '../contracts/recipe-catalog.js'
 import { projectQuery } from '../api/query.js'
 import { readClient } from '../api/client.js'
 import { addTrainingGpu } from '../metric-replies.js'
@@ -147,9 +148,18 @@ export async function cloudQuery(name: string, input: unknown, get: GetJson, sig
   if (name === 'list_failure_events') return failureEvents(data, projectId)
   if (name === 'read_benchmark_generation_default') return generationPolicy(data)
   if (name in listFields) {
-    if (!Array.isArray(data.items) || data.items.length > 500) throw new Error('UPSTREAM_CONTRACT_MISMATCH')
+    const catalog = name === 'list_training_recipes' ? recipeCatalog(data) : undefined
+    const items = catalog ? catalog.filter((row) => row.available) : data.items
+    if (!Array.isArray(items) || items.length > 500) throw new Error('UPSTREAM_CONTRACT_MISMATCH')
     return {
-      items: data.items.map((raw) => {
+      ...(catalog
+        ? {
+            recipes: catalog.map((row) =>
+              safeObject(row, ['recipeId', 'trainingObjective', 'updateMethod', 'available']),
+            ),
+          }
+        : {}),
+      items: items.map((raw) => {
         const row = object(raw)
         const result: Record<string, unknown> = {
           ...safeObject(row, listFields[name]),
