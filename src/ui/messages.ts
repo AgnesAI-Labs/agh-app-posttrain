@@ -1590,7 +1590,11 @@ export const messages: Record<string, string> = {
   '把每一次尝试，变成可见的进步。': 'turn every experiment into visible progress.',
   '按需开始，独立完成每一项任务。': 'Start anywhere. Complete each task independently.',
   登录后训练工作台: 'Sign in to your workbench',
-  '使用你的 AGH Token 连接工作空间。': 'Connect your workspace with your AGH Token.',
+  '使用你的 AGH Token 连接工作空间。': 'Sign in with your AGH Token.',
+  '在新标签页打开 Agnes 平台': 'Open the Agnes platform in a new tab',
+  '前往开通 Key': 'Get a key',
+  '注册账号后，在「开发者服务」中开通后训服务 Key。':
+    'Register, then get a post‑training key in Developer Services.',
   '暂时无法连接插件服务。': 'The plugin service is temporarily unavailable.',
   重试: 'Retry',
   '访问 Token': 'Access Token',

@@ -269,11 +269,26 @@ export function LoginPage({ ctx, status, refresh, failed }: LoginProps) {
         h(
           'p',
           { className: 'pt-login-intro' },
-          t(
-            failed && !status
-              ? 'AGH 与插件服务的连接暂不可用，正在自动重试，无需反复输入 Token。'
-              : '使用你的 AGH Token 连接工作空间。',
-          ),
+          failed && !status
+            ? t('AGH 与插件服务的连接暂不可用，正在自动重试，无需反复输入 Token。')
+            : h(
+                'span',
+                { className: 'pt-login-key-row' },
+                h('span', null, t('使用你的 AGH Token 连接工作空间。')),
+                h(
+                  'a',
+                  {
+                    className: 'pt-login-key-link',
+                    href: 'https://platform.agnes-ai.cn/',
+                    target: '_blank',
+                    rel: 'noopener noreferrer',
+                    title: t('在新标签页打开 Agnes 平台'),
+                  },
+                  t('前往开通 Key'),
+                  h(Icon, { name: 'external-link', size: 16 }),
+                ),
+              ),
+          failed && !status ? null : t('注册账号后，在「开发者服务」中开通后训服务 Key。'),
         ),
         failed
           ? h(
