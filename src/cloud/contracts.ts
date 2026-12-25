@@ -1,3 +1,4 @@
+import { thinkingDiagnostics } from '../contracts/diagnostics.js'
 import { queueFacts } from '../contracts/queue.js'
 import { diagnosticEvidence } from '../queries/failures.js'
 import { placementEvidence } from '../contracts/placement-evidence.js'
@@ -98,6 +99,7 @@ export const CloudInput = Type.Union([
     ttlSec: Type.Optional(Type.Integer({ minimum: 60, maximum: 86400 })),
   }),
   operation('evaluation', {
+    enableThinking: Type.Optional(Type.Boolean()),
     deploymentRunId: Type.Optional(Id),
     benchmarkRunId: Type.Optional(Id),
     deploymentId: Type.Optional(Id),
@@ -146,6 +148,21 @@ export const CloudInput = Type.Union([
     temperature: Type.Optional(Type.Number({ minimum: 0, maximum: 2 })),
     topP: Type.Optional(Type.Number({ minimum: 0, maximum: 1 })),
     maxTokens: Type.Optional(Type.Integer({ minimum: 1, maximum: 262144 })),
+    disableThinking: Type.Optional(Type.Boolean()),
+    enableThinking: Type.Optional(Type.Boolean()),
+    stop: Type.Optional(
+      Type.Union([
+        Type.String({ minLength: 1, maxLength: 64 }),
+        Type.Array(Type.String({ minLength: 1, maxLength: 64 }), {
+          minItems: 1,
+          maxItems: 4,
+          uniqueItems: true,
+        }),
+      ]),
+    ),
+    seed: Type.Optional(Type.Integer({ minimum: 0, maximum: 2147483647 })),
+    presencePenalty: Type.Optional(Type.Number({ minimum: -2, maximum: 2 })),
+    frequencyPenalty: Type.Optional(Type.Number({ minimum: -2, maximum: 2 })),
   }),
 ])
 // Only the independent console can redeem a scoped one-time receipt.
@@ -547,6 +564,9 @@ export function projection(value: unknown): Record<string, unknown> {
   for (const key of [
     'modelContextLimit',
     'inferenceReadTimeoutSeconds',
+    'thinkingControlSupported',
+    'defaultThinkingEnabled',
+    'enableThinking',
     'resourceProfile',
     'gpuCount',
     'site',
@@ -578,5 +598,5 @@ export function projection(value: unknown): Record<string, unknown> {
     'blockers',
   ])
     if (data[key] !== undefined) result[key] = publicEvidence(data[key])
-  return { ...result, ...placementEvidence(data) }
+  return { ...result, ...thinkingDiagnostics(data.thinkingDiagnostics), ...placementEvidence(data) }
 }

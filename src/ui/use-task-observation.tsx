@@ -336,7 +336,7 @@ export function useTaskObservation({
       let metricsRevision = 0
       const sources = [
         'aggregate',
-        ...(tab === 'overview' ? ['detail'] : []),
+        ...(tab === 'overview' || tab === 'cases' ? ['detail'] : []),
         ...(tab === 'logs' ? ['logs'] : []),
         ...(tab === 'monitor' && kind === 'deployment' ? ['metrics'] : []),
         ...(tab === 'cases' ? ['cases'] : []),

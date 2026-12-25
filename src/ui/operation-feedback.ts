@@ -1,6 +1,29 @@
 import type { Row } from './visual-model.js'
+export const thinkingConflictHint =
+  '题集的换行停止符会截断思考。请关闭深度思考，或重新冻结停止序列为空的题集。'
 export function operationMessage(tool: string, result: Row) {
   const value = result?.structured ?? result ?? {}
+  if (
+    value.lastError === 'thinking_stop_sequence_conflict' ||
+    value.code === 'thinking_stop_sequence_conflict'
+  )
+    return thinkingConflictHint
+  if (value.operation === 'model-release') {
+    if (value.phase === 'unknown') return '退役结果待核对，请勿重复提交。'
+    if (!result?.isError && value.phase === 'retired') return '模型已退役'
+    if (result?.isError || value.lastError || ['failed', 'rejected', 'blocked'].includes(value.phase ?? '')) {
+      const reason = value.observation?.reason
+      const code =
+        (typeof reason === 'object' ? reason?.code : undefined) ?? value.lastError ?? value.code ?? ''
+      if (code === 'not_found' || code === 'model_not_found')
+        return '退役失败，当前项目未找到该模型版本。请刷新列表并核对所属项目。'
+      if (code === 'model_in_use') return '退役失败，该版本仍被占用。请先检查关联服务和任务。'
+      if (code === 'model_not_releasable') return '退役失败，平台不允许退役该版本。'
+      if (['forbidden', 'insufficient_scope', 'PROJECT_ADMIN_PERMISSION_REQUIRED'].includes(code))
+        return '退役失败，请核对项目管理员权限和令牌的写入范围。'
+      return '退役失败，平台未确认退役。请刷新模型列表后重试。'
+    }
+  }
   if (result?.isError) return '操作未完成，请查看返回原因。'
   if (tool === 'posttrain_plan')
     return value.phase === 'blocked'
@@ -15,7 +38,6 @@ export function operationMessage(tool: string, result: Row) {
   if (value.phase === 'unknown') return '提交结果待核对；请保留原请求，不要重复创建任务。'
   if (['failed', 'rejected', 'blocked'].includes(value.phase ?? '') || value.lastError)
     return '操作未完成，请查看错误码与诊断详情。'
-  if (value.operation === 'model-release' && value.phase === 'retired') return '模型已退役'
   if (value.phase === 'prepared') return '请求已准备，尚未提交。请确认本次操作。'
   return ['ready', 'succeeded', 'completed'].includes(value.phase ?? '')
     ? '操作已完成，请查看结果并继续下一步。'

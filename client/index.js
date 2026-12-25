@@ -34,13 +34,13 @@ import * as React from "react";
 // src/ui/brand-icon.ts
 import { createElement as h } from "react";
 var geometry = "M10.5 3.5 3 7.9 10.5 12.3 18 7.9 10.5 3.5Z M3 12.3l7.5 4.4 7.5-4.4 M3 16.7l7.5 4.4 7.5-4.4 M20 2l.65 1.85 1.85.65-1.85.65L20 7l-.65-1.85-1.85-.65 1.85-.65L20 2Z";
-function PosttrainBrandIcon({ size = 20 }) {
+function PosttrainBrandIcon({ size: size2 = 20 }) {
   return h(
     "svg",
     {
       viewBox: "0 0 24 24",
-      width: size,
-      height: size,
+      width: size2,
+      height: size2,
       fill: "none",
       stroke: "currentColor",
       strokeWidth: 1.7,
@@ -67,8 +67,8 @@ function Spinner() {
 function PendingSelect({ pending, children }) {
   return /* @__PURE__ */ React.createElement("span", { className: "pt-load-select", "aria-busy": !!pending }, children, pending && /* @__PURE__ */ React.createElement(Spinner, null));
 }
-function Bone({ size = "text" }) {
-  return /* @__PURE__ */ React.createElement("span", { "aria-hidden": "true", className: "pt-bone pt-bone-" + size });
+function Bone({ size: size2 = "text" }) {
+  return /* @__PURE__ */ React.createElement("span", { "aria-hidden": "true", className: "pt-bone pt-bone-" + size2 });
 }
 function FileSkeleton() {
   return /* @__PURE__ */ React.createElement("div", { className: "pt-load pt-load-files pt-artifacts-list", "aria-hidden": "true" }, [0, 1, 2].map((i) => /* @__PURE__ */ React.createElement("div", { key: i, className: "pt-artifact-row" }, /* @__PURE__ */ React.createElement("span", { className: "pt-artifact-icon" }, /* @__PURE__ */ React.createElement(Bone, { size: "icon" })), /* @__PURE__ */ React.createElement("span", { className: "pt-artifact-file" }, /* @__PURE__ */ React.createElement(Bone, null), /* @__PURE__ */ React.createElement(Bone, { size: "short" })), /* @__PURE__ */ React.createElement("span", { className: "pt-artifact-hash" }, /* @__PURE__ */ React.createElement(Bone, null)), /* @__PURE__ */ React.createElement("span", { className: "pt-load-file-action" }, /* @__PURE__ */ React.createElement(Bone, { size: "pill" })))));
@@ -770,7 +770,12 @@ var messages = {
   "\u8BF7\u9009\u62E9\u8BC4\u5206\u5668\u3002": "Select a scorer.",
   "\u8BF7\u8F93\u5165 Hugging Face \u6216 ModelScope \u7684 HTTPS \u6A21\u578B\u4ED3\u5E93\u5730\u5740\uFF0C\u4E0D\u542B\u53C2\u6570\u3002": "Enter an HTTPS model repository URL on Hugging Face or ModelScope without parameters.",
   "\u8BF7\u586B\u5199\u6D88\u606F\u5185\u5BB9\u3002": "Enter text for each message.",
-  "\u9000\u5F79\u4F1A\u5F71\u54CD\u8BE5\u7248\u672C\u540E\u7EED\u4F7F\u7528\uFF0C\u8BF7\u5148\u6838\u5BF9\u7248\u672C ID\u3001\u5173\u8054\u670D\u52A1\u548C\u6240\u9700\u5907\u4EFD\u3002": "Retiring this version affects future use. Verify the version ID, associated services and backups.",
+  "\u9000\u5F79\u5931\u8D25\uFF0C\u5F53\u524D\u9879\u76EE\u672A\u627E\u5230\u8BE5\u6A21\u578B\u7248\u672C\u3002\u8BF7\u5237\u65B0\u5217\u8868\u5E76\u6838\u5BF9\u6240\u5C5E\u9879\u76EE\u3002": "Retirement failed. This version was not found in the project. Refresh the list and check the project.",
+  "\u9000\u5F79\u5931\u8D25\uFF0C\u8BE5\u7248\u672C\u4ECD\u88AB\u5360\u7528\u3002\u8BF7\u5148\u68C0\u67E5\u5173\u8054\u670D\u52A1\u548C\u4EFB\u52A1\u3002": "This version is in use. Check dependent services and jobs before retiring it.",
+  "\u9000\u5F79\u5931\u8D25\uFF0C\u5E73\u53F0\u4E0D\u5141\u8BB8\u9000\u5F79\u8BE5\u7248\u672C\u3002": "The platform does not allow this version to be retired.",
+  "\u9000\u5F79\u5931\u8D25\uFF0C\u8BF7\u6838\u5BF9\u9879\u76EE\u7BA1\u7406\u5458\u6743\u9650\u548C\u4EE4\u724C\u7684\u5199\u5165\u8303\u56F4\u3002": "Retirement failed. Check project admin permissions and token write access.",
+  "\u9000\u5F79\u5931\u8D25\uFF0C\u5E73\u53F0\u672A\u786E\u8BA4\u9000\u5F79\u3002\u8BF7\u5237\u65B0\u6A21\u578B\u5217\u8868\u540E\u91CD\u8BD5\u3002": "Retirement failed. Refresh the model list and try again.",
+  "\u9000\u5F79\u7ED3\u679C\u5F85\u6838\u5BF9\uFF0C\u8BF7\u52FF\u91CD\u590D\u63D0\u4EA4\u3002": "Retirement is unconfirmed. Do not resubmit.",
   \u670D\u52A1\u76EE\u6807: "Service target",
   "\u670D\u52A1 ID": "Service ID",
   "\u5F85\u786E\u8BA4\uFF0C\u5C1A\u672A\u63D0\u4EA4\u3002": "Awaiting confirmation. Not submitted.",
@@ -1370,8 +1375,6 @@ var messages = {
   \u51C6\u5907\u4E0B\u8F7D: "Prepare download",
   \u51C6\u5907\u8C03\u6574: "Prepare scaling",
   \u51C6\u5907\u53D6\u6D88: "Prepare cancellation",
-  \u7533\u8BF7\u9000\u5F79: "Request retirement",
-  "\u6838\u5BF9\u6A21\u578B\u7248\u672C\u540E\u7533\u8BF7\u9000\u5F79\uFF0C\u6279\u51C6\u524D\u4E0D\u4F1A\u6267\u884C\u3002": "Check the model version before requesting retirement. Nothing runs until you approve.",
   \u5B66\u4E60\u7387\u91C7\u6837: "Learning rate samples",
   \u5229\u7528\u7387\u5386\u53F2\u91C7\u6837: "Utilization samples",
   "\u91C7\u6837\u8D85\u51FA\u767E\u5206\u6BD4\u8303\u56F4\uFF0C\u6682\u4E0D\u7ED8\u5236\u4EEA\u8868\u3002": "The sample is outside the percentage range; the gauge is unavailable.",
@@ -1936,6 +1939,37 @@ var messages = {
   "\u8BC4\u6D4B\u8D44\u6E90\uFF08\u53EF\u9009\uFF09": "Evaluation resources (optional)",
   \u8BD5\u804A\u95EE\u9898: "Chat prompt",
   "\u56DE\u7B54 Token \u4E0A\u9650": "Maximum response tokens",
+  \u5173\u95ED\u6DF1\u5EA6\u601D\u8003: "Disable deep thinking",
+  \u6DF1\u5EA6\u601D\u8003: "Deep thinking",
+  \u5F00\u542F\u6DF1\u5EA6\u601D\u8003: "Enable deep thinking",
+  \u8DDF\u968F\u6A21\u578B: "Model default",
+  "\u8DDF\u968F\u6A21\u578B\uFF08\u9ED8\u8BA4\u5F00\u542F\uFF09": "Model default (on)",
+  "\u8DDF\u968F\u6A21\u578B\uFF08\u9ED8\u8BA4\u5173\u95ED\uFF09": "Model default (off)",
+  \u968F\u673A\u79CD\u5B50: "Seed",
+  \u505C\u6B62\u5E8F\u5217: "Stop sequences",
+  \u5B58\u5728\u60E9\u7F5A: "Presence penalty",
+  \u9891\u7387\u60E9\u7F5A: "Frequency penalty",
+  "\u6BCF\u884C\u4E00\u4E2A\uFF0C\u6700\u591A 4 \u4E2A\u3002\u7528 \\n \u8868\u793A\u6362\u884C\u7B26\u3002": "One per line, up to 4. Use \\n for a newline.",
+  "\u6700\u591A\u586B\u5199 4 \u4E2A\u4E0D\u540C\u7684\u505C\u6B62\u5E8F\u5217\uFF0C\u6BCF\u4E2A 1 \u81F3 64 \u4E2A\u5B57\u7B26\u3002": "Enter up to four unique sequences of 1\u201364 characters each.",
+  "\u9898\u96C6\u7684\u6362\u884C\u505C\u6B62\u7B26\u4F1A\u622A\u65AD\u601D\u8003\u3002\u8BF7\u5173\u95ED\u6DF1\u5EA6\u601D\u8003\uFF0C\u6216\u91CD\u65B0\u51BB\u7ED3\u505C\u6B62\u5E8F\u5217\u4E3A\u7A7A\u7684\u9898\u96C6\u3002": "The benchmark stops at a newline. Disable deep thinking or freeze a new version with no stop sequences.",
+  "\u8BE5\u670D\u52A1\u4E0D\u652F\u6301\u8BBE\u7F6E\u6DF1\u5EA6\u601D\u8003\uFF0C\u8BF7\u5237\u65B0\u5E76\u91CD\u65B0\u9009\u62E9\u670D\u52A1\u3002": "This service does not support thinking controls. Refresh and select another service.",
+  "\u6DF1\u5EA6\u601D\u8003\u8BBE\u7F6E\u51B2\u7A81\uFF0C\u8BF7\u4EC5\u4F7F\u7528 enableThinking\u3002": "Conflicting thinking options. Use only enableThinking.",
+  \u8BC4\u5206\u6587\u672C: "Scored response",
+  \u8BC4\u5206\u6587\u672C\u4E3A\u7A7A: "Empty scored response",
+  \u539F\u59CB\u56DE\u7B54: "Original response",
+  \u601D\u8003\u672A\u5B8C\u6210: "Incomplete thinking",
+  \u505C\u6B62\u7B26\u622A\u65AD: "Truncated by stop sequence",
+  \u5DF2\u5265\u79BB\u601D\u8003: "Thinking removed for scoring",
+  \u601D\u8003\u5B57\u7B26\u6570: "Thinking characters",
+  \u8BAD\u7EC3\u8D28\u91CF\u63D0\u793A: "Training quality",
+  \u601D\u8003\u4E0E\u8BC4\u5206\u8BCA\u65AD: "Thinking and scoring",
+  \u957F\u5EA6\u53D7\u9650: "Length limited",
+  "\u4EC5\u5C55\u793A\u5E73\u53F0\u8FD4\u56DE\u7684\u90E8\u5206\u9010\u9898\u7ED3\u679C\u3002": "Showing partial per-case results from the platform.",
+  \u7559\u7A7A\u4F7F\u7528\u670D\u52A1\u53EF\u7528\u4E0A\u9650: "Leave blank to use the available service limit",
+  \u56DE\u7B54\u5DF2\u622A\u65AD: "Response truncated",
+  "\u5B9E\u9645\u8F93\u51FA\u4E0A\u9650\uFF08Token\uFF09": "Effective output limit (tokens)",
+  "\u56DE\u7B54\u8FBE\u5230\u957F\u5EA6\u9650\u5236\u3002\u8BF7\u5728\u66F4\u591A\u8BBE\u7F6E\u4E2D\u7559\u7A7A\u6216\u8C03\u9AD8\u56DE\u7B54 Token \u4E0A\u9650\uFF0C\u4E5F\u53EF\u4EE5\u5173\u95ED\u6DF1\u5EA6\u601D\u8003\u540E\u91CD\u8BD5\u3002": "Response reached the length limit. In More settings, clear or raise the token limit, or disable deep thinking and try again.",
+  "\u56DE\u7B54\u8D85\u8FC7\u672C\u5730\u663E\u793A\u4E0A\u9650\uFF0C\u4EC5\u4FDD\u7559\u524D 8,192 \u4E2A\u5B57\u7B26\u3002": "The response exceeds the local display limit. Only the first 8,192 characters are retained.",
   \u8BC4\u6D4B\u8D44\u6E90\u89C4\u683C: "Evaluation resource profile",
   \u5B66\u4E60\u7387: "Learning rate",
   "\u8BAD\u7EC3 Epoch": "Training epochs",
@@ -2132,7 +2166,7 @@ function useCopy(ctx) {
 }
 
 // src/ui/client.ts
-import { createElement as h28, useEffect as useEffect35, useMemo as useMemo8, useRef as useRef30, useState as useState45, useSyncExternalStore as useSyncExternalStore4 } from "react";
+import { createElement as h28, useEffect as useEffect37, useMemo as useMemo10, useRef as useRef30, useState as useState48, useSyncExternalStore as useSyncExternalStore4 } from "react";
 import { homeNavigation } from "@agnes/web-client";
 
 // src/contracts/required.ts
@@ -2324,7 +2358,7 @@ function drawTide(ctx, width, height, t) {
 }
 
 // src/ui/workspace.css
-var workspace_default = '/* Signed-in workbench only. The host and sign-in screen retain their own tokens. */\n.pt-console.pt-workbench {\n  --pt-canvas: color-mix(in srgb, var(--pt-card) 55%, #e7eff8);\n  --pt-line: color-mix(in srgb, var(--pt-card) 85%, #255d96);\n  --pt-accent: #007e77;\n  --pt-accent-soft: #e6f6f3;\n  --pt-blue: #2865d7;\n  --pt-text: color-mix(in srgb, var(--agnes-text-primary, #192437) 75%, #173559);\n  --pt-muted: color-mix(in srgb, var(--agnes-text-secondary, #56677d) 65%, #587097);\n  --pt-shadow: 0 6px 22px #233e6610;\n  background: var(--pt-canvas);\n}\n.pt-console.pt-workbench[data-theme="dark"] {\n  --pt-canvas: color-mix(in srgb, var(--pt-card) 70%, #071422);\n  --pt-line: color-mix(in srgb, var(--pt-card) 82%, #abc3e3);\n  --pt-text: var(--agnes-text-primary, #edf3fe);\n  --pt-muted: var(--agnes-text-secondary, #b6c6da);\n  --pt-accent: #71dace;\n  --pt-accent-soft: color-mix(in srgb, var(--pt-card) 87%, var(--pt-accent));\n  --pt-blue: #93baff;\n  --pt-shadow: 0 5px 20px #0002;\n}\n.pt-workbench .pt-console-content {\n  max-width: none;\n  padding: 0 0 36px;\n}\n.pt-workbench .pt-task-center {\n  --gutter: max(clamp(14px, 3.1cqi, 42px), (100cqi - 1400px) / 2);\n  padding-inline: var(--gutter);\n}\n.pt-workbench .pt-console-heading {\n  position: relative;\n  padding: 17px var(--gutter, 3%);\n  border: 0;\n  background: linear-gradient(\n    114deg,\n    var(--pt-accent-soft),\n    var(--pt-canvas) 32%,\n    color-mix(in srgb, var(--pt-card) 91%, #529df3) 62%,\n    color-mix(in srgb, var(--pt-card) 93%, #8978ef)\n  );\n}\n.pt-workbench .pt-task-center > :is(.pt-console-heading, .pt-task-nav) {\n  margin-inline: calc(-1 * var(--gutter));\n  padding-inline: var(--gutter);\n  width: auto;\n}\n.pt-heading-tide {\n  position: absolute;\n  inset: 0;\n  height: 100%;\n  width: 100%;\n  pointer-events: none;\n  object-fit: cover;\n  object-position: center 44%;\n  mask-image: linear-gradient(90deg, transparent 17%, #0009 30%, black 43%, #0004 57%, transparent 71%);\n}\n.pt-workbench .pt-console-heading-inner {\n  position: relative;\n  flex-flow: row wrap;\n  align-items: center;\n  gap: 12px 20px;\n}\n.pt-workbench .pt-console-heading-title {\n  gap: 12px;\n  margin-inline-end: auto;\n  align-items: center;\n}\n.pt-workbench .pt-console-heading h1 {\n  margin: 0;\n  font-size: clamp(19px, 2cqi, 24px);\n  letter-spacing: -0.5px;\n}\n.pt-workbench .pt-console-mark {\n  height: 49px;\n  flex-basis: 49px;\n  box-shadow: 0 4px 12px #0966630a;\n}\n.pt-workbench .pt-console-heading .pt-task-project {\n  margin: 0;\n  gap: 8px;\n  --pt-select-height: 36px;\n  --pt-select-padding-block: 6px;\n}\n.pt-workbench .pt-task-project label {\n  gap: 8px;\n  white-space: nowrap;\n}\n.pt-workbench .pt-task-project .pt-load-select {\n  min-width: 0;\n  max-width: clamp(148px, 18cqi, 260px);\n}\n.pt-workbench .pt-task-project select:not([multiple]):not([size]) {\n  font-weight: 600;\n  text-overflow: ellipsis;\n  max-width: 100%;\n}\n.pt-workbench .pt-console-heading .pt-login-account {\n  gap: 8px;\n  margin: 0;\n}\n.pt-workbench .pt-console-heading :is(.pt-login-account > button, .pt-task-btn) {\n  min-height: 36px;\n  padding: 6px 11px;\n  font-size: 12px;\n  border-radius: 9px;\n}\n.pt-workbench .pt-task-center .pt-task-nav {\n  display: grid;\n  grid-template-columns: repeat(8, minmax(0, 1fr));\n  gap: 4px;\n  margin-bottom: 20px;\n  background: var(--pt-card);\n  box-shadow: 0 2px 7px #182b4e03;\n}\n.pt-workbench .pt-task-center .pt-nav-line {\n  inset-inline: 12%;\n  height: 3px;\n  background: linear-gradient(90deg, #11bba5, #238fd0);\n  border-radius: 4px 4px 0 0;\n}\n.pt-workbench :is(.pt-task-heading, .rc-head, .pm-heading, .xp > .xp-line) {\n  align-items: center;\n  flex-wrap: wrap;\n  gap: 12px;\n  margin-bottom: 14px;\n}\n.pt-workbench :is(.pt-task-heading, .rc-head, .pm-heading, .xp) h2 {\n  font-size: 21px;\n  line-height: 1.4;\n  letter-spacing: -0.4px;\n  font-weight: 680;\n}\n.pt-workbench .pt-task-heading p {\n  margin-top: 3px;\n}\n.pt-workbench\n  :is(.pt-task-list, .xp-card, .pm-list, .rc-grid > article, .pt-task-card, .ptx-box, .ptx-summary) {\n  border-color: var(--pt-line);\n  border-radius: 15px;\n  box-shadow: var(--pt-shadow);\n  background-color: var(--pt-card);\n}\n.pt-workbench .pt-task-list .pt-task-card {\n  box-shadow: none;\n}\n.pt-workbench .pt-task-btn {\n  border-radius: 9px;\n  min-height: 37px;\n  font-size: 12px;\n  font-weight: 600;\n}\n.pt-workbench .pt-task-btn.is-primary {\n  background: linear-gradient(115deg, #00897f, #087987);\n  border-color: transparent;\n  color: #fff;\n  box-shadow: 0 3px 8px #0d817821;\n}\n.pt-workbench .pt-task-btn.is-primary:hover:enabled {\n  filter: brightness(0.94);\n}\n.pt-workbench :is(.pt-task-list, .pm-list, .xp-card, .pt-compute-panel) th {\n  background: var(--pt-canvas);\n  padding-block: 10px;\n  font-weight: 600;\n}\n.pt-workbench .pt-task-list td {\n  padding: 11px 16px;\n  overflow-wrap: anywhere;\n}\n.pt-workbench .pt-task-list .pt-task-name {\n  font-weight: 650;\n  font-size: 13px;\n}\n.pt-workbench .pt-task-list .pt-task-link {\n  font-weight: 550;\n}\n.pt-workbench .pt-task-list :is(td, th):last-child {\n  text-align: end;\n}\n.pt-workbench .pt-task-list td:last-child .pt-task-link {\n  margin-inline-start: auto;\n  min-height: 28px;\n  padding-block: 2px;\n}\n.pt-workbench .pt-task-filters {\n  padding: 12px 18px;\n  gap: 10px;\n}\n.pt-list-query {\n  display: flex;\n  align-items: center;\n  gap: 10px;\n  min-width: 0;\n  --pt-select-height: 35px;\n  --pt-select-padding-block: 6px;\n}\n.pt-workbench .pt-list-query select:not([multiple]):not([size]) {\n  width: auto;\n  font-size: 12px;\n  flex: none;\n}\n.pt-training-split small {\n  display: block;\n  color: var(--pt-muted);\n  font-size: 11px;\n  margin-top: 4px;\n}\n.pt-workbench .pt-task-segments button small {\n  display: inline;\n  margin-inline-start: 6px;\n  font-size: 10px;\n  color: inherit;\n  font-variant-numeric: tabular-nums;\n}\n.pt-workbench .pt-task-list .pt-task-filters input[type="search"] {\n  min-width: 0;\n  width: 210px;\n  height: 35px;\n  padding-block: 5px;\n  border-radius: 9px;\n  min-height: 34px;\n}\n.pt-workbench .pt-task-status {\n  background: color-mix(in srgb, currentColor 9%, var(--pt-card));\n  padding: 3px 9px;\n  border-radius: 7px;\n  font-size: 11px;\n  font-weight: 600;\n  gap: 6px;\n}\n.pt-workbench .pt-task-status:is(.is-running, .is-uploading, .is-preparing, .is-starting, .is-importing) {\n  color: var(--pt-blue);\n}\n.pt-workbench .pt-task-status:is(.is-ready, .is-succeeded, .is-completed) {\n  color: var(--pt-accent);\n}\n.pt-workbench .pt-task-status:is(.is-unknown, .is-invalid, .is-failed, .is-rejected, .is-blocked) {\n  color: light-dark(#b8491b, #ffb38c);\n}\n.pt-work-actions,\n.pt-view-switch,\n.pt-snapshot {\n  display: flex;\n  align-items: center;\n  gap: 10px;\n}\n.pt-work-actions {\n  flex-wrap: wrap;\n}\n.pt-view-switch {\n  border-radius: 10px;\n  background: var(--pt-card);\n  padding: 3px;\n  border: 1px solid var(--pt-line);\n  gap: 2px;\n}\n.pt-snapshot {\n  font-variant-numeric: tabular-nums;\n  white-space: nowrap;\n}\n.pt-snapshot svg {\n  color: var(--pt-blue);\n}\n.pt-progress-track {\n  height: 5px;\n  width: 70px;\n  background: var(--pt-line);\n  border-radius: 8px;\n}\n.pt-progress-track span {\n  display: block;\n  height: 100%;\n  border-radius: inherit;\n  background: linear-gradient(90deg, #12bca8, #548aff);\n}\n.pt-training-split {\n  display: grid;\n  grid-template-columns: minmax(0, 37fr) minmax(0, 63fr);\n  gap: 18px;\n  background: var(--pt-canvas);\n  padding: 16px;\n  align-items: start;\n}\n.pt-training-picker,\n.pt-training-preview {\n  background: var(--pt-card);\n  border-radius: 13px;\n  border: 1px solid var(--pt-line);\n  min-width: 0;\n  overflow-wrap: anywhere;\n}\n.pt-training-picker {\n  margin: 0;\n  padding: 0;\n  overflow: auto;\n  max-height: 540px;\n}\n.pt-training-picker button,\n.pt-training-preview header {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 10px;\n}\n.pt-training-picker button {\n  background: transparent;\n  border: 0;\n  width: 100%;\n  padding: 13px 16px;\n  text-align: start;\n  color: var(--pt-text);\n  cursor: pointer;\n}\n.pt-training-picker button + button {\n  border-top: 1px solid var(--pt-line);\n}\n.pt-training-picker button:hover {\n  background: var(--pt-canvas);\n}\n.pt-training-picker button[aria-pressed="true"] {\n  background: linear-gradient(105deg, var(--pt-accent-soft), var(--pt-canvas));\n  box-shadow: inset 3px 0 #09bca9;\n}\n.pt-workbench .pt-view-switch button {\n  background: none;\n  border: 0;\n  color: var(--pt-muted);\n  font-size: 12px;\n  padding: 5px 12px;\n  border-radius: 7px;\n  cursor: pointer;\n}\n.pt-view-switch button[aria-pressed="true"] {\n  color: var(--pt-accent);\n  background: var(--pt-accent-soft);\n  font-weight: 650;\n}\n.pt-workbench .pt-task-segments button {\n  font-size: 12px;\n  border-radius: 8px;\n  cursor: pointer;\n}\n.pt-workbench .pt-task-segments button[aria-pressed="true"] {\n  font-weight: 600;\n}\n.pt-workbench .pt-task-center .pt-task-nav > button {\n  justify-content: center;\n  min-width: 0;\n  padding: 9px 3px;\n  min-height: 51px;\n  line-height: 1.35;\n  white-space: normal;\n  overflow-wrap: anywhere;\n  cursor: pointer;\n  font-weight: 550;\n}\n.pt-workbench .pt-task-nav > button svg {\n  flex-shrink: 0;\n}\n.pt-workbench .pt-task-nav > button:hover {\n  color: var(--pt-accent);\n  background: var(--pt-canvas);\n}\n.pt-workbench .pt-task-center .pt-task-nav > button[aria-current="page"] {\n  color: var(--pt-accent);\n  font-weight: 650;\n  background: linear-gradient(transparent, var(--pt-accent-soft));\n}\n.pt-training-preview {\n  display: grid;\n  gap: 12px;\n  padding: 16px;\n  grid-template-columns: minmax(0, 1fr);\n}\n.pt-workbench .pt-training-preview .pt-task-chart {\n  padding: 12px;\n  margin: 0;\n  --pt-accent: var(--pt-blue);\n}\n.pt-workbench .pt-training-preview .pt-task-chart svg {\n  height: clamp(135px, 14cqi, 194px);\n  min-height: 0;\n}\n.pt-workbench .pt-training-preview .ptx-summary {\n  margin: 0;\n  display: grid;\n  grid-template-columns: repeat(4, minmax(0, 1fr));\n  background: none;\n  border: 0;\n  box-shadow: none;\n  padding: 0;\n  gap: 10px;\n}\n.pt-training-preview .ptx-summary > div + div {\n  border-inline-start: 1px solid var(--pt-line);\n  padding-inline-start: 12px;\n}\n.pt-training-preview footer {\n  text-align: end;\n}\n.pt-workbench :is(.pt-task-nav, .pt-training-picker) button:focus-visible {\n  outline-offset: -3px;\n}\n@container pt-workspace (max-width: 1150px) {\n  .pt-workbench .pt-console-heading-inner {\n    gap: 10px;\n  }\n  .pt-workbench .pt-console-heading-title {\n    flex: 1 1 250px;\n  }\n  .pt-workbench .pt-console-heading .pt-task-project {\n    order: 3;\n    width: 100%;\n  }\n  .pt-workbench .pt-task-project .pt-load-select {\n    max-width: 260px;\n  }\n  .pt-workbench .pt-task-center .pt-task-nav > button {\n    font-size: 12px;\n    gap: 5px;\n  }\n}\n@container pt-workspace (max-width: 900px) {\n  .pt-workbench .pt-task-center .pt-task-nav {\n    grid-template-columns: repeat(12, minmax(0, 1fr));\n  }\n  .pt-workbench .pt-task-center .pt-task-nav > button {\n    grid-column: span 3;\n    min-height: 42px;\n  }\n  .pt-training-split {\n    grid-template-columns: minmax(0, 1fr);\n    gap: 12px;\n    padding: 10px;\n  }\n  .pt-training-picker {\n    max-height: 230px;\n  }\n  .pt-heading-tide {\n    opacity: 0.45;\n  }\n}\n@container pt-workspace (max-width: 610px) {\n  .pt-heading-tide {\n    display: none;\n  }\n  .pt-workbench .pt-console-heading-inner {\n    flex-direction: column;\n    align-items: stretch;\n  }\n  .pt-workbench .pt-console-heading-title {\n    flex: auto;\n  }\n  .pt-workbench .pt-console-heading .pt-login-account {\n    flex-wrap: wrap;\n  }\n  .pt-workbench .pt-console-heading .pt-task-project {\n    flex-wrap: nowrap;\n  }\n  .pt-workbench .pt-task-project label {\n    flex: 1;\n    width: auto;\n  }\n  .pt-workbench .pt-task-project .pt-task-btn {\n    flex: none;\n  }\n  .pt-workbench .pt-task-center .pt-task-nav {\n    grid-template-columns: repeat(12, minmax(0, 1fr));\n    gap: 0;\n  }\n  .pt-workbench .pt-task-center .pt-task-nav > button {\n    flex-direction: column;\n    gap: 3px;\n    padding: 7px 2px;\n  }\n  .pt-workbench .pt-training-preview .ptx-summary {\n    grid-template-columns: repeat(2, minmax(0, 1fr));\n  }\n  .pt-workbench .pt-task-heading {\n    align-items: flex-start;\n  }\n  .pt-workbench .pt-task-segments {\n    display: grid;\n    grid-template-columns: repeat(2, 1fr);\n    width: 100%;\n  }\n  .pt-list-query {\n    width: 100%;\n    gap: 6px;\n    flex-wrap: wrap;\n  }\n  .pt-workbench .pt-task-list .pt-task-filters input[type="search"] {\n    flex: 1 1 125px;\n    max-width: none;\n  }\n  .pt-training-preview {\n    padding: 12px;\n  }\n  .pt-workbench .pt-task-list table {\n    min-width: 740px;\n  }\n}\n@media (forced-colors: active) {\n  .pt-workbench .pt-task-center .pt-nav-line {\n    background: Highlight;\n  }\n  .pt-training-picker button[aria-pressed="true"],\n  .pt-view-switch button[aria-pressed="true"] {\n    outline: 2px solid Highlight;\n    outline-offset: -3px;\n  }\n}\n\n/* Size top-level lists against the host slot. Headers, notices and pagination\n   take their natural height, including flex wraps and translated labels. */\n.pt-workbench\n.pt-console-content:has(.pt-module-stage > :is(.pt-directory, .pt-compute-panel, .xp, .pm-shell)) {\n  height: 100%;\n  padding-bottom: 16px;\n  container: pt-workspace pt-lists / size;\n}\n.pt-workbench\n  .pt-task-center:has(> .pt-module-stage > :is(.pt-directory, .pt-compute-panel, .xp, .pm-shell)) {\n  display: flex;\n  flex-direction: column;\n  height: 100%;\n}\n.pt-workbench .pt-task-center > :not(.pt-module-stage) {\n  flex-shrink: 0;\n}\n.pt-workbench .pt-task-center > .pt-module-stage {\n  flex: 1;\n  min-height: 0;\n}\n.pt-module-stage > :is(.pt-directory, .pt-compute-panel, .xp, .pm-shell) {\n  max-height: 100%;\n}\n.pt-module-stage > :is(.xp, .pm-shell) {\n  overflow: auto;\n  overscroll-behavior: contain;\n}\n.pt-module-stage > :is(.pt-directory, .pt-compute-panel),\n.pt-workbench .pt-task-list {\n  display: flex;\n  flex-direction: column;\n}\n.pt-module-stage > :is(.pt-directory, .pt-compute-panel) > :not(.pt-task-list, .rc-grid),\n.pt-workbench .pt-task-list > :not(.pt-task-table-scroll, .pt-task-empty, .pt-training-split) {\n  flex-shrink: 0;\n}\n.pt-workbench .pt-task-list {\n  min-height: 0;\n  overflow: auto;\n}\n.pt-workbench .pt-compute-panel {\n  overflow: auto;\n}\n.pt-workbench .pt-directory > .pt-task-subnav {\n  max-width: 100%;\n}\n.pt-workbench .pt-task-list > :is(.pt-task-table-scroll, .pt-task-empty, .pt-training-split),\n.pt-module-stage .pt-compute-panel > .rc-grid {\n  overflow: auto;\n  overscroll-behavior: contain;\n}\n.pt-workbench .pt-task-list > .pt-task-table-scroll {\n  min-height: 100px;\n  max-height: min(560px, 60cqh);\n}\n.pt-workbench .pt-task-list > .pt-task-empty {\n  min-height: 98px;\n  padding-block: 18px;\n}\n.pt-workbench .pt-task-list > .pt-training-split {\n  min-height: 145px;\n}\n@container pt-lists (min-width: 901px) {\n  .pt-workbench .pt-training-split {\n    grid-template-rows: minmax(0, 1fr);\n  }\n  .pt-workbench .pt-training-picker,\n  .pt-workbench .pt-training-preview {\n    max-height: 100%;\n    overflow: auto;\n  }\n}\n@container pt-lists (max-width: 900px) or (max-height: 660px) {\n  .pt-workbench .pt-console-heading {\n    padding-block: 9px;\n  }\n  .pt-workbench .pt-task-center .pt-task-nav {\n    margin-bottom: 10px;\n  }\n  .pt-workbench .pt-task-center .pt-task-nav > button {\n    min-height: 39px;\n    padding-block: 6px;\n  }\n  .pt-workbench .pt-directory > .pt-task-heading {\n    margin-bottom: 9px;\n    gap: 7px;\n  }\n  .pt-workbench .pt-directory > .pt-task-heading p {\n    display: none;\n  }\n  .pt-workbench .pt-task-subnav {\n    margin-bottom: 8px;\n  }\n  .pt-workbench .pt-task-filters {\n    padding: 8px 12px;\n    gap: 6px;\n  }\n  .pt-workbench .pt-task-pagination {\n    padding: 8px 12px;\n    gap: 6px;\n  }\n}\n@container pt-lists (max-width: 610px) {\n  .pt-workbench .pt-console-heading-inner {\n    gap: 6px;\n  }\n  .pt-workbench .pt-task-center .pt-task-nav {\n    display: flex;\n    flex-wrap: nowrap;\n    overflow-x: auto;\n  }\n  .pt-workbench .pt-task-center .pt-task-nav > button {\n    flex: 0 0 auto;\n    flex-direction: row;\n    white-space: nowrap;\n    padding-inline: 8px;\n  }\n  .pt-workbench .pt-directory > .pt-task-heading {\n    flex-direction: row;\n    align-items: center;\n  }\n  .pt-workbench .pt-directory > .pt-task-subnav {\n    gap: 12px;\n    flex-wrap: nowrap;\n    overflow-x: auto;\n  }\n  .pt-workbench .pt-task-subnav > * {\n    flex: none;\n    white-space: nowrap;\n  }\n  .pt-workbench .pt-task-subnav > .pt-task-actions {\n    width: auto;\n    flex-wrap: nowrap;\n  }\n  .pt-workbench .pt-task-heading h2 {\n    font-size: 18px;\n  }\n  .pt-workbench .pt-task-heading .pt-task-actions {\n    display: grid;\n    grid-template-columns: 1fr 1fr;\n    gap: 6px;\n  }\n  .pt-workbench .pt-task-heading .pt-task-btn {\n    padding: 4px 8px;\n    min-height: 34px;\n  }\n  .pt-workbench .pt-task-segments {\n    display: flex;\n    flex-wrap: nowrap;\n    overflow-x: auto;\n    gap: 3px;\n  }\n  .pt-workbench .pt-task-segments button {\n    white-space: nowrap;\n    flex: 1 0 auto;\n    padding: 4px;\n    min-height: 32px;\n  }\n  .pt-workbench .pt-task-list .pt-task-pagination:has(.pt-task-page-controls) {\n    display: grid;\n    grid-template-columns: minmax(0, 1fr) auto;\n  }\n  .pt-workbench .pt-task-page-controls {\n    display: contents;\n  }\n  .pt-workbench .pt-task-page-controls nav {\n    grid-column: 1 / -1;\n    flex-wrap: nowrap;\n    overflow-x: auto;\n  }\n  .pt-workbench .pt-task-page-controls .pt-task-btn {\n    min-width: 28px;\n    min-height: 34px;\n    padding: 4px;\n    white-space: nowrap;\n  }\n}\n';
+var workspace_default = '/* Signed-in workbench only. The host and sign-in screen retain their own tokens. */\n/* Fill the desktop sheet so the backing canvas cannot flash through its corners. */\n@media (min-width: 901px) {\n  main[data-home-page="posttrain-workbench"]:has(.pt-console.pt-workbench[data-theme="dark"]) {\n    border-radius: 0;\n  }\n}\n.pt-console.pt-workbench {\n  --pt-canvas: color-mix(in srgb, var(--pt-card) 55%, #e7eff8);\n  --pt-line: color-mix(in srgb, var(--pt-card) 85%, #255d96);\n  --pt-accent: #007e77;\n  --pt-accent-soft: #e6f6f3;\n  --pt-blue: #2865d7;\n  --pt-text: color-mix(in srgb, var(--agnes-text-primary, #192437) 75%, #173559);\n  --pt-muted: color-mix(in srgb, var(--agnes-text-secondary, #56677d) 65%, #587097);\n  --pt-shadow: 0 6px 22px #233e6610;\n  background: var(--pt-canvas);\n}\n.pt-console.pt-workbench[data-theme="dark"] {\n  --pt-canvas: color-mix(in srgb, var(--pt-card) 70%, #071422);\n  --pt-line: color-mix(in srgb, var(--pt-card) 82%, #abc3e3);\n  --pt-text: var(--agnes-text-primary, #edf3fe);\n  --pt-muted: var(--agnes-text-secondary, #b6c6da);\n  --pt-accent: #71dace;\n  --pt-accent-soft: color-mix(in srgb, var(--pt-card) 87%, var(--pt-accent));\n  --pt-blue: #93baff;\n  --pt-shadow: 0 5px 20px #0002;\n}\n.pt-workbench .pt-console-content {\n  max-width: none;\n  padding: 0 0 36px;\n}\n.pt-workbench .pt-task-center {\n  --gutter: max(clamp(14px, 3.1cqi, 42px), (100cqi - 1400px) / 2);\n  padding-inline: var(--gutter);\n}\n.pt-workbench .pt-console-heading {\n  position: relative;\n  padding: 17px var(--gutter, 3%);\n  border: 0;\n  background: linear-gradient(\n    114deg,\n    var(--pt-accent-soft),\n    var(--pt-canvas) 32%,\n    color-mix(in srgb, var(--pt-card) 91%, #529df3) 62%,\n    color-mix(in srgb, var(--pt-card) 93%, #8978ef)\n  );\n}\n.pt-workbench .pt-task-center > :is(.pt-console-heading, .pt-task-nav) {\n  margin-inline: calc(-1 * var(--gutter));\n  padding-inline: var(--gutter);\n  width: auto;\n}\n.pt-heading-tide {\n  position: absolute;\n  inset: 0;\n  height: 100%;\n  width: 100%;\n  pointer-events: none;\n  object-fit: cover;\n  object-position: center 44%;\n  mask-image: linear-gradient(90deg, transparent 17%, #0009 30%, black 43%, #0004 57%, transparent 71%);\n}\n.pt-workbench .pt-console-heading-inner {\n  position: relative;\n  flex-flow: row wrap;\n  align-items: center;\n  gap: 12px 20px;\n}\n.pt-workbench .pt-console-heading-title {\n  gap: 12px;\n  margin-inline-end: auto;\n  align-items: center;\n}\n.pt-workbench .pt-console-heading h1 {\n  margin: 0;\n  font-size: clamp(19px, 2cqi, 24px);\n  letter-spacing: -0.5px;\n}\n.pt-workbench .pt-console-mark {\n  height: 49px;\n  flex-basis: 49px;\n  box-shadow: 0 4px 12px #0966630a;\n}\n.pt-workbench .pt-console-heading .pt-task-project {\n  margin: 0;\n  gap: 8px;\n  --pt-select-height: 36px;\n  --pt-select-padding-block: 6px;\n}\n.pt-workbench .pt-task-project label {\n  gap: 8px;\n  white-space: nowrap;\n}\n.pt-workbench .pt-task-project .pt-load-select {\n  min-width: 0;\n  max-width: clamp(148px, 18cqi, 260px);\n}\n.pt-workbench .pt-task-project select:not([multiple]):not([size]) {\n  font-weight: 600;\n  text-overflow: ellipsis;\n  max-width: 100%;\n}\n.pt-workbench .pt-console-heading .pt-login-account {\n  gap: 8px;\n  margin: 0;\n}\n.pt-workbench .pt-console-heading :is(.pt-login-account > button, .pt-task-btn) {\n  min-height: 36px;\n  padding: 6px 11px;\n  font-size: 12px;\n  border-radius: 9px;\n}\n.pt-workbench .pt-task-center .pt-task-nav {\n  display: grid;\n  grid-template-columns: repeat(8, minmax(0, 1fr));\n  gap: 4px;\n  margin-bottom: 20px;\n  background: var(--pt-card);\n  box-shadow: 0 2px 7px #182b4e03;\n}\n.pt-workbench .pt-task-center .pt-nav-line {\n  inset-inline: 12%;\n  height: 3px;\n  background: linear-gradient(90deg, #11bba5, #238fd0);\n  border-radius: 4px 4px 0 0;\n}\n.pt-workbench :is(.pt-task-heading, .rc-head, .pm-heading, .xp > .xp-line) {\n  align-items: center;\n  flex-wrap: wrap;\n  gap: 12px;\n  margin-bottom: 14px;\n}\n.pt-workbench :is(.pt-task-heading, .rc-head, .pm-heading, .xp) h2 {\n  font-size: 21px;\n  line-height: 1.4;\n  letter-spacing: -0.4px;\n  font-weight: 680;\n}\n.pt-workbench .pt-task-heading p {\n  margin-top: 3px;\n}\n.pt-workbench\n  :is(.pt-task-list, .xp-card, .pm-list, .rc-grid > article, .pt-task-card, .ptx-box, .ptx-summary) {\n  border-color: var(--pt-line);\n  border-radius: 15px;\n  box-shadow: var(--pt-shadow);\n  background-color: var(--pt-card);\n}\n.pt-workbench .pt-task-list .pt-task-card {\n  box-shadow: none;\n}\n.pt-workbench .pt-task-btn {\n  border-radius: 9px;\n  min-height: 37px;\n  font-size: 12px;\n  font-weight: 600;\n}\n.pt-workbench .pt-task-btn.is-primary {\n  background: linear-gradient(115deg, #00897f, #087987);\n  border-color: transparent;\n  color: #fff;\n  box-shadow: 0 3px 8px #0d817821;\n}\n.pt-workbench .pt-task-btn.is-primary:hover:enabled {\n  filter: brightness(0.94);\n}\n.pt-workbench :is(.pt-task-list, .pm-list, .xp-card, .pt-compute-panel) th {\n  background: var(--pt-canvas);\n  padding-block: 10px;\n  font-weight: 600;\n}\n.pt-workbench .pt-task-list td {\n  padding: 11px 16px;\n  overflow-wrap: anywhere;\n}\n.pt-workbench .pt-task-list .pt-task-name {\n  font-weight: 650;\n  font-size: 13px;\n}\n.pt-workbench .pt-task-list .pt-task-link {\n  font-weight: 550;\n}\n.pt-workbench .pt-task-list :is(td, th):last-child {\n  text-align: end;\n}\n.pt-workbench .pt-task-list td:last-child .pt-task-link {\n  margin-inline-start: auto;\n  min-height: 28px;\n  padding-block: 2px;\n}\n.pt-workbench .pt-task-filters {\n  padding: 12px 18px;\n  gap: 10px;\n}\n.pt-list-query {\n  display: flex;\n  align-items: center;\n  gap: 10px;\n  min-width: 0;\n  --pt-select-height: 35px;\n  --pt-select-padding-block: 6px;\n}\n.pt-workbench .pt-list-query select:not([multiple]):not([size]) {\n  width: auto;\n  font-size: 12px;\n  flex: none;\n}\n.pt-training-split small {\n  display: block;\n  color: var(--pt-muted);\n  font-size: 11px;\n  margin-top: 4px;\n}\n.pt-workbench .pt-task-segments button small {\n  display: inline;\n  margin-inline-start: 6px;\n  font-size: 10px;\n  color: inherit;\n  font-variant-numeric: tabular-nums;\n}\n.pt-workbench .pt-task-list .pt-task-filters input[type="search"] {\n  min-width: 0;\n  width: 210px;\n  height: 35px;\n  padding-block: 5px;\n  border-radius: 9px;\n  min-height: 34px;\n}\n.pt-workbench .pt-task-status {\n  background: color-mix(in srgb, currentColor 9%, var(--pt-card));\n  padding: 3px 9px;\n  border-radius: 7px;\n  font-size: 11px;\n  font-weight: 600;\n  gap: 6px;\n}\n.pt-workbench .pt-task-status:is(.is-running, .is-uploading, .is-preparing, .is-starting, .is-importing) {\n  color: var(--pt-blue);\n}\n.pt-workbench .pt-task-status:is(.is-ready, .is-succeeded, .is-completed) {\n  color: var(--pt-accent);\n}\n.pt-workbench .pt-task-status:is(.is-unknown, .is-invalid, .is-failed, .is-rejected, .is-blocked) {\n  color: light-dark(#b8491b, #ffb38c);\n}\n.pt-work-actions,\n.pt-view-switch,\n.pt-snapshot {\n  display: flex;\n  align-items: center;\n  gap: 10px;\n}\n.pt-work-actions {\n  flex-wrap: wrap;\n}\n.pt-view-switch {\n  border-radius: 10px;\n  background: var(--pt-card);\n  padding: 3px;\n  border: 1px solid var(--pt-line);\n  gap: 2px;\n}\n.pt-snapshot {\n  font-variant-numeric: tabular-nums;\n  white-space: nowrap;\n}\n.pt-snapshot svg {\n  color: var(--pt-blue);\n}\n.pt-progress-track {\n  height: 5px;\n  width: 70px;\n  background: var(--pt-line);\n  border-radius: 8px;\n}\n.pt-progress-track span {\n  display: block;\n  height: 100%;\n  border-radius: inherit;\n  background: linear-gradient(90deg, #12bca8, #548aff);\n}\n.pt-training-split {\n  display: grid;\n  grid-template-columns: minmax(0, 37fr) minmax(0, 63fr);\n  gap: 18px;\n  background: var(--pt-canvas);\n  padding: 16px;\n  align-items: start;\n}\n.pt-training-picker,\n.pt-training-preview {\n  background: var(--pt-card);\n  border-radius: 13px;\n  border: 1px solid var(--pt-line);\n  min-width: 0;\n  overflow-wrap: anywhere;\n}\n.pt-training-picker {\n  margin: 0;\n  padding: 0;\n  overflow: auto;\n  max-height: 540px;\n}\n.pt-training-picker button,\n.pt-training-preview header {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 10px;\n}\n.pt-training-picker button {\n  background: transparent;\n  border: 0;\n  width: 100%;\n  padding: 13px 16px;\n  text-align: start;\n  color: var(--pt-text);\n  cursor: pointer;\n}\n.pt-training-picker button + button {\n  border-top: 1px solid var(--pt-line);\n}\n.pt-training-picker button:hover {\n  background: var(--pt-canvas);\n}\n.pt-training-picker button[aria-pressed="true"] {\n  background: linear-gradient(105deg, var(--pt-accent-soft), var(--pt-canvas));\n  box-shadow: inset 3px 0 #09bca9;\n}\n.pt-workbench .pt-view-switch button {\n  background: none;\n  border: 0;\n  color: var(--pt-muted);\n  font-size: 12px;\n  padding: 5px 12px;\n  border-radius: 7px;\n  cursor: pointer;\n}\n.pt-view-switch button[aria-pressed="true"] {\n  color: var(--pt-accent);\n  background: var(--pt-accent-soft);\n  font-weight: 650;\n}\n.pt-workbench .pt-task-segments button {\n  font-size: 12px;\n  border-radius: 8px;\n  cursor: pointer;\n}\n.pt-workbench .pt-task-segments button[aria-pressed="true"] {\n  font-weight: 600;\n}\n.pt-workbench .pt-task-center .pt-task-nav > button {\n  justify-content: center;\n  min-width: 0;\n  padding: 9px 3px;\n  min-height: 51px;\n  line-height: 1.35;\n  white-space: normal;\n  overflow-wrap: anywhere;\n  cursor: pointer;\n  font-weight: 550;\n}\n.pt-workbench .pt-task-nav > button svg {\n  flex-shrink: 0;\n}\n.pt-workbench .pt-task-nav > button:hover {\n  color: var(--pt-accent);\n  background: var(--pt-canvas);\n}\n.pt-workbench .pt-task-center .pt-task-nav > button[aria-current="page"] {\n  color: var(--pt-accent);\n  font-weight: 650;\n  background: linear-gradient(transparent, var(--pt-accent-soft));\n}\n.pt-training-preview {\n  display: grid;\n  gap: 12px;\n  padding: 16px;\n  grid-template-columns: minmax(0, 1fr);\n}\n.pt-workbench .pt-training-preview .pt-task-chart {\n  padding: 12px;\n  margin: 0;\n  --pt-accent: var(--pt-blue);\n}\n.pt-workbench .pt-training-preview .pt-task-chart svg {\n  height: clamp(135px, 14cqi, 194px);\n  min-height: 0;\n}\n.pt-workbench .pt-training-preview .ptx-summary {\n  margin: 0;\n  display: grid;\n  grid-template-columns: repeat(4, minmax(0, 1fr));\n  background: none;\n  border: 0;\n  box-shadow: none;\n  padding: 0;\n  gap: 10px;\n}\n.pt-training-preview .ptx-summary > div + div {\n  border-inline-start: 1px solid var(--pt-line);\n  padding-inline-start: 12px;\n}\n.pt-training-preview footer {\n  text-align: end;\n}\n.pt-workbench :is(.pt-task-nav, .pt-training-picker) button:focus-visible {\n  outline-offset: -3px;\n}\n@container pt-workspace (max-width: 1150px) {\n  .pt-workbench .pt-console-heading-inner {\n    gap: 10px;\n  }\n  .pt-workbench .pt-console-heading-title {\n    flex: 1 1 250px;\n  }\n  .pt-workbench .pt-console-heading .pt-task-project {\n    order: 3;\n    width: 100%;\n  }\n  .pt-workbench .pt-task-project .pt-load-select {\n    max-width: 260px;\n  }\n  .pt-workbench .pt-task-center .pt-task-nav > button {\n    font-size: 12px;\n    gap: 5px;\n  }\n}\n@container pt-workspace (max-width: 900px) {\n  .pt-workbench .pt-task-center .pt-task-nav {\n    grid-template-columns: repeat(12, minmax(0, 1fr));\n  }\n  .pt-workbench .pt-task-center .pt-task-nav > button {\n    grid-column: span 3;\n    min-height: 42px;\n  }\n  .pt-training-split {\n    grid-template-columns: minmax(0, 1fr);\n    gap: 12px;\n    padding: 10px;\n  }\n  .pt-training-picker {\n    max-height: 230px;\n  }\n  .pt-heading-tide {\n    opacity: 0.45;\n  }\n}\n@container pt-workspace (max-width: 610px) {\n  .pt-heading-tide {\n    display: none;\n  }\n  .pt-workbench .pt-console-heading-inner {\n    flex-direction: column;\n    align-items: stretch;\n  }\n  .pt-workbench .pt-console-heading-title {\n    flex: auto;\n  }\n  .pt-workbench .pt-console-heading .pt-login-account {\n    flex-wrap: wrap;\n  }\n  .pt-workbench .pt-console-heading .pt-task-project {\n    flex-wrap: nowrap;\n  }\n  .pt-workbench .pt-task-project label {\n    flex: 1;\n    width: auto;\n  }\n  .pt-workbench .pt-task-project .pt-task-btn {\n    flex: none;\n  }\n  .pt-workbench .pt-task-center .pt-task-nav {\n    grid-template-columns: repeat(12, minmax(0, 1fr));\n    gap: 0;\n  }\n  .pt-workbench .pt-task-center .pt-task-nav > button {\n    flex-direction: column;\n    gap: 3px;\n    padding: 7px 2px;\n  }\n  .pt-workbench .pt-training-preview .ptx-summary {\n    grid-template-columns: repeat(2, minmax(0, 1fr));\n  }\n  .pt-workbench .pt-task-heading {\n    align-items: flex-start;\n  }\n  .pt-workbench .pt-task-segments {\n    display: grid;\n    grid-template-columns: repeat(2, 1fr);\n    width: 100%;\n  }\n  .pt-list-query {\n    width: 100%;\n    gap: 6px;\n    flex-wrap: wrap;\n  }\n  .pt-workbench .pt-task-list .pt-task-filters input[type="search"] {\n    flex: 1 1 125px;\n    max-width: none;\n  }\n  .pt-training-preview {\n    padding: 12px;\n  }\n  .pt-workbench .pt-task-list table {\n    min-width: 740px;\n  }\n}\n@media (forced-colors: active) {\n  .pt-workbench .pt-task-center .pt-nav-line {\n    background: Highlight;\n  }\n  .pt-training-picker button[aria-pressed="true"],\n  .pt-view-switch button[aria-pressed="true"] {\n    outline: 2px solid Highlight;\n    outline-offset: -3px;\n  }\n}\n\n/* Size top-level lists against the host slot. Headers, notices and pagination\n   take their natural height, including flex wraps and translated labels. */\n.pt-workbench\n.pt-console-content:has(.pt-module-stage > :is(.pt-directory, .pt-compute-panel, .xp, .pm-shell)) {\n  height: 100%;\n  padding-bottom: 16px;\n  container: pt-workspace pt-lists / size;\n}\n.pt-workbench\n  .pt-task-center:has(> .pt-module-stage > :is(.pt-directory, .pt-compute-panel, .xp, .pm-shell)) {\n  display: flex;\n  flex-direction: column;\n  height: 100%;\n}\n.pt-workbench .pt-task-center > :not(.pt-module-stage) {\n  flex-shrink: 0;\n}\n.pt-workbench .pt-task-center > .pt-module-stage {\n  flex: 1;\n  min-height: 0;\n}\n.pt-module-stage > :is(.pt-directory, .pt-compute-panel, .xp, .pm-shell) {\n  max-height: 100%;\n}\n.pt-module-stage > :is(.xp, .pm-shell) {\n  overflow: auto;\n  overscroll-behavior: contain;\n}\n.pt-module-stage > :is(.pt-directory, .pt-compute-panel),\n.pt-workbench .pt-task-list {\n  display: flex;\n  flex-direction: column;\n}\n.pt-module-stage > :is(.pt-directory, .pt-compute-panel) > :not(.pt-task-list, .rc-grid),\n.pt-workbench .pt-task-list > :not(.pt-task-table-scroll, .pt-task-empty, .pt-training-split) {\n  flex-shrink: 0;\n}\n.pt-workbench .pt-task-list {\n  min-height: 0;\n  overflow: auto;\n}\n.pt-workbench .pt-compute-panel {\n  overflow: auto;\n}\n.pt-workbench .pt-directory > .pt-task-subnav {\n  max-width: 100%;\n}\n.pt-workbench .pt-task-list > :is(.pt-task-table-scroll, .pt-task-empty, .pt-training-split),\n.pt-module-stage .pt-compute-panel > .rc-grid {\n  overflow: auto;\n  overscroll-behavior: contain;\n}\n.pt-workbench .pt-task-list > .pt-task-table-scroll {\n  min-height: 100px;\n  max-height: min(560px, 60cqh);\n}\n.pt-workbench .pt-task-list > .pt-task-empty {\n  min-height: 98px;\n  padding-block: 18px;\n}\n.pt-workbench .pt-task-list > .pt-training-split {\n  min-height: 145px;\n}\n@container pt-lists (min-width: 901px) {\n  .pt-workbench .pt-training-split {\n    grid-template-rows: minmax(0, 1fr);\n  }\n  .pt-workbench .pt-training-picker,\n  .pt-workbench .pt-training-preview {\n    max-height: 100%;\n    overflow: auto;\n  }\n}\n@container pt-lists (max-width: 900px) or (max-height: 660px) {\n  .pt-workbench .pt-console-heading {\n    padding-block: 9px;\n  }\n  .pt-workbench .pt-task-center .pt-task-nav {\n    margin-bottom: 10px;\n  }\n  .pt-workbench .pt-task-center .pt-task-nav > button {\n    min-height: 39px;\n    padding-block: 6px;\n  }\n  .pt-workbench .pt-directory > .pt-task-heading {\n    margin-bottom: 9px;\n    gap: 7px;\n  }\n  .pt-workbench .pt-directory > .pt-task-heading p {\n    display: none;\n  }\n  .pt-workbench .pt-task-subnav {\n    margin-bottom: 8px;\n  }\n  .pt-workbench .pt-task-filters {\n    padding: 8px 12px;\n    gap: 6px;\n  }\n  .pt-workbench .pt-task-pagination {\n    padding: 8px 12px;\n    gap: 6px;\n  }\n}\n@container pt-lists (max-width: 610px) {\n  .pt-workbench .pt-console-heading-inner {\n    gap: 6px;\n  }\n  .pt-workbench .pt-task-center .pt-task-nav {\n    display: flex;\n    flex-wrap: nowrap;\n    overflow-x: auto;\n  }\n  .pt-workbench .pt-task-center .pt-task-nav > button {\n    flex: 0 0 auto;\n    flex-direction: row;\n    white-space: nowrap;\n    padding-inline: 8px;\n  }\n  .pt-workbench .pt-directory > .pt-task-heading {\n    flex-direction: row;\n    align-items: center;\n  }\n  .pt-workbench .pt-directory > .pt-task-subnav {\n    gap: 12px;\n    flex-wrap: nowrap;\n    overflow-x: auto;\n  }\n  .pt-workbench .pt-task-subnav > * {\n    flex: none;\n    white-space: nowrap;\n  }\n  .pt-workbench .pt-task-subnav > .pt-task-actions {\n    width: auto;\n    flex-wrap: nowrap;\n  }\n  .pt-workbench .pt-task-heading h2 {\n    font-size: 18px;\n  }\n  .pt-workbench .pt-task-heading .pt-task-actions {\n    display: grid;\n    grid-template-columns: 1fr 1fr;\n    gap: 6px;\n  }\n  .pt-workbench .pt-task-heading .pt-task-btn {\n    padding: 4px 8px;\n    min-height: 34px;\n  }\n  .pt-workbench .pt-task-segments {\n    display: flex;\n    flex-wrap: nowrap;\n    overflow-x: auto;\n    gap: 3px;\n  }\n  .pt-workbench .pt-task-segments button {\n    white-space: nowrap;\n    flex: 1 0 auto;\n    padding: 4px;\n    min-height: 32px;\n  }\n  .pt-workbench .pt-task-list .pt-task-pagination:has(.pt-task-page-controls) {\n    display: grid;\n    grid-template-columns: minmax(0, 1fr) auto;\n  }\n  .pt-workbench .pt-task-page-controls {\n    display: contents;\n  }\n  .pt-workbench .pt-task-page-controls nav {\n    grid-column: 1 / -1;\n    flex-wrap: nowrap;\n    overflow-x: auto;\n  }\n  .pt-workbench .pt-task-page-controls .pt-task-btn {\n    min-width: 28px;\n    min-height: 34px;\n    padding: 4px;\n    white-space: nowrap;\n  }\n}\n';
 
 // src/ui/select.css
 var select_default = '/* One visual family for native selects and the richer model combobox. */\n:is(.pt-console, .pt-studio, .pt-task-drawer) {\n  --pt-select-height: 44px;\n  --pt-select-padding-block: 10px;\n  --pt-select-radius: 8px;\n}\n:is(.pt-studio, .pt-task-form) {\n  --pt-select-height: 52px;\n  --pt-select-padding-block: 13px;\n}\n.pt-task-page-controls {\n  --pt-select-height: 40px;\n  --pt-select-padding-block: 8px;\n}\n:is(.pt-console, .pt-studio, .pt-task-drawer)\n  :is(select:not([multiple]):not([size]), button.pt-model-picker-trigger) {\n  box-sizing: border-box;\n  min-width: 0;\n  min-height: var(--pt-select-height, 44px);\n  padding: var(--pt-select-padding-block, 10px) 14px;\n  border: 1px solid var(--pt-line);\n  border-radius: var(--pt-select-radius, 8px);\n  background-color: var(--pt-card);\n  color: var(--pt-text);\n  font-family: inherit;\n  font-size: 12px;\n  font-weight: 500;\n  line-height: 1.5;\n  box-shadow: none;\n  cursor: pointer;\n  transition:\n    border-color 0.15s,\n    box-shadow 0.15s;\n}\n:is(.pt-console, .pt-studio, .pt-task-drawer) select:not([multiple]):not([size]) {\n  appearance: none;\n  -webkit-appearance: none;\n  padding-inline-end: 40px;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n  color-scheme: light;\n  /* CSS strokes keep the chevron theme-aware without external images or CSP changes. */\n  background-image:\n    linear-gradient(45deg, transparent 41%, var(--pt-muted) 43%, var(--pt-muted) 57%, transparent 59%),\n    linear-gradient(135deg, transparent 41%, var(--pt-muted) 43%, var(--pt-muted) 57%, transparent 59%);\n  background-size:\n    5px 5px,\n    5px 5px;\n  background-position:\n    right 19px center,\n    right 14px center;\n  background-repeat: no-repeat;\n}\n:is(.pt-console, .pt-studio, .pt-task-drawer) select option {\n  background: var(--pt-card);\n  color: var(--pt-text);\n}\n:is(.pt-console[data-theme="dark"], .pt-studio[data-theme="dark"], .pt-task-drawer[data-theme="dark"])\n  select:not([multiple]):not([size]) {\n  color-scheme: dark;\n}\n:is(.pt-console, .pt-studio, .pt-task-drawer)\n  :is(select:not([multiple]):not([size]), button.pt-model-picker-trigger):hover:not(:disabled) {\n  border-color: color-mix(in srgb, var(--pt-accent) 45%, var(--pt-line));\n}\n:is(.pt-console, .pt-studio, .pt-task-drawer)\n  :is(select:not([multiple]):not([size]), button.pt-model-picker-trigger):focus:not(:disabled) {\n  border-color: var(--pt-accent);\n  box-shadow: none;\n}\n:is(.pt-console, .pt-studio, .pt-task-drawer)\n  :is(select:not([multiple]):not([size]), button.pt-model-picker-trigger):focus-visible:not(:disabled) {\n  outline: 2px solid var(--pt-accent);\n  outline-offset: 2px;\n  box-shadow: 0 0 0 3px color-mix(in srgb, var(--pt-accent) 9%, transparent);\n}\n:is(.pt-console, .pt-studio, .pt-task-drawer)\n  :is(select:not([multiple]):not([size]), button.pt-model-picker-trigger):disabled {\n  opacity: 0.55;\n  cursor: not-allowed;\n  box-shadow: none;\n}\n:is(.pt-console, .pt-studio, .pt-task-drawer) select:is([aria-invalid="true"], :user-invalid) {\n  border-color: var(--agnes-status-danger, #b73333);\n}\n@media (prefers-reduced-motion: reduce) {\n  :is(.pt-console, .pt-studio, .pt-task-drawer)\n    :is(select:not([multiple]):not([size]), button.pt-model-picker-trigger) {\n    transition: none;\n  }\n}\n@media (forced-colors: active) {\n  :is(.pt-console, .pt-studio, .pt-task-drawer) select:not([multiple]):not([size]) {\n    appearance: auto;\n    -webkit-appearance: auto;\n    background-image: none;\n  }\n}\n\n/* Keep the native keyboard, label and form behavior. Style the popup itself where supported. */\n:is(.pt-console, .pt-studio, .pt-task-drawer) {\n  --pt-menu-border: 1px solid var(--pt-accent);\n  --pt-menu-shadow: 0 8px 24px rgb(0 0 0 / 10%);\n  --pt-menu-selected: color-mix(in srgb, var(--pt-accent) 30%, var(--pt-line));\n  --pt-menu-radius: 5px;\n}\n@supports (appearance: base-select) and selector(::picker(select)) {\n  @media (forced-colors: none) {\n    :is(.pt-console, .pt-studio, .pt-task-drawer) select:not([multiple]):not([size]),\n    :is(.pt-console, .pt-studio, .pt-task-drawer) select::picker(select) {\n      appearance: base-select;\n    }\n    @media (prefers-reduced-motion: no-preference) {\n      :is(.pt-console, .pt-studio, .pt-task-drawer) select:open::picker(select),\n      .pt-model-picker-panel {\n        animation: pt-load-show 0.14s ease-out;\n      }\n    }\n    :is(.pt-console, .pt-studio, .pt-task-drawer) select::picker-icon {\n      display: none;\n    }\n    :is(.pt-console, .pt-studio, .pt-task-drawer) select:open {\n      border-color: var(--pt-accent);\n    }\n    :is(.pt-console, .pt-studio, .pt-task-drawer) select::picker(select) {\n      box-sizing: border-box;\n      width: anchor-size(width);\n      max-width: calc(100vw - 24px);\n      max-height: min(320px, 45dvh);\n      overflow: auto;\n      overscroll-behavior: contain;\n      padding: 6px;\n      margin-block: 6px;\n      border: var(--pt-menu-border);\n      border-radius: var(--pt-select-radius);\n      box-shadow: var(--pt-menu-shadow);\n      background: var(--pt-card);\n      color: var(--pt-text);\n      font: inherit;\n    }\n    :is(.pt-console, .pt-studio, .pt-task-drawer) select option:not([hidden]) {\n      display: flex;\n      align-items: center;\n      justify-content: space-between;\n      gap: 10px;\n      box-sizing: border-box;\n      min-height: 40px;\n      padding: 9px 10px;\n      border: 1px solid transparent;\n      border-radius: var(--pt-menu-radius);\n      white-space: normal;\n      overflow-wrap: anywhere;\n      line-height: 1.55;\n      font-size: 12px;\n      font-weight: 500;\n      cursor: pointer;\n    }\n    :is(.pt-console, .pt-studio, .pt-task-drawer) select option::checkmark {\n      order: 1;\n      color: var(--pt-accent);\n    }\n    :is(.pt-console, .pt-studio, .pt-task-drawer) select option:enabled:is(:hover, :focus, :checked) {\n      background: var(--pt-accent-soft);\n    }\n    :is(.pt-console, .pt-studio, .pt-task-drawer) select option:enabled:checked {\n      color: var(--pt-accent);\n      border-color: var(--pt-menu-selected);\n      font-weight: 600;\n    }\n    :is(.pt-console, .pt-studio, .pt-task-drawer) select option:focus-visible {\n      outline: 2px solid var(--pt-accent);\n      outline-offset: -2px;\n    }\n    :is(.pt-console, .pt-studio, .pt-task-drawer) select option:disabled {\n      color: var(--pt-muted);\n      cursor: not-allowed;\n    }\n  }\n}\n\n:is(.pt-console, .pt-studio, .pt-task-drawer) select option.pt-locked-option:disabled {\n  color: var(--pt-muted);\n  filter: grayscale(1);\n  opacity: 0.72;\n  cursor: not-allowed;\n}\n';
@@ -2364,20 +2398,20 @@ function AccountPicker({ ctx, status, failed, cancel, accept, seal, effect }) {
   const manual = !manage && !loading && (!rows.length || selected === "other" || target && !cached2);
   const disabled = busy || loading || !status || failed;
   const label2 = (row) => row.alias || t("\u8D26\u53F7") + " " + row.maskedId.slice(0, 8);
-  const date2 = new Intl.DateTimeFormat(ctx.locale.getSnapshot(), {
+  const date3 = new Intl.DateTimeFormat(ctx.locale.getSnapshot(), {
     month: "short",
     day: "numeric",
     hour: "2-digit",
     minute: "2-digit"
   });
-  function select(id = "", mode) {
+  function select(id = "", mode2) {
     setSelected(id);
-    setAction(mode);
+    setAction(mode2);
     setToken("");
     setVisible(false);
     setQuick(false);
     setError("");
-    setAlias(mode === "rename" ? rows.find((r) => r.id === id)?.alias ?? "" : "");
+    setAlias(mode2 === "rename" ? rows.find((r) => r.id === id)?.alias ?? "" : "");
   }
   const request = React2.useRef(0);
   const load = React2.useCallback(
@@ -2518,7 +2552,7 @@ function AccountPicker({ ctx, status, failed, cancel, accept, seal, effect }) {
     t(manage ? "\u5B8C\u6210" : "\u7BA1\u7406")
   )), /* @__PURE__ */ React2.createElement("div", { className: "pt-history-rows" }, rows.map((row) => {
     const current = row.state === "current";
-    const body = /* @__PURE__ */ React2.createElement(React2.Fragment, null, /* @__PURE__ */ React2.createElement("span", { className: "pt-history-avatar" }, /* @__PURE__ */ React2.createElement(Icon, { name: "user", size: 16 })), /* @__PURE__ */ React2.createElement("span", { className: "pt-history-copy" }, /* @__PURE__ */ React2.createElement("strong", { title: label2(row) }, label2(row)), /* @__PURE__ */ React2.createElement("small", null, row.maskedId, " \xB7 ", /* @__PURE__ */ React2.createElement("time", { title: t("\u4E0A\u6B21\u767B\u5F55") }, date2.format(row.lastUsedAt)))));
+    const body = /* @__PURE__ */ React2.createElement(React2.Fragment, null, /* @__PURE__ */ React2.createElement("span", { className: "pt-history-avatar" }, /* @__PURE__ */ React2.createElement(Icon, { name: "user", size: 16 })), /* @__PURE__ */ React2.createElement("span", { className: "pt-history-copy" }, /* @__PURE__ */ React2.createElement("strong", { title: label2(row) }, label2(row)), /* @__PURE__ */ React2.createElement("small", null, row.maskedId, " \xB7 ", /* @__PURE__ */ React2.createElement("time", { title: t("\u4E0A\u6B21\u767B\u5F55") }, date3.format(row.lastUsedAt)))));
     return manage ? /* @__PURE__ */ React2.createElement("div", { className: "pt-history-row", key: row.id }, body, /* @__PURE__ */ React2.createElement(
       "button",
       {
@@ -2740,12 +2774,12 @@ async function sealToken(token, challenge) {
   const wrapped = await crypto.subtle.encrypt({ name: "RSA-OAEP" }, publicKey, raw);
   return { challengeId: challenge.challengeId, key: base64(wrapped), iv: base64(iv), data: base64(data) };
 }
-async function loginEffect(ctx, name, input) {
+async function loginEffect(ctx, name2, input) {
   const id = crypto.randomUUID();
-  let result = serviceReply(await ctx.profile.services.effect(name, input, { operationId: id }));
+  let result = serviceReply(await ctx.profile.services.effect(name2, input, { operationId: id }));
   while (result?.state === "running") {
     await new Promise((resolve) => setTimeout(resolve, 250));
-    result = serviceReply(await ctx.profile.services.readOperation(name, id));
+    result = serviceReply(await ctx.profile.services.readOperation(name2, id));
   }
   if (result?.state !== "completed") throw Error("LOGIN_UNAVAILABLE");
   if (!result.output) throw Error("LOGIN_UNAVAILABLE");
@@ -3059,6 +3093,520 @@ function Notice({ closeLabel, reopenLabel, warning, transient, children }) {
   return /* @__PURE__ */ React3.createElement("div", { className: "pt-task-notice pt-bubble" + (warning ? " is-warning" : ""), ref: bubble }, /* @__PURE__ */ React3.createElement(Icon3, { name: "info", size: 18 }), /* @__PURE__ */ React3.createElement("div", { role: "status" }, children), /* @__PURE__ */ React3.createElement("button", { type: "button", "aria-label": closeLabel, title: closeLabel, onClick: () => hide(true) }, /* @__PURE__ */ React3.createElement(Icon3, { name: "x", size: 16 })));
 }
 
+// src/ui/canvas/v2/index.tsx
+import * as React7 from "react";
+
+// src/ui/canvas/v2/data.ts
+function matchingEvents(graph2, page) {
+  if (graph2.source !== "checkpoint_header" || graph2.coverage !== "complete" || graph2.layer_index !== 0 || graph2.view !== "trained" || page.coverage === "unavailable")
+    return [];
+  const ids = new Set(graph2.nodes.map((n) => n.node_id));
+  return page.events.flatMap((e) => {
+    if (e.state !== "completed" || e.graph_id !== graph2.graph_id || e.graph_stage !== "training" || !e.node_ids?.length)
+      return [];
+    const active = new Set(e.node_ids.filter((id) => ids.has(id)));
+    const spans = e.operator_spans?.filter(
+      (s) => s.layer_sample === graph2.layer_index && active.has(s.node_id)
+    );
+    return active.size ? [{ ...e, active, spans: spans ?? [] }] : [];
+  });
+}
+function name(n) {
+  const tail2 = n.module_path?.split(".").filter((v) => v !== "weight").at(-1);
+  if (n.op_type === "scaled_dot_product_attention") return "Attention";
+  if (n.op_type === "rms_norm") return "RMSNorm";
+  if (n.op_type === "silu") return "SiLU";
+  return tail2 || n.node_id;
+}
+function layout(graph2) {
+  const inputs = new Map(graph2.nodes.map((n) => [n.node_id, /* @__PURE__ */ new Set()]));
+  for (const e of graph2.edges) inputs.get(e.to_node)?.add(e.from_node);
+  const cols = [];
+  while (inputs.size) {
+    const next = graph2.nodes.filter((n) => inputs.get(n.node_id)?.size === 0);
+    if (!next.length) return [];
+    cols.push(next);
+    for (const n of next) {
+      inputs.delete(n.node_id);
+      for (const remaining of inputs.values()) remaining.delete(n.node_id);
+    }
+  }
+  return cols;
+}
+var ms = (n) => Number(n.toFixed(3)).toLocaleString("en-US", { maximumFractionDigits: 3 }) + " ms";
+var mode = (value2, t) => value2 === "measured" ? t("CUDA \u5B9E\u6D4B", "CUDA measured") : value2 === "estimated" ? t("\u4F30\u7B97", "Estimated") : "";
+
+// src/ui/canvas/v2/scene.tsx
+import * as React4 from "react";
+var seq = (length) => Array.from({ length }, (_, i) => i);
+function color(n) {
+  if (n.op_type.includes("attention")) return "var(--vc-4)";
+  if (n.op_type.includes("norm")) return "var(--vc-0)";
+  if (/v_proj|gate_proj|silu/i.test((n.module_path ?? "") + n.op_type)) return "var(--vc-1)";
+  if (n.module_path?.includes("down_proj")) return "var(--vc-2)";
+  return "var(--vc-3)";
+}
+function Glyph({ node: n }) {
+  if (n.op_type.includes("attention"))
+    return /* @__PURE__ */ React4.createElement("g", null, /* @__PURE__ */ React4.createElement("circle", { r: "45", fill: "currentColor", opacity: ".16" }), /* @__PURE__ */ React4.createElement("g", { className: "v2-orb" }, seq(42).map((i) => /* @__PURE__ */ React4.createElement(
+      "ellipse",
+      {
+        key: i,
+        transform: "rotate(" + i * 360 / 42 + ")",
+        cx: "11",
+        rx: "32",
+        ry: 13 + 5 * Math.sin(i * 0.4),
+        fill: "none",
+        stroke: "currentColor",
+        opacity: ".81"
+      }
+    ))), /* @__PURE__ */ React4.createElement("circle", { r: "4", fill: "currentColor" }));
+  if (n.op_type.includes("norm"))
+    return /* @__PURE__ */ React4.createElement("g", null, seq(6).map((i) => /* @__PURE__ */ React4.createElement(
+      "ellipse",
+      {
+        key: i,
+        cy: i * 7 - 18,
+        rx: "32",
+        ry: "11",
+        stroke: "currentColor",
+        fill: "currentColor",
+        fillOpacity: ".09"
+      }
+    )));
+  if (n.op_type === "silu")
+    return /* @__PURE__ */ React4.createElement("g", null, /* @__PURE__ */ React4.createElement("circle", { r: "31", stroke: "currentColor", fill: "currentColor", fillOpacity: ".12" }), /* @__PURE__ */ React4.createElement("path", { d: "M-25 10Q-6 18 20 -20", stroke: "currentColor", strokeWidth: "3", fill: "none" }));
+  return /* @__PURE__ */ React4.createElement("g", { transform: "skewY(-21)" }, seq(4).map((i) => /* @__PURE__ */ React4.createElement("g", { key: i, transform: "translate(" + (10 - i * 7) + " " + (i * 2 - 3) + ")" }, /* @__PURE__ */ React4.createElement("rect", { x: "-17", y: "-20", width: "34", height: "40", rx: "3", fill: "var(--vc-base)", stroke: "currentColor" }), /* @__PURE__ */ React4.createElement("rect", { x: "-17", y: "-20", width: "34", height: "40", rx: "3", fill: "currentColor", opacity: ".22" }), i === 3 && seq(6).map((k) => /* @__PURE__ */ React4.createElement(
+    "path",
+    {
+      key: k,
+      d: "M-17 " + (k * 6 - 15) + "h34M" + (k * 5 - 12.5) + " -20v40",
+      stroke: "currentColor",
+      strokeWidth: ".7",
+      opacity: ".6"
+    }
+  )))));
+}
+function Scene({ graph: graph2, sample, selected, choose, t }) {
+  const cols = React4.useMemo(() => layout(graph2), [graph2]);
+  const cut = cols.findIndex((col) => col.some((n) => n.op_type.includes("attention")));
+  const split = cut >= 0 ? cols.findIndex((col, i) => i > cut && col.some((n) => n.op_type.includes("norm"))) : -1;
+  const second = split > 0 && cols.slice(split).some((col) => col.some((n) => n.node_id === selected));
+  const visible = split < 0 ? cols : second ? cols.slice(split) : cols.slice(0, split);
+  const height = Math.max(420, ...visible.map((col) => col.length * 142));
+  const width = Math.max(890, visible.length * 138);
+  const positions = new Map(
+    visible.flatMap(
+      (col, i) => col.map(
+        (n, j) => [
+          n.node_id,
+          { n, x: (i + 0.5) * width / visible.length, y: (j + 0.5) * height / col.length - 16 }
+        ]
+      )
+    )
+  );
+  if (!cols.length) return /* @__PURE__ */ React4.createElement("p", null, t("\u65E0\u6CD5\u6392\u5217\u5E73\u53F0\u8FD4\u56DE\u7684\u8BA1\u7B97\u56FE", "Graph layout unavailable"));
+  return /* @__PURE__ */ React4.createElement(React4.Fragment, null, split > 0 && /* @__PURE__ */ React4.createElement("div", { className: "v2-toggle" }, [cols.slice(0, split), cols.slice(split)].map((group, i) => {
+    const nodes = group.flat(), target = nodes.find((n) => sample.spans.some((s) => s.node_id === n.node_id)) ?? nodes[0];
+    return /* @__PURE__ */ React4.createElement(
+      "button",
+      {
+        type: "button",
+        key: target.node_id,
+        "aria-pressed": second === !!i,
+        onClick: () => choose(target.node_id)
+      },
+      i ? t("\u524D\u9988\u7F51\u7EDC", "Feed-forward") : t("\u81EA\u6CE8\u610F\u529B", "Self-attention")
+    );
+  })), /* @__PURE__ */ React4.createElement("div", { className: "v2-svg" }, /* @__PURE__ */ React4.createElement(
+    "svg",
+    {
+      viewBox: "0 0 " + width + " " + height,
+      style: { minWidth: Math.min(width, visible.length * 103) },
+      "aria-label": t("\u5B9E\u6D4B\u8BA1\u7B97\u56FE", "Observed graph")
+    },
+    graph2.edges.map((e) => {
+      const a = positions.get(e.from_node), b = positions.get(e.to_node);
+      if (!a || !b) return null;
+      const mid = (a.x + b.x) / 2, live = sample.active.has(e.from_node) && sample.active.has(e.to_node);
+      const reverse = sample.spans.some((s) => s.direction === "backward");
+      const route = (d) => "M" + (a.x + 32) + " " + a.y + " C" + mid + " " + (a.y + d) + " " + mid + " " + (b.y + d) + " " + (b.x - 32) + " " + b.y;
+      return /* @__PURE__ */ React4.createElement("g", { key: JSON.stringify(e), fill: "none", stroke: color(a.n), opacity: live ? 0.94 : 0.33 }, seq(5).map((k) => /* @__PURE__ */ React4.createElement("path", { key: k, d: route((k - 2) * 4), opacity: ".35" })), live && /* @__PURE__ */ React4.createElement(
+        "path",
+        {
+          d: route(0),
+          className: "v2-flow",
+          strokeWidth: "2.5",
+          style: { animationDirection: reverse ? "reverse" : "normal" }
+        }
+      ));
+    }),
+    [...positions.values()].map(({ x, y, n }) => {
+      const active = selected === n.node_id;
+      const spans = sample.spans.filter((s) => s.node_id === n.node_id);
+      return (
+        // biome-ignore lint/a11y/useSemanticElements: SVG groups need explicit keyboard and button semantics.
+        /* @__PURE__ */ React4.createElement(
+          "g",
+          {
+            key: n.node_id,
+            className: "v2-node",
+            transform: "translate(" + x + " " + y + ")",
+            style: { color: color(n) },
+            role: "button",
+            tabIndex: 0,
+            "aria-label": name(n),
+            "aria-pressed": active,
+            onClick: () => choose(n.node_id),
+            onKeyDown: (e) => {
+              if (e.key === "Enter" || e.key === " ") {
+                e.preventDefault();
+                choose(n.node_id);
+              }
+            }
+          },
+          /* @__PURE__ */ React4.createElement("title", null, n.module_path || n.node_id),
+          /* @__PURE__ */ React4.createElement("circle", { r: "50", fill: "currentColor", opacity: active ? 0.17 : 0.035 }),
+          active && /* @__PURE__ */ React4.createElement("circle", { r: "52", stroke: "currentColor", strokeDasharray: "12 4 2 4", fill: "none" }),
+          /* @__PURE__ */ React4.createElement("g", { opacity: sample.active.has(n.node_id) ? 1 : 0.56 }, /* @__PURE__ */ React4.createElement(Glyph, { node: n })),
+          /* @__PURE__ */ React4.createElement("text", { y: "67", textAnchor: "middle", fill: "var(--vc-ink)", fontSize: "15", fontWeight: "600" }, name(n).length > 15 ? name(n).slice(0, 14) + "\u2026" : name(n)),
+          spans.length === 1 && /* @__PURE__ */ React4.createElement("text", { y: "85", textAnchor: "middle", fontSize: "14", fill: "currentColor" }, ms(spans[0].duration_ms))
+        )
+      );
+    })
+  )));
+}
+
+// src/ui/canvas/v2/read.ts
+import * as React5 from "react";
+function useResult(job2, op, input, refresh = 0, poll = false) {
+  const read = useLatestEvent(job2.readQuery);
+  const key = JSON.stringify([op, input, refresh]);
+  const [state, set] = React5.useState();
+  React5.useEffect(() => {
+    const [name2, args] = JSON.parse(key);
+    if (!args) {
+      set(void 0);
+      return;
+    }
+    let live = true, timer;
+    async function fetchData() {
+      try {
+        if (poll && document.hidden) return;
+        const result = await read(name2, args);
+        if (!live) return;
+        if (result.expired || result.inspection_error) throw Error("unavailable");
+        set({ key, value: result });
+      } catch {
+        if (live) set({ key, error: true });
+      } finally {
+        if (live && poll) timer = setTimeout(fetchData, 12e3);
+      }
+    }
+    void fetchData();
+    return () => {
+      live = false;
+      clearTimeout(timer);
+    };
+  }, [key, read, poll]);
+  return state?.key === key ? { ...state, loading: false } : { key, loading: !!input, value: void 0, error: false };
+}
+
+// src/ui/canvas/v2/history.tsx
+import * as React6 from "react";
+var size = (v) => v.toLocaleString("en-US") + " B";
+var date = (s) => s && Number.isFinite(Date.parse(s)) ? new Date(s).toISOString().slice(0, 23).replace("T", " ") + " UTC" : "\u2014";
+function Fact({ label: label2, value: value2 }) {
+  return value2 != null ? /* @__PURE__ */ React6.createElement("div", { className: "v2-row" }, /* @__PURE__ */ React6.createElement("small", null, label2), /* @__PURE__ */ React6.createElement("b", null, value2)) : null;
+}
+function History({ job: job2, t }) {
+  const [revision, refresh] = React6.useState(0);
+  const [speed, setSpeed] = React6.useState(false);
+  const [selection, pick] = React6.useState("");
+  const poll = !job2.terminal && !job2.stale;
+  const checks = useResult(job2, "read_training_checkpoints", job2.scope, revision, poll);
+  const curve = useResult(job2, "read_training_upload_progress", job2.scope, revision, poll);
+  const observation = job2.observation;
+  const summary = observation.id === job2.scope.jobId && (!job2.scope.attempt_id || job2.scope.attempt_id === observation.attempt_id) && (!job2.scope.round_id || job2.scope.round_id === observation.round_id) ? observation : {};
+  const up = curve.value ?? summary.upload_summary;
+  const valid3 = up && up.status !== "unavailable";
+  const items = checks.value?.items ?? summary.checkpoints_summary ?? [];
+  const active = selection || (!valid3 && items.length ? items.at(-1)?.checkpoint_id : "");
+  const cp = items.find((c) => c.checkpoint_id === active);
+  const detail = checks.value?.items.find((c) => c.checkpoint_id === active);
+  const pts = valid3 ? (curve.value?.points ?? []).filter((p) => Number.isFinite(Date.parse(p.at))).sort((a, b) => Date.parse(a.at) - Date.parse(b.at)) : [];
+  const get = (p) => speed ? p.speed_mbps : p.progress_pct;
+  const shown = pts.filter((p) => get(p) != null);
+  const point = shown.find((p) => "@" + p.at === selection) ?? shown.at(-1);
+  const max = speed ? Math.max(0, ...shown.map((p) => get(p) ?? 0)) : 100;
+  const first = Date.parse(shown[0]?.at), last = Date.parse(shown.at(-1)?.at ?? "");
+  const x = (p) => last === first ? 440 : 88 + 720 * (Date.parse(p.at) - first) / (last - first);
+  const y = (p) => 310 - (max ? 250 * (get(p) ?? 0) / max : 0);
+  const units2 = speed ? " MiB/s" : "%";
+  const total = checks.value?.total_count ?? summary.checkpoint_count;
+  const label2 = (s) => s === "completed" ? t("\u5DF2\u5B8C\u6210", "Completed") : s === "pending" ? t("\u5F85\u4E0A\u4F20", "Pending") : s === "uploading" ? t("\u4E0A\u4F20\u4E2D", "Uploading") : s === "failed" ? t("\u5931\u8D25", "Failed") : s;
+  return /* @__PURE__ */ React6.createElement("div", { className: "v2-grid" }, /* @__PURE__ */ React6.createElement("div", { className: "v2-stage" }, /* @__PURE__ */ React6.createElement("div", { className: "v2-row" }, /* @__PURE__ */ React6.createElement("h3", null, t("\u6743\u91CD\u4E0A\u4F20", "Weight upload"), valid3 ? " \xB7 " + label2(up.status) : ""), /* @__PURE__ */ React6.createElement("button", { type: "button", onClick: () => refresh((v) => v + 1) }, t("\u5237\u65B0", "Refresh"))), /* @__PURE__ */ React6.createElement("div", { className: "v2-row" }, /* @__PURE__ */ React6.createElement("small", null, valid3 ? size(up.uploaded_bytes) + " / " + size(up.total_bytes) : ""), /* @__PURE__ */ React6.createElement("div", { className: "v2-toggle" }, [false, true].map((s) => /* @__PURE__ */ React6.createElement(
+    "button",
+    {
+      type: "button",
+      key: String(s),
+      "aria-pressed": s === speed,
+      onClick: () => {
+        setSpeed(s);
+        pick("");
+      }
+    },
+    s ? t("\u4F20\u8F93\u901F\u5EA6", "Speed") : t("\u4E0A\u4F20\u8FDB\u5EA6", "Progress")
+  )))), curve.error && /* @__PURE__ */ React6.createElement("small", { role: "status" }, t("\u4E0A\u4F20\u8BE6\u60C5\u8BFB\u53D6\u5931\u8D25", "Upload details unavailable")), shown.length ? /* @__PURE__ */ React6.createElement("div", { className: "v2-svg" }, /* @__PURE__ */ React6.createElement("svg", { viewBox: "0 0 880 380", "aria-label": t("\u4E0A\u4F20\u91C7\u6837", "Upload samples") }, (max ? [0, 1, 2, 3, 4] : [0]).map((i) => /* @__PURE__ */ React6.createElement("g", { key: i }, /* @__PURE__ */ React6.createElement(
+    "path",
+    {
+      d: "M88 " + (310 - i * 62.5) + "H808",
+      stroke: "var(--vc-stroke)",
+      strokeDasharray: "5 5"
+    }
+  ), /* @__PURE__ */ React6.createElement("text", { x: "76", y: 315 - i * 62.5, fill: "var(--vc-mute)", textAnchor: "end", fontSize: "14" }, Number((max * i / 4).toFixed(2))))), /* @__PURE__ */ React6.createElement("text", { x: "32", y: "28", fill: "var(--vc-mute)" }, units2), pts.map(
+    (p, i) => i && get(p) != null && get(pts[i - 1]) != null ? /* @__PURE__ */ React6.createElement(
+      "line",
+      {
+        key: p.at,
+        x1: x(pts[i - 1]),
+        y1: y(pts[i - 1]),
+        x2: x(p),
+        y2: y(p),
+        stroke: "var(--vc-0)",
+        strokeWidth: "2",
+        strokeDasharray: "6 5"
+      }
+    ) : null
+  ), shown.map((p) => (
+    // biome-ignore lint/a11y/useSemanticElements: SVG groups cannot contain HTML buttons. Keyboard access mirrors the controls below.
+    /* @__PURE__ */ React6.createElement(
+      "g",
+      {
+        key: p.at,
+        className: "v2-node",
+        role: "button",
+        tabIndex: 0,
+        "aria-label": date(p.at) + " " + get(p) + units2,
+        onClick: () => pick("@" + p.at),
+        onKeyDown: (e) => {
+          if (e.key === "Enter" || e.key === " ") pick("@" + p.at);
+        }
+      },
+      /* @__PURE__ */ React6.createElement("title", null, date(p.at) + " \xB7 " + get(p) + units2),
+      /* @__PURE__ */ React6.createElement("circle", { cx: x(p), cy: y(p), r: p === point ? 16 : 7, fill: "var(--vc-0)", opacity: ".15" }),
+      /* @__PURE__ */ React6.createElement("circle", { cx: x(p), cy: y(p), r: p === point ? 6 : 3.5, fill: "var(--vc-0)" })
+    )
+  )), point && /* @__PURE__ */ React6.createElement("text", { x: x(point), y: y(point) - 21, textAnchor: "middle", fill: "var(--vc-0)", fontSize: "18" }, get(point), units2), [.../* @__PURE__ */ new Set([first, last])].map((v) => /* @__PURE__ */ React6.createElement(
+    "text",
+    {
+      key: v,
+      x: first === last ? 440 : v === first ? 88 : 808,
+      y: "350",
+      textAnchor: "middle",
+      fill: "var(--vc-mute)",
+      fontSize: "15"
+    },
+    new Date(v).toISOString().slice(11, 23)
+  )))) : /* @__PURE__ */ React6.createElement("div", { className: "v2-empty" }, curve.loading ? t("\u8BFB\u53D6\u4E2D\u2026", "Loading\u2026") : t("\u6682\u65E0\u4E0A\u4F20\u91C7\u6837", "No upload samples")), /* @__PURE__ */ React6.createElement("small", null, shown.length > 0 && t("UTC \xB7 \u865A\u7EBF\u4EC5\u8FDE\u63A5\u91C7\u6837\u70B9", "UTC \xB7 dashed lines connect samples"), " ", total != null && " \xB7 " + t("\u68C0\u67E5\u70B9", "Checkpoints") + " " + total)), /* @__PURE__ */ React6.createElement("aside", { className: "v2-inspector" }, cp ? /* @__PURE__ */ React6.createElement(React6.Fragment, null, /* @__PURE__ */ React6.createElement("h3", null, t("\u68C0\u67E5\u70B9", "Checkpoint"), " \xB7 ", cp.checkpoint_id), /* @__PURE__ */ React6.createElement("small", null, date(cp.created_at)), /* @__PURE__ */ React6.createElement("div", { className: "v2-value" }, "Step ", cp.step, /* @__PURE__ */ React6.createElement("strong", null, detail?.metrics.train_loss != null ? "Loss " + detail.metrics.train_loss : detail?.metrics.loss != null ? "Loss " + detail.metrics.loss : "")), /* @__PURE__ */ React6.createElement(Fact, { label: "Epoch", value: cp.epoch }), /* @__PURE__ */ React6.createElement(Fact, { label: "Eval loss", value: detail?.metrics.eval_loss }), /* @__PURE__ */ React6.createElement(Fact, { label: t("\u6587\u4EF6\u5927\u5C0F", "Size"), value: detail && size(detail.size_bytes) }), /* @__PURE__ */ React6.createElement(Fact, { label: t("\u5B58\u50A8\u72B6\u6001", "Storage"), value: cp.storage_status }), /* @__PURE__ */ React6.createElement(Fact, { label: t("\u53EF\u6062\u590D", "Resumable"), value: cp.resumable ? t("\u662F", "Yes") : t("\u5426", "No") })) : valid3 ? /* @__PURE__ */ React6.createElement(React6.Fragment, null, /* @__PURE__ */ React6.createElement("h3", null, point ? t("\u4E0A\u4F20\u91C7\u6837", "Upload sample") : t("\u4E0A\u4F20\u6C47\u603B", "Upload summary")), point && /* @__PURE__ */ React6.createElement("small", null, date(point.at)), /* @__PURE__ */ React6.createElement("div", { className: "v2-value" }, t("\u5DF2\u4E0A\u4F20", "Uploaded"), /* @__PURE__ */ React6.createElement("strong", null, point?.progress_pct ?? up.progress_pct, "%"), size(point?.uploaded_bytes ?? up.uploaded_bytes)), /* @__PURE__ */ React6.createElement(
+    Fact,
+    {
+      label: t("\u91C7\u6837\u901F\u5EA6", "Sample speed"),
+      value: point?.speed_mbps != null ? point.speed_mbps + " MiB/s" : null
+    }
+  ), /* @__PURE__ */ React6.createElement(
+    Fact,
+    {
+      label: t("\u5E73\u5747\u901F\u5EA6", "Average speed"),
+      value: up.avg_speed_mbps != null ? up.avg_speed_mbps + " MiB/s" : null
+    }
+  ), /* @__PURE__ */ React6.createElement(
+    Fact,
+    {
+      label: t("\u4E0A\u4F20\u8017\u65F6", "Duration"),
+      value: up.duration_seconds != null ? up.duration_seconds + " s" : null
+    }
+  ), up.started_at && /* @__PURE__ */ React6.createElement(Fact, { label: t("\u5F00\u59CB", "Start"), value: date(up.started_at) }), up.completed_at && /* @__PURE__ */ React6.createElement(Fact, { label: t("\u5B8C\u6210", "End"), value: date(up.completed_at) })) : /* @__PURE__ */ React6.createElement("small", null, t("\u6682\u65E0\u4E0A\u4F20\u6458\u8981", "No upload summary")), checks.error && /* @__PURE__ */ React6.createElement("small", { role: "status" }, t("\u68C0\u67E5\u70B9\u8BE6\u60C5\u8BFB\u53D6\u5931\u8D25", "Checkpoint details unavailable")), !items.length && !checks.loading && /* @__PURE__ */ React6.createElement("small", null, t("\u6682\u65E0\u68C0\u67E5\u70B9\u8BB0\u5F55", "No checkpoint records"))), /* @__PURE__ */ React6.createElement("div", { className: "v2-strip" }, items.map((c) => /* @__PURE__ */ React6.createElement(
+    "button",
+    {
+      type: "button",
+      key: c.checkpoint_id,
+      onClick: () => pick(c.checkpoint_id),
+      "aria-pressed": cp === c
+    },
+    /* @__PURE__ */ React6.createElement("b", null, t("\u68C0\u67E5\u70B9", "Checkpoint"), " \xB7 Step ", c.step),
+    date(c.created_at)
+  )), valid3 && /* @__PURE__ */ React6.createElement("button", { type: "button", onClick: () => pick(""), "aria-pressed": !selection }, /* @__PURE__ */ React6.createElement("b", null, t("\u6743\u91CD\u4E0A\u4F20", "Upload")), up.progress_pct, "%"), shown.map((p) => /* @__PURE__ */ React6.createElement("button", { key: p.at, type: "button", onClick: () => pick("@" + p.at), "aria-pressed": !cp && p === point }, /* @__PURE__ */ React6.createElement("b", null, get(p), units2), date(p.at).slice(11)))));
+}
+
+// src/ui/canvas/v2/views.css
+var views_default = '.v2-work {\n  display: flex;\n  flex: 1;\n  flex-direction: column;\n  min-width: 0;\n  gap: 10px;\n  padding: 10px 14px 14px;\n  font-size: 13px;\n  color: var(--vc-ink);\n}\n.v2-work > nav,\n.v2-row,\n.v2-toggle,\n.v2-strip,\n.v2-empty {\n  display: flex;\n  align-items: center;\n  gap: 8px;\n}\n.v2-work > nav {\n  justify-content: center;\n  border-bottom: 1px solid var(--vc-stroke);\n  padding-bottom: 8px;\n  position: relative;\n  flex-wrap: wrap;\n}\n.v2-frame {\n  position: relative;\n  flex: 1;\n  min-height: 0;\n}\n.v2-nav button,\n.v2-grid button,\n.v2-empty button,\n.v2-grid select {\n  appearance: none;\n  background: var(--vc-glass);\n  font: inherit;\n  line-height: 1.4;\n  color: var(--vc-mute);\n  border: 1px solid var(--vc-stroke);\n  padding: 7px 12px;\n  border-radius: 9px;\n  cursor: pointer;\n  min-width: 0;\n}\n.v2-grid select {\n  max-width: 54%;\n  appearance: auto;\n  text-overflow: ellipsis;\n}\n.v2-grid {\n  display: grid;\n  grid-template-columns: minmax(0, 1fr) clamp(290px, 27cqi, 380px);\n  grid-template-rows: minmax(0, 1fr) auto;\n  gap: 12px;\n  height: 100%;\n}\n.v2-stage,\n.v2-inspector,\n.v2-strip {\n  border: 1px solid var(--vc-stroke);\n  background: var(--vc-glass);\n  border-radius: 16px;\n  overflow: auto;\n  min-width: 0;\n  padding: 18px;\n  scrollbar-width: thin;\n}\n.v2-stage,\n.v2-inspector {\n  display: flex;\n  flex-direction: column;\n  gap: 10px;\n}\n.v2-stage {\n  background: radial-gradient(ellipse at 55% 50%, var(--vc-aura), transparent 70%);\n  position: relative;\n}\n.v2-inspector {\n  background: linear-gradient(135deg, var(--vc-glass), var(--vc-base));\n  gap: 12px;\n  overflow-wrap: anywhere;\n}\n.v2-grid :is(h3, h4, p) {\n  color: var(--vc-ink);\n  margin: 0;\n  line-height: 1.45;\n}\n.v2-grid h3 {\n  font-size: 18px;\n  font-weight: 630;\n}\n.v2-grid h4 {\n  padding-top: 12px;\n  border-top: 1px solid var(--vc-stroke);\n  font-size: 14px;\n}\n.v2-grid small,\n.v2-empty {\n  color: var(--vc-mute);\n  font-size: 12px;\n  line-height: 1.5;\n}\n.v2-empty {\n  justify-content: center;\n  flex: 1;\n  min-height: 150px;\n  flex-wrap: wrap;\n}\n.v2-row {\n  justify-content: space-between;\n}\n.v2-row b {\n  font-weight: 550;\n  text-align: right;\n}\n.v2-toggle {\n  flex-wrap: wrap;\n}\n.v2-toggle button {\n  padding: 5px 10px;\n  font-size: 12px;\n}\n.v2-stage > .v2-toggle {\n  align-self: center;\n}\n.v2-svg {\n  display: flex;\n  flex: 1;\n  overflow: auto;\n  min-height: 215px;\n  scrollbar-width: thin;\n}\n.v2-svg svg {\n  width: 100%;\n  min-width: 470px;\n  flex: 1;\n}\n.v2-node {\n  cursor: pointer;\n}\n.v2-node:is(:hover, :focus-visible) {\n  filter: drop-shadow(0 0 6px currentColor);\n}\n.v2-node[aria-pressed="true"] > g {\n  filter: drop-shadow(0 0 9px currentColor);\n}\n.v2-flow {\n  stroke-dasharray: 4 72;\n  stroke-linecap: round;\n  animation: v2-flow 2s linear infinite;\n}\n.v2-orb {\n  animation: v2-orbit 20s linear infinite;\n}\n@keyframes v2-flow {\n  to {\n    stroke-dashoffset: -152;\n  }\n}\n@keyframes v2-orbit {\n  to {\n    transform: rotate(360deg);\n  }\n}\n@media (prefers-reduced-motion: reduce) {\n  .v2-flow,\n  .v2-orb {\n    animation: none;\n  }\n}\n.v2-value {\n  display: grid;\n  gap: 5px;\n  padding: 13px 15px;\n  border-radius: 13px;\n  color: var(--vc-ink);\n  border: 1px solid color-mix(in srgb, var(--vc-4) 36%, transparent);\n  background: linear-gradient(125deg, color-mix(in srgb, var(--vc-4) 14%, transparent), transparent);\n}\n.v2-value strong {\n  font-size: clamp(20px, 2.25cqi, 34px);\n  color: var(--vc-4);\n  font-weight: 600;\n  letter-spacing: -0.03em;\n  line-height: 1.35;\n}\n.v2-bar i,\n.v2-bar :where(i) b {\n  height: 6px;\n  border-radius: 6px;\n  background: var(--vc-stroke);\n  display: block;\n}\n.v2-trend {\n  display: flex;\n  align-items: flex-end;\n  gap: 3px;\n  overflow: auto;\n  min-height: 65px;\n  padding: 5px 0;\n}\n.v2-strip {\n  grid-column: 1 / -1;\n  padding: 11px;\n  gap: 10px;\n}\n.v2-strip button {\n  flex: 1 0 auto;\n  display: grid;\n  gap: 4px;\n  max-width: 240px;\n  white-space: nowrap;\n  text-align: left;\n  font-size: 12px;\n  font-variant-numeric: tabular-nums;\n}\n.v2-strip b {\n  font-size: 13px;\n  color: var(--vc-ink);\n}\n.v2-nav button {\n  background: none;\n  border-color: transparent;\n  font-weight: 600;\n}\n.v2-grid .v2-bar {\n  display: grid;\n  grid-template-columns: minmax(70px, 1fr) 1fr auto;\n  width: 100%;\n  gap: 10px;\n  align-items: center;\n  font-size: 12px;\n  padding: 6px 8px;\n  border-color: transparent;\n  background: none;\n  margin: -5px 0;\n  font-variant-numeric: tabular-nums;\n  text-align: left;\n}\n.v2-trend button {\n  flex: 1;\n  min-width: 6px;\n  padding: 0;\n  max-width: 32px;\n  border: 0;\n  background: var(--vc-3);\n}\n.v2-nav button:first-child {\n  position: absolute;\n  left: 0;\n}\n.v2-nav button:is(:hover, [aria-pressed="true"]),\n.v2-grid button:is(:hover, [aria-pressed="true"]),\n.v2-empty button:hover {\n  background: color-mix(in srgb, var(--vc-0) 12%, var(--vc-base));\n  border-color: color-mix(in srgb, var(--vc-0) 60%, var(--vc-stroke));\n  color: var(--vc-0);\n}\n.pt-loop-node .v2-timing {\n  position: absolute;\n  top: -8px;\n  right: 1px;\n  padding: 1px 4px;\n  border-radius: 4px;\n  color: var(--loop-edge);\n  background: var(--loop-base);\n  font-size: 9px;\n  white-space: nowrap;\n}\n.pt-ms .ms-keys button[data-freeze="train"] {\n  color: var(--vc-0);\n  border-color: var(--vc-0);\n  background: color-mix(in srgb, var(--vc-0) 12%, transparent);\n}\n.pt-ms .ms-keys button[data-freeze="frozen"]:not([aria-current="true"]) {\n  opacity: 0.74;\n  filter: grayscale(0.8);\n}\n@container vc (max-width: 840px) {\n  .v2-nav button:first-child {\n    position: static;\n  }\n  .v2-work {\n    padding: 8px;\n  }\n  .v2-grid {\n    display: flex;\n    flex-direction: column;\n    overflow: auto;\n  }\n  .v2-stage {\n    min-height: 420px;\n  }\n  .v2-stage,\n  .v2-inspector,\n  .v2-strip {\n    padding: 12px;\n    flex-shrink: 0;\n  }\n  .v2-inspector {\n    order: 3;\n  }\n  .v2-work > nav {\n    gap: 4px;\n  }\n  .v2-nav button {\n    font-size: 12px;\n    padding: 5px;\n  }\n  .v2-grid h3 {\n    font-size: 15px;\n  }\n}\n';
+
+// src/ui/canvas/v2/index.tsx
+function Replay({ job: job2, t, version }) {
+  const [refresh, set] = React7.useState(0);
+  const request = useResult(
+    job2,
+    "read_structure_graph",
+    { projectId: job2.scope.projectId, modelVersionId: version, view: "trained", layer_index: 0 },
+    refresh
+  );
+  const graph2 = request.value;
+  if (graph2?.source !== "checkpoint_header" || graph2.coverage !== "complete" || graph2.view !== "trained" || graph2.layer_index !== 0 || graph2.model_version_id !== version || !graph2.nodes.length)
+    return /* @__PURE__ */ React7.createElement("div", { className: "v2-empty", role: "status" }, request.loading ? t("\u6B63\u5728\u8BFB\u53D6\u8BA1\u7B97\u56FE\u2026", "Loading graph\u2026") : request.error ? t("\u8BFB\u53D6\u8BA1\u7B97\u56FE\u5931\u8D25", "Graph read failed") : t("\u6CA1\u6709\u53EF\u6838\u9A8C\u7684\u7B2C 1 \u5C42\u8BA1\u7B97\u56FE", "No verified graph for layer 1"), !request.loading && /* @__PURE__ */ React7.createElement("button", { type: "button", onClick: () => set(refresh + 1) }, t("\u91CD\u8BD5", "Retry")));
+  return /* @__PURE__ */ React7.createElement(Events, { job: job2, t, graph: graph2 });
+}
+function Events({ job: job2, t, graph: graph2 }) {
+  const [cursors, set] = React7.useState([]);
+  const [filter, filterBy] = React7.useState({});
+  const [retry, again] = React7.useState(0);
+  const after = cursors.at(-1);
+  const query = useResult(
+    job2,
+    "read_training_compute_events",
+    { ...job2.scope, graph_id: graph2.graph_id, ...filter, ...after ? { after } : {} },
+    retry
+  );
+  const page = query.value;
+  const samples = React7.useMemo(
+    () => page ? matchingEvents(graph2, page).filter(
+      (s) => (!filter.node_id || s.active.has(filter.node_id)) && (!filter.trace_id || filter.trace_id === s.trace_id)
+    ) : [],
+    [graph2, page, filter]
+  );
+  const next = page?.has_more && page.next_cursor && !cursors.includes(page.next_cursor) ? page.next_cursor : null;
+  const change = (f) => {
+    set([]);
+    filterBy(f);
+  };
+  const paging = /* @__PURE__ */ React7.createElement("div", { className: "v2-toggle" }, filter.node_id || filter.trace_id ? /* @__PURE__ */ React7.createElement("button", { type: "button", onClick: () => change({}) }, t("\u6E05\u9664\u7B5B\u9009", "Clear"), " \xB7 ", filter.node_id || filter.trace_id) : null, after && /* @__PURE__ */ React7.createElement("button", { type: "button", onClick: () => set(cursors.slice(0, -1)) }, "\u2039 ", t("\u4E0A\u4E00\u9875", "Previous")), next && /* @__PURE__ */ React7.createElement("button", { type: "button", onClick: () => set([...cursors, next]) }, t("\u4E0B\u4E00\u9875", "Next"), " \u203A"));
+  if (!samples.length)
+    return /* @__PURE__ */ React7.createElement("div", { className: "v2-empty", role: "status" }, query.loading ? t("\u6B63\u5728\u8BFB\u53D6\u8BAD\u7EC3\u4E8B\u4EF6\u2026", "Loading events\u2026") : query.error ? t("\u4E8B\u4EF6\u4E0D\u53EF\u7528\u6216\u6E38\u6807\u5DF2\u8FC7\u671F", "Events unavailable or cursor expired") : t("\u5F53\u524D\u9875\u6CA1\u6709\u4E0E\u8BA1\u7B97\u56FE\u5339\u914D\u7684\u8BAD\u7EC3\u4E8B\u4EF6", "No matching training events on this page"), paging, !query.loading && /* @__PURE__ */ React7.createElement(
+      "button",
+      {
+        type: "button",
+        onClick: () => {
+          set([]);
+          again(retry + 1);
+        }
+      },
+      t("\u91CD\u65B0\u8BFB\u53D6", "Reload")
+    ));
+  return /* @__PURE__ */ React7.createElement(
+    Player,
+    {
+      key: query.key,
+      graph: graph2,
+      samples,
+      t,
+      paging,
+      filter,
+      change
+    }
+  );
+}
+function Player({
+  graph: graph2,
+  samples,
+  t,
+  paging,
+  filter,
+  change
+}) {
+  const [index, set] = React7.useState(0), [pick, select] = React7.useState(filter.node_id ?? ""), [tour, play] = React7.useState(false);
+  const sample = samples[index];
+  const nodes = React7.useMemo(() => new Map(graph2.nodes.map((n) => [n.node_id, n])), [graph2]);
+  const ranked = React7.useMemo(
+    () => [...sample.spans].sort((a, b) => b.duration_ms - a.duration_ms),
+    [sample]
+  );
+  const selected = pick || ranked[0]?.node_id || [...sample.active][0];
+  const node = nodes.get(selected);
+  const current = ranked.filter((s) => s.node_id === selected);
+  const order = React7.useMemo(() => [...new Set(sample.spans.map((s) => s.node_id))], [sample]);
+  const choose = (id) => {
+    play(false);
+    select(id);
+  };
+  const show = (i) => {
+    set(i);
+    choose(filter.node_id ?? "");
+  };
+  React7.useEffect(() => {
+    if (!tour || order.length < 2) return;
+    const timer = setTimeout(() => select(order[(order.indexOf(selected) + 1) % order.length]), 2200);
+    return () => clearTimeout(timer);
+  }, [tour, order, selected]);
+  const trend = samples.flatMap(
+    (s, i) => s.spans.filter(
+      (a) => a.node_id === selected && a.direction === current[0]?.direction && a.timing_mode === current[0]?.timing_mode
+    ).map((a) => ({ i, d: a.duration_ms }))
+  );
+  const max = Math.max(0, ...trend.map((v) => v.d));
+  const phase = sample.phase === "forward" ? t("\u524D\u5411\u4F20\u64AD", "Forward") : sample.phase === "backward" ? t("\u53CD\u5411\u4F20\u64AD", "Backward") : sample.phase;
+  return /* @__PURE__ */ React7.createElement("div", { className: "v2-grid" }, /* @__PURE__ */ React7.createElement("div", { className: "v2-stage" }, /* @__PURE__ */ React7.createElement("div", { className: "v2-row" }, /* @__PURE__ */ React7.createElement("h3", null, t("\u7B2C 1 \u5C42", "Layer 1"), " \xB7 ", phase), /* @__PURE__ */ React7.createElement(
+    "select",
+    {
+      "aria-label": t("\u8BAD\u7EC3\u4E8B\u4EF6", "Training event"),
+      value: index,
+      onChange: (e) => show(Number(e.target.value))
+    },
+    samples.map((s, i) => /* @__PURE__ */ React7.createElement("option", { key: s.seq, value: i }, [
+      s.step != null ? "Step " + s.step : "",
+      s.micro_step != null ? "\u03BC " + s.micro_step : "",
+      s.phase,
+      "#" + s.seq
+    ].filter(Boolean).join(" \xB7 ")))
+  )), /* @__PURE__ */ React7.createElement("div", { className: "v2-row" }, /* @__PURE__ */ React7.createElement("small", null, [
+    sample.duration_ms != null ? ms(sample.duration_ms) : "",
+    mode(sample.timing_mode, t),
+    sample.trace_id
+  ].filter(Boolean).join(" \xB7 ")), paging), /* @__PURE__ */ React7.createElement(Scene, { graph: graph2, selected, sample, choose, t }), /* @__PURE__ */ React7.createElement("small", null, t(
+    "\u7B2C 1 \u5C42\u91C7\u6837 \xB7 \u70B9\u51FB\u7B97\u5B50\u67E5\u770B\u8BE6\u60C5\uFF0C\u52A8\u753B\u901F\u5EA6\u4EC5\u7528\u4E8E\u5DE1\u89C8",
+    "Layer 1 sample \xB7 Select an operator. Animation speed is illustrative."
+  ))), /* @__PURE__ */ React7.createElement("aside", { className: "v2-inspector" }, /* @__PURE__ */ React7.createElement("small", null, t("\u7B97\u5B50\u8BE6\u60C5", "Operator details")), node && /* @__PURE__ */ React7.createElement(React7.Fragment, null, /* @__PURE__ */ React7.createElement("h3", null, name(node)), /* @__PURE__ */ React7.createElement("small", null, node.op_type, " \xB7 ", node.node_id)), current.length ? current.map((s) => /* @__PURE__ */ React7.createElement("div", { className: "v2-value", key: s.node_id + s.direction + s.duration_ms }, /* @__PURE__ */ React7.createElement("div", { className: "v2-row" }, s.direction === "forward" ? t("\u524D\u5411\u8017\u65F6", "Forward") : t("\u53CD\u5411\u8017\u65F6", "Backward"), /* @__PURE__ */ React7.createElement("small", null, mode(s.timing_mode, t))), /* @__PURE__ */ React7.createElement("strong", null, ms(s.duration_ms)), sample.duration_ms != null && sample.duration_ms > 0 && sample.timing_mode === s.timing_mode && s.duration_ms <= sample.duration_ms && /* @__PURE__ */ React7.createElement("small", null, t("\u5360\u672C\u9636\u6BB5", "Phase share"), " ", (100 * s.duration_ms / sample.duration_ms).toFixed(2), "%"))) : /* @__PURE__ */ React7.createElement("p", null, t("\u8BE5\u8282\u70B9\u6CA1\u6709\u8017\u65F6\u8BB0\u5F55", "No duration for this node")), /* @__PURE__ */ React7.createElement("div", { className: "v2-toggle" }, !filter.node_id && /* @__PURE__ */ React7.createElement("button", { type: "button", onClick: () => change({ node_id: selected }) }, t("\u8DE8\u6B65\u67E5\u8BE2", "Across steps")), sample.trace_id && !filter.trace_id && /* @__PURE__ */ React7.createElement("button", { type: "button", onClick: () => change({ trace_id: sample.trace_id ?? void 0 }) }, t("\u540C\u4E00\u8F68\u8FF9", "Same trace"))), trend.length > 1 && /* @__PURE__ */ React7.createElement(React7.Fragment, null, /* @__PURE__ */ React7.createElement("small", null, t("\u672C\u9875\u540C\u65B9\u5411\u8017\u65F6 \xB7 \u6309\u4E8B\u4EF6\u6392\u5E8F", "Same direction \xB7 event order"), " \xB7", " ", mode(current[0]?.timing_mode, t)), /* @__PURE__ */ React7.createElement("div", { className: "v2-trend" }, trend.map(({ i, d }) => /* @__PURE__ */ React7.createElement(
+    "button",
+    {
+      type: "button",
+      key: samples[i].seq,
+      title: "#" + samples[i].seq + " \xB7 " + ms(d),
+      "aria-label": "#" + samples[i].seq + " \xB7 " + ms(d),
+      style: { height: Math.max(3, max ? 100 * d / max : 0) + "%" },
+      "aria-pressed": index === i,
+      onClick: () => {
+        set(i);
+        choose(selected);
+      }
+    }
+  )))), ranked.length > 0 && /* @__PURE__ */ React7.createElement(React7.Fragment, null, /* @__PURE__ */ React7.createElement("h4", null, t("\u7B97\u5B50\u8017\u65F6\u6392\u884C", "Operator time"), " \xB7 ms"), ranked.map((s) => {
+    const n = nodes.get(s.node_id);
+    return n ? /* @__PURE__ */ React7.createElement(
+      "button",
+      {
+        type: "button",
+        className: "v2-bar",
+        key: s.node_id + s.direction + s.duration_ms,
+        "aria-pressed": selected === s.node_id,
+        onClick: () => choose(s.node_id)
+      },
+      /* @__PURE__ */ React7.createElement("span", null, name(n)),
+      /* @__PURE__ */ React7.createElement("i", null, /* @__PURE__ */ React7.createElement(
+        "b",
+        {
+          style: {
+            background: color(n),
+            width: (ranked[0].duration_ms ? 100 * s.duration_ms / ranked[0].duration_ms : 0) + "%"
+          }
+        }
+      )),
+      s.duration_ms.toFixed(3)
+    ) : null;
+  }))), order.length > 0 && /* @__PURE__ */ React7.createElement("div", { className: "v2-strip" }, order.length > 1 && /* @__PURE__ */ React7.createElement("button", { type: "button", "aria-pressed": tour, onClick: () => play(!tour) }, tour ? t("\u6682\u505C\u5DE1\u89C8", "Pause") : t("\u81EA\u52A8\u5DE1\u89C8", "Auto tour")), order.map((id) => {
+    const n = nodes.get(id), span = sample.spans.find((s) => s.node_id === id);
+    return n && span ? /* @__PURE__ */ React7.createElement("button", { type: "button", key: id, "aria-pressed": selected === id, onClick: () => choose(id) }, /* @__PURE__ */ React7.createElement("b", { style: { color: color(n) } }, name(n)), ms(span.duration_ms)) : null;
+  })));
+}
+
 // src/ui/queue.ts
 var count = (n) => typeof n === "number" && Number.isSafeInteger(n) && n >= 0;
 var join = (parts2) => parts2.filter(Boolean).join(" \xB7 ");
@@ -3134,10 +3682,10 @@ function queueFull(row, t) {
 }
 
 // src/ui/canvas/index.tsx
-import * as React14 from "react";
+import * as React18 from "react";
 
 // src/ui/data-workflow.ts
-import { createElement as h3, useEffect as useEffect5, useState as useState5 } from "react";
+import { createElement as h3, useEffect as useEffect7, useState as useState8 } from "react";
 
 // src/contracts/control-characters.ts
 function hasControl(text3, includeDelete = true) {
@@ -3261,8 +3809,8 @@ function sampleMessage(error, t) {
 
 // src/ui/data-workflow.ts
 function useBenchmarkCheck(file) {
-  const [result, setResult] = useState5();
-  useEffect5(() => {
+  const [result, setResult] = useState8();
+  useEffect7(() => {
     if (!file) return;
     let active = true;
     void file.arrayBuffer().then((buffer) => {
@@ -3483,8 +4031,8 @@ function deploymentModels(state, projectId) {
 function modelReadyTime(row, t) {
   if (row.ready_at === null) return t("\u5C1A\u672A\u5C31\u7EEA");
   if (row.readyTime == null) return t("\u5C31\u7EEA\u65F6\u95F4\u672A\u63D0\u4F9B");
-  const date2 = new Date(row.readyTime), pad = (n) => String(n).padStart(2, "0");
-  return `${date2.getFullYear()}-${pad(date2.getMonth() + 1)}-${pad(date2.getDate())} ${pad(date2.getHours())}:${pad(date2.getMinutes())}:${pad(date2.getSeconds())}`;
+  const date3 = new Date(row.readyTime), pad = (n) => String(n).padStart(2, "0");
+  return `${date3.getFullYear()}-${pad(date3.getMonth() + 1)}-${pad(date3.getDate())} ${pad(date3.getHours())}:${pad(date3.getMinutes())}:${pad(date3.getSeconds())}`;
 }
 function deploymentModelOptions(state, projectId, t) {
   return deploymentModels(state, projectId).map((row) => ({
@@ -3575,13 +4123,6 @@ var workflows = {
     title: "\u53D6\u6D88\u9879\u76EE\u8BAD\u7EC3",
     primary: ["jobId"],
     cta: "\u51C6\u5907\u53D6\u6D88"
-  },
-  "model-release": {
-    tool: "posttrain_cloud_prepare",
-    operation: "model-release",
-    title: "\u9000\u5F79\u6A21\u578B\u7248\u672C",
-    primary: ["modelVersionId"],
-    cta: "\u7533\u8BF7\u9000\u5F79"
   },
   "benchmark-default": {
     tool: "posttrain_cloud_prepare",
@@ -3685,7 +4226,17 @@ var workflows = {
     title: "\u6A21\u578B\u8BD5\u804A",
     description: "\u5BF9\u5DF2\u5C31\u7EEA\u7684\u6A21\u578B\u670D\u52A1\u53D1\u9001\u4E00\u6761\u95EE\u9898\u3002",
     primary: ["deploymentId", "prompt"],
-    advanced: ["messages", "maxTokens", "temperature", "topP"],
+    advanced: [
+      "messages",
+      "enableThinking",
+      "maxTokens",
+      "temperature",
+      "topP",
+      "seed",
+      "presencePenalty",
+      "frequencyPenalty",
+      "stop"
+    ],
     cta: "\u51C6\u5907\u8BD5\u804A\u8BF7\u6C42"
   },
   evaluation: {
@@ -3695,7 +4246,7 @@ var workflows = {
     title: "\u53D1\u8D77\u6A21\u578B\u8BC4\u6D4B",
     description: "\u9009\u62E9\u5C31\u7EEA\u6A21\u578B\u670D\u52A1\u548C\u4E91\u7AEF\u9898\u96C6\uFF1B\u4E0D\u4F9D\u8D56\u8BAD\u7EC3\u6D41\u7A0B\u3002",
     primary: ["deploymentId", "benchmarkVersionId"],
-    advanced: ["resourceProfile", "leaseId"],
+    advanced: ["enableThinking", "resourceProfile", "leaseId"],
     cta: "\u51C6\u5907\u8BC4\u6D4B\u8BF7\u6C42"
   },
   stop: {
@@ -3854,6 +4405,12 @@ var labels = {
   leaseRunId: "\u8BC4\u6D4B\u8D44\u6E90\uFF08\u53EF\u9009\uFF09",
   prompt: "\u8BD5\u804A\u95EE\u9898",
   maxTokens: "\u56DE\u7B54 Token \u4E0A\u9650",
+  disableThinking: "\u5173\u95ED\u6DF1\u5EA6\u601D\u8003",
+  enableThinking: "\u6DF1\u5EA6\u601D\u8003",
+  seed: "\u968F\u673A\u79CD\u5B50",
+  stop: "\u505C\u6B62\u5E8F\u5217",
+  presencePenalty: "\u5B58\u5728\u60E9\u7F5A",
+  frequencyPenalty: "\u9891\u7387\u60E9\u7F5A",
   profile: "\u8BC4\u6D4B\u8D44\u6E90\u89C4\u683C",
   learning_rate: "\u5B66\u4E60\u7387",
   num_train_epochs: "\u8BAD\u7EC3 Epoch",
@@ -4079,16 +4636,16 @@ function localizedModel(t) {
     labels: Object.fromEntries(Object.entries(labels).map(([key, value2]) => [key, t(value2)]))
   };
 }
-function changeReference(payload, name, value2) {
+function changeReference(payload, name2, value2) {
   const next = { ...payload }, pairs = {
     deploymentId: "deploymentRunId",
     deploymentRunId: "deploymentId",
     benchmarkVersionId: "benchmarkRunId",
     benchmarkRunId: "benchmarkVersionId"
   };
-  if (pairs[name]) delete next[pairs[name]];
-  if (value2 === void 0) delete next[name];
-  else next[name] = value2;
+  if (pairs[name2]) delete next[pairs[name2]];
+  if (value2 === void 0) delete next[name2];
+  else next[name2] = value2;
   return next;
 }
 function referenceField(payload, remote, local) {
@@ -4231,10 +4788,10 @@ function describe(draft, job2, t) {
 }
 
 // src/ui/canvas/structure/index.tsx
-import * as React9 from "react";
+import * as React13 from "react";
 
 // src/ui/canvas/structure/block.tsx
-import * as React7 from "react";
+import * as React11 from "react";
 
 // src/ui/canvas/structure/profile.ts
 function decoder(snapshot, frozen = false) {
@@ -4244,16 +4801,29 @@ function decoder(snapshot, frozen = false) {
   const method = snapshot.training?.update_method ?? (frozen ? "freeze" : b?.method ?? "");
   const adapter = method === "lora" || method === "qlora";
   const byLayer = /* @__PURE__ */ new Map();
+  const details = /* @__PURE__ */ new Map();
+  const frozenLayers = /* @__PURE__ */ new Set(), trainableLayers = /* @__PURE__ */ new Set();
+  if (method === "freeze" && b?.binding_source !== "config_template" && b?.binding_coverage !== "template_only") {
+    for (const i of b?.frozen_layer_indices ?? []) if (i < a.num_hidden_layers) frozenLayers.add(i + 1);
+    for (const i of new Set(b?.trainable_layer_indices ?? []))
+      if (i < a.num_hidden_layers && !frozenLayers.delete(i + 1)) trainableLayers.add(i + 1);
+  }
   const explicit = ["complete", "partial"].includes(b?.binding_coverage ?? "") && ["adapter_file", "training_manifest"].includes(b?.binding_source ?? "");
   if (adapter && explicit)
     for (const binding of b?.bindings ?? []) {
       const path2 = /(?:^|\.)(?:layers|blocks|h)\.(\d+)\.(.+)$/.exec(binding.module);
-      if (!path2) continue;
-      const layer = Number(path2[1]) + 1;
-      if (layer > a.num_hidden_layers) continue;
-      const modules = byLayer.get(layer) ?? /* @__PURE__ */ new Set();
-      modules.add(path2[2]);
-      byLayer.set(layer, modules);
+      if (binding.attached_during_training === false) continue;
+      const indices = binding.layer_indices ?? (path2 ? [Number(path2[1])] : []);
+      for (const i of indices) {
+        if (i >= a.num_hidden_layers || i < 0 || path2 && i !== Number(path2[1])) continue;
+        const layer = i + 1, key = path2?.[2] ?? binding.module;
+        const modules = byLayer.get(layer) ?? /* @__PURE__ */ new Set();
+        const rows = details.get(layer) ?? /* @__PURE__ */ new Map();
+        modules.add(key);
+        rows.set(key, binding);
+        details.set(layer, rows);
+        byLayer.set(layer, modules);
+      }
     }
   return {
     layers: a.num_hidden_layers,
@@ -4262,6 +4832,9 @@ function decoder(snapshot, frozen = false) {
     method,
     adapter,
     byLayer,
+    details,
+    trainableLayers,
+    frozenLayers,
     boundCount: [...byLayer.values()].reduce((sum, g) => sum + g.size, 0),
     targets: b?.target_modules ?? [],
     rank: b?.rank,
@@ -4275,12 +4848,12 @@ var fmt = (n) => n?.toLocaleString("en-US", Number.isInteger(n) ? void 0 : { max
 var layerNo = (n) => String(n).padStart(2, "0");
 
 // src/ui/canvas/structure/inspection.ts
-import * as React4 from "react";
-function useInspection(ctx, name, args, attempt = 0) {
+import * as React8 from "react";
+function useInspection(ctx, name2, args, attempt = 0) {
   const query = useLatestEvent(ctx.read);
-  const key = args ? JSON.stringify([name, { ...args, projectId: ctx.projectId, modelVersionId: ctx.version }, attempt]) : "";
-  const [result, set] = React4.useState();
-  React4.useEffect(() => {
+  const key = args ? JSON.stringify([name2, { ...args, projectId: ctx.projectId, modelVersionId: ctx.version }, attempt]) : "";
+  const [result, set] = React8.useState();
+  React8.useEffect(() => {
     if (!key) {
       set(void 0);
       return;
@@ -4327,10 +4900,10 @@ function canCompare(m, a) {
 }
 
 // src/ui/canvas/structure/matrix.tsx
-import * as React6 from "react";
+import * as React10 from "react";
 
 // src/ui/canvas/structure/heatmap.tsx
-import * as React5 from "react";
+import * as React9 from "react";
 
 // src/ui/canvas/structure/stack.ts
 function camera() {
@@ -4410,10 +4983,10 @@ function drawStack(c, cam, profile, layer, dark, english, reduced, now, dt, modu
       c.stroke();
     }
   };
-  const line = (pts, color2, a = 1, l = 1) => poly(pts, null, color2, a, l, false);
-  const glow = (x, y, r, color2, a) => {
-    haze(c, x, y, 7 * r, 7 * r, color2, 0.47 * a);
-    dot(c, x, y, r, color2, a);
+  const line = (pts, color3, a = 1, l = 1) => poly(pts, null, color3, a, l, false);
+  const glow = (x, y, r, color3, a) => {
+    haze(c, x, y, 7 * r, 7 * r, color3, 0.47 * a);
+    dot(c, x, y, r, color3, a);
     dot(c, x, y, r * 0.54, "#ffffff", a);
   };
   c.save();
@@ -4427,9 +5000,9 @@ function drawStack(c, cam, profile, layer, dark, english, reduced, now, dt, modu
       const target = destination?.(j);
       const u = ramp((k - rand(j) * 0.24) / 0.76);
       const x = target ? mix(r * Math.cos(theta), target[0], u) : r * Math.cos(theta), y = target ? mix(165 * m, target[1], u) : 165 * m;
-      const color2 = [cyan, blue, purple, "#c7eaff"][j % 4];
-      dot(c, x, y, 1 + rand(j + 1) * 0.83, color2, strength * (0.65 + 0.33 * Math.sin(theta)));
-      if (j % 47 === 0) glow(x, y, 2.4, color2, strength);
+      const color3 = [cyan, blue, purple, "#c7eaff"][j % 4];
+      dot(c, x, y, 1 + rand(j + 1) * 0.83, color3, strength * (0.65 + 0.33 * Math.sin(theta)));
+      if (j % 47 === 0) glow(x, y, 2.4, color3, strength);
     }
   };
   haze(c, 0, 15, 380, 318, "#295aff", 0.19);
@@ -4464,7 +5037,8 @@ function drawStack(c, cam, profile, layer, dark, english, reduced, now, dt, modu
     const hot = reduced ? Number(lit) : mix(v.raised[i] || 0, Number(lit), clamp(dt * 9));
     v.raised[i] = hot;
     const y = height(i), a = (end ? 119 : 141 + hot * 23) * (0.54 + 0.46 * level), b = end ? 73 : 86 + hot * 10;
-    const color2 = end ? i === 0 ? inputColor : outputColor : lit ? dark ? "#87ffff" : "#006ca4" : blue;
+    const frozen = profile.frozenLayers.has(i), trained = profile.trainableLayers.has(i);
+    const color3 = trained ? outputColor : frozen ? dark ? "#8196af" : "#758aa2" : end ? i === 0 ? inputColor : outputColor : lit ? dark ? "#87ffff" : "#006ca4" : blue;
     const plate = (x, d, dy = 0) => P(x * a, y + dy, d * b);
     const corners = [
       [-1, -1],
@@ -4477,13 +5051,17 @@ function drawStack(c, cam, profile, layer, dark, english, reduced, now, dt, modu
     const front = points2.map((p, j) => ({ p, j })).sort((a2, b2) => b2.p[1] - a2.p[1])[0].j;
     const left = points2.reduce((a2, b2) => b2[0] < a2[0] ? b2 : a2), right = points2.reduce((a2, b2) => b2[0] > a2[0] ? b2 : a2);
     anchors[i] = { left, right };
-    if (lit) haze(c, 0, -y * co, 210, 68, color2, (lit ? 0.29 : 0.21) * fade);
+    if (lit) haze(c, 0, -y * co, 210, 68, color3, (lit ? 0.29 : 0.21) * fade);
     const g = c.createLinearGradient(left[0], 0, right[0], 0);
     if (end) {
       const edge = i === 0 ? dark ? "#136383" : "#95ddf5" : dark ? "#156453" : "#90e1ca";
       g.addColorStop(0, edge);
       g.addColorStop(0.48, dark ? "#1a384f" : "#f6ffff");
       g.addColorStop(1, edge);
+    } else if (trained || frozen) {
+      g.addColorStop(0, color3);
+      g.addColorStop(0.48, trained ? dark ? "#126c67" : "#b7fff4" : dark ? "#192a40" : "#eff4fa");
+      g.addColorStop(1, color3);
     } else if (!dark) {
       g.addColorStop(0, lit ? "#46cadd" : "#9fcfff");
       g.addColorStop(0.48, lit ? "#7ee6ef" : "#f5fbff");
@@ -4493,13 +5071,13 @@ function drawStack(c, cam, profile, layer, dark, english, reduced, now, dt, modu
       g.addColorStop(0.47, lit ? "#17577d" : "#0f2555");
       g.addColorStop(1, lit ? "#2b809f" : "#233f75");
     }
-    poly(points2, g, color2, lit ? 0.94 : 0.73, lit ? 2 : 1);
+    poly(points2, g, color3, lit ? 0.94 : 0.73, lit ? 2 : 1);
     const surface = end || lit || i === n;
     if (surface) {
       for (let j = -9; j <= 9; j++) {
-        if (end) for (let k = -9; k <= 9; k += 2) dot(c, ...plate(j / 10, k / 10), 1.35, color2, 0.72 * fade);
-        line([plate(j / 10, -1), plate(j / 10, 1)], color2, 0.21, 0.85);
-        line([plate(-1, j / 10), plate(1, j / 10)], color2, 0.19, 0.85);
+        if (end) for (let k = -9; k <= 9; k += 2) dot(c, ...plate(j / 10, k / 10), 1.35, color3, 0.72 * fade);
+        line([plate(j / 10, -1), plate(j / 10, 1)], color3, 0.21, 0.85);
+        line([plate(-1, j / 10), plate(1, j / 10)], color3, 0.19, 0.85);
       }
     }
     for (const step of [-1, 1]) {
@@ -4507,8 +5085,8 @@ function drawStack(c, cam, profile, layer, dark, english, reduced, now, dt, modu
       const down = (p) => [p[0], p[1] + thick];
       poly(
         [A, B, down(B), down(A)],
-        end ? color2 : lit ? "#34cfee" : !dark ? "#5d93ce" : "#153368",
-        color2,
+        end || frozen || trained ? color3 : lit ? "#34cfee" : !dark ? "#5d93ce" : "#153368",
+        color3,
         lit ? 0.98 : 0.68,
         lit ? 1.6 : 0.82
       );
@@ -4626,7 +5204,7 @@ function drawStack(c, cam, profile, layer, dark, english, reduced, now, dt, modu
 var TAU2 = Math.PI * 2;
 var palette = ["#183873", "#2260c6", "#3589fc", "#42dbf2", "#b7fff9", "#ffffff"];
 var levels = [0, 0.3, 0.45, 0.59, 0.75, 1];
-function color(t) {
+function color2(t) {
   let i = 0;
   while (i < 4 && t > levels[i + 1]) i++;
   const q = (t - levels[i]) / (levels[i + 1] - levels[i]);
@@ -4662,7 +5240,7 @@ function paint(dots, fx, fractions) {
           x: 0,
           y: 0,
           radius: 0,
-          color: color(t),
+          color: color2(t),
           p: (i * 2.399963 + i * i * 0.03) % TAU2
         }
       ];
@@ -4887,22 +5465,22 @@ function ticks(edges) {
   const bins = edges.length - 1, n = Math.min(4, bins);
   return Array.from({ length: n + 1 }, (_, i) => {
     const k = Math.round(i * bins / n);
-    return /* @__PURE__ */ React5.createElement("span", { key: k, style: { "--at": k / bins * 100 + "%" } }, edges[k] - Number(k === bins));
+    return /* @__PURE__ */ React9.createElement("span", { key: k, style: { "--at": k / bins * 100 + "%" } }, edges[k] - Number(k === bins));
   });
 }
 function Heatmap({ data, t }) {
   const { row_edges: rows, col_edges: cols, counts } = data;
-  const { cells, fractions, min, max, size } = React5.useMemo(() => statistics(data), [data]);
+  const { cells, fractions, min, max, size: size2 } = React9.useMemo(() => statistics(data), [data]);
   const w = cols.length - 1, h29 = rows.length - 1;
-  const base = React5.useRef(null), fx = React5.useRef(null);
-  const [point, set] = React5.useState();
-  const [locked, lock] = React5.useState(false);
-  React5.useLayoutEffect(() => {
+  const base = React9.useRef(null), fx = React9.useRef(null);
+  const [point, set] = React9.useState();
+  const [locked, lock] = React9.useState(false);
+  React9.useLayoutEffect(() => {
     if (base.current && fx.current) return paint(base.current, fx.current, fractions);
   }, [fractions]);
-  if (!size) return /* @__PURE__ */ React5.createElement("p", null, t("\u6B64\u533A\u57DF\u65E0\u6709\u6548\u6570\u636E\u3002", "No samples in this region."));
-  if (min === max && size === w * h29)
-    return /* @__PURE__ */ React5.createElement("p", { className: "wi-uniform" }, t("\u533A\u57DF\u7EDF\u8BA1 \xB7 \u5404\u5206\u533A\u805A\u5408\u503C\u5747\u4E3A ", "All cells have the same aggregate \xB7 "), /* @__PURE__ */ React5.createElement("b", null, fmt(min)));
+  if (!size2) return /* @__PURE__ */ React9.createElement("p", null, t("\u6B64\u533A\u57DF\u65E0\u6709\u6548\u6570\u636E\u3002", "No samples in this region."));
+  if (min === max && size2 === w * h29)
+    return /* @__PURE__ */ React9.createElement("p", { className: "wi-uniform" }, t("\u533A\u57DF\u7EDF\u8BA1 \xB7 \u5404\u5206\u533A\u805A\u5408\u503C\u5747\u4E3A ", "All cells have the same aggregate \xB7 "), /* @__PURE__ */ React9.createElement("b", null, fmt(min)));
   const x = (point ?? 0) % w, y = Math.floor((point ?? 0) / w);
   const fraction = fractions[y][x];
   const pick = (e) => {
@@ -4931,7 +5509,7 @@ function Heatmap({ data, t }) {
     e.stopPropagation();
   };
   const hint = locked ? t("\u5DF2\u9501\u5B9A \xB7 \u518D\u6B21\u70B9\u51FB\u6216\u6309 Esc \u89E3\u9501", "Pinned \xB7 Click again or press Esc to release") : t("\u60AC\u505C\u67E5\u770B \xB7 \u70B9\u51FB\u9501\u5B9A \xB7 \u65B9\u5411\u952E\u79FB\u52A8", "Hover to inspect \xB7 Click to pin \xB7 Arrow keys to move");
-  return /* @__PURE__ */ React5.createElement("div", { className: "wi-plot" }, /* @__PURE__ */ React5.createElement("div", { className: "wi-field" }, /* @__PURE__ */ React5.createElement("div", { "aria-hidden": "true", className: "wi-y" }, ticks(rows)), /* @__PURE__ */ React5.createElement("div", { "aria-hidden": "true", className: "wi-x" }, ticks(cols)), /* @__PURE__ */ React5.createElement("div", { className: "wi-map" }, /* @__PURE__ */ React5.createElement(
+  return /* @__PURE__ */ React9.createElement("div", { className: "wi-plot" }, /* @__PURE__ */ React9.createElement("div", { className: "wi-field" }, /* @__PURE__ */ React9.createElement("div", { "aria-hidden": "true", className: "wi-y" }, ticks(rows)), /* @__PURE__ */ React9.createElement("div", { "aria-hidden": "true", className: "wi-x" }, ticks(cols)), /* @__PURE__ */ React9.createElement("div", { className: "wi-map" }, /* @__PURE__ */ React9.createElement(
     "canvas",
     {
       ref: base,
@@ -4950,20 +5528,20 @@ function Heatmap({ data, t }) {
       },
       onKeyDown: key
     }
-  ), /* @__PURE__ */ React5.createElement("canvas", { ref: fx, className: "wi-fx" }), point !== void 0 && /* @__PURE__ */ React5.createElement(
+  ), /* @__PURE__ */ React9.createElement("canvas", { ref: fx, className: "wi-fx" }), point !== void 0 && /* @__PURE__ */ React9.createElement(
     "i",
     {
       className: "wi-cross",
       style: { left: (x + 0.5) / w * 100 + "%", top: (y + 0.5) / h29 * 100 + "%" }
     }
-  ))), min !== max && /* @__PURE__ */ React5.createElement("div", { className: "ms-row" }, /* @__PURE__ */ React5.createElement("b", null, fmt(min)), /* @__PURE__ */ React5.createElement("i", { className: "wi-scale", style: { background: particleScale } }, point !== void 0 && fraction !== null && /* @__PURE__ */ React5.createElement("i", { style: { left: fraction * 100 + "%" } })), /* @__PURE__ */ React5.createElement("b", null, fmt(max))), /* @__PURE__ */ React5.createElement("div", { className: "wi-readout", "aria-live": "polite" }, point !== void 0 ? /* @__PURE__ */ React5.createElement(React5.Fragment, null, t("\u884C ", "Rows "), rows[y], "\u2013", rows[y + 1] - 1, t(" \xB7 \u5217 ", " \xB7 Columns "), cols[x], "\u2013", cols[x + 1] - 1, " \xB7", " ", /* @__PURE__ */ React5.createElement("b", null, fraction === null ? t("\u65E0\u6570\u636E", "No data") : fmt(cells[y][x])), " \xB7 n = ", counts[y][x], locked ? " \xB7 " + hint : "") : hint));
+  ))), min !== max && /* @__PURE__ */ React9.createElement("div", { className: "ms-row" }, /* @__PURE__ */ React9.createElement("b", null, fmt(min)), /* @__PURE__ */ React9.createElement("i", { className: "wi-scale", style: { background: particleScale } }, point !== void 0 && fraction !== null && /* @__PURE__ */ React9.createElement("i", { style: { left: fraction * 100 + "%" } })), /* @__PURE__ */ React9.createElement("b", null, fmt(max))), /* @__PURE__ */ React9.createElement("div", { className: "wi-readout", "aria-live": "polite" }, point !== void 0 ? /* @__PURE__ */ React9.createElement(React9.Fragment, null, t("\u884C ", "Rows "), rows[y], "\u2013", rows[y + 1] - 1, t(" \xB7 \u5217 ", " \xB7 Columns "), cols[x], "\u2013", cols[x + 1] - 1, " \xB7", " ", /* @__PURE__ */ React9.createElement("b", null, fraction === null ? t("\u65E0\u6570\u636E", "No data") : fmt(cells[y][x])), " \xB7 n = ", counts[y][x], locked ? " \xB7 " + hint : "") : hint));
 }
 
 // src/ui/canvas/structure/matrix.tsx
 function ElementValue({ ctx, item, aid, diff }) {
   const { t } = ctx;
-  const [attempt, repeat2] = React6.useState(0);
-  const [coord, set] = React6.useState();
+  const [attempt, repeat2] = React10.useState(0);
+  const [coord, set] = React10.useState();
   const result = useInspection(
     ctx,
     "read_weight_values",
@@ -4977,15 +5555,15 @@ function ElementValue({ ctx, item, aid, diff }) {
     attempt
   );
   const v = result.value;
-  return /* @__PURE__ */ React6.createElement(
+  return /* @__PURE__ */ React10.createElement(
     "details",
     {
       onToggle: (e) => {
         if (!e.currentTarget.open) set(void 0);
       }
     },
-    /* @__PURE__ */ React6.createElement("summary", null, t("\u6309\u5750\u6807\u6838\u5BF9\u539F\u503C", "Inspect a value")),
-    /* @__PURE__ */ React6.createElement(
+    /* @__PURE__ */ React10.createElement("summary", null, t("\u6309\u5750\u6807\u6838\u5BF9\u539F\u503C", "Inspect a value")),
+    /* @__PURE__ */ React10.createElement(
       "form",
       {
         onSubmit: (e) => {
@@ -4995,7 +5573,7 @@ function ElementValue({ ctx, item, aid, diff }) {
           set({ row_start: Number(data.get("row")), col_start: Number(data.get("col")) });
         }
       },
-      ["row", "col"].map((k, i) => /* @__PURE__ */ React6.createElement("label", { key: k }, i ? t("\u5217", "Column") : t("\u884C", "Row"), /* @__PURE__ */ React6.createElement(
+      ["row", "col"].map((k, i) => /* @__PURE__ */ React10.createElement("label", { key: k }, i ? t("\u5217", "Column") : t("\u884C", "Row"), /* @__PURE__ */ React10.createElement(
         "input",
         {
           type: "number",
@@ -5008,11 +5586,11 @@ function ElementValue({ ctx, item, aid, diff }) {
           onChange: () => set(void 0)
         }
       ))),
-      /* @__PURE__ */ React6.createElement("button", { className: "ms-primary", type: "submit", disabled: !!coord && !result.error }, t("\u8BFB\u53D6", "Read"))
+      /* @__PURE__ */ React10.createElement("button", { className: "ms-primary", type: "submit", disabled: !!coord && !result.error }, t("\u8BFB\u53D6", "Read"))
     ),
-    result.error && /* @__PURE__ */ React6.createElement("p", null, failure(result.error, t), " ", /* @__PURE__ */ React6.createElement("button", { type: "button", onClick: ctx.retry }, t("\u91CD\u65B0\u8BFB\u53D6\u5206\u6790", "Reload analysis"))),
-    coord && !result.error && !v && /* @__PURE__ */ React6.createElement("p", { role: "status" }, t("\u8BFB\u53D6\u4E2D\u2026", "Loading\u2026")),
-    v && /* @__PURE__ */ React6.createElement("div", { className: "wi-values" }, diff && v.base_values && /* @__PURE__ */ React6.createElement("div", null, t("\u57FA\u7840", "Base"), " ", /* @__PURE__ */ React6.createElement("b", null, v.base_values[0][0])), /* @__PURE__ */ React6.createElement("div", null, t("\u8BAD\u7EC3\u540E", "Trained"), " ", /* @__PURE__ */ React6.createElement("b", null, v.trained_values[0][0])), diff && v.delta_values && /* @__PURE__ */ React6.createElement("div", null, "\u0394 ", /* @__PURE__ */ React6.createElement("b", null, v.delta_values[0][0])), /* @__PURE__ */ React6.createElement("small", null, v.storage_dtype, " ", v.compute_dtype, " ", v.dequantized ? t("\u5DF2\u53CD\u91CF\u5316", "Dequantized") : ""))
+    result.error && /* @__PURE__ */ React10.createElement("p", null, failure(result.error, t), " ", /* @__PURE__ */ React10.createElement("button", { type: "button", onClick: ctx.retry }, t("\u91CD\u65B0\u8BFB\u53D6\u5206\u6790", "Reload analysis"))),
+    coord && !result.error && !v && /* @__PURE__ */ React10.createElement("p", { role: "status" }, t("\u8BFB\u53D6\u4E2D\u2026", "Loading\u2026")),
+    v && /* @__PURE__ */ React10.createElement("div", { className: "wi-values" }, diff && v.base_values && /* @__PURE__ */ React10.createElement("div", null, t("\u57FA\u7840", "Base"), " ", /* @__PURE__ */ React10.createElement("b", null, v.base_values[0][0])), /* @__PURE__ */ React10.createElement("div", null, t("\u8BAD\u7EC3\u540E", "Trained"), " ", /* @__PURE__ */ React10.createElement("b", null, v.trained_values[0][0])), diff && v.delta_values && /* @__PURE__ */ React10.createElement("div", null, "\u0394 ", /* @__PURE__ */ React10.createElement("b", null, v.delta_values[0][0])), /* @__PURE__ */ React10.createElement("small", null, v.storage_dtype, " ", v.compute_dtype, " ", v.dequantized ? t("\u5DF2\u53CD\u91CF\u5316", "Dequantized") : ""))
   );
 }
 function Matrix(props) {
@@ -5022,9 +5600,9 @@ function Matrix(props) {
   const views = (item.available_views ?? []).filter(
     (v) => v === "trained" || diff && (v === "base" || v === "delta")
   );
-  const [chosen, choose] = React6.useState("");
+  const [chosen, choose] = React10.useState("");
   const view = views.includes(chosen) ? chosen : views.includes("delta") ? "delta" : views[0];
-  const [aggregation, aggregate] = React6.useState("mean_abs");
+  const [aggregation, aggregate] = React10.useState("mean_abs");
   const valid3 = item.shape.length === 2 && rows > 0 && cols > 0;
   const divisor = m.caps?.values ? 1 : 4;
   const y = Math.min(32, Math.max(1, Math.floor(rows / divisor)));
@@ -5046,17 +5624,17 @@ function Matrix(props) {
       aggregation
     } : null
   );
-  return /* @__PURE__ */ React6.createElement("section", null, /* @__PURE__ */ React6.createElement("small", null, item.role, " \xB7 ", item.dtype), /* @__PURE__ */ React6.createElement("h3", null, item.module_path ?? item.tensor_id), show && /* @__PURE__ */ React6.createElement(React6.Fragment, null, /* @__PURE__ */ React6.createElement("div", { className: "wi-switch" }, views.map((v) => /* @__PURE__ */ React6.createElement("button", { type: "button", key: v, "aria-pressed": v === view, onClick: () => choose(v) }, v === "base" ? t("\u57FA\u7840\u6743\u91CD", "Base") : v === "trained" ? t("\u8BAD\u7EC3\u540E\u6743\u91CD", "Trained") : t("\u6743\u91CD\u5DEE\u5F02", "Delta"))), /* @__PURE__ */ React6.createElement(
+  return /* @__PURE__ */ React10.createElement("section", null, /* @__PURE__ */ React10.createElement("small", null, item.role, " \xB7 ", item.dtype), /* @__PURE__ */ React10.createElement("h3", null, item.module_path ?? item.tensor_id), show && /* @__PURE__ */ React10.createElement(React10.Fragment, null, /* @__PURE__ */ React10.createElement("div", { className: "wi-switch" }, views.map((v) => /* @__PURE__ */ React10.createElement("button", { type: "button", key: v, "aria-pressed": v === view, onClick: () => choose(v) }, v === "base" ? t("\u57FA\u7840\u6743\u91CD", "Base") : v === "trained" ? t("\u8BAD\u7EC3\u540E\u6743\u91CD", "Trained") : t("\u6743\u91CD\u5DEE\u5F02", "Delta"))), /* @__PURE__ */ React10.createElement(
     "select",
     {
       value: aggregation,
       "aria-label": t("\u805A\u5408\u65B9\u5F0F", "Aggregation"),
       onChange: (e) => aggregate(e.target.value)
     },
-    /* @__PURE__ */ React6.createElement("option", { value: "mean_abs" }, t("\u7EDD\u5BF9\u503C\u5747\u503C", "Mean absolute")),
-    /* @__PURE__ */ React6.createElement("option", { value: "mean" }, t("\u5747\u503C", "Mean")),
-    /* @__PURE__ */ React6.createElement("option", { value: "max_abs" }, t("\u7EDD\u5BF9\u503C\u6700\u5927\u503C", "Max absolute"))
-  )), tiles.value ? /* @__PURE__ */ React6.createElement(Heatmap, { key: view + aggregation, data: tiles.value, t }) : /* @__PURE__ */ React6.createElement("p", { role: "status" }, tiles.error ? /* @__PURE__ */ React6.createElement(React6.Fragment, null, failure(tiles.error, t), " ", /* @__PURE__ */ React6.createElement("button", { type: "button", onClick: ctx.retry }, t("\u91CD\u65B0\u8BFB\u53D6\u5206\u6790", "Reload analysis"))) : t("\u6B63\u5728\u8BFB\u53D6\u533A\u57DF\u7EDF\u8BA1\u2026", "Loading statistics\u2026"))), valid3 && m.caps?.values && /* @__PURE__ */ React6.createElement(ElementValue, { ...props }));
+    /* @__PURE__ */ React10.createElement("option", { value: "mean_abs" }, t("\u7EDD\u5BF9\u503C\u5747\u503C", "Mean absolute")),
+    /* @__PURE__ */ React10.createElement("option", { value: "mean" }, t("\u5747\u503C", "Mean")),
+    /* @__PURE__ */ React10.createElement("option", { value: "max_abs" }, t("\u7EDD\u5BF9\u503C\u6700\u5927\u503C", "Max absolute"))
+  )), tiles.value ? /* @__PURE__ */ React10.createElement(Heatmap, { key: view + aggregation, data: tiles.value, t }) : /* @__PURE__ */ React10.createElement("p", { role: "status" }, tiles.error ? /* @__PURE__ */ React10.createElement(React10.Fragment, null, failure(tiles.error, t), " ", /* @__PURE__ */ React10.createElement("button", { type: "button", onClick: ctx.retry }, t("\u91CD\u65B0\u8BFB\u53D6\u5206\u6790", "Reload analysis"))) : t("\u6B63\u5728\u8BFB\u53D6\u533A\u57DF\u7EDF\u8BA1\u2026", "Loading statistics\u2026"))), valid3 && m.caps?.values && /* @__PURE__ */ React10.createElement(ElementValue, { ...props }));
 }
 
 // src/ui/canvas/structure/block.tsx
@@ -5092,9 +5670,9 @@ function Inventory({ item, t, diff }) {
     ["LoRA A", adapter?.lora_a_shape && dims(adapter.lora_a_shape)],
     ["LoRA B", adapter?.lora_b_shape && dims(adapter.lora_b_shape)]
   ];
-  return /* @__PURE__ */ React7.createElement(React7.Fragment, null, /* @__PURE__ */ React7.createElement("code", null, item.module_path ?? item.tensor_id), /* @__PURE__ */ React7.createElement("p", null, t("\u6765\u6E90 \xB7 \u6743\u91CD\u6587\u4EF6\u5934", "Source \xB7 checkpoint header")), facts2.map(
-    ([key, value2]) => value2 != null && value2 !== "\u2014" && /* @__PURE__ */ React7.createElement("div", { className: "ms-row", key }, key, /* @__PURE__ */ React7.createElement("b", null, value2))
-  ), s && /* @__PURE__ */ React7.createElement("div", { className: "ms-box" }, /* @__PURE__ */ React7.createElement("strong", null, t("\u8BAD\u7EC3\u524D\u540E\u5DEE\u5F02", "Weight changes")), coverage?.compared_elements != null && /* @__PURE__ */ React7.createElement("p", null, t("\u5DF2\u6BD4\u8F83", "Compared"), " ", fmt(coverage.compared_elements), " / ", fmt(coverage.total_elements), " ", coverage.scope === "sample" ? t("\u91C7\u6837", "Sampled") : ""), [
+  return /* @__PURE__ */ React11.createElement(React11.Fragment, null, /* @__PURE__ */ React11.createElement("code", null, item.module_path ?? item.tensor_id), /* @__PURE__ */ React11.createElement("p", null, t("\u6765\u6E90 \xB7 \u6743\u91CD\u6587\u4EF6\u5934", "Source \xB7 checkpoint header")), facts2.map(
+    ([key, value2]) => value2 != null && value2 !== "\u2014" && /* @__PURE__ */ React11.createElement("div", { className: "ms-row", key }, key, /* @__PURE__ */ React11.createElement("b", null, value2))
+  ), s && /* @__PURE__ */ React11.createElement("div", { className: "ms-box" }, /* @__PURE__ */ React11.createElement("strong", null, t("\u8BAD\u7EC3\u524D\u540E\u5DEE\u5F02", "Weight changes")), coverage?.compared_elements != null && /* @__PURE__ */ React11.createElement("p", null, t("\u5DF2\u6BD4\u8F83", "Compared"), " ", fmt(coverage.compared_elements), " / ", fmt(coverage.total_elements), " ", coverage.scope === "sample" ? t("\u91C7\u6837", "Sampled") : ""), [
     [t("\u53D8\u5316\u5143\u7D20", "Changed"), s.changed_count],
     ["\u03B5", s.epsilon],
     ["L2", s.delta_l2],
@@ -5102,7 +5680,7 @@ function Inventory({ item, t, diff }) {
     [t("\u5E73\u5747\u7EDD\u5BF9\u5DEE", "Mean absolute change"), s.mean_abs_delta],
     [t("\u6700\u5927\u7EDD\u5BF9\u5DEE", "Max absolute change"), s.max_abs_delta]
   ].map(
-    ([key, v]) => typeof v === "number" && /* @__PURE__ */ React7.createElement("div", { className: "ms-row", key }, key, /* @__PURE__ */ React7.createElement("b", null, fmt(v)))
+    ([key, v]) => typeof v === "number" && /* @__PURE__ */ React11.createElement("div", { className: "ms-row", key }, key, /* @__PURE__ */ React11.createElement("b", null, fmt(v)))
   )));
 }
 function Connections({
@@ -5113,19 +5691,19 @@ function Connections({
   select
 }) {
   const nodes = new Map(graph2.nodes.map((n) => [n.node_id, n]));
-  return /* @__PURE__ */ React7.createElement("section", { className: "wi-links" }, /* @__PURE__ */ React7.createElement("h3", null, t("\u6A21\u5757\u8FDE\u63A5", "Module connections")), /* @__PURE__ */ React7.createElement("p", null, t("\u5E73\u53F0\u6309\u6743\u91CD\u6587\u4EF6\u5934\u89E3\u6790 \xB7 \u9759\u6001\u7ED3\u6784", "Static structure from checkpoint metadata")), graph2.nodes.map((n) => {
+  return /* @__PURE__ */ React11.createElement("section", { className: "wi-links" }, /* @__PURE__ */ React11.createElement("h3", null, t("\u6A21\u5757\u8FDE\u63A5", "Module connections")), /* @__PURE__ */ React11.createElement("p", null, t("\u5E73\u53F0\u6309\u6743\u91CD\u6587\u4EF6\u5934\u89E3\u6790 \xB7 \u9759\u6001\u7ED3\u6784", "Static structure from checkpoint metadata")), graph2.nodes.map((n) => {
     const matches = items.filter((i) => n.tensor_ids?.includes(i.tensor_id));
     const incoming = graph2.edges.filter((e) => e.to_node === n.node_id).map((e) => nodes.get(e.from_node)?.op_type);
-    return /* @__PURE__ */ React7.createElement("div", { className: "wi-edge", key: n.node_id, "data-active": !!active && matches.includes(active) }, /* @__PURE__ */ React7.createElement("span", null, incoming.length ? incoming.join(" + ") + " \u2192 " : "", /* @__PURE__ */ React7.createElement("b", null, n.op_type)), matches.length ? matches.map((i) => /* @__PURE__ */ React7.createElement("button", { type: "button", key: i.tensor_id, onClick: () => select(i.tensor_id) }, label(i))) : /* @__PURE__ */ React7.createElement("code", null, n.module_path || n.node_id));
+    return /* @__PURE__ */ React11.createElement("div", { className: "wi-edge", key: n.node_id, "data-active": !!active && matches.includes(active) }, /* @__PURE__ */ React11.createElement("span", null, incoming.length ? incoming.join(" + ") + " \u2192 " : "", /* @__PURE__ */ React11.createElement("b", null, n.op_type)), matches.length ? matches.map((i) => /* @__PURE__ */ React11.createElement("button", { type: "button", key: i.tensor_id, onClick: () => select(i.tensor_id) }, label(i))) : /* @__PURE__ */ React11.createElement("code", null, n.module_path || n.node_id));
   }));
 }
 function Layer({ ctx, analysis, layer, prev, next }) {
   const { t, m, retry } = ctx;
   const caps = m.caps;
-  const [selected, select] = React7.useState("");
-  const [cursor, setCursor] = React7.useState();
-  const [pages, append] = React7.useState([]);
-  const [base, setBase] = React7.useState(false);
+  const [selected, select] = React11.useState("");
+  const [cursor, setCursor] = React11.useState();
+  const [pages, append] = React11.useState([]);
+  const [base, setBase] = React11.useState(false);
   const layer_index = layer - 1;
   const aid = analysis?.analysis_id;
   const page = useInspection(
@@ -5148,7 +5726,7 @@ function Layer({ ctx, analysis, layer, prev, next }) {
   const more = page.value?.next_cursor;
   const loading = page.loading || graph2.loading;
   const error = page.error || graph2.error;
-  return /* @__PURE__ */ React7.createElement(React7.Fragment, null, /* @__PURE__ */ React7.createElement("div", { className: "ms-scene wi-layer" }, /* @__PURE__ */ React7.createElement("div", { className: "wi-content" }, item && aid && /* @__PURE__ */ React7.createElement(Matrix, { key: item.tensor_id, ctx, item, aid, diff }), trusted && /* @__PURE__ */ React7.createElement(React7.Fragment, null, diff && /* @__PURE__ */ React7.createElement("div", { className: "wi-switch" }, [false, true].map((v) => /* @__PURE__ */ React7.createElement(
+  return /* @__PURE__ */ React11.createElement(React11.Fragment, null, /* @__PURE__ */ React11.createElement("div", { className: "ms-scene wi-layer" }, /* @__PURE__ */ React11.createElement("div", { className: "wi-content" }, item && aid && /* @__PURE__ */ React11.createElement(Matrix, { key: item.tensor_id, ctx, item, aid, diff }), trusted && /* @__PURE__ */ React11.createElement(React11.Fragment, null, diff && /* @__PURE__ */ React11.createElement("div", { className: "wi-switch" }, [false, true].map((v) => /* @__PURE__ */ React11.createElement(
     "button",
     {
       type: "button",
@@ -5157,7 +5735,7 @@ function Layer({ ctx, analysis, layer, prev, next }) {
       onClick: () => setBase(v)
     },
     v ? t("\u57FA\u7840\u6A21\u578B\u8FDE\u63A5", "Base connections") : t("\u8BAD\u7EC3\u540E\u8FDE\u63A5", "Trained connections")
-  ))), /* @__PURE__ */ React7.createElement(Connections, { graph: trusted, t, active: item, items, select })), base && !trusted && /* @__PURE__ */ React7.createElement("button", { type: "button", onClick: () => setBase(false) }, t("\u8FD4\u56DE\u8BAD\u7EC3\u540E\u6A21\u578B", "Trained model")), loading && /* @__PURE__ */ React7.createElement("p", { role: "status" }, t("\u6B63\u5728\u8BFB\u53D6\u672C\u5C42\u6570\u636E\u2026", "Loading layer\u2026")), error && /* @__PURE__ */ React7.createElement("p", { role: "status" }, failure(error, t), " ", /* @__PURE__ */ React7.createElement("button", { type: "button", onClick: retry }, t("\u91CD\u65B0\u8BFB\u53D6", "Reload"))), !loading && !error && !item && !trusted && /* @__PURE__ */ React7.createElement("p", { role: "status" }, t("\u5E73\u53F0\u672A\u63D0\u4F9B\u672C\u5C42\u53EF\u6838\u5B9E\u7684\u6570\u636E\u3002", "No verified data for this layer."))), /* @__PURE__ */ React7.createElement("div", { className: "ms-tools" }, /* @__PURE__ */ React7.createElement(
+  ))), /* @__PURE__ */ React11.createElement(Connections, { graph: trusted, t, active: item, items, select })), base && !trusted && /* @__PURE__ */ React11.createElement("button", { type: "button", onClick: () => setBase(false) }, t("\u8FD4\u56DE\u8BAD\u7EC3\u540E\u6A21\u578B", "Trained model")), loading && /* @__PURE__ */ React11.createElement("p", { role: "status" }, t("\u6B63\u5728\u8BFB\u53D6\u672C\u5C42\u6570\u636E\u2026", "Loading layer\u2026")), error && /* @__PURE__ */ React11.createElement("p", { role: "status" }, failure(error, t), " ", /* @__PURE__ */ React11.createElement("button", { type: "button", onClick: retry }, t("\u91CD\u65B0\u8BFB\u53D6", "Reload"))), !loading && !error && !item && !trusted && /* @__PURE__ */ React11.createElement("p", { role: "status" }, t("\u5E73\u53F0\u672A\u63D0\u4F9B\u672C\u5C42\u53EF\u6838\u5B9E\u7684\u6570\u636E\u3002", "No verified data for this layer."))), /* @__PURE__ */ React11.createElement("div", { className: "ms-tools" }, /* @__PURE__ */ React11.createElement(
     "button",
     {
       type: "button",
@@ -5166,7 +5744,7 @@ function Layer({ ctx, analysis, layer, prev, next }) {
       onClick: prev
     },
     "\u2039"
-  ), /* @__PURE__ */ React7.createElement("b", null, layer, " / ", m.layers), /* @__PURE__ */ React7.createElement(
+  ), /* @__PURE__ */ React11.createElement("b", null, layer, " / ", m.layers), /* @__PURE__ */ React11.createElement(
     "button",
     {
       type: "button",
@@ -5175,7 +5753,7 @@ function Layer({ ctx, analysis, layer, prev, next }) {
       onClick: next
     },
     "\u203A"
-  ))), /* @__PURE__ */ React7.createElement("aside", { className: "ms-panel", "aria-label": t("\u5F20\u91CF\u8BE6\u60C5", "Tensor details") }, /* @__PURE__ */ React7.createElement("small", null, t("\u5C42\u7D22\u5F15", "Layer index"), " \xB7 ", layer_index), /* @__PURE__ */ React7.createElement("h3", null, t("\u6743\u91CD\u5F20\u91CF", "Weight tensors")), /* @__PURE__ */ React7.createElement("div", { className: "ms-list" }, items.map((i) => /* @__PURE__ */ React7.createElement(
+  ))), /* @__PURE__ */ React11.createElement("aside", { className: "ms-panel", "aria-label": t("\u5F20\u91CF\u8BE6\u60C5", "Tensor details") }, /* @__PURE__ */ React11.createElement("small", null, t("\u5C42\u7D22\u5F15", "Layer index"), " \xB7 ", layer_index), /* @__PURE__ */ React11.createElement("h3", null, t("\u6743\u91CD\u5F20\u91CF", "Weight tensors")), /* @__PURE__ */ React11.createElement("div", { className: "ms-list" }, items.map((i) => /* @__PURE__ */ React11.createElement(
     "button",
     {
       type: "button",
@@ -5185,7 +5763,7 @@ function Layer({ ctx, analysis, layer, prev, next }) {
       onClick: () => select(i.tensor_id)
     },
     label(i)
-  )), more && more !== cursor && /* @__PURE__ */ React7.createElement(
+  )), more && more !== cursor && /* @__PURE__ */ React11.createElement(
     "button",
     {
       type: "button",
@@ -5195,11 +5773,11 @@ function Layer({ ctx, analysis, layer, prev, next }) {
       }
     },
     t("\u52A0\u8F7D\u66F4\u591A", "More")
-  )), item ? /* @__PURE__ */ React7.createElement(Inventory, { item, t, diff }) : /* @__PURE__ */ React7.createElement("p", null, loading ? t("\u8BFB\u53D6\u4E2D\u2026", "Loading\u2026") : t("\u672A\u83B7\u53D6\u5230\u5DF2\u6838\u5B9E\u7684\u5F20\u91CF\u3002", "No verified tensors available."))));
+  )), item ? /* @__PURE__ */ React11.createElement(Inventory, { item, t, diff }) : /* @__PURE__ */ React11.createElement("p", null, loading ? t("\u8BFB\u53D6\u4E2D\u2026", "Loading\u2026") : t("\u672A\u83B7\u53D6\u5230\u5DF2\u6838\u5B9E\u7684\u5F20\u91CF\u3002", "No verified tensors available."))));
 }
 
 // src/ui/canvas/structure/orbit.tsx
-import * as React8 from "react";
+import * as React12 from "react";
 function distance(pointers) {
   const [a, b] = Array.from(pointers.values());
   return Math.hypot(a.x - b.x, a.y - b.y) || 1;
@@ -5212,8 +5790,8 @@ var paths = {
   home: "M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6"
 };
 function LoadingOrbit({ dark }) {
-  const canvas = React8.useRef(null);
-  React8.useLayoutEffect(() => {
+  const canvas = React12.useRef(null);
+  React12.useLayoutEffect(() => {
     const ctx = canvas.current?.getContext("2d");
     if (!ctx) return;
     const media = window.matchMedia("(prefers-reduced-motion: reduce)");
@@ -5241,7 +5819,7 @@ function LoadingOrbit({ dark }) {
       media.removeEventListener("change", refresh);
     };
   }, [dark]);
-  return /* @__PURE__ */ React8.createElement("canvas", { ref: canvas });
+  return /* @__PURE__ */ React12.createElement("canvas", { ref: canvas });
 }
 function Orbit({
   model,
@@ -5255,19 +5833,19 @@ function Orbit({
   step,
   animate
 }) {
-  const canvas = React8.useRef(null);
-  const [cam] = React8.useState(camera);
-  const [zoom, setZoom] = React8.useState(1), [spin, setSpin] = React8.useState(false);
-  const [pointers] = React8.useState(() => /* @__PURE__ */ new Map());
-  const click = React8.useRef({ x: 0, y: 0, layer: 0, moved: false });
-  const zoomBy = React8.useCallback((factor) => setZoom((z) => clamp(z * factor, 0.66, 2.25)), []);
+  const canvas = React12.useRef(null);
+  const [cam] = React12.useState(camera);
+  const [zoom, setZoom] = React12.useState(1), [spin, setSpin] = React12.useState(false);
+  const [pointers] = React12.useState(() => /* @__PURE__ */ new Map());
+  const click = React12.useRef({ x: 0, y: 0, layer: 0, moved: false });
+  const zoomBy = React12.useCallback((factor) => setZoom((z) => clamp(z * factor, 0.66, 2.25)), []);
   const reset = () => {
     cam.yaw = -0.62;
     cam.tilt = 0.31;
     setSpin(false);
     setZoom(1);
   };
-  React8.useEffect(() => {
+  React12.useEffect(() => {
     const stack = canvas.current;
     if (!stack) return;
     const wheel = (e) => {
@@ -5277,7 +5855,7 @@ function Orbit({
     stack.addEventListener("wheel", wheel, { passive: false });
     return () => stack.removeEventListener("wheel", wheel);
   }, [zoomBy]);
-  React8.useLayoutEffect(() => {
+  React12.useLayoutEffect(() => {
     const ctx = canvas.current?.getContext("2d");
     if (!ctx) return;
     const media = window.matchMedia("(prefers-reduced-motion: reduce)");
@@ -5325,7 +5903,7 @@ function Orbit({
     }
     return n;
   }
-  const tool = (key, title2, action) => /* @__PURE__ */ React8.createElement(
+  const tool = (key, title2, action) => /* @__PURE__ */ React12.createElement(
     "button",
     {
       type: "button",
@@ -5335,7 +5913,7 @@ function Orbit({
       "aria-pressed": key === "spin" ? spin : void 0,
       className: `ms-${key}`
     },
-    /* @__PURE__ */ React8.createElement(
+    /* @__PURE__ */ React12.createElement(
       "svg",
       {
         "aria-hidden": "true",
@@ -5346,10 +5924,10 @@ function Orbit({
         strokeWidth: "1.75",
         fill: "none"
       },
-      /* @__PURE__ */ React8.createElement("path", { d: paths[key] })
+      /* @__PURE__ */ React12.createElement("path", { d: paths[key] })
     )
   );
-  return /* @__PURE__ */ React8.createElement(React8.Fragment, null, /* @__PURE__ */ React8.createElement(
+  return /* @__PURE__ */ React12.createElement(React12.Fragment, null, /* @__PURE__ */ React12.createElement(
     "canvas",
     {
       ref: canvas,
@@ -5404,11 +5982,11 @@ function Orbit({
       },
       onPointerCancel: (e) => pointers.delete(e.pointerId)
     }
-  ), /* @__PURE__ */ React8.createElement("div", { className: "ms-tools" }, tool("play", en ? "Replay formation" : "\u91CD\u64AD\u6210\u578B\u52A8\u753B", () => {
+  ), /* @__PURE__ */ React12.createElement("div", { className: "ms-tools" }, tool("play", en ? "Replay formation" : "\u91CD\u64AD\u6210\u578B\u52A8\u753B", () => {
     reset();
     cam.start = performance.now();
     cam.mix = 0;
-  }), tool("spin", en ? "Auto rotate" : "\u81EA\u52A8\u65CB\u8F6C", () => setSpin((s) => !s)), tool("minus", en ? "Zoom out" : "\u7F29\u5C0F\u6A21\u578B", () => zoomBy(0.87)), /* @__PURE__ */ React8.createElement("button", { type: "button", onClick: reset, title: en ? "Reset view" : "\u91CD\u7F6E\u89C6\u89D2" }, Math.round(zoom * 100), "%"), tool("plus", en ? "Zoom in" : "\u653E\u5927\u6A21\u578B", () => zoomBy(1.15)), tool("home", en ? "Reset view" : "\u91CD\u7F6E\u89C6\u89D2", reset)));
+  }), tool("spin", en ? "Auto rotate" : "\u81EA\u52A8\u65CB\u8F6C", () => setSpin((s) => !s)), tool("minus", en ? "Zoom out" : "\u7F29\u5C0F\u6A21\u578B", () => zoomBy(0.87)), /* @__PURE__ */ React12.createElement("button", { type: "button", onClick: reset, title: en ? "Reset view" : "\u91CD\u7F6E\u89C6\u89D2" }, Math.round(zoom * 100), "%"), tool("plus", en ? "Zoom in" : "\u653E\u5927\u6A21\u578B", () => zoomBy(1.15)), tool("home", en ? "Reset view" : "\u91CD\u7F6E\u89C6\u89D2", reset)));
 }
 
 // src/ui/canvas/structure/structure.css
@@ -5418,10 +5996,10 @@ var structure_default = '.pt-ms {\n  --ms-text: #172e51;\n  --ms-muted: #495e7b;
 function Structure(props) {
   const { english, read, projectId, version } = props;
   const query = useLatestEvent(read);
-  const [retry, refresh] = React9.useState(0);
-  const [data, set] = React9.useState();
+  const [retry, refresh] = React13.useState(0);
+  const [data, set] = React13.useState();
   const scope = useReadScope(JSON.stringify([version, projectId, props.frozen, retry]));
-  React9.useEffect(() => {
+  React13.useEffect(() => {
     set(void 0);
     query("read_model_structure", { projectId, modelVersionId: version }).then((result) => {
       if (scope.active)
@@ -5436,8 +6014,8 @@ function Structure(props) {
     });
   }, [projectId, version, query, scope, props.frozen]);
   if (data?.value)
-    return /* @__PURE__ */ React9.createElement(Explorer, { key: scope.key, ...props, m: data.value, retry: () => refresh((i) => i + 1) });
-  return /* @__PURE__ */ React9.createElement("section", { className: "pt-ms", "data-dark": props.dark }, /* @__PURE__ */ React9.createElement("div", { className: "ms-nav" }, /* @__PURE__ */ React9.createElement("button", { type: "button", onClick: props.onClose }, "\u2039 ", english ? "Canvas" : "\u8FD4\u56DE\u753B\u5E03"), /* @__PURE__ */ React9.createElement("h2", { role: "status" }, data ? english ? "Structure unavailable" : "\u6682\u65E0\u6A21\u578B\u7ED3\u6784" : english ? "Loading structure\u2026" : "\u6B63\u5728\u8BFB\u53D6\u6A21\u578B\u7ED3\u6784\u2026"), data && /* @__PURE__ */ React9.createElement("button", { type: "button", onClick: () => refresh((i) => i + 1) }, english ? "Retry" : "\u91CD\u8BD5")), !data && /* @__PURE__ */ React9.createElement("div", { className: "ms-body ms-loading", "aria-hidden": "true" }, /* @__PURE__ */ React9.createElement("div", { className: "ms-scene" }, /* @__PURE__ */ React9.createElement(LoadingOrbit, { dark: props.dark }))));
+    return /* @__PURE__ */ React13.createElement(Explorer, { key: scope.key, ...props, m: data.value, retry: () => refresh((i) => i + 1) });
+  return /* @__PURE__ */ React13.createElement("section", { className: "pt-ms", "data-dark": props.dark }, /* @__PURE__ */ React13.createElement("div", { className: "ms-nav" }, /* @__PURE__ */ React13.createElement("h2", { role: "status" }, data ? english ? "Structure unavailable" : "\u6682\u65E0\u6A21\u578B\u7ED3\u6784" : english ? "Loading structure\u2026" : "\u6B63\u5728\u8BFB\u53D6\u6A21\u578B\u7ED3\u6784\u2026"), data && /* @__PURE__ */ React13.createElement("button", { type: "button", onClick: () => refresh((i) => i + 1) }, english ? "Retry" : "\u91CD\u8BD5")), !data && /* @__PURE__ */ React13.createElement("div", { className: "ms-body ms-loading", "aria-hidden": "true" }, /* @__PURE__ */ React13.createElement("div", { className: "ms-scene" }, /* @__PURE__ */ React13.createElement(LoadingOrbit, { dark: props.dark }))));
 }
 function Explorer({
   model,
@@ -5452,12 +6030,12 @@ function Explorer({
   onProduct,
   onEvaluate
 }) {
-  const [layer, setLayer] = React9.useState(Math.ceil(m.layers / 2));
-  const [detail, setDetail] = React9.useState(false);
-  const hover = React9.useRef(0), animate = React9.useRef(true);
-  const scene = React9.useRef(null), exit = React9.useRef(null), panel = React9.useRef(null);
+  const [layer, setLayer] = React13.useState(Math.ceil(m.layers / 2));
+  const [detail, setDetail] = React13.useState(false);
+  const hover = React13.useRef(0), animate = React13.useRef(true);
+  const scene = React13.useRef(null), exit = React13.useRef(null), panel = React13.useRef(null);
   const t = (zh, eng) => en ? eng : zh;
-  const name = (n) => en ? `Layer ${layerNo(n)}` : `\u7B2C ${layerNo(n)} \u5C42`;
+  const name2 = (n) => en ? `Layer ${layerNo(n)}` : `\u7B2C ${layerNo(n)} \u5C42`;
   const step = (d) => setLayer((n) => Math.min(m.layers, Math.max(1, n + d)));
   const back = () => {
     if (detail) setDetail(false);
@@ -5474,7 +6052,7 @@ function Explorer({
     setLayer(n);
     if (inspect) setDetail(true);
   };
-  React9.useLayoutEffect(() => {
+  React13.useLayoutEffect(() => {
     if (scene.current) scene.current.scrollTop = 0;
     if (panel.current) panel.current.scrollTop = 0;
     if (detail) exit.current?.focus({ preventScroll: true });
@@ -5486,12 +6064,14 @@ function Explorer({
   const stats = analysis?.layers?.filter(
     (row) => row.stats?.relative_delta_l2 != null && row.comparison_status === "compared" && row.layer_index < m.layers
   ) ?? [];
+  const bindings = [...m.details.get(layer)?.entries() ?? []];
+  const complete = m.meta?.binding_source === "training_manifest" && m.meta.binding_coverage === "complete" && m.meta.bound_module_count === m.boundCount;
   const summary = m.adapter ? [
     m.targets.length ? t("\u76EE\u6807\u7C7B\u578B ", "Targets ") + m.targets.join(" \xB7 ") : "",
     m.meta?.alpha != null ? "\u03B1 " + m.meta.alpha : "",
     m.meta?.merge_state === "merged" ? t("\u5DF2\u5408\u5E76", "Merged") : m.meta?.merge_state === "separate" ? t("\u72EC\u7ACB\u9002\u914D\u5668", "Separate adapter") : ""
   ].filter(Boolean).join(" / ") : "";
-  return /* @__PURE__ */ React9.createElement(
+  return /* @__PURE__ */ React13.createElement(
     "section",
     {
       className: "pt-ms",
@@ -5504,8 +6084,8 @@ function Explorer({
         }
       }
     },
-    /* @__PURE__ */ React9.createElement("div", { className: "ms-nav" }, /* @__PURE__ */ React9.createElement("button", { type: "button", ref: exit, onClick: back }, "\u2039 ", detail ? t("\u6A21\u578B\u5168\u666F", "Overview") : t("\u8FD4\u56DE\u753B\u5E03", "Canvas")), /* @__PURE__ */ React9.createElement("h2", null, detail ? name(layer) : t("\u6A21\u578B\u7ED3\u6784", "Model structure")), /* @__PURE__ */ React9.createElement("div", null, /* @__PURE__ */ React9.createElement("button", { type: "button", onClick: onProduct }, t("\u67E5\u770B\u4EA7\u7269", "Output")), /* @__PURE__ */ React9.createElement("button", { type: "button", className: "ms-primary", onClick: onEvaluate }, t("\u67E5\u770B\u8BC4\u6D4B", "Evaluation")))),
-    /* @__PURE__ */ React9.createElement("div", { ref: scene, className: "ms-body ms-ready" }, detail ? /* @__PURE__ */ React9.createElement(
+    /* @__PURE__ */ React13.createElement("div", { className: "ms-nav" }, detail && /* @__PURE__ */ React13.createElement("button", { type: "button", ref: exit, onClick: back }, "\u2039 ", t("\u6A21\u578B\u5168\u666F", "Overview")), /* @__PURE__ */ React13.createElement("h2", null, detail ? name2(layer) : t("\u6A21\u578B\u7ED3\u6784", "Model structure")), /* @__PURE__ */ React13.createElement("div", null, /* @__PURE__ */ React13.createElement("button", { type: "button", onClick: onProduct }, t("\u67E5\u770B\u4EA7\u7269", "Output")), /* @__PURE__ */ React13.createElement("button", { type: "button", className: "ms-primary", onClick: onEvaluate }, t("\u67E5\u770B\u8BC4\u6D4B", "Evaluation")))),
+    /* @__PURE__ */ React13.createElement("div", { ref: scene, className: "ms-body ms-ready" }, detail ? /* @__PURE__ */ React13.createElement(
       Layer,
       {
         key: layer,
@@ -5515,7 +6095,7 @@ function Explorer({
         prev: () => step(-1),
         next: () => step(1)
       }
-    ) : /* @__PURE__ */ React9.createElement(React9.Fragment, null, /* @__PURE__ */ React9.createElement("div", { className: "ms-scene" }, /* @__PURE__ */ React9.createElement(
+    ) : /* @__PURE__ */ React13.createElement(React13.Fragment, null, /* @__PURE__ */ React13.createElement("div", { className: "ms-scene" }, /* @__PURE__ */ React13.createElement(
       Orbit,
       {
         model: m,
@@ -5529,14 +6109,15 @@ function Explorer({
         step,
         animate: animate.current
       }
-    )), /* @__PURE__ */ React9.createElement("aside", { ref: panel, className: "ms-panel", "aria-label": t("\u7ED3\u6784\u8BE6\u60C5", "Structure details") }, /* @__PURE__ */ React9.createElement("small", null, [m.type, methodName].filter(Boolean).join(" / ")), /* @__PURE__ */ React9.createElement("h3", null, model), /* @__PURE__ */ React9.createElement("div", { className: "ms-spec" }, /* @__PURE__ */ React9.createElement("div", null, t("\u7F51\u7EDC\u5C42\u6570", "Layers"), /* @__PURE__ */ React9.createElement("b", null, m.layers)), /* @__PURE__ */ React9.createElement("div", null, t("\u9690\u85CF\u7EF4\u5EA6", "Hidden size"), /* @__PURE__ */ React9.createElement("b", null, fmt(m.width))), /* @__PURE__ */ React9.createElement("div", null, t("\u6CE8\u610F\u529B\u5934", "Heads"), /* @__PURE__ */ React9.createElement("b", null, m.heads ?? "\u2014"))), m.adapter && m.rank != null && /* @__PURE__ */ React9.createElement("div", { className: "ms-row" }, /* @__PURE__ */ React9.createElement("strong", null, methodName), /* @__PURE__ */ React9.createElement("b", null, "Rank ", m.rank)), m.boundCount > 0 && /* @__PURE__ */ React9.createElement("p", null, t("\u5DF2\u5B9A\u4F4D " + m.boundCount + " \u4E2A\u6A21\u5757", m.boundCount + " modules located")), summary && /* @__PURE__ */ React9.createElement("p", null, summary), training?.trainable_params != null && /* @__PURE__ */ React9.createElement("div", { className: "ms-box" }, /* @__PURE__ */ React9.createElement("div", { className: "ms-row" }, t("\u8BAD\u7EC3\u671F\u53EF\u8BAD\u7EC3\u53C2\u6570 / \u603B\u53C2\u6570", "Trainable / total at training"), /* @__PURE__ */ React9.createElement("b", null, fmt(training.trainable_params), " / ", fmt(training.total_params)))), artifact?.total_params != null && /* @__PURE__ */ React9.createElement("div", { className: "ms-row" }, t("\u5BFC\u51FA\u53C2\u6570\u91CF", "Exported parameters"), /* @__PURE__ */ React9.createElement("b", null, fmt(artifact.total_params))), request.loading && /* @__PURE__ */ React9.createElement("p", { role: "status" }, t("\u8BFB\u53D6\u6743\u91CD\u7D22\u5F15\u2026", "Loading tensor index\u2026")), reason && /* @__PURE__ */ React9.createElement("p", { role: "status" }, failure(reason, t), /* @__PURE__ */ React9.createElement("button", { type: "button", onClick: retry }, t("\u91CD\u8BD5", "Retry"))), analysis?.comparison_mode === "single_version" && /* @__PURE__ */ React9.createElement("p", null, t("\u4EC5\u6709\u4EA7\u7269\u6743\u91CD\uFF0C\u65E0\u6CD5\u5BF9\u6BD4\u8D77\u59CB\u7248\u672C\u3002", "Only output weights are available.")), analysis?.reason_code === "on_demand_layer_inspection" && /* @__PURE__ */ React9.createElement("p", null, t("\u9009\u62E9\u5C42\u53F7\uFF0C\u6309\u9700\u8BFB\u53D6\u6743\u91CD\u3002", "Select a layer to load weights.")), analysis?.comparison_mode === "effective_adapter" && /* @__PURE__ */ React9.createElement("p", null, t("\u5BF9\u6BD4\u5305\u542B\u9002\u914D\u5668\u7684\u6709\u6548\u6743\u91CD\u3002", "Comparing effective adapter weights.")), /* @__PURE__ */ React9.createElement("div", { className: "ms-row" }, /* @__PURE__ */ React9.createElement("b", null, t("\u7F51\u7EDC\u5C42", "Layers")), inspect ? t("\u9009\u62E9\u5C42\u53F7\u67E5\u770B\u5185\u90E8", "Select to explore") : ""), /* @__PURE__ */ React9.createElement("div", { className: "ms-keys" }, Array.from({ length: m.layers }, (_, i) => i + 1).map((n) => /* @__PURE__ */ React9.createElement(
+    )), /* @__PURE__ */ React13.createElement("aside", { ref: panel, className: "ms-panel", "aria-label": t("\u7ED3\u6784\u8BE6\u60C5", "Structure details") }, /* @__PURE__ */ React13.createElement("small", null, [m.type, methodName].filter(Boolean).join(" / ")), /* @__PURE__ */ React13.createElement("h3", null, model), /* @__PURE__ */ React13.createElement("div", { className: "ms-spec" }, /* @__PURE__ */ React13.createElement("div", null, t("\u7F51\u7EDC\u5C42\u6570", "Layers"), /* @__PURE__ */ React13.createElement("b", null, m.layers)), /* @__PURE__ */ React13.createElement("div", null, t("\u9690\u85CF\u7EF4\u5EA6", "Hidden size"), /* @__PURE__ */ React13.createElement("b", null, fmt(m.width))), /* @__PURE__ */ React13.createElement("div", null, t("\u6CE8\u610F\u529B\u5934", "Heads"), /* @__PURE__ */ React13.createElement("b", null, m.heads ?? "\u2014"))), m.adapter && m.rank != null && /* @__PURE__ */ React13.createElement("div", { className: "ms-row" }, /* @__PURE__ */ React13.createElement("strong", null, methodName), /* @__PURE__ */ React13.createElement("b", null, "Rank ", m.rank)), m.boundCount > 0 && /* @__PURE__ */ React13.createElement("p", null, t("\u5DF2\u5B9A\u4F4D " + m.boundCount + " \u4E2A\u6A21\u5757", m.boundCount + " modules located")), summary && /* @__PURE__ */ React13.createElement("p", null, summary), m.adapter && m.meta?.binding_coverage && /* @__PURE__ */ React13.createElement("p", null, complete ? t("\u8BAD\u7EC3\u6E05\u5355 \xB7 \u5B8C\u6574\u7ED1\u5B9A", "Training manifest \xB7 complete") : m.meta.binding_coverage === "template_only" ? t("\u4EC5\u914D\u7F6E\u6A21\u677F", "Template only") : t("\u7ED1\u5B9A\u8986\u76D6\u672A\u786E\u8BA4\u5B8C\u6574", "Full coverage not verified")), m.method === "freeze" && (m.trainableLayers.size > 0 || m.frozenLayers.size > 0) && /* @__PURE__ */ React13.createElement("div", { className: "ms-box" }, /* @__PURE__ */ React13.createElement("div", { className: "ms-row" }, t("\u89E3\u51BB\u5C42 / \u51BB\u7ED3\u5C42", "Trainable / frozen"), /* @__PURE__ */ React13.createElement("b", null, m.meta?.trainable_layer_indices ? m.trainableLayers.size : "\u2014", " /", " ", m.meta?.frozen_layer_indices ? m.frozenLayers.size : "\u2014")), /* @__PURE__ */ React13.createElement("div", { className: "ms-row" }, name2(layer), /* @__PURE__ */ React13.createElement("b", null, m.trainableLayers.has(layer) ? t("\u89E3\u51BB\u8BAD\u7EC3", "Trainable") : m.frozenLayers.has(layer) ? t("\u51BB\u7ED3", "Frozen") : "\u2014"))), bindings.length > 0 && /* @__PURE__ */ React13.createElement("details", { className: "wi-summary", open: bindings.length === 1 }, /* @__PURE__ */ React13.createElement("summary", null, name2(layer), " \xB7 ", methodName, " \xD7 ", bindings.length), bindings.map(([key, b]) => /* @__PURE__ */ React13.createElement("div", { className: "ms-box", key }, /* @__PURE__ */ React13.createElement("strong", null, key), b.lora_a_shape && /* @__PURE__ */ React13.createElement("div", { className: "ms-row" }, "A", /* @__PURE__ */ React13.createElement("b", null, b.lora_a_shape.join(" \xD7 "))), b.lora_b_shape && /* @__PURE__ */ React13.createElement("div", { className: "ms-row" }, "B", /* @__PURE__ */ React13.createElement("b", null, b.lora_b_shape.join(" \xD7 "))), b.params_per_layer != null && /* @__PURE__ */ React13.createElement("div", { className: "ms-row" }, t("\u672C\u5C42\u6A21\u5757\u53C2\u6570", "Parameters in layer"), /* @__PURE__ */ React13.createElement("b", null, fmt(b.params_per_layer))), b.was_trainable != null && /* @__PURE__ */ React13.createElement("div", { className: "ms-row" }, t("\u539F\u59CB\u6743\u91CD", "Original weights"), /* @__PURE__ */ React13.createElement("b", null, b.was_trainable ? t("\u53EF\u8BAD\u7EC3", "Trainable") : t("\u51BB\u7ED3", "Frozen")))))), training?.trainable_ratio != null && /* @__PURE__ */ React13.createElement("div", { className: "ms-row" }, t("\u8BAD\u7EC3\u671F\u53EF\u8BAD\u7EC3\u6BD4\u4F8B", "Trainable during training"), /* @__PURE__ */ React13.createElement("b", null, fmt(training.trainable_ratio * 100), "%")), artifact?.trainable_params != null && /* @__PURE__ */ React13.createElement("div", { className: "ms-row" }, t("\u5BFC\u51FA\u540E\u53EF\u8BAD\u7EC3\u53C2\u6570", "Trainable after export"), /* @__PURE__ */ React13.createElement("b", null, fmt(artifact.trainable_params))), training?.trainable_params != null && /* @__PURE__ */ React13.createElement("div", { className: "ms-box" }, /* @__PURE__ */ React13.createElement("div", { className: "ms-row" }, t("\u8BAD\u7EC3\u671F\u53EF\u8BAD\u7EC3\u53C2\u6570 / \u603B\u53C2\u6570", "Trainable / total at training"), /* @__PURE__ */ React13.createElement("b", null, fmt(training.trainable_params), " / ", fmt(training.total_params)))), artifact?.total_params != null && /* @__PURE__ */ React13.createElement("div", { className: "ms-row" }, t("\u5BFC\u51FA\u53C2\u6570\u91CF", "Exported parameters"), /* @__PURE__ */ React13.createElement("b", null, fmt(artifact.total_params))), request.loading && /* @__PURE__ */ React13.createElement("p", { role: "status" }, t("\u8BFB\u53D6\u6743\u91CD\u7D22\u5F15\u2026", "Loading tensor index\u2026")), reason && /* @__PURE__ */ React13.createElement("p", { role: "status" }, failure(reason, t), /* @__PURE__ */ React13.createElement("button", { type: "button", onClick: retry }, t("\u91CD\u8BD5", "Retry"))), analysis?.comparison_mode === "single_version" && /* @__PURE__ */ React13.createElement("p", null, t("\u4EC5\u6709\u4EA7\u7269\u6743\u91CD\uFF0C\u65E0\u6CD5\u5BF9\u6BD4\u8D77\u59CB\u7248\u672C\u3002", "Only output weights are available.")), analysis?.reason_code === "on_demand_layer_inspection" && /* @__PURE__ */ React13.createElement("p", null, t("\u9009\u62E9\u5C42\u53F7\uFF0C\u6309\u9700\u8BFB\u53D6\u6743\u91CD\u3002", "Select a layer to load weights.")), analysis?.comparison_mode === "effective_adapter" && /* @__PURE__ */ React13.createElement("p", null, t("\u5BF9\u6BD4\u5305\u542B\u9002\u914D\u5668\u7684\u6709\u6548\u6743\u91CD\u3002", "Comparing effective adapter weights.")), /* @__PURE__ */ React13.createElement("div", { className: "ms-row" }, /* @__PURE__ */ React13.createElement("b", null, t("\u7F51\u7EDC\u5C42", "Layers")), inspect ? t("\u9009\u62E9\u5C42\u53F7\u67E5\u770B\u5185\u90E8", "Select to explore") : ""), /* @__PURE__ */ React13.createElement("div", { className: "ms-keys" }, Array.from({ length: m.layers }, (_, i) => i + 1).map((n) => /* @__PURE__ */ React13.createElement(
       "button",
       {
         key: n,
         type: "button",
-        "aria-label": name(n),
+        "aria-label": name2(n),
         "aria-current": layer === n,
         "data-bound": m.byLayer.has(n),
+        "data-freeze": m.trainableLayers.has(n) ? "train" : m.frozenLayers.has(n) ? "frozen" : void 0,
         title: m.byLayer.has(n) ? t("\u5DF2\u5B9A\u4F4D\u9002\u914D\u5668\u6A21\u5757", "Adapter binding reported") : void 0,
         onPointerEnter: () => {
           hover.current = n;
@@ -5544,15 +6125,15 @@ function Explorer({
         onPointerLeave: () => {
           hover.current = 0;
         },
-        onClick: () => drill(n)
+        onClick: () => m.meta?.bindings?.some((b) => b.layer_indices?.length) || m.method === "freeze" ? setLayer(n) : drill(n)
       },
       layerNo(n)
-    ))), inspect && /* @__PURE__ */ React9.createElement("button", { className: "ms-primary", type: "button", onClick: () => drill(layer) }, t("\u5C55\u5F00", "Open "), name(layer), " \u203A"), canCompare(m, analysis) && stats.length > 0 && /* @__PURE__ */ React9.createElement("details", { className: "wi-summary" }, /* @__PURE__ */ React9.createElement("summary", null, t("\u5404\u5C42\u76F8\u5BF9\u5DEE\u5F02", "Relative change by layer"), " \xB7 L2"), stats.map((r) => /* @__PURE__ */ React9.createElement("div", { className: "ms-row", key: r.layer_index }, /* @__PURE__ */ React9.createElement("span", null, name(r.layer_index + 1)), /* @__PURE__ */ React9.createElement("b", null, fmt(r.stats?.relative_delta_l2))))))))
+    ))), inspect && /* @__PURE__ */ React13.createElement("button", { className: "ms-primary", type: "button", onClick: () => drill(layer) }, t("\u5C55\u5F00", "Open "), name2(layer), " \u203A"), canCompare(m, analysis) && stats.length > 0 && /* @__PURE__ */ React13.createElement("details", { className: "wi-summary" }, /* @__PURE__ */ React13.createElement("summary", null, t("\u5404\u5C42\u76F8\u5BF9\u5DEE\u5F02", "Relative change by layer"), " \xB7 L2"), stats.map((r) => /* @__PURE__ */ React13.createElement("div", { className: "ms-row", key: r.layer_index }, /* @__PURE__ */ React13.createElement("span", null, name2(r.layer_index + 1)), /* @__PURE__ */ React13.createElement("b", null, fmt(r.stats?.relative_delta_l2))))))))
   );
 }
 
 // src/ui/canvas/pipeline/index.tsx
-import * as React10 from "react";
+import * as React14 from "react";
 
 // src/ui/canvas/pipeline/graph.ts
 function graph(objective) {
@@ -5695,8 +6276,8 @@ function recipe(input) {
     ...objective === "grpo" ? grpo : objective === "dpo" ? dpo : objective === "cpt" ? cpt : {}
   };
   if (method === "lora" || method === "qlora") {
-    const name = method === "lora" ? "LoRA" : "QLoRA";
-    book[7] = [`\u66F4\u65B0 ${name}`, `${name} update`, "#ffcb62", "#8c5400", `\u0394W \u221D BA${rank ? ` \xB7 r=${rank}` : ""}`];
+    const name2 = method === "lora" ? "LoRA" : "QLoRA";
+    book[7] = [`\u66F4\u65B0 ${name2}`, `${name2} update`, "#ffcb62", "#8c5400", `\u0394W \u221D BA${rank ? ` \xB7 r=${rank}` : ""}`];
   } else if (method === "full") book[7] = ["\u5168\u91CF\u66F4\u65B0", "Full update", "#ffcb62", "#8c5400", "W \u2190 W + \u0394W"];
   else if (method === "freeze") book[7] = ["\u5C40\u90E8\u66F4\u65B0", "Partial update", "#ffcb62", "#8c5400", "\u0394Wfrozen = 0"];
   if (batch) {
@@ -5808,8 +6389,7 @@ function playback(input, queue = []) {
   const book = recipe(input);
   const ids = Object.hasOwn(stages, objective) ? stages[objective] : {};
   const estimated = /* @__PURE__ */ new Set();
-  for (const key of ["forward", "loss", "backward", "accumulate", "optimizer_step"])
-    if (Object.hasOwn(ids, key)) estimated.add(ids[key]);
+  const measured = /* @__PURE__ */ new Set();
   const latest = trace?.coverage === "unavailable" ? void 0 : trace?.latest;
   const newer = !!latest && (!snapshot?.updated_at || Date.parse(latest.at) > Date.parse(snapshot.updated_at));
   const coverage = newer ? trace?.coverage : snapshot?.coverage ?? trace?.coverage ?? input.snapshot?.coverage;
@@ -5827,7 +6407,14 @@ function playback(input, queue = []) {
     for (const [key, v] of trace?.states ?? []) if (Object.hasOwn(ids, key)) states2.set(ids[key], v);
     for (const [key, v] of Object.entries(snapshot?.phase_totals_ms ?? {}))
       totals.set(key, Math.max(totals.get(key) ?? 0, v));
-    for (const [key, v] of totals) if (Object.hasOwn(ids, key)) times[ids[key]] = v / 1e3;
+    for (const [key, v] of totals)
+      if (Object.hasOwn(ids, key)) {
+        times[ids[key]] = v / 1e3;
+        const mode2 = snapshot?.phase_totals_ms?.[key] === v ? snapshot.timing_mode : trace?.modes?.get(key);
+        if (["load_data", "tokenize", "batch"].includes(key)) continue;
+        if (mode2 === "estimated") estimated.add(ids[key]);
+        if (mode2 === "measured") measured.add(ids[key]);
+      }
   }
   const replay = input.running && !input.done && !input.delivering && available && trace?.coverage !== "unavailable" ? queue[0] : void 0;
   if (replay && Object.hasOwn(ids, replay.phase)) {
@@ -5845,6 +6432,7 @@ function playback(input, queue = []) {
     book,
     replay,
     estimated,
+    measured,
     index,
     active,
     times,
@@ -5863,14 +6451,14 @@ var pipeline_default = '.pt-visual-loop {\n  --loop-edge: #c7d8eb;\n  --loop-mut
 
 // src/ui/canvas/pipeline/index.tsx
 function useReplay({ trace, objective, running, done, delivering }) {
-  const [frames, setFrames] = React10.useState([]);
+  const [frames, setFrames] = React14.useState([]);
   const stream = trace?.stream;
   const enabled = running && !done && !delivering && !!stream && trace?.coverage !== "unavailable";
-  const scope = React10.useMemo(
+  const scope = React14.useMemo(
     () => enabled ? { stream, objective } : void 0,
     [enabled, stream, objective]
   );
-  React10.useLayoutEffect(() => {
+  React14.useLayoutEffect(() => {
     setFrames([]);
     if (!scope) return;
     const media = window.matchMedia("(prefers-reduced-motion: reduce)");
@@ -5882,7 +6470,7 @@ function useReplay({ trace, objective, running, done, delivering }) {
       media.removeEventListener("change", clear);
     };
   }, [scope]);
-  React10.useLayoutEffect(() => {
+  React14.useLayoutEffect(() => {
     if (!enabled || !trace || document.hidden || window.matchMedia("(prefers-reduced-motion: reduce)").matches)
       return;
     if ([...trace.states.values()].includes("failed")) {
@@ -5896,7 +6484,7 @@ function useReplay({ trace, objective, running, done, delivering }) {
     );
   }, [enabled, objective, trace]);
   const first = frames[0];
-  React10.useEffect(() => {
+  React14.useEffect(() => {
     if (!first || !enabled) return;
     const timer = setTimeout(
       () => setFrames((current) => current[0] === first ? current.slice(1) : current),
@@ -5910,7 +6498,7 @@ function usePipeline(props) {
   const phase = playback(props, useReplay(props));
   const { index, book } = phase;
   const entry = book[index];
-  const color2 = entry[props.dark ? 2 : 3];
+  const color3 = entry[props.dark ? 2 : 3];
   const parallel = props.objective === "dpo" && phase.active.has(3) && phase.active.has(11);
   const englishLabel = parallel ? "PARALLEL SCORING" : phase.detail ? entry[1].toUpperCase() : props.delivering ? "PUBLISHING" : "TRAINING";
   const label2 = parallel ? props.english ? "Parallel scoring" : "\u5E76\u884C\u6253\u5206" : !phase.detail ? props.delivering ? props.english ? "Publishing" : "\u6A21\u578B\u53D1\u5E03" : props.english ? "Training" : "\u6A21\u578B\u8BAD\u7EC3" : props.english ? entry[1] : entry[0];
@@ -5920,27 +6508,27 @@ function usePipeline(props) {
     index,
     label: label2,
     subtitle: phase.replay ? (props.english ? "Replay" : "\u56DE\u653E") + (phase.replay.step != null ? " \xB7 Step " + phase.replay.step : "") : subtitle,
-    color: color2,
+    color: color3,
     englishLabel,
-    panel: /* @__PURE__ */ React10.createElement(Pipeline, { data: props, phase, color: color2 })
+    panel: /* @__PURE__ */ React14.createElement(Pipeline, { data: props, phase, color: color3 })
   };
 }
 function Pipeline({
   data,
   phase,
-  color: color2
+  color: color3
 }) {
   const { dark, english, objective, method, running, done, epoch, step, total, accumulation, samples } = data;
   const { book, times } = phase;
   const { nodes, links, height } = graph(objective);
-  const prefix = React10.useId().replaceAll(":", "");
-  const name = (id) => book[id][english ? 1 : 0];
+  const prefix = React14.useId().replaceAll(":", "");
+  const name2 = (id) => book[id][english ? 1 : 0];
   const line = (cn, en) => english ? en : cn;
   const update = method === "lora" ? "LoRA" : method === "qlora" ? "QLoRA" : method === "full" ? line("\u5168\u91CF", "Full") : method === "freeze" ? line("\u51BB\u7ED3", "Freeze") : "";
   const fact = phase.target ? [line("\u68AF\u5EA6\u7D2F\u79EF", "Accumulation"), (phase.accumulated ?? "\u2014") + " / " + phase.target] : accumulation != null || samples == null ? [line("\u68AF\u5EA6\u7D2F\u79EF", "Accumulation"), accumulation] : [line("\u6837\u672C\u6570", "Samples"), samples];
   const active = running && !done && !data.delivering;
   const current = active ? [...phase.active].sort((a, b) => a - b).join(",") : "";
-  const [motion, setMotion] = React10.useState({ current, previous: "", objective, stream: data.trace?.stream });
+  const [motion, setMotion] = React14.useState({ current, previous: "", objective, stream: data.trace?.stream });
   if (motion.current !== current || motion.objective !== objective || motion.stream !== data.trace?.stream) {
     const continuous = motion.objective === objective && motion.stream === data.trace?.stream;
     setMotion({ current, previous: continuous ? motion.current : "", objective, stream: data.trace?.stream });
@@ -5949,16 +6537,16 @@ function Pipeline({
   const arrivals = new Set(
     links.filter(([from, to]) => previous.has(from) && phase.active.has(to)).map(([, to]) => to)
   );
-  return /* @__PURE__ */ React10.createElement(
+  return /* @__PURE__ */ React14.createElement(
     "section",
     {
       "aria-label": line("\u8BA1\u7B97\u73AF\u8282", "Computation pipeline"),
       className: "pt-visual-loop",
       "data-palette": dark ? "dark" : "light",
-      style: { "--loop-tone": color2 }
+      style: { "--loop-tone": color3 }
     },
-    /* @__PURE__ */ React10.createElement("div", { className: "pt-loop-summary" }, /* @__PURE__ */ React10.createElement("span", null, "Epoch", /* @__PURE__ */ React10.createElement("b", null, epoch == null ? "\u2014" : Number(epoch.toFixed(3)))), /* @__PURE__ */ React10.createElement("span", null, "Step", /* @__PURE__ */ React10.createElement("b", null, step ?? "\u2014", total != null ? ` / ${total}` : "")), /* @__PURE__ */ React10.createElement("span", null, fact[0], /* @__PURE__ */ React10.createElement("b", null, fact[1] ?? "\u2014"))),
-    nodes.length > 0 && /* @__PURE__ */ React10.createElement("div", { "data-observed": phase.available }, /* @__PURE__ */ React10.createElement("div", { className: "pt-loop-heading" }, /* @__PURE__ */ React10.createElement("span", null, [objective.toUpperCase(), update].filter(Boolean).join(" \xB7 ") || line("\u8BA1\u7B97\u73AF\u8282", "Pipeline")), /* @__PURE__ */ React10.createElement("span", null, phase.available ? line("\u7D2F\u8BA1\u8017\u65F6", "Elapsed") : line("\u6D41\u7A0B\u53C2\u8003", "Reference"))), /* @__PURE__ */ React10.createElement("div", { className: "pt-loop-route" }, /* @__PURE__ */ React10.createElement("svg", { viewBox: "0 0 420 340", preserveAspectRatio: "none", "aria-hidden": "true" }, /* @__PURE__ */ React10.createElement("defs", null, ["default", "branch", "active"].map((t) => /* @__PURE__ */ React10.createElement(
+    /* @__PURE__ */ React14.createElement("div", { className: "pt-loop-summary" }, /* @__PURE__ */ React14.createElement("span", null, "Epoch", /* @__PURE__ */ React14.createElement("b", null, epoch == null ? "\u2014" : Number(epoch.toFixed(3)))), /* @__PURE__ */ React14.createElement("span", null, "Step", /* @__PURE__ */ React14.createElement("b", null, step ?? "\u2014", total != null ? ` / ${total}` : "")), /* @__PURE__ */ React14.createElement("span", null, fact[0], /* @__PURE__ */ React14.createElement("b", null, fact[1] ?? "\u2014"))),
+    nodes.length > 0 && /* @__PURE__ */ React14.createElement("div", { "data-observed": phase.available }, /* @__PURE__ */ React14.createElement("div", { className: "pt-loop-heading" }, /* @__PURE__ */ React14.createElement("span", null, [objective.toUpperCase(), update].filter(Boolean).join(" \xB7 ") || line("\u8BA1\u7B97\u73AF\u8282", "Pipeline")), /* @__PURE__ */ React14.createElement("span", null, phase.available ? line("\u7D2F\u8BA1\u8017\u65F6", "Elapsed") : line("\u6D41\u7A0B\u53C2\u8003", "Reference"))), /* @__PURE__ */ React14.createElement("div", { className: "pt-loop-route" }, /* @__PURE__ */ React14.createElement("svg", { viewBox: "0 0 420 340", preserveAspectRatio: "none", "aria-hidden": "true" }, /* @__PURE__ */ React14.createElement("defs", null, ["default", "branch", "active"].map((t) => /* @__PURE__ */ React14.createElement(
       "marker",
       {
         key: t,
@@ -5972,19 +6560,19 @@ function Pipeline({
         markerUnits: "userSpaceOnUse",
         orient: "auto"
       },
-      /* @__PURE__ */ React10.createElement("path", { d: "M1 1L9 5L1 9", fill: "none", stroke: "currentColor", strokeWidth: "2" })
+      /* @__PURE__ */ React14.createElement("path", { d: "M1 1L9 5L1 9", fill: "none", stroke: "currentColor", strokeWidth: "2" })
     ))), links.map(([from, to, d]) => {
       const selected = active && previous.has(from) && phase.active.has(to);
       const returning = from === 7 && (to === 3 || to === 11);
       const kind = selected ? "active" : returning || from === 7 && to === 8 ? "branch" : "default";
-      return /* @__PURE__ */ React10.createElement("g", { key: d, "data-line": kind }, /* @__PURE__ */ React10.createElement("path", { d, markerEnd: `url(#${prefix}${kind})` }), selected && /* @__PURE__ */ React10.createElement(React10.Fragment, null, /* @__PURE__ */ React10.createElement("path", { d, pathLength: "1", className: "pt-loop-trail" }), /* @__PURE__ */ React10.createElement("path", { d, pathLength: "1", className: "pt-loop-pulse" })));
+      return /* @__PURE__ */ React14.createElement("g", { key: d, "data-line": kind }, /* @__PURE__ */ React14.createElement("path", { d, markerEnd: `url(#${prefix}${kind})` }), selected && /* @__PURE__ */ React14.createElement(React14.Fragment, null, /* @__PURE__ */ React14.createElement("path", { d, pathLength: "1", className: "pt-loop-trail" }), /* @__PURE__ */ React14.createElement("path", { d, pathLength: "1", className: "pt-loop-pulse" })));
     })), nodes.map(({ id, x, y, width }) => {
       const current2 = active && phase.active.has(id);
       const passed = !current2 && phase.states.get(id) === "completed";
-      const title2 = name(id);
+      const title2 = name2(id);
       const state = current2 ? phase.replay ? line("\u56DE\u653E", "Replay") : line("\u6267\u884C\u4E2D", "Running") : passed ? line("\u5DF2\u5B8C\u6210", "Done") : phase.states.get(id) === "failed" ? line("\u5931\u8D25", "Failed") : phase.states.get(id) === "skipped" ? line("\u5DF2\u8DF3\u8FC7", "Skipped") : "\u2014";
-      const hint = phase.estimated.has(id) && times[id] != null ? line(" \xB7 \u6B65\u5185\u4F30\u7B97\u5206\u5E03", " \xB7 Estimated step breakdown") : "";
-      return /* @__PURE__ */ React10.createElement(
+      const hint = phase.estimated.has(id) && times[id] != null ? line("\u4F30\u7B97", "Estimated") : phase.measured.has(id) && times[id] != null ? line("CUDA \u5B9E\u6D4B", "CUDA measured") : "";
+      return /* @__PURE__ */ React14.createElement(
         "div",
         {
           key: `${x}-${y}`,
@@ -5999,13 +6587,14 @@ function Pipeline({
             width: `${width / 4.2}%`,
             height: `${height / 3.4}%`
           },
-          title: `${title2} \xB7 ${state}${hint}`
+          title: `${title2} \xB7 ${state} ${hint}`
         },
-        /* @__PURE__ */ React10.createElement("b", null, title2),
-        /* @__PURE__ */ React10.createElement("span", null, times[id] != null ? times[id] < 0.1 ? Math.round(times[id] * 1e3) + " ms" : `${times[id].toFixed(1)} s` : state)
+        /* @__PURE__ */ React14.createElement("b", null, title2),
+        hint && /* @__PURE__ */ React14.createElement("small", { className: "v2-timing" }, hint),
+        /* @__PURE__ */ React14.createElement("span", null, times[id] != null ? times[id] < 0.1 ? Math.round(times[id] * 1e3) + " ms" : `${times[id].toFixed(1)} s` : state)
       );
     }))),
-    nodes.length > 0 && !phase.available && /* @__PURE__ */ React10.createElement("p", { className: "pt-loop-note" }, data.pending ? line(
+    nodes.length > 0 && !phase.available && /* @__PURE__ */ React14.createElement("p", { className: "pt-loop-note" }, data.pending ? line(
       "\u7B49\u5F85\u8BA1\u7B97\u4E8B\u4EF6\u4E0A\u62A5\uFF0C\u56FE\u4E2D\u4EC5\u5C55\u793A\u914D\u65B9\u6D41\u7A0B\u3002",
       "Waiting for computation events. Showing the recipe only."
     ) : phase.coverage === "unavailable" ? line(
@@ -6015,13 +6604,13 @@ function Pipeline({
       "\u6682\u65E0\u8BA1\u7B97\u4E8B\u4EF6\uFF0C\u56FE\u4E2D\u4EC5\u5C55\u793A\u914D\u65B9\u6D41\u7A0B\u3002",
       "No computation events yet. Showing the recipe only."
     )),
-    (!nodes.length || phase.available) && /* @__PURE__ */ React10.createElement("div", { className: "pt-loop-caption" }, /* @__PURE__ */ React10.createElement("strong", null, done ? line("\u8BAD\u7EC3\u5DF2\u5B8C\u6210", "Training complete") : data.delivering ? line("\u6A21\u578B\u53D1\u5E03", "Publishing") : phase.detail ? (phase.replay ? line("\u56DE\u653E \xB7 ", "Replay \xB7 ") : "") + [...phase.active].map(name).join(" \xB7 ") : data.stage ?? line("\u8BA1\u7B97\u73AF\u8282\u672A\u4E0A\u62A5", "No active span")), phase.micro != null && /* @__PURE__ */ React10.createElement("span", null, "Micro step ", phase.micro), phase.coverage === "sampled" ? line("\u91C7\u6837", "Sampled") : phase.coverage === "aggregated" ? line("\u805A\u5408", "Aggregated") : null),
-    phase.available && objective === "grpo" && !!data.trace?.members?.length && /* @__PURE__ */ React10.createElement("details", null, /* @__PURE__ */ React10.createElement("summary", null, line("\u7EC4\u5185\u5F97\u5206", "Group scores"), " \xB7 ", data.trace.members.length, data.trace.groupSize != null ? " / " + data.trace.groupSize : null), /* @__PURE__ */ React10.createElement("table", null, /* @__PURE__ */ React10.createElement("thead", null, /* @__PURE__ */ React10.createElement("tr", null, /* @__PURE__ */ React10.createElement("th", null, line("\u6210\u5458", "Member")), /* @__PURE__ */ React10.createElement("th", null, line("\u5956\u52B1", "Reward")), /* @__PURE__ */ React10.createElement("th", null, line("\u4F18\u52BF", "Advantage")))), /* @__PURE__ */ React10.createElement("tbody", null, data.trace.members.map((m) => /* @__PURE__ */ React10.createElement("tr", { key: m.index }, /* @__PURE__ */ React10.createElement("td", null, m.index + 1), /* @__PURE__ */ React10.createElement("td", null, m.reward ?? "\u2014"), /* @__PURE__ */ React10.createElement("td", null, m.advantage ?? "\u2014"))))))
+    (!nodes.length || phase.available) && /* @__PURE__ */ React14.createElement("div", { className: "pt-loop-caption" }, /* @__PURE__ */ React14.createElement("strong", null, done ? line("\u8BAD\u7EC3\u5DF2\u5B8C\u6210", "Training complete") : data.delivering ? line("\u6A21\u578B\u53D1\u5E03", "Publishing") : phase.detail ? (phase.replay ? line("\u56DE\u653E \xB7 ", "Replay \xB7 ") : "") + [...phase.active].map(name2).join(" \xB7 ") : data.stage ?? line("\u8BA1\u7B97\u73AF\u8282\u672A\u4E0A\u62A5", "No active span")), phase.micro != null && /* @__PURE__ */ React14.createElement("span", null, "Micro step ", phase.micro), phase.coverage === "sampled" ? line("\u91C7\u6837", "Sampled") : phase.coverage === "aggregated" ? line("\u805A\u5408", "Aggregated") : null),
+    phase.available && objective === "grpo" && !!data.trace?.members?.length && /* @__PURE__ */ React14.createElement("details", null, /* @__PURE__ */ React14.createElement("summary", null, line("\u7EC4\u5185\u5F97\u5206", "Group scores"), " \xB7 ", data.trace.members.length, data.trace.groupSize != null ? " / " + data.trace.groupSize : null), /* @__PURE__ */ React14.createElement("table", null, /* @__PURE__ */ React14.createElement("thead", null, /* @__PURE__ */ React14.createElement("tr", null, /* @__PURE__ */ React14.createElement("th", null, line("\u6210\u5458", "Member")), /* @__PURE__ */ React14.createElement("th", null, line("\u5956\u52B1", "Reward")), /* @__PURE__ */ React14.createElement("th", null, line("\u4F18\u52BF", "Advantage")))), /* @__PURE__ */ React14.createElement("tbody", null, data.trace.members.map((m) => /* @__PURE__ */ React14.createElement("tr", { key: m.index }, /* @__PURE__ */ React14.createElement("td", null, m.index + 1), /* @__PURE__ */ React14.createElement("td", null, m.reward ?? "\u2014"), /* @__PURE__ */ React14.createElement("td", null, m.advantage ?? "\u2014"))))))
   );
 }
 
 // src/ui/canvas/art/index.tsx
-import * as React12 from "react";
+import * as React16 from "react";
 
 // src/ui/canvas/art/brush.ts
 var TAU3 = Math.PI * 2;
@@ -6108,12 +6697,12 @@ function drawObjective(c, key, t, p, f, dark) {
     c.globalAlpha = clamp2(alpha);
     c.stroke();
   };
-  const text3 = (x, y, s, size, col, v) => {
+  const text3 = (x, y, s, size2, col, v) => {
     c.textAlign = "center";
     c.textBaseline = "middle";
     c.fillStyle = col;
     c.globalAlpha = clamp2(v);
-    c.font = `bold ${size}px ui-monospace,monospace`;
+    c.font = `bold ${size2}px ui-monospace,monospace`;
     c.fillText(s, x, y);
   };
   const pulse = (x, y, col, v, r = 1.6) => {
@@ -6356,8 +6945,8 @@ function createField(ctx, dark) {
       const x = (k - 25) * 6.8, y = (j - 30) * 5.7, d = Math.hypot(x, y);
       if (d >= 175) continue;
       const r = rand2(j * 173 + k), n = rand2(k * 81 - j);
-      const color2 = !dark ? r < 0.15 ? "#7c4cde" : r < 0.25 ? "#c2288b" : r < 0.33 ? "#bc7505" : r < 0.62 ? "#037fa2" : "#305bcd" : r < 0.13 ? "#cf97ff" : r < 0.25 ? "#fb8ccf" : r < 0.33 ? "#ffdb96" : r < 0.62 ? "#44ceff" : "#448fff";
-      grid.push({ x, y, d, r, k, j, color: color2, n, mask: ramp2((175 - d) / 22) });
+      const color3 = !dark ? r < 0.15 ? "#7c4cde" : r < 0.25 ? "#c2288b" : r < 0.33 ? "#bc7505" : r < 0.62 ? "#037fa2" : "#305bcd" : r < 0.13 ? "#cf97ff" : r < 0.25 ? "#fb8ccf" : r < 0.33 ? "#ffdb96" : r < 0.62 ? "#44ceff" : "#448fff";
+      grid.push({ x, y, d, r, k, j, color: color3, n, mask: ramp2((175 - d) / 22) });
     }
   }
   const glyphs = "\u03A3\u03B1\u03BB\u03B2\u03B8\u2207\u0394QKVTBAW+\xB7[]0123456789";
@@ -6383,7 +6972,7 @@ function createField(ctx, dark) {
   function wiring(alpha) {
     const [x, y] = pos[3], [ox, oy] = pos[4];
     const leading = x - 116, trailing = x + 116;
-    function cable(ax, ay, bx, by, color2, focus) {
+    function cable(ax, ay, bx, by, color3, focus) {
       const dx = bx - ax;
       for (let j = -3; j <= 3; j++) {
         const shift = j * 6;
@@ -6395,7 +6984,7 @@ function createField(ctx, dark) {
             [bx, by],
             [ax + dx * 0.44, ay + shift],
             [bx - dx * 0.44, by + shift],
-            color2,
+            color3,
             alpha * (j === 0 ? a : a * 0.38),
             (j === 0 ? 1.45 : 0.85) * (dark ? 1 : 1.6)
           )
@@ -6666,7 +7255,7 @@ function createField(ctx, dark) {
 }
 
 // src/ui/canvas/art/illustration.tsx
-import * as React11 from "react";
+import * as React15 from "react";
 var palettes = [
   ["#c1ffff", "#19dbff", "#064688"],
   ["#ffe5fc", "#fb57ba", "#651867"],
@@ -6675,10 +7264,10 @@ var palettes = [
 ];
 var daylight = ["#039cbf", "#d52f89", "#e68a23", "#427ad8"];
 function repeat(n, fn) {
-  return React11.Children.toArray(Array.from({ length: n }, (_, i) => fn(i)));
+  return React15.Children.toArray(Array.from({ length: n }, (_, i) => fn(i)));
 }
 function Illustration({ index, dark: night2 }) {
-  const id = `pt-canvas-${React11.useId().replaceAll(":", "")}`;
+  const id = `pt-canvas-${React15.useId().replaceAll(":", "")}`;
   const [light, neon, dark] = palettes[index];
   const mid = night2 ? neon : daylight[index];
   const url = (k) => `url(#${id}${k})`;
@@ -6723,14 +7312,14 @@ function Illustration({ index, dark: night2 }) {
       [8, 10],
       [9, 10]
     ];
-    body = /* @__PURE__ */ React11.createElement(React11.Fragment, null, /* @__PURE__ */ React11.createElement("circle", { cx: "60", cy: "60", r: "44", stroke: rim, fill: glass, fillOpacity: ".27" }), /* @__PURE__ */ React11.createElement("g", { className: "meridians", transform: "rotate(32 60 60)", stroke: mid, opacity: ".45" }, repeat(7, (i) => /* @__PURE__ */ React11.createElement(React11.Fragment, null, /* @__PURE__ */ React11.createElement("ellipse", { cx: "60", cy: "60", rx: 4 + i * 6, ry: "44", strokeWidth: ".65" }))), /* @__PURE__ */ React11.createElement("ellipse", { cx: "60", cy: "60", rx: "54", ry: "22", stroke: light })), /* @__PURE__ */ React11.createElement("g", { className: "networkBody" }, /* @__PURE__ */ React11.createElement(
+    body = /* @__PURE__ */ React15.createElement(React15.Fragment, null, /* @__PURE__ */ React15.createElement("circle", { cx: "60", cy: "60", r: "44", stroke: rim, fill: glass, fillOpacity: ".27" }), /* @__PURE__ */ React15.createElement("g", { className: "meridians", transform: "rotate(32 60 60)", stroke: mid, opacity: ".45" }, repeat(7, (i) => /* @__PURE__ */ React15.createElement(React15.Fragment, null, /* @__PURE__ */ React15.createElement("ellipse", { cx: "60", cy: "60", rx: 4 + i * 6, ry: "44", strokeWidth: ".65" }))), /* @__PURE__ */ React15.createElement("ellipse", { cx: "60", cy: "60", rx: "54", ry: "22", stroke: light })), /* @__PURE__ */ React15.createElement("g", { className: "networkBody" }, /* @__PURE__ */ React15.createElement(
       "path",
       {
         d: "M19 47 39 23 47 48 60 76 20 81Z M73 18 99 39 78 54Z M78 54 102 74 81 98Z",
         fill: glass,
         opacity: ".65"
       }
-    ), /* @__PURE__ */ React11.createElement("g", { stroke: rim, strokeWidth: "1.6" }, edges.map(([a, b]) => /* @__PURE__ */ React11.createElement("path", { d: `M${points2[a]}L${points2[b]}`, key: `${a}-${b}` }))), /* @__PURE__ */ React11.createElement(
+    ), /* @__PURE__ */ React15.createElement("g", { stroke: rim, strokeWidth: "1.6" }, edges.map(([a, b]) => /* @__PURE__ */ React15.createElement("path", { d: `M${points2[a]}L${points2[b]}`, key: `${a}-${b}` }))), /* @__PURE__ */ React15.createElement(
       "path",
       {
         className: "firing",
@@ -6738,7 +7327,7 @@ function Illustration({ index, dark: night2 }) {
         stroke: "#f4ffff",
         strokeWidth: "2.6"
       }
-    ), points2.map(([x, y], i) => /* @__PURE__ */ React11.createElement(React11.Fragment, { key: `${x}-${y}` }, /* @__PURE__ */ React11.createElement(
+    ), points2.map(([x, y], i) => /* @__PURE__ */ React15.createElement(React15.Fragment, { key: `${x}-${y}` }, /* @__PURE__ */ React15.createElement(
       "circle",
       {
         className: "synapse",
@@ -6749,9 +7338,9 @@ function Illustration({ index, dark: night2 }) {
         fill: mid,
         opacity: ".2"
       }
-    ), /* @__PURE__ */ React11.createElement("circle", { cx: x, cy: y, r: i >= 8 ? 5.8 : 4.6, stroke: rim, fill: orb })))));
+    ), /* @__PURE__ */ React15.createElement("circle", { cx: x, cy: y, r: i >= 8 ? 5.8 : 4.6, stroke: rim, fill: orb })))));
   } else if (index === 1) {
-    body = /* @__PURE__ */ React11.createElement(React11.Fragment, null, repeat(3, (i) => /* @__PURE__ */ React11.createElement(React11.Fragment, null, /* @__PURE__ */ React11.createElement("g", { transform: `translate(0 ${80 - i * 23})` }, /* @__PURE__ */ React11.createElement("path", { d: "M22 0v15a38 13 0 0 0 76 0V0Z", fill: wall, stroke: rim, strokeWidth: "1.5" }), /* @__PURE__ */ React11.createElement("path", { d: "M22 10a38 13 0 0 0 76 0", stroke: mid, strokeWidth: "1", opacity: ".55" }), /* @__PURE__ */ React11.createElement("ellipse", { cx: "60", cy: "0", rx: "38", ry: "13", fill: dark, stroke: rim, strokeWidth: "2" }), /* @__PURE__ */ React11.createElement("ellipse", { cx: "60", cy: "0", rx: "37", ry: "12", fill: glass }), /* @__PURE__ */ React11.createElement(
+    body = /* @__PURE__ */ React15.createElement(React15.Fragment, null, repeat(3, (i) => /* @__PURE__ */ React15.createElement(React15.Fragment, null, /* @__PURE__ */ React15.createElement("g", { transform: `translate(0 ${80 - i * 23})` }, /* @__PURE__ */ React15.createElement("path", { d: "M22 0v15a38 13 0 0 0 76 0V0Z", fill: wall, stroke: rim, strokeWidth: "1.5" }), /* @__PURE__ */ React15.createElement("path", { d: "M22 10a38 13 0 0 0 76 0", stroke: mid, strokeWidth: "1", opacity: ".55" }), /* @__PURE__ */ React15.createElement("ellipse", { cx: "60", cy: "0", rx: "38", ry: "13", fill: dark, stroke: rim, strokeWidth: "2" }), /* @__PURE__ */ React15.createElement("ellipse", { cx: "60", cy: "0", rx: "37", ry: "12", fill: glass }), /* @__PURE__ */ React15.createElement(
       "path",
       {
         className: "diskRead",
@@ -6760,7 +7349,7 @@ function Illustration({ index, dark: night2 }) {
         stroke: light,
         strokeWidth: "1.2"
       }
-    ), repeat(3, (j) => /* @__PURE__ */ React11.createElement(React11.Fragment, null, /* @__PURE__ */ React11.createElement(
+    ), repeat(3, (j) => /* @__PURE__ */ React15.createElement(React15.Fragment, null, /* @__PURE__ */ React15.createElement(
       "circle",
       {
         className: "readLed",
@@ -6770,7 +7359,7 @@ function Illustration({ index, dark: night2 }) {
         r: "1.6",
         fill: light
       }
-    )))))), /* @__PURE__ */ React11.createElement("ellipse", { cx: "60", cy: "34", rx: "29", ry: "9", stroke: light, opacity: ".58" }), /* @__PURE__ */ React11.createElement("ellipse", { cx: "60", cy: "34", rx: "20", ry: "6", fill: glass }), repeat(2, (i) => /* @__PURE__ */ React11.createElement(React11.Fragment, null, /* @__PURE__ */ React11.createElement(
+    )))))), /* @__PURE__ */ React15.createElement("ellipse", { cx: "60", cy: "34", rx: "29", ry: "9", stroke: light, opacity: ".58" }), /* @__PURE__ */ React15.createElement("ellipse", { cx: "60", cy: "34", rx: "20", ry: "6", fill: glass }), repeat(2, (i) => /* @__PURE__ */ React15.createElement(React15.Fragment, null, /* @__PURE__ */ React15.createElement(
       "ellipse",
       {
         className: "diskRing",
@@ -6784,7 +7373,7 @@ function Illustration({ index, dark: night2 }) {
       }
     ))));
   } else if (index === 2) {
-    body = /* @__PURE__ */ React11.createElement("g", { transform: "translate(60 60) skewY(-13) scale(.96 .94)" }, repeat(3, (i) => /* @__PURE__ */ React11.createElement(React11.Fragment, null, /* @__PURE__ */ React11.createElement("g", { transform: `translate(${7 - 7 * i} ${-8 + 8 * i})` }, /* @__PURE__ */ React11.createElement(
+    body = /* @__PURE__ */ React15.createElement("g", { transform: "translate(60 60) skewY(-13) scale(.96 .94)" }, repeat(3, (i) => /* @__PURE__ */ React15.createElement(React15.Fragment, null, /* @__PURE__ */ React15.createElement("g", { transform: `translate(${7 - 7 * i} ${-8 + 8 * i})` }, /* @__PURE__ */ React15.createElement(
       "rect",
       {
         x: "-40",
@@ -6796,7 +7385,7 @@ function Illustration({ index, dark: night2 }) {
         stroke: rim,
         strokeWidth: "1.6"
       }
-    ), /* @__PURE__ */ React11.createElement("rect", { x: "-39", y: "-38", width: "78", height: "76", rx: "9", fill: glass, opacity: ".74" })))), [4, -14, 12].map((x, i) => /* @__PURE__ */ React11.createElement("g", { key: x, transform: `translate(-7 ${-13 + 21 * i})` }, /* @__PURE__ */ React11.createElement("path", { d: "M-27 0H27", stroke: dark, strokeWidth: "6" }), /* @__PURE__ */ React11.createElement(
+    ), /* @__PURE__ */ React15.createElement("rect", { x: "-39", y: "-38", width: "78", height: "76", rx: "9", fill: glass, opacity: ".74" })))), [4, -14, 12].map((x, i) => /* @__PURE__ */ React15.createElement("g", { key: x, transform: `translate(-7 ${-13 + 21 * i})` }, /* @__PURE__ */ React15.createElement("path", { d: "M-27 0H27", stroke: dark, strokeWidth: "6" }), /* @__PURE__ */ React15.createElement(
       "path",
       {
         d: `M-27 0H${x}`,
@@ -6809,16 +7398,16 @@ function Illustration({ index, dark: night2 }) {
           "--ratio": `${[14 / 31, 37 / 13, 27 / 39][i]}`
         }
       }
-    ), /* @__PURE__ */ React11.createElement(
+    ), /* @__PURE__ */ React15.createElement(
       "g",
       {
         className: "controlKnob",
         style: { "--gap": `${[-17, 24, -12][i]}px`, "--delay": `-${i * 1.35}s` }
       },
-      /* @__PURE__ */ React11.createElement("circle", { cx: x, cy: "0", r: "7.3", fill: orb, stroke: light, strokeWidth: "1.25" })
+      /* @__PURE__ */ React15.createElement("circle", { cx: x, cy: "0", r: "7.3", fill: orb, stroke: light, strokeWidth: "1.25" })
     ))));
   } else {
-    body = /* @__PURE__ */ React11.createElement("g", { transform: "translate(60 60)" }, repeat(4, (j) => /* @__PURE__ */ React11.createElement(React11.Fragment, null, /* @__PURE__ */ React11.createElement("g", { transform: `rotate(${j * 90})` }, repeat(11, (i) => /* @__PURE__ */ React11.createElement(React11.Fragment, null, /* @__PURE__ */ React11.createElement("path", { d: `M${(i - 5) * 6} -37v-9l${(i - 5) * 1.5} -7`, stroke: mid, strokeWidth: "1.3" }), /* @__PURE__ */ React11.createElement("path", { d: `M${(i - 5) * 6} -37v-6`, stroke: rim, strokeWidth: "3" })))))), /* @__PURE__ */ React11.createElement("rect", { x: "-38", y: "-36", width: "76", height: "78", rx: "8", fill: wall, stroke: mid }), /* @__PURE__ */ React11.createElement("rect", { x: "-38", y: "-39", width: "76", height: "76", rx: "8", fill: glass, stroke: rim, strokeWidth: "2" }), /* @__PURE__ */ React11.createElement("rect", { x: "-31", y: "-32", width: "62", height: "62", rx: "5", fill: "#0b2256", stroke: light }), /* @__PURE__ */ React11.createElement("rect", { x: "-24", y: "-25", width: "48", height: "48", rx: "3", fill: glass, stroke: mid }), repeat(4, (i) => /* @__PURE__ */ React11.createElement(React11.Fragment, null, /* @__PURE__ */ React11.createElement("g", { transform: `translate(${-21 + i % 2 * 22} ${-22 + Math.floor(i / 2) * 22})` }, repeat(3, (j) => /* @__PURE__ */ React11.createElement(React11.Fragment, null, /* @__PURE__ */ React11.createElement(
+    body = /* @__PURE__ */ React15.createElement("g", { transform: "translate(60 60)" }, repeat(4, (j) => /* @__PURE__ */ React15.createElement(React15.Fragment, null, /* @__PURE__ */ React15.createElement("g", { transform: `rotate(${j * 90})` }, repeat(11, (i) => /* @__PURE__ */ React15.createElement(React15.Fragment, null, /* @__PURE__ */ React15.createElement("path", { d: `M${(i - 5) * 6} -37v-9l${(i - 5) * 1.5} -7`, stroke: mid, strokeWidth: "1.3" }), /* @__PURE__ */ React15.createElement("path", { d: `M${(i - 5) * 6} -37v-6`, stroke: rim, strokeWidth: "3" })))))), /* @__PURE__ */ React15.createElement("rect", { x: "-38", y: "-36", width: "76", height: "78", rx: "8", fill: wall, stroke: mid }), /* @__PURE__ */ React15.createElement("rect", { x: "-38", y: "-39", width: "76", height: "76", rx: "8", fill: glass, stroke: rim, strokeWidth: "2" }), /* @__PURE__ */ React15.createElement("rect", { x: "-31", y: "-32", width: "62", height: "62", rx: "5", fill: "#0b2256", stroke: light }), /* @__PURE__ */ React15.createElement("rect", { x: "-24", y: "-25", width: "48", height: "48", rx: "3", fill: glass, stroke: mid }), repeat(4, (i) => /* @__PURE__ */ React15.createElement(React15.Fragment, null, /* @__PURE__ */ React15.createElement("g", { transform: `translate(${-21 + i % 2 * 22} ${-22 + Math.floor(i / 2) * 22})` }, repeat(3, (j) => /* @__PURE__ */ React15.createElement(React15.Fragment, null, /* @__PURE__ */ React15.createElement(
       "rect",
       {
         className: "computeCell",
@@ -6830,9 +7419,9 @@ function Illustration({ index, dark: night2 }) {
         fill: (j + i) % 3 ? mid : light,
         opacity: ".85"
       }
-    )))))), /* @__PURE__ */ React11.createElement("path", { className: "chipTrace", d: "M-27 -27H27V27H-27Z", stroke: "#d9fdff", strokeWidth: "2" }), /* @__PURE__ */ React11.createElement("path", { d: "M-26 -15v-12h12M26 14v12H14", stroke: light, strokeWidth: "2" }));
+    )))))), /* @__PURE__ */ React15.createElement("path", { className: "chipTrace", d: "M-27 -27H27V27H-27Z", stroke: "#d9fdff", strokeWidth: "2" }), /* @__PURE__ */ React15.createElement("path", { d: "M-26 -15v-12h12M26 14v12H14", stroke: light, strokeWidth: "2" }));
   }
-  return /* @__PURE__ */ React11.createElement(
+  return /* @__PURE__ */ React15.createElement(
     "svg",
     {
       className: "pt-canvas-art",
@@ -6843,8 +7432,8 @@ function Illustration({ index, dark: night2 }) {
       strokeLinecap: "round",
       strokeLinejoin: "round"
     },
-    /* @__PURE__ */ React11.createElement("defs", null, /* @__PURE__ */ React11.createElement("radialGradient", { id: `${id}halo` }, /* @__PURE__ */ React11.createElement("stop", { stopColor: mid, stopOpacity: ".37" }), /* @__PURE__ */ React11.createElement("stop", { offset: "1", stopColor: mid, stopOpacity: "0" })), /* @__PURE__ */ React11.createElement("linearGradient", { id: `${id}rim`, x1: "0", x2: "1", y1: "0", y2: "1" }, /* @__PURE__ */ React11.createElement("stop", { stopColor: light }), /* @__PURE__ */ React11.createElement("stop", { offset: ".36", stopColor: mid }), /* @__PURE__ */ React11.createElement("stop", { offset: ".67", stopColor: light }), /* @__PURE__ */ React11.createElement("stop", { offset: "1", stopColor: mid })), /* @__PURE__ */ React11.createElement("linearGradient", { id: `${id}wall` }, /* @__PURE__ */ React11.createElement("stop", { stopColor: mid }), /* @__PURE__ */ React11.createElement("stop", { offset: ".1", stopColor: dark }), /* @__PURE__ */ React11.createElement("stop", { offset: ".33", stopColor: mid, stopOpacity: ".7" }), /* @__PURE__ */ React11.createElement("stop", { offset: ".7", stopColor: dark }), /* @__PURE__ */ React11.createElement("stop", { offset: ".93", stopColor: mid, stopOpacity: ".55" }), /* @__PURE__ */ React11.createElement("stop", { offset: "1", stopColor: dark })), /* @__PURE__ */ React11.createElement("linearGradient", { id: `${id}glass`, x1: "0", y1: "0", x2: ".75", y2: "1" }, /* @__PURE__ */ React11.createElement("stop", { stopColor: light, stopOpacity: ".94" }), /* @__PURE__ */ React11.createElement("stop", { offset: ".23", stopColor: mid, stopOpacity: ".64" }), /* @__PURE__ */ React11.createElement("stop", { offset: ".7", stopColor: dark, stopOpacity: ".9" }), /* @__PURE__ */ React11.createElement("stop", { offset: "1", stopColor: mid, stopOpacity: ".7" })), /* @__PURE__ */ React11.createElement("radialGradient", { id: `${id}orb`, cx: ".33", cy: ".25", r: ".78" }, /* @__PURE__ */ React11.createElement("stop", { stopColor: "#fff" }), /* @__PURE__ */ React11.createElement("stop", { offset: ".38", stopColor: light }), /* @__PURE__ */ React11.createElement("stop", { offset: ".8", stopColor: mid }), /* @__PURE__ */ React11.createElement("stop", { offset: "1", stopColor: dark }))),
-    /* @__PURE__ */ React11.createElement("circle", { cx: "60", cy: "60", r: "60", fill: url("halo") }),
+    /* @__PURE__ */ React15.createElement("defs", null, /* @__PURE__ */ React15.createElement("radialGradient", { id: `${id}halo` }, /* @__PURE__ */ React15.createElement("stop", { stopColor: mid, stopOpacity: ".37" }), /* @__PURE__ */ React15.createElement("stop", { offset: "1", stopColor: mid, stopOpacity: "0" })), /* @__PURE__ */ React15.createElement("linearGradient", { id: `${id}rim`, x1: "0", x2: "1", y1: "0", y2: "1" }, /* @__PURE__ */ React15.createElement("stop", { stopColor: light }), /* @__PURE__ */ React15.createElement("stop", { offset: ".36", stopColor: mid }), /* @__PURE__ */ React15.createElement("stop", { offset: ".67", stopColor: light }), /* @__PURE__ */ React15.createElement("stop", { offset: "1", stopColor: mid })), /* @__PURE__ */ React15.createElement("linearGradient", { id: `${id}wall` }, /* @__PURE__ */ React15.createElement("stop", { stopColor: mid }), /* @__PURE__ */ React15.createElement("stop", { offset: ".1", stopColor: dark }), /* @__PURE__ */ React15.createElement("stop", { offset: ".33", stopColor: mid, stopOpacity: ".7" }), /* @__PURE__ */ React15.createElement("stop", { offset: ".7", stopColor: dark }), /* @__PURE__ */ React15.createElement("stop", { offset: ".93", stopColor: mid, stopOpacity: ".55" }), /* @__PURE__ */ React15.createElement("stop", { offset: "1", stopColor: dark })), /* @__PURE__ */ React15.createElement("linearGradient", { id: `${id}glass`, x1: "0", y1: "0", x2: ".75", y2: "1" }, /* @__PURE__ */ React15.createElement("stop", { stopColor: light, stopOpacity: ".94" }), /* @__PURE__ */ React15.createElement("stop", { offset: ".23", stopColor: mid, stopOpacity: ".64" }), /* @__PURE__ */ React15.createElement("stop", { offset: ".7", stopColor: dark, stopOpacity: ".9" }), /* @__PURE__ */ React15.createElement("stop", { offset: "1", stopColor: mid, stopOpacity: ".7" })), /* @__PURE__ */ React15.createElement("radialGradient", { id: `${id}orb`, cx: ".33", cy: ".25", r: ".78" }, /* @__PURE__ */ React15.createElement("stop", { stopColor: "#fff" }), /* @__PURE__ */ React15.createElement("stop", { offset: ".38", stopColor: light }), /* @__PURE__ */ React15.createElement("stop", { offset: ".8", stopColor: mid }), /* @__PURE__ */ React15.createElement("stop", { offset: "1", stopColor: dark }))),
+    /* @__PURE__ */ React15.createElement("circle", { cx: "60", cy: "60", r: "60", fill: url("halo") }),
     body
   );
 }
@@ -6854,15 +7443,15 @@ var animation_default = ".pt-canvas-art .firing,\n.pt-canvas-art .chipTrace,\n.p
 
 // src/ui/canvas/art/index.tsx
 function usePainter(props, draw, dark, animate) {
-  const canvas = React12.useRef(null);
-  const current = React12.useRef(props);
-  const refresh = React12.useRef(() => {
+  const canvas = React16.useRef(null);
+  const current = React16.useRef(props);
+  const refresh = React16.useRef(() => {
   });
-  React12.useLayoutEffect(() => {
+  React16.useLayoutEffect(() => {
     current.current = props;
     refresh.current();
   }, [props]);
-  React12.useLayoutEffect(() => {
+  React16.useLayoutEffect(() => {
     const node = canvas.current;
     const ctx = node?.getContext("2d");
     if (!ctx || !node) return;
@@ -6908,7 +7497,7 @@ function usePainter(props, draw, dark, animate) {
 }
 function Flow(props) {
   const ref = usePainter(props, createField, props.dark, props.running && !props.done);
-  return /* @__PURE__ */ React12.createElement(
+  return /* @__PURE__ */ React16.createElement(
     "canvas",
     {
       ref,
@@ -6923,7 +7512,7 @@ function output(ctx, dark) {
 }
 function Product({ dark }) {
   const ref = usePainter(dark, output, dark, true);
-  return /* @__PURE__ */ React12.createElement(
+  return /* @__PURE__ */ React16.createElement(
     "canvas",
     {
       ref,
@@ -6934,12 +7523,12 @@ function Product({ dark }) {
   );
 }
 function Art({ index, dark }) {
-  return index === 4 ? /* @__PURE__ */ React12.createElement(Product, { dark }) : /* @__PURE__ */ React12.createElement(Illustration, { index, dark });
+  return index === 4 ? /* @__PURE__ */ React16.createElement(Product, { dark }) : /* @__PURE__ */ React16.createElement(Illustration, { index, dark });
 }
 
 // src/ui/canvas/stage.tsx
-import * as React13 from "react";
-var layout = [
+import * as React17 from "react";
+var layout2 = [
   [210, 140],
   [210, 320],
   [210, 500],
@@ -6964,8 +7553,8 @@ var symbols = {
   box: "M12 2l9 5v10l-9 5-9-5V7zM3 7l9 5 9-5M12 12v10",
   close: "M5 5l14 14M19 5L5 19"
 };
-function Glyph({ name }) {
-  return /* @__PURE__ */ React13.createElement(
+function Glyph2({ name: name2 }) {
+  return /* @__PURE__ */ React17.createElement(
     "svg",
     {
       width: "17",
@@ -6978,27 +7567,27 @@ function Glyph({ name }) {
       fill: "none",
       "aria-hidden": "true"
     },
-    /* @__PURE__ */ React13.createElement("path", { d: symbols[name] })
+    /* @__PURE__ */ React17.createElement("path", { d: symbols[name2] })
   );
 }
 function Stage({ nodes, english, phase, onOpen, disabled, ...flow }) {
   const tx = (zh, en) => english ? en : zh;
-  const stage = React13.useRef(null);
-  const [size, setSize] = React13.useState([1400, 640]), [camera2, move] = React13.useState(origin), [positions, place] = React13.useState(layout), [hand, setHand] = React13.useState(false), [active, setActive] = React13.useState(-1);
-  const [past, save] = React13.useState([]), [future, redo] = React13.useState([]);
-  const drag = React13.useRef();
-  const suppress = React13.useRef(false);
-  const [width, height] = size;
+  const stage = React17.useRef(null);
+  const [size2, setSize] = React17.useState([1400, 640]), [camera2, move] = React17.useState(origin), [positions, place] = React17.useState(layout2), [hand, setHand] = React17.useState(false), [active, setActive] = React17.useState(-1);
+  const [past, save] = React17.useState([]), [future, redo] = React17.useState([]);
+  const drag = React17.useRef();
+  const suppress = React17.useRef(false);
+  const [width, height] = size2;
   const fit = Math.min(width / 1370, height / 578, 1.25);
   const scale = fit * camera2.zoom;
-  const zoomAt = React13.useCallback(
+  const zoomAt = React17.useCallback(
     (factor, x = 0, y = 0) => move((c) => {
       const zoom = clamp3(c.zoom * factor, 0.58, 4);
       return { zoom, x: x - (x - c.x) * zoom / c.zoom, y: y - (y - c.y) * zoom / c.zoom };
     }),
     []
   );
-  React13.useLayoutEffect(() => {
+  React17.useLayoutEffect(() => {
     const el = stage.current;
     if (!el) return;
     const resize = () => setSize([el.clientWidth, el.clientHeight]);
@@ -7068,7 +7657,7 @@ function Stage({ nodes, english, phase, onOpen, disabled, ...flow }) {
     drag.current = void 0;
   }
   function tool(icon, title2, action, off = false, pressed) {
-    return /* @__PURE__ */ React13.createElement(
+    return /* @__PURE__ */ React17.createElement(
       "button",
       {
         type: "button",
@@ -7078,11 +7667,11 @@ function Stage({ nodes, english, phase, onOpen, disabled, ...flow }) {
         "aria-pressed": pressed,
         onClick: action
       },
-      /* @__PURE__ */ React13.createElement(Glyph, { name: icon })
+      /* @__PURE__ */ React17.createElement(Glyph2, { name: icon })
     );
   }
   const [cx, cy] = positions[3];
-  return /* @__PURE__ */ React13.createElement(React13.Fragment, null, /* @__PURE__ */ React13.createElement(
+  return /* @__PURE__ */ React17.createElement(React17.Fragment, null, /* @__PURE__ */ React17.createElement(
     "div",
     {
       ref: stage,
@@ -7094,7 +7683,7 @@ function Stage({ nodes, english, phase, onOpen, disabled, ...flow }) {
       onPointerCancel: finish,
       onLostPointerCapture: finish
     },
-    /* @__PURE__ */ React13.createElement(
+    /* @__PURE__ */ React17.createElement(
       "div",
       {
         className: "vc-world",
@@ -7103,10 +7692,10 @@ function Stage({ nodes, english, phase, onOpen, disabled, ...flow }) {
           transform: "translate(" + camera2.x + "px," + camera2.y + "px) scale(" + scale + ")"
         }
       },
-      /* @__PURE__ */ React13.createElement(Flow, { ...flow, phase: phase.index, members: phase.members, active, positions }),
+      /* @__PURE__ */ React17.createElement(Flow, { ...flow, phase: phase.index, members: phase.members, active, positions }),
       nodes.map(([label2, value2, note], i) => {
         const [x, y] = positions[i];
-        return /* @__PURE__ */ React13.createElement(
+        return /* @__PURE__ */ React17.createElement(
           "button",
           {
             type: "button",
@@ -7122,14 +7711,14 @@ function Stage({ nodes, english, phase, onOpen, disabled, ...flow }) {
               if (!e.detail || !suppress.current && !hand) onOpen(i);
             }
           },
-          /* @__PURE__ */ React13.createElement("span", { className: "vc-art" }, /* @__PURE__ */ React13.createElement(Art, { index: i, dark: flow.dark })),
-          /* @__PURE__ */ React13.createElement("span", { className: "vc-caption" }, label2, /* @__PURE__ */ React13.createElement(Glyph, { name: "right" })),
-          /* @__PURE__ */ React13.createElement("strong", null, value2),
-          /* @__PURE__ */ React13.createElement("small", null, note),
-          i !== 3 && /* @__PURE__ */ React13.createElement("i", null)
+          /* @__PURE__ */ React17.createElement("span", { className: "vc-art" }, /* @__PURE__ */ React17.createElement(Art, { index: i, dark: flow.dark })),
+          /* @__PURE__ */ React17.createElement("span", { className: "vc-caption" }, label2, /* @__PURE__ */ React17.createElement(Glyph2, { name: "right" })),
+          /* @__PURE__ */ React17.createElement("strong", null, value2),
+          /* @__PURE__ */ React17.createElement("small", null, note),
+          i !== 3 && /* @__PURE__ */ React17.createElement("i", null)
         );
       }),
-      flow.running && /* @__PURE__ */ React13.createElement(
+      flow.running && /* @__PURE__ */ React17.createElement(
         "button",
         {
           type: "button",
@@ -7140,12 +7729,12 @@ function Stage({ nodes, english, phase, onOpen, disabled, ...flow }) {
             if (!e.detail || !suppress.current && !hand) onOpen(3);
           }
         },
-        !english && /* @__PURE__ */ React13.createElement("small", { key: phase.englishLabel }, phase.englishLabel),
-        /* @__PURE__ */ React13.createElement("strong", { key: phase.label }, phase.label),
-        /* @__PURE__ */ React13.createElement("code", null, phase.subtitle)
+        !english && /* @__PURE__ */ React17.createElement("small", { key: phase.englishLabel }, phase.englishLabel),
+        /* @__PURE__ */ React17.createElement("strong", { key: phase.label }, phase.label),
+        /* @__PURE__ */ React17.createElement("code", null, phase.subtitle)
       )
     )
-  ), /* @__PURE__ */ React13.createElement("div", { className: "vc-tools" }, tool("pointer", tx("\u9009\u53D6\u8282\u70B9", "Select nodes"), () => setHand(false), false, !hand), tool("hand", tx("\u5E73\u79FB\u753B\u5E03", "Pan canvas"), () => setHand(true), false, hand), /* @__PURE__ */ React13.createElement("i", null), tool(
+  ), /* @__PURE__ */ React17.createElement("div", { className: "vc-tools" }, tool("pointer", tx("\u9009\u53D6\u8282\u70B9", "Select nodes"), () => setHand(false), false, !hand), tool("hand", tx("\u5E73\u79FB\u753B\u5E03", "Pan canvas"), () => setHand(true), false, hand), /* @__PURE__ */ React17.createElement("i", null), tool(
     "undo",
     tx("\u64A4\u9500\u79FB\u52A8", "Undo move"),
     () => {
@@ -7164,13 +7753,13 @@ function Stage({ nodes, english, phase, onOpen, disabled, ...flow }) {
     },
     !future.length
   ), tool("layout", tx("\u81EA\u52A8\u5E03\u5C40", "Auto layout"), () => {
-    if (positions !== layout) {
+    if (positions !== layout2) {
       save([...past, positions]);
       redo([]);
-      place(layout);
+      place(layout2);
     }
     move(origin);
-  }), /* @__PURE__ */ React13.createElement("i", null), tool("minus", tx("\u7F29\u5C0F", "Zoom out"), () => zoomAt(0.8), camera2.zoom <= 0.58), /* @__PURE__ */ React13.createElement("span", null, Math.round(scale * 100), "%"), tool("plus", tx("\u653E\u5927", "Zoom in"), () => zoomAt(1.25), camera2.zoom >= 4), tool("fit", tx("\u9002\u5E94\u753B\u5E03", "Fit canvas"), () => move(origin))), /* @__PURE__ */ React13.createElement(
+  }), /* @__PURE__ */ React17.createElement("i", null), tool("minus", tx("\u7F29\u5C0F", "Zoom out"), () => zoomAt(0.8), camera2.zoom <= 0.58), /* @__PURE__ */ React17.createElement("span", null, Math.round(scale * 100), "%"), tool("plus", tx("\u653E\u5927", "Zoom in"), () => zoomAt(1.25), camera2.zoom >= 4), tool("fit", tx("\u9002\u5E94\u753B\u5E03", "Fit canvas"), () => move(origin))), /* @__PURE__ */ React17.createElement(
     "button",
     {
       type: "button",
@@ -7187,7 +7776,7 @@ function Stage({ nodes, english, phase, onOpen, disabled, ...flow }) {
         });
       }
     },
-    /* @__PURE__ */ React13.createElement("svg", { viewBox: "0 0 1400 640", "aria-hidden": "true" }, positions.map(([x, y], i) => /* @__PURE__ */ React13.createElement("g", { key: nodes[i][0] }, /* @__PURE__ */ React13.createElement(
+    /* @__PURE__ */ React17.createElement("svg", { viewBox: "0 0 1400 640", "aria-hidden": "true" }, positions.map(([x, y], i) => /* @__PURE__ */ React17.createElement("g", { key: nodes[i][0] }, /* @__PURE__ */ React17.createElement(
       "path",
       {
         d: "M" + x + " " + y + "L" + cx + " " + cy,
@@ -7195,7 +7784,7 @@ function Stage({ nodes, english, phase, onOpen, disabled, ...flow }) {
         strokeWidth: "8",
         opacity: ".48"
       }
-    ), /* @__PURE__ */ React13.createElement(
+    ), /* @__PURE__ */ React17.createElement(
       "rect",
       {
         x: x - 78,
@@ -7205,7 +7794,7 @@ function Stage({ nodes, english, phase, onOpen, disabled, ...flow }) {
         rx: "14",
         fill: "var(--vc-" + i + ")"
       }
-    ))), /* @__PURE__ */ React13.createElement(
+    ))), /* @__PURE__ */ React17.createElement(
       "rect",
       {
         x: 700 - (camera2.x + width / 2) / scale,
@@ -7224,12 +7813,13 @@ function Stage({ nodes, english, phase, onOpen, disabled, ...flow }) {
 var studio_default = '.pt-vc {\n  --vc-dock: clamp(374px, 31cqi, 436px);\n  --vc-inset: 16px;\n  --vc-preview: clamp(118px, 26%, 220px);\n  --vc-0: #007c98;\n  --vc-1: #bd267f;\n  --vc-2: #99520b;\n  --vc-3: #335cc3;\n  --vc-4: #6946bc;\n  --vc-base: #f5faff;\n  --vc-grid: #426b9a2b;\n  --vc-ink: #142949;\n  --vc-mute: #526986;\n  --vc-glass: #ffffffdf;\n  --vc-stroke: #bcd0e4;\n  --vc-shade: #20447015;\n  --vc-aura: #759eff2d;\n  container: vc / inline-size;\n  position: relative;\n  isolation: isolate;\n  display: flex;\n  min-width: 0;\n  height: clamp(548px, calc(100dvh - 215px), 950px);\n  color: var(--vc-ink);\n  background:\n    radial-gradient(circle at 55% 50%, var(--vc-aura), transparent 52%),\n    radial-gradient(var(--vc-grid) 0.9px, transparent 1px) 0 0 / 19px 19px,\n    var(--vc-base);\n  overflow: hidden;\n  border: 1px solid var(--vc-stroke);\n  border-radius: 18px;\n  box-shadow: var(--pt-shadow);\n}\n.pt-vc[data-palette="dark"] {\n  --vc-0: #3ce0fb;\n  --vc-1: #ff72c5;\n  --vc-2: #ffca63;\n  --vc-3: #8fb4ff;\n  --vc-4: #baa1ff;\n  --vc-ink: #f2f6ff;\n  --vc-mute: #a6bbd7;\n  --vc-base: #070d1c;\n  --vc-grid: #7ba0d939;\n  --vc-stroke: #304667;\n  --vc-glass: #101b30ea;\n  --vc-shade: #0004;\n  --vc-aura: #1b399659;\n}\n.pt-task-detail .pt-vc {\n  height: clamp(566px, calc(100dvh - 288px), 900px);\n  margin-top: 10px;\n}\n.pt-vc :is(.vc-work, .vc-panel) {\n  min-width: 0;\n  position: relative;\n}\n.vc-work {\n  flex: none;\n  width: 100%;\n  box-sizing: border-box;\n  container: vc-work / inline-size;\n  display: flex;\n  flex-direction: column;\n  padding: 18px 20px 14px;\n  gap: 10px;\n}\n.pt-vc\n  :where(\n    .vc-action,\n    .vc-node,\n    .vc-sphere,\n    .vc-tools button,\n    .vc-panelhead button,\n    .vc-map,\n    .vc-tabs button,\n    .vc-shortcuts button\n  ) {\n  appearance: none;\n  background: none;\n  border: 0;\n  margin: 0;\n  padding: 0;\n  color: inherit;\n  cursor: pointer;\n  line-height: 1.4;\n}\n.pt-vc button:focus-visible,\n.pt-canvas-steps button:focus-visible {\n  outline: 3px solid var(--pt-blue);\n  outline-offset: 2px;\n}\n.pt-vc button:disabled {\n  cursor: default;\n}\n.pt-vc :is(.vc-tools button, .vc-action):disabled {\n  opacity: 0.42;\n}\n.vc-heading,\n.vc-name,\n.vc-ops,\n.vc-panelhead,\n.vc-tools,\n.vc-progress,\n.vc-reset {\n  display: flex;\n  align-items: center;\n  gap: 10px;\n}\n.vc-heading {\n  justify-content: space-between;\n  flex-wrap: wrap;\n}\n.vc-ops {\n  flex-wrap: wrap;\n  gap: 8px;\n}\n.pt-vc .vc-name h2 {\n  color: var(--vc-ink);\n  font: 700 20px / 1.4 system-ui;\n  letter-spacing: -0.35px;\n}\n.vc-name span {\n  font-size: 11.5px;\n  font-weight: 600;\n  color: var(--vc-3);\n  padding: 3px 10px;\n  border-radius: 20px;\n  background: color-mix(in srgb, currentColor 10%, transparent);\n  border: 1px solid color-mix(in srgb, currentColor 23%, transparent);\n}\n.vc-name span[data-ok="true"] {\n  color: var(--pt-accent);\n}\n.vc-name span::before {\n  content: "";\n  display: inline-block;\n  vertical-align: middle;\n  width: 6px;\n  height: 6px;\n  background: currentColor;\n  border-radius: 50%;\n  margin: -2px 6px 0 0;\n}\n.pt-vc .vc-action {\n  border: 1px solid var(--vc-stroke);\n  background: var(--vc-glass);\n  border-radius: 9px;\n  padding: 8px 14px;\n  font-size: 13px;\n  font-weight: 600;\n  display: inline-flex;\n  align-items: center;\n  gap: 7px;\n  box-shadow: 0 3px 12px var(--vc-shade);\n}\n.pt-vc .vc-action.vc-primary {\n  color: white;\n  background: linear-gradient(115deg, #007c79, #126dc1);\n  border-color: transparent;\n}\n.pt-vc[data-palette="dark"] .vc-primary {\n  background: linear-gradient(115deg, #326ff3, #605af0);\n  border-color: #8fb4ff8c;\n}\n.pt-vc .vc-action:enabled:hover {\n  border-color: var(--vc-3);\n  filter: brightness(1.08);\n}\n.vc-stage {\n  flex: 1;\n  position: relative;\n  margin-inline: -20px;\n  overflow: hidden;\n  touch-action: none;\n  user-select: none;\n}\n.vc-world {\n  position: absolute;\n  width: 1400px;\n  height: 640px;\n  left: calc(50% - 700px);\n  top: calc(50% - 320px);\n  transform-origin: center;\n}\n.pt-vc .vc-node {\n  position: absolute;\n  transform: translate(-50%, -50%);\n  gap: 0;\n  line-height: 1.3;\n  width: 338px;\n  height: 132px;\n  padding: 0 20px 0 118px;\n  border: 1.5px solid color-mix(in srgb, var(--tone) 54%, var(--vc-stroke));\n  border-radius: 17px;\n  background: linear-gradient(\n    108deg,\n    color-mix(in srgb, var(--tone) 10%, var(--vc-glass)),\n    var(--vc-glass) 82%\n  );\n  text-align: left;\n  box-shadow:\n    0 10px 28px var(--vc-shade),\n    inset 0 1px #ffffff25;\n  display: flex;\n  justify-content: center;\n  flex-direction: column;\n  align-items: stretch;\n  transition:\n    box-shadow 0.22s,\n    border-color 0.22s;\n}\n.vc-node[data-vertex="0"] {\n  --tone: var(--vc-0);\n}\n.vc-node[data-vertex="1"] {\n  --tone: var(--vc-1);\n}\n.vc-node[data-vertex="2"] {\n  --tone: var(--vc-2);\n}\n.vc-node[data-vertex="3"] {\n  --tone: var(--vc-3);\n}\n.vc-node[data-vertex="4"] {\n  --tone: var(--vc-4);\n}\n.pt-vc .vc-node:enabled:hover {\n  border-color: var(--tone);\n  box-shadow: 0 5px 26px color-mix(in srgb, var(--tone) 22%, transparent);\n}\n.pt-vc .vc-stage[data-hand="true"],\n:where(.pt-vc .vc-stage[data-hand="true"]) button {\n  cursor: grab;\n}\n.vc-node strong,\n.vc-node small {\n  display: block;\n  overflow: hidden;\n  white-space: nowrap;\n  text-overflow: ellipsis;\n}\n.vc-node strong {\n  flex: none;\n  font-size: calc(18px * var(--vc-type));\n  margin: 6px 0 3px;\n}\n.vc-node small {\n  flex: none;\n  color: var(--vc-mute);\n  font-size: calc(14px * var(--vc-type));\n}\n.vc-caption {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  font-weight: 650;\n  flex: none;\n  font-size: calc(16px * var(--vc-type));\n  color: var(--tone);\n}\n.vc-caption svg {\n  color: var(--vc-mute);\n}\n.vc-art {\n  position: absolute;\n  width: 103px;\n  height: 103px;\n  left: 8px;\n  top: 50%;\n  transform: translateY(-50%);\n  pointer-events: none;\n}\n.vc-art svg {\n  width: 100%;\n  height: 100%;\n}\n.vc-node > i {\n  position: absolute;\n  right: -7px;\n  top: calc(50% - 6px);\n  height: 12px;\n  width: 12px;\n  background: var(--tone);\n  border: 3px solid var(--vc-base);\n  border-radius: 50%;\n  box-shadow:\n    0 0 0 1.5px var(--tone),\n    0 0 15px var(--tone);\n}\n.pt-vc .vc-node:is([data-vertex="3"], [data-vertex="4"]) {\n  width: 232px;\n  height: 256px;\n  justify-content: start;\n  text-align: center;\n  padding: 18px;\n}\n.pt-vc .vc-node[data-vertex="4"] {\n  width: 222px;\n}\n.vc-node:where([data-vertex="4"]) > i {\n  left: -7px;\n}\n.vc-node:is([data-vertex="3"], [data-vertex="4"]) .vc-art {\n  order: 1;\n  position: static;\n  transform: none;\n  width: 100%;\n  flex: 1 1 0;\n  min-height: 0;\n  height: 0;\n  margin-top: 4px;\n  align-self: center;\n}\n.vc-node:where([data-vertex="3"], [data-vertex="4"]) :is(small, strong) {\n  order: 2;\n}\n.vc-node:where([data-vertex="3"], [data-vertex="4"]) strong {\n  margin-top: 3px;\n}\n.pt-vc [data-live="true"] .vc-node[data-vertex="3"] {\n  width: 310px;\n  height: 64px;\n  text-align: left;\n  justify-content: center;\n  padding: 0 12px 0 64px;\n}\n[data-live="true"] .vc-node[data-vertex="3"] .vc-art {\n  position: absolute;\n  left: 8px;\n  top: 6px;\n  margin: 0;\n  width: 50px;\n  height: 50px;\n}\n:where([data-live="true"]) .vc-node:where([data-vertex="3"]) strong {\n  position: absolute;\n  right: 34px;\n  font-size: 14px;\n  color: var(--tone);\n  max-width: 126px;\n  margin: 0;\n}\n.pt-vc .vc-sphere {\n  position: absolute;\n  transform: translate(-50%, -50%);\n  display: grid;\n  justify-items: center;\n  place-content: center;\n  gap: 6px;\n  width: 355px;\n  height: 355px;\n  border-radius: 50%;\n  text-shadow: 0 0 10px var(--vc-base);\n  background: radial-gradient(\n    ellipse closest-side,\n    var(--vc-base) 5%,\n    color-mix(in srgb, var(--vc-base) 83%, transparent) 36%,\n    transparent 79%\n  );\n}\n.vc-sphere small,\n.vc-sphere code {\n  font:\n    600 14px / 1.4 ui-monospace,\n    monospace;\n}\n.vc-sphere strong {\n  font-size: 24px;\n  color: var(--vc-ink);\n}\n.vc-sphere code {\n  color: var(--vc-ink);\n  max-width: 280px;\n  overflow-wrap: anywhere;\n  font-size: 13px;\n}\n.pt-vc .vc-tools,\n.pt-vc .vc-map,\n.vc-progress,\n.vc-reset {\n  background: var(--vc-glass);\n  border: 1px solid var(--vc-stroke);\n  border-radius: 12px;\n  box-shadow: 0 5px 22px var(--vc-shade);\n  backdrop-filter: blur(16px);\n}\n.pt-vc .vc-tools {\n  align-self: center;\n  gap: 3px;\n  padding: 5px;\n  color: var(--vc-mute);\n  font-variant-numeric: tabular-nums;\n}\n.pt-vc :is(.vc-tools, .vc-panelhead) button {\n  display: grid;\n  place-items: center;\n  width: 32px;\n  height: 32px;\n  border-radius: 7px;\n}\n.vc-tools i {\n  height: 20px;\n  width: 1px;\n  background: var(--vc-stroke);\n  margin-inline: 5px;\n}\n.vc-tools span {\n  min-width: 46px;\n  text-align: center;\n  font-weight: 600;\n}\n.pt-vc .vc-tools button:is(:enabled:hover, [aria-pressed="true"]),\n.pt-vc .vc-panelhead button:hover {\n  background: color-mix(in srgb, var(--vc-3) 17%, transparent);\n  color: var(--vc-3);\n}\n.pt-vc .vc-map,\n.vc-hint {\n  position: absolute;\n  bottom: 14px;\n  color: var(--vc-mute);\n}\n.pt-vc .vc-map {\n  right: 18px;\n  width: 134px;\n  padding: 6px;\n  line-height: 0;\n  color: var(--vc-3);\n}\n.vc-hint {\n  bottom: 24px;\n  left: 20px;\n  font-size: 12px;\n}\n.vc-progress {\n  align-self: center;\n  font-size: 13px;\n  padding: 11px 19px;\n  width: min(630px, calc(100% - 290px));\n  border-radius: 14px;\n  font-variant-numeric: tabular-nums;\n  white-space: nowrap;\n}\n.pt-vc .vc-progress.vc-queue {\n  text-wrap: balance;\n  white-space: normal;\n  justify-content: center;\n  text-align: center;\n  line-height: 1.55;\n  color: var(--vc-ink);\n}\n.vc-progress strong,\n.vc-progress svg {\n  color: var(--vc-0);\n  font-size: 18px;\n  line-height: 1.3;\n}\n.vc-rail {\n  flex: 1;\n  height: 9px;\n  min-width: 22px;\n  border-radius: 8px;\n  background:\n    repeating-linear-gradient(90deg, transparent 0 9.6%, var(--vc-stroke) 9.6% 10%),\n    color-mix(in srgb, var(--vc-3) 17%, transparent);\n  margin: 0 9px;\n}\n.vc-rail div {\n  height: 100%;\n  position: relative;\n  border-radius: 8px;\n  background: linear-gradient(90deg, #735bfa, #3188ee, #15cfde);\n  transition: width 0.6s;\n}\n.vc-rail i {\n  position: absolute;\n  right: -5px;\n  top: -1px;\n  background: #fff;\n  border: 1px solid #55eafa;\n  border-radius: 100%;\n  width: 11px;\n  height: 11px;\n  box-shadow:\n    0 0 7px #01e8ff,\n    0 0 15px #1ddff8;\n}\n@media (prefers-reduced-motion: no-preference) {\n  .vc-rail i {\n    animation: vc-beat 2s ease-in-out infinite;\n  }\n  .vc-rail div {\n    overflow: visible;\n  }\n  .vc-rail div:has(i)::before {\n    content: "";\n    position: absolute;\n    inset: 0;\n    background: linear-gradient(100deg, transparent 34%, #fff9, transparent 65%) 0 0 / 300% 100%;\n    animation: vc-sweep 3s linear infinite;\n  }\n}\n@keyframes vc-beat {\n  50% {\n    transform: scale(1.24);\n  }\n}\n@keyframes vc-sweep {\n  to {\n    background-position: 150% 0;\n  }\n}\n.vc-panel {\n  margin: 0;\n  padding: 15px 16px 12px;\n  display: flex;\n  flex-direction: column;\n  min-height: 0;\n  outline: none;\n  z-index: 3;\n  container: vc-panel / inline-size;\n}\n.vc-panel-body {\n  overflow: auto;\n  overscroll-behavior: contain;\n  scrollbar-width: thin;\n  scrollbar-color: var(--vc-stroke) transparent;\n  min-height: 0;\n  margin-inline: -6px;\n  padding-inline: 6px;\n}\n.vc-panel[data-section="loop"] .vc-panel-body {\n  flex: 1;\n  container-type: size;\n}\n.vc-panelhead {\n  margin-bottom: 12px;\n  flex: none;\n}\n.vc-panelhead > svg {\n  color: var(--vc-3);\n  width: 21px;\n  height: 21px;\n}\n.pt-vc .vc-panelhead h3 {\n  flex: 1;\n  font: 650 17px / 1.4 system-ui;\n  margin: 0;\n  color: var(--vc-ink);\n}\n.pt-vc .vc-panelhead button,\n.pt-task-drawer > header .pt-task-icon {\n  border-radius: 50%;\n  background: color-mix(in srgb, var(--pt-card) 78%, transparent);\n  border: 1px solid var(--pt-line);\n  color: var(--pt-muted);\n}\n.vc-tabs,\n.pt-canvas-steps {\n  flex: none;\n  display: flex;\n  gap: 3px;\n  padding: 4px;\n  border-radius: 12px;\n  border: 1px solid var(--pt-line);\n  background: color-mix(in srgb, var(--pt-card) 80%, transparent);\n  margin-bottom: 14px;\n}\n.pt-vc .vc-tabs button,\n.pt-canvas-drawer .pt-canvas-steps button {\n  flex: 1;\n  border: 1px solid transparent;\n  background: none;\n  color: var(--pt-muted);\n  border-radius: 8px;\n  font: 600 12px / 1.4 system-ui;\n  min-height: 32px;\n  padding: 4px 2px;\n  cursor: pointer;\n}\n.pt-vc .vc-tabs button:hover,\n.pt-canvas-drawer .pt-canvas-steps button:hover {\n  background: var(--pt-canvas);\n}\n.pt-vc .vc-tabs [aria-pressed="true"],\n.pt-canvas-drawer .pt-canvas-steps [aria-pressed="true"] {\n  background: color-mix(in srgb, var(--pt-blue) 12%, var(--pt-card));\n  color: var(--pt-blue);\n  border-color: color-mix(in srgb, var(--pt-blue) 55%, var(--pt-line));\n}\n@media (prefers-reduced-motion: no-preference) {\n  .pt-vc > .vc-work {\n    transition: width 480ms cubic-bezier(0.22, 0.78, 0.22, 1);\n  }\n  .pt-vc > .vc-panel,\n  .pt-vc > .pt-canvas-drawer[open] {\n    animation: pt-ms-reveal 380ms 80ms cubic-bezier(0.22, 0.78, 0.22, 1) backwards;\n  }\n  .vc-tabs button {\n    transition:\n      background-color 0.18s,\n      border-color 0.18s,\n      color 0.18s;\n  }\n}\n.vc-facts {\n  margin: 0 0 12px;\n  border-top: 1px solid var(--vc-stroke);\n  font-size: 13px;\n}\n.vc-facts > div {\n  display: flex;\n  gap: 10px;\n  justify-content: space-between;\n  padding: 12px 0;\n  border-bottom: 1px solid var(--vc-stroke);\n  overflow-wrap: anywhere;\n}\n.vc-facts dt {\n  color: var(--vc-mute);\n}\n.vc-facts dd {\n  font-weight: 550;\n  color: var(--vc-ink);\n  text-align: right;\n  max-width: 65%;\n  margin: 0;\n}\n.vc-panel :is(.pt-task-detail-grid, .pt-observation-grid, .ptx-board, .ptx-pair) {\n  grid-template-columns: 1fr;\n}\n.vc-panel .pt-task-metrics {\n  grid-template-columns: 1fr 1fr;\n}\n.vc-reset {\n  position: absolute;\n  inset: 50% auto auto 50%;\n  transform: translate(-50%, -50%);\n  padding: 22px;\n  flex-wrap: wrap;\n  justify-content: flex-end;\n  min-width: min(92%, 330px);\n}\n.vc-reset strong {\n  width: 100%;\n  margin-bottom: 12px;\n}\n.pt-vc .vc-tools {\n  order: 2;\n}\n.vc-shortcuts b {\n  display: none;\n}\n.vc-panel .ptx-summary {\n  display: grid;\n  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));\n  gap: 12px;\n  padding: 14px;\n}\n.vc-panel .ptx-summary > div,\n.vc-panel .ptx-summary > div + div {\n  border: 0;\n  padding: 0;\n}\n.vc-panel .ptx-summary b,\n.vc-panel .ptx-summary > div:first-child b {\n  font-size: 17px;\n  font-variant-numeric: tabular-nums;\n}\n.vc-shortcuts {\n  order: 3;\n  display: none;\n}\n.pt-vc:has(> .vc-panel, > .pt-canvas-drawer[open]) > .vc-work {\n  width: calc(100% - var(--vc-dock) - var(--vc-inset));\n}\n.pt-vc > :is(.vc-panel, .pt-canvas-drawer[open]) {\n  position: absolute;\n  inset: var(--vc-inset) var(--vc-inset) var(--vc-inset) auto;\n  margin: 0;\n  width: var(--vc-dock);\n  max-width: calc(100% - 2 * var(--vc-inset));\n  height: auto;\n  max-height: calc(100% - 2 * var(--vc-inset));\n  box-sizing: border-box;\n  color: var(--vc-ink);\n  background: linear-gradient(140deg, #668df41f, transparent 40%), var(--vc-glass);\n  border: 1px solid var(--vc-stroke);\n  border-radius: 18px;\n  box-shadow: 0 12px 36px var(--vc-shade);\n  z-index: 3;\n}\n.pt-vc > .vc-panel[data-section="node"] {\n  height: fit-content;\n  margin-block: auto;\n}\n.pt-vc:has(> .pt-canvas-drawer[open]) > .pt-ms .ms-panel {\n  display: none;\n}\n.pt-vc > .pt-canvas-drawer[open] {\n  container: vc-form / inline-size;\n  padding: 0;\n}\n.pt-vc .pt-canvas-drawer > header {\n  padding: 15px 17px 12px;\n  gap: 10px;\n  border-color: var(--vc-stroke);\n}\n.pt-vc .pt-canvas-drawer h2 {\n  color: var(--vc-ink);\n  font: 700 17px / 1.5 system-ui;\n}\n.pt-vc .pt-canvas-drawer header p {\n  color: var(--vc-mute);\n  margin: 4px 0 0;\n  font-size: 12px;\n}\n.pt-vc .pt-canvas-drawer > header .pt-task-icon {\n  min-width: 32px;\n  min-height: 32px;\n  padding: 0;\n  flex: 0 0 32px;\n}\n.pt-vc .pt-canvas-drawer .pt-canvas-steps {\n  position: sticky;\n  top: 0;\n  z-index: 2;\n  background: var(--pt-card);\n  box-shadow: 0 -12px 0 var(--pt-card);\n}\n.pt-vc .pt-canvas-drawer > .pt-task-form {\n  scroll-padding-top: 60px;\n  padding: 12px 16px;\n}\n.pt-vc .pt-canvas-drawer > footer {\n  padding: 10px 16px;\n  gap: 7px;\n  min-height: 58px;\n  background: transparent;\n  border-color: var(--vc-stroke);\n  box-shadow: none;\n}\n.pt-vc .pt-canvas-drawer > footer .pt-task-btn {\n  min-height: 36px;\n  padding: 7px 12px;\n}\n.pt-vc .pt-canvas-drawer > footer .is-primary {\n  background: linear-gradient(115deg, #195bc9, #594ec5);\n  color: white;\n}\n.pt-canvas-drawer .pt-task-form-section:empty {\n  display: none;\n}\n.pt-vc .pt-canvas-drawer .pt-task-form-section {\n  margin-bottom: 12px;\n  padding-bottom: 10px;\n}\n.pt-vc .pt-canvas-drawer .pt-studio-field {\n  margin-bottom: 10px;\n  gap: 5px;\n}\n.pt-canvas-drawer .pt-task-form-grid {\n  gap: 10px;\n}\n.pt-canvas-drawer .pt-task-form h3 {\n  margin-bottom: 10px;\n  color: var(--vc-3);\n}\n.pt-canvas-drawer .pt-task-submit-status {\n  max-height: 32%;\n  padding: 8px 14px;\n}\n.pt-canvas-drawer .pt-submit-progress ol {\n  grid-template-columns: repeat(2, minmax(0, 1fr));\n}\n.pt-canvas-drawer .pt-canvas-steps button {\n  font-size: 11px;\n  min-width: 0;\n  text-wrap: balance;\n}\n@container vc-form (max-width: 350px) {\n  .pt-canvas-drawer .pt-task-form-grid {\n    grid-template-columns: minmax(0, 1fr);\n  }\n  .pt-vc .pt-canvas-drawer > header p {\n    font-size: 11px;\n  }\n  .pt-canvas-drawer .pt-training-submit-actions {\n    width: auto;\n  }\n}\n@container vc (max-width: 839px) {\n  .pt-vc:has(> .vc-panel, > .pt-canvas-drawer[open]) > .vc-work {\n    width: 100%;\n    height: var(--vc-preview);\n    padding-block: 6px;\n  }\n  .pt-vc:has(> .vc-panel, > .pt-canvas-drawer[open])\n    > .vc-work\n    > :is(.vc-heading, .vc-progress, .vc-shortcuts, .vc-hint, .vc-tools, .vc-map) {\n    display: none;\n  }\n  .pt-vc > :is(.vc-panel, .pt-canvas-drawer[open]) {\n    --vc-inset: 8px;\n    inset: var(--vc-preview) 8px 8px;\n    width: auto;\n    max-height: calc(100% - var(--vc-preview) - 8px);\n  }\n  .pt-vc:has(> .pt-canvas-drawer[open]) > .pt-ms {\n    height: var(--vc-preview);\n  }\n  .pt-vc:has(> .pt-canvas-drawer[open]) > .pt-ms .ms-scene {\n    height: 100%;\n  }\n}\n@container vc-work (max-width: 827px) {\n  .pt-vc .vc-map,\n  .vc-hint {\n    display: none;\n  }\n  .vc-progress {\n    width: min(100%, 550px);\n  }\n}\n@container vc-work (max-width: 625px) {\n  .vc-shortcuts {\n    display: flex;\n    gap: 4px;\n    flex-wrap: wrap;\n    justify-content: center;\n  }\n  .pt-vc .vc-shortcuts button {\n    border: 1px solid var(--vc-stroke);\n    padding: 5px 8px;\n    border-radius: 7px;\n    background: var(--vc-glass);\n    font-size: 12px;\n  }\n}\n@container vc-work (max-width: 540px) {\n  .vc-shortcuts {\n    display: grid;\n    grid-template-columns: minmax(0, 1fr);\n  }\n  .pt-vc .vc-shortcuts button {\n    display: flex;\n    align-items: center;\n    gap: 12px;\n    padding: 8px 10px;\n    white-space: nowrap;\n  }\n  .vc-shortcuts b {\n    display: block;\n    overflow: hidden;\n    text-overflow: ellipsis;\n    font-weight: 500;\n    margin-left: auto;\n  }\n  .vc-shortcuts button::after {\n    content: "\u203A";\n    color: var(--vc-mute);\n  }\n}\n@container vc-work (max-width: 480px) {\n  .vc-tools {\n    gap: 0;\n    width: 100%;\n    justify-content: space-between;\n  }\n  .pt-vc .vc-tools button {\n    width: 26px;\n  }\n  .vc-tools i,\n  .vc-progress > svg,\n  .vc-progress > span:first-of-type {\n    display: none;\n  }\n  .vc-progress {\n    padding: 10px;\n    gap: 5px;\n  }\n  .vc-tools span {\n    min-width: 30px;\n    font-size: 11px;\n  }\n  .vc-heading {\n    gap: 7px;\n  }\n  .pt-vc .vc-action {\n    padding: 7px;\n    font-size: 12px;\n    gap: 4px;\n  }\n  .pt-vc .vc-name h2 {\n    font-size: 16px;\n  }\n}\n\n/* Match the usable host slot even when AGH has its sidebar open. */\n.pt-workbench .pt-console-content:has(.pt-vc) {\n  height: 100%;\n  padding-bottom: 12px;\n}\n.pt-workbench .pt-task-center:has(.pt-vc) {\n  height: 100%;\n  display: flex;\n  flex-direction: column;\n}\n.pt-workbench .pt-task-center:has(.pt-vc) > .pt-module-stage,\n.pt-workbench .pt-task-detail:has(> .pt-vc) {\n  display: flex;\n  flex-direction: column;\n  min-height: 0;\n  flex: 1;\n}\n.pt-workbench .pt-task-detail:has(> .pt-vc) > :not(.pt-vc) {\n  flex: none;\n}\n.pt-workbench .pt-module-stage .pt-vc {\n  flex: 1 0 460px;\n  height: auto;\n  margin-top: 0;\n}\n@container pt-workspace (min-width: 901px) {\n  .pt-workbench .pt-task-center:has(.pt-vc) {\n    --gutter: max(18px, (100cqi - 1500px) / 2);\n  }\n  .pt-workbench .pt-task-center:has(.pt-vc) > .pt-console-heading {\n    padding-block: 9px;\n  }\n  .pt-workbench .pt-task-center:has(.pt-vc) .pt-task-nav {\n    margin-bottom: 10px;\n  }\n  .pt-workbench .pt-task-center:has(.pt-vc) .pt-task-nav > button {\n    min-height: 40px;\n    padding-block: 7px;\n  }\n  .pt-workbench .pt-task-detail:has(> .pt-vc) {\n    position: relative;\n  }\n  .pt-task-detail:has(> .pt-vc) > .pt-task-back {\n    position: absolute;\n    top: 0;\n    left: 0;\n    min-height: 24px;\n    margin: 0;\n    font-size: 12px;\n  }\n  .pt-workbench .pt-task-detail:has(> .pt-vc) > .pt-task-heading {\n    padding-inline-start: 105px;\n    min-height: 50px;\n    align-items: center;\n    margin: 0 0 9px;\n  }\n  .pt-workbench .pt-task-detail:has(> .pt-vc) > .pt-task-heading h2 {\n    font-size: 18px;\n    overflow-wrap: anywhere;\n  }\n  .pt-workbench .pt-task-detail:has(> .pt-vc) > .pt-task-heading p {\n    margin-top: 1px;\n  }\n  .pt-task-detail:has(> .pt-vc) > .ptx-diagnostics:not([open]) {\n    position: absolute;\n    left: 0;\n    top: 26px;\n    margin: 0;\n    padding: 0;\n    color: var(--pt-muted);\n    border: 0;\n    font-size: 12px;\n  }\n  .pt-vc .vc-work {\n    padding-block: 12px;\n    gap: 6px;\n  }\n  .pt-vc .vc-progress {\n    padding-block: 7px;\n  }\n  .pt-vc .vc-panel {\n    padding: 14px;\n  }\n}\n@container vc-work (min-width: 540px) and (max-width: 780px) {\n  .pt-vc .vc-action {\n    padding: 7px 9px;\n    gap: 4px;\n    font-size: 12px;\n  }\n  .pt-vc .vc-name h2 {\n    font-size: 16px;\n  }\n}\n@container pt-workspace (max-width: 620px) {\n  .pt-workbench .pt-module-stage .pt-vc {\n    flex-basis: 580px;\n  }\n}\n';
 
 // src/ui/canvas/index.tsx
-var canvasCss = [studio_default, animation_default, pipeline_default, structure_default].join("\n");
+var canvasCss = [studio_default, animation_default, pipeline_default, structure_default, views_default].join("\n");
 function TrainingCanvas({ operation: operation2, dark, english, t, draft, job: job2 }) {
   const tx = (cn, en) => english ? en : cn;
-  const [panel, show] = React14.useState(""), [space, enter] = React14.useState(false), [inspect, choose] = React14.useState(0);
-  const [confirmReset, confirm] = React14.useState(false);
-  const drawer = React14.useRef(null);
+  const [panel, show] = React18.useState(""), [view, setView] = React18.useState(""), [inspect, choose] = React18.useState(0);
+  const enter = (on) => setView(on ? "model" : "");
+  const [confirmReset, confirm] = React18.useState(false);
+  const drawer = React18.useRef(null);
   const done = !!job2 && ["succeeded", "completed"].includes(job2.phase);
   const version = job2?.resultVersion;
   const running = !!job2 && !job2.terminal && !job2.stale && ["running", "training", "delivering"].includes(job2.phase) && !["waiting_resources", "checking_data", "preparing_model", "pending", "queued"].includes(
@@ -7286,7 +7876,7 @@ function TrainingCanvas({ operation: operation2, dark, english, t, draft, job: j
     objective.toUpperCase(),
     method === "lora" ? "LoRA" : method === "qlora" ? "QLoRA" : method.toUpperCase()
   ].filter(Boolean).join(" \xB7 ");
-  const name = axes ? axes + tx(" \u8BAD\u7EC3", " training") : t("\u8BAD\u7EC3\u753B\u5E03");
+  const name2 = axes ? axes + tx(" \u8BAD\u7EC3", " training") : t("\u8BAD\u7EC3\u753B\u5E03");
   const absent = tx("\u672A\u63D0\u4F9B", "Not reported");
   const datasetInfo = [samples != null ? String(samples) + tx(" \u6761", " samples") : "", format].filter(Boolean).join(" \xB7 ");
   const nodes = [
@@ -7343,12 +7933,12 @@ function TrainingCanvas({ operation: operation2, dark, english, t, draft, job: j
     choose(i);
     open("node");
   }
-  React14.useEffect(() => {
+  React18.useEffect(() => {
     if (!panel) return;
     drawer.current?.focus({ preventScroll: true });
     drawer.current?.querySelector(".vc-panel-body")?.scrollTo(0, 0);
   }, [panel]);
-  const primary = (icon, label2, onClick, main = false, disabled = false) => /* @__PURE__ */ React14.createElement(
+  const primary = (icon, label2, onClick, main = false, disabled = false) => /* @__PURE__ */ React18.createElement(
     "button",
     {
       type: "button",
@@ -7356,7 +7946,7 @@ function TrainingCanvas({ operation: operation2, dark, english, t, draft, job: j
       onClick,
       disabled
     },
-    /* @__PURE__ */ React14.createElement(Glyph, { name: icon }),
+    /* @__PURE__ */ React18.createElement(Glyph2, { name: icon }),
     label2
   );
   const hasDraft = !!draft && Object.keys(draft.args).some((k) => !["action", "projectId"].includes(k));
@@ -7389,7 +7979,7 @@ function TrainingCanvas({ operation: operation2, dark, english, t, draft, job: j
       [tx("\u72B6\u6001", "Status"), badge2]
     ]
   ];
-  return /* @__PURE__ */ React14.createElement("section", { className: "pt-vc", "data-palette": dark ? "dark" : "light", "aria-label": t("\u8BAD\u7EC3\u753B\u5E03") }, space && done && version && job2 ? /* @__PURE__ */ React14.createElement(
+  return /* @__PURE__ */ React18.createElement("section", { className: "pt-vc", "data-palette": dark ? "dark" : "light", "aria-label": t("\u8BAD\u7EC3\u753B\u5E03") }, view && job2 ? /* @__PURE__ */ React18.createElement("div", { className: "v2-work", key: JSON.stringify([job2.scope, version]) }, /* @__PURE__ */ React18.createElement("nav", { className: "v2-nav", "aria-label": tx("\u8BAD\u7EC3\u5206\u6790", "Training analysis") }, /* @__PURE__ */ React18.createElement("button", { type: "button", onClick: () => enter(false) }, "\u2039 ", tx("\u8FD4\u56DE\u753B\u5E03", "Canvas")), done && version && /* @__PURE__ */ React18.createElement("button", { type: "button", "aria-pressed": view === "graph", onClick: () => setView("graph") }, tx("\u8BA1\u7B97\u56FE\u56DE\u653E", "Graph replay")), done && version && /* @__PURE__ */ React18.createElement("button", { type: "button", "aria-pressed": view === "model", onClick: () => setView("model") }, tx("\u6A21\u578B\u7ED3\u6784", "Architecture")), /* @__PURE__ */ React18.createElement("button", { type: "button", "aria-pressed": view === "history", onClick: () => setView("history") }, tx("\u8BAD\u7EC3\u8BB0\u5F55", "Training history"))), /* @__PURE__ */ React18.createElement("div", { className: "v2-frame" }, view === "model" && done && version ? /* @__PURE__ */ React18.createElement(
     Structure,
     {
       frozen: method === "freeze",
@@ -7408,13 +7998,19 @@ function TrainingCanvas({ operation: operation2, dark, english, t, draft, job: j
       },
       onEvaluate: job2.onEvaluate
     }
-  ) : /* @__PURE__ */ React14.createElement(React14.Fragment, null, /* @__PURE__ */ React14.createElement("div", { className: "vc-work", "data-live": running }, /* @__PURE__ */ React14.createElement("div", { className: "vc-heading" }, /* @__PURE__ */ React14.createElement("div", { className: "vc-name" }, /* @__PURE__ */ React14.createElement("h2", null, name), /* @__PURE__ */ React14.createElement("span", { "data-ok": running || done }, badge2)), /* @__PURE__ */ React14.createElement("div", { className: "vc-ops" }, draft && primary("tasks", tx("\u8BAD\u7EC3\u4EFB\u52A1", "Training jobs"), draft.list), draft && hasDraft && primary("plus", tx("\u65B0\u5EFA\u753B\u5E03", "New canvas"), () => confirm(true)), draft && primary(
+  ) : view === "graph" && done && version ? /* @__PURE__ */ React18.createElement(Replay, { job: job2, version, t: tx }) : /* @__PURE__ */ React18.createElement(History, { job: job2, t: tx }))) : /* @__PURE__ */ React18.createElement(React18.Fragment, null, /* @__PURE__ */ React18.createElement("div", { className: "vc-work", "data-live": running }, /* @__PURE__ */ React18.createElement("div", { className: "vc-heading" }, /* @__PURE__ */ React18.createElement("div", { className: "vc-name" }, /* @__PURE__ */ React18.createElement("h2", null, name2), /* @__PURE__ */ React18.createElement("span", { "data-ok": running || done }, badge2)), /* @__PURE__ */ React18.createElement("div", { className: "vc-ops" }, draft && primary("tasks", tx("\u8BAD\u7EC3\u4EFB\u52A1", "Training jobs"), draft.list), draft && hasDraft && primary("plus", tx("\u65B0\u5EFA\u753B\u5E03", "New canvas"), () => confirm(true)), draft && primary(
     "play",
     tx("\u5F00\u59CB\u8BAD\u7EC3", "Start training"),
     () => draft.edit(4),
     true,
     draft.disabled
-  ), job2 && primary("plus", tx("\u65B0\u5EFA\u753B\u5E03", "New canvas"), job2.onNew, false, job2.busy), job2 && done && version && primary("box", tx("\u6A21\u578B\u7ED3\u6784", "Architecture"), () => enter(true), false, !!operation2), job2 && primary("monitor", t("\u8BAD\u7EC3\u76D1\u63A7"), () => open(panel ? "" : "loop"), true, !!operation2))), /* @__PURE__ */ React14.createElement(
+  ), job2 && primary("plus", tx("\u65B0\u5EFA\u753B\u5E03", "New canvas"), job2.onNew, false, job2.busy), job2 && done && version && primary("box", tx("\u6A21\u578B\u7ED3\u6784", "Architecture"), () => enter(true), false, !!operation2), job2?.scope.jobId && primary(
+    "tasks",
+    tx("\u8BAD\u7EC3\u8BB0\u5F55", "Training history"),
+    () => setView("history"),
+    false,
+    !!operation2
+  ), job2 && primary("monitor", t("\u8BAD\u7EC3\u76D1\u63A7"), () => open(panel ? "" : "loop"), true, !!operation2))), /* @__PURE__ */ React18.createElement(
     Stage,
     {
       running,
@@ -7428,7 +8024,7 @@ function TrainingCanvas({ operation: operation2, dark, english, t, draft, job: j
       disabled: draft?.disabled ?? !!operation2,
       onOpen: openNode
     }
-  ), queueMessage ? /* @__PURE__ */ React14.createElement("div", { className: "vc-progress vc-queue", role: "status" }, /* @__PURE__ */ React14.createElement(Glyph, { name: "monitor" }), /* @__PURE__ */ React14.createElement("b", null, queueMessage)) : job2 && /* @__PURE__ */ React14.createElement("div", { className: "vc-progress" }, /* @__PURE__ */ React14.createElement(Glyph, { name: "monitor" }), /* @__PURE__ */ React14.createElement("span", null, progressTitle), /* @__PURE__ */ React14.createElement("strong", null, percent == null ? "\u2014" : Number(percent.toFixed(1)) + "%"), /* @__PURE__ */ React14.createElement(
+  ), queueMessage ? /* @__PURE__ */ React18.createElement("div", { className: "vc-progress vc-queue", role: "status" }, /* @__PURE__ */ React18.createElement(Glyph2, { name: "monitor" }), /* @__PURE__ */ React18.createElement("b", null, queueMessage)) : job2 && /* @__PURE__ */ React18.createElement("div", { className: "vc-progress" }, /* @__PURE__ */ React18.createElement(Glyph2, { name: "monitor" }), /* @__PURE__ */ React18.createElement("span", null, progressTitle), /* @__PURE__ */ React18.createElement("strong", null, percent == null ? "\u2014" : Number(percent.toFixed(1)) + "%"), /* @__PURE__ */ React18.createElement(
     "div",
     {
       className: "vc-rail",
@@ -7438,8 +8034,8 @@ function TrainingCanvas({ operation: operation2, dark, english, t, draft, job: j
       "aria-valuemax": 100,
       "aria-valuenow": percent ?? void 0
     },
-    /* @__PURE__ */ React14.createElement("div", { style: { width: (percent ?? 0) + "%" } }, running && percent != null && /* @__PURE__ */ React14.createElement("i", null))
-  ), /* @__PURE__ */ React14.createElement("span", null, delivering && typeof upload?.speed_bps === "number" ? (upload.speed_bps / 1e6).toFixed(1) + " MB/s \xB7 " : "", step != null ? step + " / " + (total ?? "\u2014") + tx(" \u6B65", " steps") : badge2)), /* @__PURE__ */ React14.createElement("div", { className: "vc-hint" }, tx("\u62D6\u52A8\u8282\u70B9 \xB7 \u6EDA\u8F6E\u7F29\u653E", "Drag nodes \xB7 Scroll to zoom")), /* @__PURE__ */ React14.createElement("div", { className: "vc-shortcuts" }, nodes.map(([label2, value2], i) => /* @__PURE__ */ React14.createElement(
+    /* @__PURE__ */ React18.createElement("div", { style: { width: (percent ?? 0) + "%" } }, running && percent != null && /* @__PURE__ */ React18.createElement("i", null))
+  ), /* @__PURE__ */ React18.createElement("span", null, delivering && typeof upload?.speed_bps === "number" ? (upload.speed_bps / 1e6).toFixed(1) + " MB/s \xB7 " : "", step != null ? step + " / " + (total ?? "\u2014") + tx(" \u6B65", " steps") : badge2)), /* @__PURE__ */ React18.createElement("div", { className: "vc-hint" }, tx("\u62D6\u52A8\u8282\u70B9 \xB7 \u6EDA\u8F6E\u7F29\u653E", "Drag nodes \xB7 Scroll to zoom")), /* @__PURE__ */ React18.createElement("div", { className: "vc-shortcuts" }, nodes.map(([label2, value2], i) => /* @__PURE__ */ React18.createElement(
     "button",
     {
       key: label2,
@@ -7447,9 +8043,9 @@ function TrainingCanvas({ operation: operation2, dark, english, t, draft, job: j
       disabled: draft?.disabled ?? !!operation2,
       onClick: () => openNode(i)
     },
-    /* @__PURE__ */ React14.createElement("span", { style: { color: "var(--vc-" + i + ")" } }, label2),
-    /* @__PURE__ */ React14.createElement("b", null, value2)
-  ))), confirmReset && draft && /* @__PURE__ */ React14.createElement("div", { className: "vc-reset" }, /* @__PURE__ */ React14.createElement("strong", null, tx("\u6E05\u7A7A\u5F53\u524D\u914D\u7F6E\u5E76\u65B0\u5EFA\u753B\u5E03\uFF1F", "Clear settings and start a new canvas?")), primary("close", t("\u53D6\u6D88"), () => confirm(false)), primary("plus", tx("\u65B0\u5EFA\u753B\u5E03", "New canvas"), draft.reset, true))), job2 && panel && !operation2 && /* @__PURE__ */ React14.createElement(
+    /* @__PURE__ */ React18.createElement("span", { style: { color: "var(--vc-" + i + ")" } }, label2),
+    /* @__PURE__ */ React18.createElement("b", null, value2)
+  ))), confirmReset && draft && /* @__PURE__ */ React18.createElement("div", { className: "vc-reset" }, /* @__PURE__ */ React18.createElement("strong", null, tx("\u6E05\u7A7A\u5F53\u524D\u914D\u7F6E\u5E76\u65B0\u5EFA\u753B\u5E03\uFF1F", "Clear settings and start a new canvas?")), primary("close", t("\u53D6\u6D88"), () => confirm(false)), primary("plus", tx("\u65B0\u5EFA\u753B\u5E03", "New canvas"), draft.reset, true))), job2 && panel && !operation2 && /* @__PURE__ */ React18.createElement(
     "aside",
     {
       className: "vc-panel",
@@ -7461,9 +8057,9 @@ function TrainingCanvas({ operation: operation2, dark, english, t, draft, job: j
         if (e.key === "Escape") open("");
       }
     },
-    /* @__PURE__ */ React14.createElement("div", { className: "vc-panelhead" }, /* @__PURE__ */ React14.createElement(Glyph, { name: panel === "node" ? "box" : "monitor" }), /* @__PURE__ */ React14.createElement("h3", null, panel === "node" ? nodes[inspect][0] : t("\u8BAD\u7EC3\u76D1\u63A7")), /* @__PURE__ */ React14.createElement("button", { type: "button", "aria-label": t("\u5173\u95ED"), onClick: () => open("") }, /* @__PURE__ */ React14.createElement(Glyph, { name: "close" }))),
-    /* @__PURE__ */ React14.createElement("div", { className: "vc-tabs" }, tabs.map(([id, title2]) => /* @__PURE__ */ React14.createElement("button", { type: "button", key: id, onClick: () => open(id), "aria-pressed": id === panel }, title2))),
-    /* @__PURE__ */ React14.createElement("div", { className: "vc-panel-body" }, panel === "loop" ? phase.panel : panel === "node" ? /* @__PURE__ */ React14.createElement(React14.Fragment, null, /* @__PURE__ */ React14.createElement("dl", { className: "vc-facts" }, facts2[inspect].map(([k, v]) => /* @__PURE__ */ React14.createElement("div", { key: String(k) }, /* @__PURE__ */ React14.createElement("dt", null, String(k)), /* @__PURE__ */ React14.createElement("dd", null, v != null && v !== "" ? String(v) : "\u2014")))), done && version && inspect === 4 && /* @__PURE__ */ React14.createElement("div", { className: "vc-ops" }, primary(
+    /* @__PURE__ */ React18.createElement("div", { className: "vc-panelhead" }, /* @__PURE__ */ React18.createElement(Glyph2, { name: panel === "node" ? "box" : "monitor" }), /* @__PURE__ */ React18.createElement("h3", null, panel === "node" ? nodes[inspect][0] : t("\u8BAD\u7EC3\u76D1\u63A7")), /* @__PURE__ */ React18.createElement("button", { type: "button", "aria-label": t("\u5173\u95ED"), onClick: () => open("") }, /* @__PURE__ */ React18.createElement(Glyph2, { name: "close" }))),
+    /* @__PURE__ */ React18.createElement("div", { className: "vc-tabs" }, tabs.map(([id, title2]) => /* @__PURE__ */ React18.createElement("button", { type: "button", key: id, onClick: () => open(id), "aria-pressed": id === panel }, title2))),
+    /* @__PURE__ */ React18.createElement("div", { className: "vc-panel-body" }, panel === "loop" ? phase.panel : panel === "node" ? /* @__PURE__ */ React18.createElement(React18.Fragment, null, /* @__PURE__ */ React18.createElement("dl", { className: "vc-facts" }, facts2[inspect].map(([k, v]) => /* @__PURE__ */ React18.createElement("div", { key: String(k) }, /* @__PURE__ */ React18.createElement("dt", null, String(k)), /* @__PURE__ */ React18.createElement("dd", null, v != null && v !== "" ? String(v) : "\u2014")))), done && version && inspect === 4 && /* @__PURE__ */ React18.createElement("div", { className: "vc-ops" }, primary(
       "box",
       tx("\u6A21\u578B\u7ED3\u6784", "Architecture"),
       () => enter(true),
@@ -7515,10 +8111,10 @@ var formLookups = {
     ]
   }
 };
-function optionArgs(name, projectId, flow, page = 1) {
-  if (name === "list_base_models")
+function optionArgs(name2, projectId, flow, page = 1) {
+  if (name2 === "list_base_models")
     return { page, availability: flow === "training" ? "prepared" : "deployable" };
-  if (name === "list_benchmark_leases") return { projectId, unboundOnly: true, offset: 0, limit: 200 };
+  if (name2 === "list_benchmark_leases") return { projectId, unboundOnly: true, offset: 0, limit: 200 };
   const paged = [
     "list_project_models",
     "list_datasets",
@@ -7526,7 +8122,7 @@ function optionArgs(name, projectId, flow, page = 1) {
     "list_project_benchmarks",
     "list_model_imports",
     "read_model_quota"
-  ].includes(name);
+  ].includes(name2);
   return { projectId, ...paged ? { page } : {} };
 }
 var transientReads = [
@@ -7539,6 +8135,8 @@ var transientReads = [
   "read_weight_values",
   "read_training_compute_events",
   "read_training_series",
+  "read_training_checkpoints",
+  "read_training_upload_progress",
   ...Object.values(formLookups).map(({ query }) => query),
   ...formLookups.training.sources,
   "list_projects",
@@ -7593,11 +8191,11 @@ var queries = {
   evaluation: ["list_evaluations"]
 };
 var directorySources = (area, kind) => queries[area].filter(
-  (name) => area === "models" ? kind === "all" || name === {
+  (name2) => area === "models" ? kind === "all" || name2 === {
     versions: "list_project_models",
     services: "list_deployments",
     imports: "list_model_imports"
-  }[kind] : area === "data" ? kind !== "training" || name === "list_datasets" : true
+  }[kind] : area === "data" ? kind !== "training" || name2 === "list_datasets" : true
 );
 var prerequisites = {
   training: formLookups.training.sources,
@@ -7613,7 +8211,7 @@ var prerequisites = {
   stop: ["list_deployments"],
   "benchmark-default": ["list_benchmark_catalog"]
 };
-var sourceQuery = (name) => ({
+var sourceQuery = (name2) => ({
   trainingObjective: "list_training_recipes",
   updateMethod: "list_training_recipes",
   recipeId: "list_training_recipes",
@@ -7628,7 +8226,7 @@ var sourceQuery = (name) => ({
   catalogId: "list_benchmark_catalog",
   scorer: "list_benchmark_catalog",
   sourceRef: "list_model_import_sources"
-})[name];
+})[name2];
 
 // src/ui/module-stage.ts
 import { createElement as h4, useLayoutEffect as useLayoutEffect8, useRef as useRef11 } from "react";
@@ -7809,7 +8407,7 @@ function TaskPagination({
   page,
   count: count4,
   loaded,
-  size,
+  size: size2,
   hasMore,
   loading,
   onNext,
@@ -7842,7 +8440,7 @@ function TaskPagination({
           "select",
           {
             "aria-label": t("\u6BCF\u9875\u6761\u6570"),
-            value: size,
+            value: size2,
             disabled: loading,
             onChange: (e) => onSize(Number(e.target.value))
           },
@@ -7897,7 +8495,7 @@ function TaskPagination({
 }
 
 // src/ui/training-submission.ts
-import { createElement as h6, useEffect as useEffect11, useState as useState15 } from "react";
+import { createElement as h6, useEffect as useEffect13, useState as useState18 } from "react";
 
 // src/ui/training-intent.ts
 var canonical = (value2) => Array.isArray(value2) ? value2.map(canonical) : value2 && typeof value2 === "object" ? Object.fromEntries(
@@ -7957,8 +8555,8 @@ var submissionTitles = {
   handoff: "\u6B63\u5728\u542F\u52A8 Agent \u534F\u52A9\u2026"
 };
 function SubmissionProgress({ state, t }) {
-  const [slow, setSlow] = useState15(false);
-  useEffect11(() => {
+  const [slow, setSlow] = useState18(false);
+  useEffect13(() => {
     setSlow(false);
     if (!state.active || state.paused || state.phase !== "checking") return;
     const timer = setTimeout(() => setSlow(true), 8e3);
@@ -8019,7 +8617,7 @@ function createOptionCache(now = () => performance.now()) {
     entries.clear();
     owner = "";
   }
-  function read(scope, name, args, source, force = false) {
+  function read(scope, name2, args, source, force = false) {
     const { loginEpoch, workspaceId, projectId, generation } = scope;
     if (args.projectId !== void 0 && args.projectId !== projectId)
       return Promise.reject(Error("READ_SCOPE_CHANGED"));
@@ -8030,13 +8628,13 @@ function createOptionCache(now = () => performance.now()) {
     }
     const fetchPage = async () => {
       const value2 = await source();
-      if (name === "read_model_quota" && value2.projectId !== projectId) throw Error("READ_SCOPE_CHANGED");
+      if (name2 === "read_model_quota" && value2.projectId !== projectId) throw Error("READ_SCOPE_CHANGED");
       if (value2.next_page != null && (!Number.isSafeInteger(value2.next_page) || value2.next_page <= (typeof args.page === "number" ? args.page : 1)))
         throw Error("PAGINATION_INVALID");
       return value2;
     };
     if (!loginEpoch || !workspaceId || !projectId || (args.page ?? 1) !== 1) return fetchPage();
-    const id = JSON.stringify([name, stable(args)]);
+    const id = JSON.stringify([name2, stable(args)]);
     const previous = entries.get(id);
     if (!force && previous?.value && previous.until > now()) return previous.value;
     const entry = force === "background" && previous && previous.until > now() ? { ...previous } : { until: 0, value: void 0 };
@@ -8046,7 +8644,7 @@ function createOptionCache(now = () => performance.now()) {
         if (entries.get(id) === entry) {
           entry.value = value2;
           entry.until = now() + (["list_deployments", "list_benchmark_leases", "read_capacity", "read_training_inputs"].includes(
-            name
+            name2
           ) ? 15e3 : 3e4);
         }
         return value2;
@@ -8064,13 +8662,13 @@ function formReader(flow, projectId, read) {
   if (!form) return read;
   const sources3 = [];
   let batch;
-  return async (name, args) => {
-    if (!form.sources.includes(name)) return read(name, args);
-    return read(name, args, async () => {
-      sources3.push(name);
+  return async (name2, args) => {
+    if (!form.sources.includes(name2)) return read(name2, args);
+    return read(name2, args, async () => {
+      sources3.push(name2);
       batch ??= Promise.resolve().then(() => read(form.query, { projectId, sources: sources3 }));
       const result = await batch;
-      const part = result[name];
+      const part = result[name2];
       if (!part?.value) throw Error(part?.code ?? "QUERY_UNAVAILABLE");
       return part.value;
     });
@@ -8078,14 +8676,14 @@ function formReader(flow, projectId, read) {
 }
 function shareReads(source, valid3) {
   const pending = /* @__PURE__ */ new Map();
-  return (name, args = {}, fetch) => {
+  return (name2, args = {}, fetch) => {
     if (!valid3()) return Promise.reject(Error("READ_SCOPE_CHANGED"));
-    const key = JSON.stringify([name, stable(args)]);
+    const key = JSON.stringify([name2, stable(args)]);
     const existing = pending.get(key);
     if (existing) return existing;
     const load = async () => {
       try {
-        const value2 = await (fetch ? fetch() : source(name, args));
+        const value2 = await (fetch ? fetch() : source(name2, args));
         if (!valid3()) throw Error("READ_SCOPE_CHANGED");
         return value2;
       } catch (error) {
@@ -8123,7 +8721,7 @@ function appendDirectory(previous, value2) {
 }
 
 // src/ui/training-output-state.ts
-import { useEffect as useEffect12, useRef as useRef12, useState as useState16 } from "react";
+import { useEffect as useEffect14, useRef as useRef12, useState as useState19 } from "react";
 
 // src/ui/training-result-link.ts
 var uuid = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
@@ -8191,7 +8789,7 @@ function useTrainingOutputs(workspaceId, projectId, rows, read, refresh) {
     refresh
   });
   if (cache.current.scope !== scope) cache.current = { scope, values: /* @__PURE__ */ new Map(), refresh };
-  const [snapshot, setSnapshot] = useState16({ scope, rows: [] }), [retry, setRetry] = useState16(0);
+  const [snapshot, setSnapshot] = useState19({ scope, rows: [] }), [retry, setRetry] = useState19(0);
   const qualified = rows.filter(
     (r) => r.kind === "training" && ["succeeded", "completed"].includes(r.phase ?? "") && r.remoteId && !r.outputModelId
   );
@@ -8199,7 +8797,7 @@ function useTrainingOutputs(workspaceId, projectId, rows, read, refresh) {
   const request = useReadScope(
     JSON.stringify([scope, retry, qualified.map((r) => [r.remoteId, r.phase, r.name, r.datasetName])])
   );
-  useEffect12(() => {
+  useEffect14(() => {
     if (!projectId) return;
     let live = true, timer;
     const current = cache.current, valid3 = () => live && request.active && cache.current === current;
@@ -8238,7 +8836,7 @@ function useTrainingOutputs(workspaceId, projectId, rows, read, refresh) {
 }
 
 // src/ui/task-center.ts
-import { createElement as h27, useEffect as useEffect34, useMemo as useMemo7, useRef as useRef29, useState as useState44, useSyncExternalStore as useSyncExternalStore3 } from "react";
+import { createElement as h27, useEffect as useEffect36, useMemo as useMemo9, useRef as useRef29, useState as useState47, useSyncExternalStore as useSyncExternalStore3 } from "react";
 import { Icon as Icon10 } from "@agnes/web-ui";
 
 // src/ui/file-ingest.ts
@@ -8275,7 +8873,7 @@ async function ingestFile({ file, training, workspaceId, isCurrent, localEffect,
 }
 
 // src/ui/facts.ts
-import { createElement as h7, useState as useState17, useRef as useRef13, useEffect as useEffect13 } from "react";
+import { createElement as h7, useState as useState20, useRef as useRef13, useEffect as useEffect15 } from "react";
 
 // src/contracts/evidence.ts
 var keys = new Set(
@@ -8381,6 +8979,17 @@ var labels2 = {
   score: "\u5F97\u5206",
   observedModel: "\u5B9E\u9645\u6A21\u578B",
   finish_reason: "\u7ED3\u675F\u539F\u56E0",
+  reply: "\u6A21\u578B\u56DE\u7B54",
+  effectiveMaxTokens: "\u5B9E\u9645\u8F93\u51FA\u4E0A\u9650\uFF08Token\uFF09",
+  replyTruncated: "\u56DE\u7B54\u5DF2\u622A\u65AD",
+  thinkingChars: "\u601D\u8003\u5B57\u7B26\u6570",
+  maxTokens: "\u56DE\u7B54 Token \u4E0A\u9650",
+  disableThinking: "\u5173\u95ED\u6DF1\u5EA6\u601D\u8003",
+  enableThinking: "\u6DF1\u5EA6\u601D\u8003",
+  seed: "\u968F\u673A\u79CD\u5B50",
+  stop: "\u505C\u6B62\u5E8F\u5217",
+  presencePenalty: "\u5B58\u5728\u60E9\u7F5A",
+  frequencyPenalty: "\u9891\u7387\u60E9\u7F5A",
   responseId: "\u54CD\u5E94 ID",
   traceRef: "\u7528\u4F8B Trace",
   prompt_tokens: "\u8F93\u5165 Token",
@@ -8396,6 +9005,14 @@ var labels2 = {
   snapshotDigest: "\u9898\u96C6\u6458\u8981",
   benchmarkVersionId: "\u9898\u96C6\u7248\u672C"
 };
+function ChatNotice({ observation, t }) {
+  if (!observation.replyTruncated) return null;
+  return h7(
+    "p",
+    { role: "status", className: "pt-task-notice is-warning" },
+    observation.finish_reason === "length" ? t("\u56DE\u7B54\u8FBE\u5230\u957F\u5EA6\u9650\u5236\u3002\u8BF7\u5728\u66F4\u591A\u8BBE\u7F6E\u4E2D\u7559\u7A7A\u6216\u8C03\u9AD8\u56DE\u7B54 Token \u4E0A\u9650\uFF0C\u4E5F\u53EF\u4EE5\u5173\u95ED\u6DF1\u5EA6\u601D\u8003\u540E\u91CD\u8BD5\u3002") : t("\u56DE\u7B54\u8D85\u8FC7\u672C\u5730\u663E\u793A\u4E0A\u9650\uFF0C\u4EC5\u4FDD\u7559\u524D 8,192 \u4E2A\u5B57\u7B26\u3002")
+  );
+}
 function Facts({
   value: value2,
   t,
@@ -8433,9 +9050,9 @@ function Diagnostics({
   workloadId,
   t
 }) {
-  const [trace, setTrace] = useState17(), [events2, setEvents] = useState17(), [busy, setBusy] = useState17(false), [error, setError] = useState17("");
+  const [trace, setTrace] = useState20(), [events2, setEvents] = useState20(), [busy, setBusy] = useState20(false), [error, setError] = useState20("");
   const live = useRef13(true);
-  useEffect13(() => {
+  useEffect15(() => {
     live.current = true;
     return () => {
       live.current = false;
@@ -8596,8 +9213,8 @@ function ReceiptReveal({
   t
 }) {
   const live = useRef13(true), timer = useRef13();
-  const [value2, setValue] = useState17(""), [kind, setKind] = useState17(""), [error, setError] = useState17(""), [busy, setBusy] = useState17(false);
-  const [expires, setExpires] = useState17(0);
+  const [value2, setValue] = useState20(""), [kind, setKind] = useState20(""), [error, setError] = useState20(""), [busy, setBusy] = useState20(false);
+  const [expires, setExpires] = useState20(0);
   async function reveal() {
     setBusy(true);
     setError("");
@@ -8619,7 +9236,7 @@ function ReceiptReveal({
       if (live.current) setBusy(false);
     }
   }
-  useEffect13(() => {
+  useEffect15(() => {
     live.current = true;
     return () => {
       live.current = false;
@@ -8667,15 +9284,32 @@ function ReceiptReveal({
 }
 
 // src/ui/operation-feedback.ts
+var thinkingConflictHint = "\u9898\u96C6\u7684\u6362\u884C\u505C\u6B62\u7B26\u4F1A\u622A\u65AD\u601D\u8003\u3002\u8BF7\u5173\u95ED\u6DF1\u5EA6\u601D\u8003\uFF0C\u6216\u91CD\u65B0\u51BB\u7ED3\u505C\u6B62\u5E8F\u5217\u4E3A\u7A7A\u7684\u9898\u96C6\u3002";
 function operationMessage(tool, result) {
   const value2 = result?.structured ?? result ?? {};
+  if (value2.lastError === "thinking_stop_sequence_conflict" || value2.code === "thinking_stop_sequence_conflict")
+    return thinkingConflictHint;
+  if (value2.operation === "model-release") {
+    if (value2.phase === "unknown") return "\u9000\u5F79\u7ED3\u679C\u5F85\u6838\u5BF9\uFF0C\u8BF7\u52FF\u91CD\u590D\u63D0\u4EA4\u3002";
+    if (!result?.isError && value2.phase === "retired") return "\u6A21\u578B\u5DF2\u9000\u5F79";
+    if (result?.isError || value2.lastError || ["failed", "rejected", "blocked"].includes(value2.phase ?? "")) {
+      const reason = value2.observation?.reason;
+      const code = (typeof reason === "object" ? reason?.code : void 0) ?? value2.lastError ?? value2.code ?? "";
+      if (code === "not_found" || code === "model_not_found")
+        return "\u9000\u5F79\u5931\u8D25\uFF0C\u5F53\u524D\u9879\u76EE\u672A\u627E\u5230\u8BE5\u6A21\u578B\u7248\u672C\u3002\u8BF7\u5237\u65B0\u5217\u8868\u5E76\u6838\u5BF9\u6240\u5C5E\u9879\u76EE\u3002";
+      if (code === "model_in_use") return "\u9000\u5F79\u5931\u8D25\uFF0C\u8BE5\u7248\u672C\u4ECD\u88AB\u5360\u7528\u3002\u8BF7\u5148\u68C0\u67E5\u5173\u8054\u670D\u52A1\u548C\u4EFB\u52A1\u3002";
+      if (code === "model_not_releasable") return "\u9000\u5F79\u5931\u8D25\uFF0C\u5E73\u53F0\u4E0D\u5141\u8BB8\u9000\u5F79\u8BE5\u7248\u672C\u3002";
+      if (["forbidden", "insufficient_scope", "PROJECT_ADMIN_PERMISSION_REQUIRED"].includes(code))
+        return "\u9000\u5F79\u5931\u8D25\uFF0C\u8BF7\u6838\u5BF9\u9879\u76EE\u7BA1\u7406\u5458\u6743\u9650\u548C\u4EE4\u724C\u7684\u5199\u5165\u8303\u56F4\u3002";
+      return "\u9000\u5F79\u5931\u8D25\uFF0C\u5E73\u53F0\u672A\u786E\u8BA4\u9000\u5F79\u3002\u8BF7\u5237\u65B0\u6A21\u578B\u5217\u8868\u540E\u91CD\u8BD5\u3002";
+    }
+  }
   if (result?.isError) return "\u64CD\u4F5C\u672A\u5B8C\u6210\uFF0C\u8BF7\u67E5\u770B\u8FD4\u56DE\u539F\u56E0\u3002";
   if (tool === "posttrain_plan")
     return value2.phase === "blocked" ? "\u8BAD\u7EC3\u914D\u7F6E\u6821\u9A8C\u672A\u901A\u8FC7\uFF0C\u8BF7\u67E5\u770B\u6821\u9A8C\u7ED3\u679C\u3002" : value2.phase === "waiting-input" ? "\u8BAD\u7EC3\u914D\u7F6E\u5C1A\u672A\u8865\u5168\uFF0C\u8BF7\u67E5\u770B\u7F3A\u5C11\u7684\u5185\u5BB9\u3002" : value2.phase === "draft-ready" ? "\u8BAD\u7EC3\u914D\u7F6E\u6821\u9A8C\u901A\u8FC7\uFF0C\u8BF7\u786E\u8BA4\u8BAD\u7EC3\u914D\u7F6E\u3002" : value2.phase === "confirmed-draft" ? "\u8BAD\u7EC3\u914D\u7F6E\u5DF2\u786E\u8BA4\uFF0C\u53EF\u4EE5\u51C6\u5907\u8BAD\u7EC3\u8BF7\u6C42\u3002" : "\u5DF2\u6536\u5230\u6821\u9A8C\u56DE\u6267\uFF0C\u6B63\u5728\u6838\u5BF9\u7ED3\u679C\u3002";
   if (value2.phase === "unknown") return "\u63D0\u4EA4\u7ED3\u679C\u5F85\u6838\u5BF9\uFF1B\u8BF7\u4FDD\u7559\u539F\u8BF7\u6C42\uFF0C\u4E0D\u8981\u91CD\u590D\u521B\u5EFA\u4EFB\u52A1\u3002";
   if (["failed", "rejected", "blocked"].includes(value2.phase ?? "") || value2.lastError)
     return "\u64CD\u4F5C\u672A\u5B8C\u6210\uFF0C\u8BF7\u67E5\u770B\u9519\u8BEF\u7801\u4E0E\u8BCA\u65AD\u8BE6\u60C5\u3002";
-  if (value2.operation === "model-release" && value2.phase === "retired") return "\u6A21\u578B\u5DF2\u9000\u5F79";
   if (value2.phase === "prepared") return "\u8BF7\u6C42\u5DF2\u51C6\u5907\uFF0C\u5C1A\u672A\u63D0\u4EA4\u3002\u8BF7\u786E\u8BA4\u672C\u6B21\u64CD\u4F5C\u3002";
   return ["ready", "succeeded", "completed"].includes(value2.phase ?? "") ? "\u64CD\u4F5C\u5DF2\u5B8C\u6210\uFF0C\u8BF7\u67E5\u770B\u7ED3\u679C\u5E76\u7EE7\u7EED\u4E0B\u4E00\u6B65\u3002" : ["accepted", "queued", "running", "starting", "deleting", "uploading", "verifying"].includes(
     value2.phase ?? ""
@@ -8703,7 +9337,7 @@ function trainingReview(state, w) {
 }
 
 // src/ui/visual-controller.ts
-import { useCallback as useCallback5, useEffect as useEffect14, useRef as useRef14, useState as useState18 } from "react";
+import { useCallback as useCallback5, useEffect as useEffect16, useRef as useRef14, useState as useState21 } from "react";
 
 // src/ui/visual.css
 var visual_default = '/* Plugin-owned console: navigation, project context, operation surface, asset library. */\n.pt-console .pt-studio {\n  display: block;\n  width: 100%;\n  min-width: 0;\n  height: auto;\n  overflow: visible;\n  padding: 0;\n  background: transparent;\n  color: var(--pt-text);\n  font: inherit;\n}\n.pt-studio * {\n  box-sizing: border-box;\n}\n.pt-studio :is(h2, h3, p) {\n  margin: 0;\n}\n.pt-studio h2 {\n  font-size: 20px;\n  line-height: 1.4;\n  font-weight: 650;\n  letter-spacing: -0.5px;\n}\n.pt-studio h3 {\n  font-size: 13px;\n  line-height: 1.6;\n  font-weight: 650;\n}\n.pt-workspace-bar {\n  margin: 0 0 22px;\n}\n.pt-studio-nav {\n  display: grid;\n  grid-template-columns: repeat(4, minmax(0, 1fr));\n  gap: 12px;\n}\n.pt-studio-nav button {\n  position: relative;\n  display: flex;\n  align-items: center;\n  gap: 12px;\n  min-width: 0;\n  min-height: 88px;\n  padding: 16px 18px;\n  border: 1px solid var(--pt-line);\n  border-radius: 13px;\n  background: var(--pt-card);\n  color: var(--pt-muted);\n  font: inherit;\n  text-align: start;\n  cursor: pointer;\n  transition:\n    border-color 0.2s,\n    box-shadow 0.2s,\n    background 0.2s,\n    transform 0.2s;\n}\n.pt-studio-nav button:not(:disabled):hover {\n  border-color: color-mix(in srgb, var(--pt-accent) 45%, var(--pt-line));\n  transform: translateY(-2px);\n  box-shadow: 0 5px 18px #203d4c06;\n}\n.pt-studio-nav button[aria-pressed="true"] {\n  border-color: color-mix(in srgb, var(--pt-accent) 48%, var(--pt-line));\n  background: linear-gradient(120deg, var(--pt-accent-soft), var(--pt-card));\n  box-shadow: 0 3px 14px #1e70690a;\n  color: var(--pt-accent);\n}\n.pt-studio-nav button[aria-pressed="true"]::after {\n  content: "";\n  position: absolute;\n  inset: 18px auto 18px -1px;\n  width: 3px;\n  border-radius: 0 3px 3px 0;\n  background: var(--pt-accent);\n}\n.pt-studio-nav-icon {\n  display: grid;\n  place-items: center;\n  flex: 0 0 38px;\n  height: 38px;\n  border: 1px solid var(--pt-line);\n  border-radius: 11px;\n  background: var(--pt-soft);\n  color: var(--pt-muted);\n}\n.pt-studio-nav button[aria-pressed="true"] .pt-studio-nav-icon {\n  color: var(--pt-accent);\n  background: var(--pt-card);\n  border-color: color-mix(in srgb, var(--pt-accent) 20%, var(--pt-line));\n}\n.pt-studio-nav-copy {\n  display: flex;\n  flex-direction: column;\n  gap: 5px;\n  min-width: 0;\n}\n.pt-studio-nav-copy strong {\n  font-size: 14px;\n  font-weight: 650;\n  line-height: 1.4;\n  color: var(--pt-text);\n}\n.pt-studio-nav-copy small {\n  font-size: 11px;\n  line-height: 1.5;\n  color: var(--pt-muted);\n  overflow-wrap: anywhere;\n}\n.pt-studio-context {\n  display: flex;\n  align-items: center;\n  gap: 12px;\n  min-width: 0;\n  padding: 15px 18px;\n  margin-bottom: 24px;\n  background: color-mix(in srgb, var(--pt-card) 70%, transparent);\n  border: 1px solid var(--pt-line);\n  border-radius: 11px;\n}\n.pt-studio-project {\n  flex: 0 1 430px;\n  min-width: 0;\n}\n.pt-studio-project label {\n  white-space: nowrap;\n}\n.pt-studio-connection {\n  display: flex;\n  align-items: center;\n  gap: 7px;\n  margin-inline-start: auto;\n  font-size: 11px;\n  color: var(--pt-muted);\n  white-space: nowrap;\n}\n.pt-studio-connection i {\n  width: 6px;\n  height: 6px;\n  border-radius: 50%;\n  background: var(--pt-accent);\n  box-shadow: 0 0 0 3px color-mix(in srgb, var(--pt-accent) 9%, transparent);\n}\n.pt-studio-connection.is-readonly i {\n  background: var(--pt-muted);\n  box-shadow: none;\n}\n.pt-studio-connection.is-busy i {\n  @media (prefers-reduced-motion: no-preference) {\n    animation: pt-console-pulse 1.5s ease-in-out infinite;\n  }\n}\n.pt-studio-layout {\n  display: grid;\n  grid-template-columns: minmax(0, 1fr) 320px;\n  gap: 24px;\n  align-items: start;\n}\n.pt-studio-main {\n  min-width: 0;\n}\n.pt-studio-card {\n  min-width: 0;\n  background: var(--pt-card);\n  border: 1px solid var(--pt-line);\n  border-radius: 16px;\n  padding: 26px;\n  margin-bottom: 20px;\n  box-shadow: 0 4px 20px #1f3f4d03;\n}\n.pt-studio-card-head {\n  display: flex;\n  align-items: flex-start;\n  justify-content: space-between;\n  gap: 12px;\n  padding-bottom: 23px;\n  margin-bottom: 24px;\n  border-bottom: 1px solid var(--pt-line);\n}\n.pt-studio-card-title {\n  display: flex;\n  align-items: flex-start;\n  gap: 13px;\n  min-width: 0;\n}\n.pt-studio-card-title > div {\n  min-width: 0;\n}\n.pt-studio-card-icon {\n  display: grid;\n  place-items: center;\n  flex: 0 0 40px;\n  height: 40px;\n  border: 1px solid color-mix(in srgb, var(--pt-accent) 14%, var(--pt-line));\n  border-radius: 12px;\n  background: var(--pt-accent-soft);\n  color: var(--pt-accent);\n}\n.pt-studio-card-head p {\n  font-size: 12px;\n  line-height: 1.8;\n  color: var(--pt-muted);\n  margin-top: 7px;\n  max-width: 610px;\n}\n.pt-studio-form {\n  display: grid;\n  gap: 22px;\n}\n.pt-studio-form-group {\n  margin: 0;\n  padding: 0;\n}\n.pt-studio-form-group > h3 {\n  display: flex;\n  align-items: center;\n  gap: 8px;\n  color: var(--pt-text);\n  margin: 0 0 16px;\n}\n.pt-studio-form-group > h3::before {\n  content: "";\n  display: block;\n  width: 3px;\n  height: 12px;\n  background: var(--pt-accent);\n  border-radius: 3px;\n  opacity: 0.65;\n}\n.pt-training-data {\n  padding: 20px;\n  border: 1px solid color-mix(in srgb, var(--pt-line) 75%, transparent);\n  background: var(--pt-soft);\n  border-radius: 11px;\n}\n.pt-training-data-row {\n  display: flex;\n  align-items: end;\n  gap: 10px;\n}\n.pt-training-settings {\n  border-top: 1px solid var(--pt-line);\n  margin-top: 24px;\n  padding-top: 24px;\n}\n.pt-training-models {\n  grid-template-columns: 1.4fr 1fr 1fr;\n}\n.pt-training-goals {\n  margin-top: 24px;\n}\n.pt-studio-field {\n  display: flex;\n  flex-direction: column;\n  gap: 8px;\n  min-width: 0;\n}\n.pt-training-data-row > .pt-studio-field {\n  flex: 1;\n}\n.pt-studio-project .pt-studio-field {\n  display: grid;\n  grid-template-columns: auto minmax(0, 1fr);\n  align-items: center;\n  gap: 16px;\n}\n.pt-studio-field label {\n  font-size: 12px;\n  line-height: 1.5;\n  color: var(--pt-text);\n  font-weight: 550;\n}\n.pt-studio :is(input:not([type="file"]), select, textarea) {\n  display: block;\n  width: 100%;\n  min-width: 0;\n  min-height: 42px;\n  border: 1px solid var(--pt-line);\n  border-radius: 8px;\n  padding: 10px 12px;\n  color: var(--pt-text);\n  background: var(--pt-card);\n  font-family: inherit;\n  font-size: 12px;\n  font-weight: 400;\n  line-height: 1.5;\n  transition:\n    border-color 0.2s,\n    box-shadow 0.2s;\n}\n.pt-studio :is(input:not([type="file"]), select, textarea):hover {\n  border-color: color-mix(in srgb, var(--pt-muted) 40%, var(--pt-line));\n}\n.pt-studio :is(input:not([type="file"]), select, textarea):focus {\n  border-color: var(--pt-accent);\n  box-shadow: 0 0 0 3px color-mix(in srgb, var(--pt-accent) 9%, transparent);\n}\n.pt-studio textarea {\n  min-height: 90px;\n  resize: vertical;\n}\n.pt-studio :is(input, textarea)::placeholder {\n  color: var(--pt-muted);\n  opacity: 0.8;\n}\n.pt-studio :is(button, input, select, textarea):disabled {\n  opacity: 0.55;\n  cursor: not-allowed;\n}\n.pt-studio :is(button, input, select, textarea, summary):focus-visible,\n.pt-console-open:focus-visible {\n  outline: 2px solid var(--pt-accent, #157c70);\n  outline-offset: 3px;\n}\n.pt-studio-grid {\n  display: grid;\n  grid-template-columns: repeat(2, minmax(0, 1fr));\n  gap: 18px;\n}\n.pt-studio-grid.pt-training-models {\n  grid-template-columns: 1.4fr 1fr 1fr;\n}\n.pt-studio-fold {\n  border: 1px solid var(--pt-line);\n  border-radius: 10px;\n  padding: 15px 17px;\n  margin: 2px 0 20px;\n  background: var(--pt-soft);\n  color: var(--pt-muted);\n  font-size: 12px;\n}\n.pt-studio-form > .pt-studio-fold {\n  margin: 0;\n  background: color-mix(in srgb, var(--pt-soft) 65%, var(--pt-card));\n}\n.pt-studio-fold > summary {\n  font-size: 12px;\n  line-height: 22px;\n  font-weight: 550;\n  cursor: pointer;\n  min-height: 22px;\n  color: var(--pt-text);\n}\n.pt-studio-fold > p {\n  line-height: 1.8;\n  margin-top: 12px;\n}\n.pt-studio-parameters {\n  margin-top: 20px;\n  padding-top: 18px;\n  border-top: 1px solid var(--pt-line);\n}\n.pt-studio-parameters > p {\n  font-size: 11px;\n  color: var(--pt-muted);\n  line-height: 1.8;\n  margin-bottom: 16px;\n}\n.pt-studio-parameters .pt-studio-grid {\n  grid-template-columns: repeat(2, minmax(0, 1fr));\n}\n.pt-studio-fold[open] > .pt-studio-grid {\n  margin-top: 20px;\n}\n.pt-studio-btn {\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  gap: 7px;\n  min-height: 40px;\n  border: 1px solid var(--pt-line);\n  border-radius: 8px;\n  background: var(--pt-card);\n  color: var(--pt-text);\n  font:\n    550 12px / 1.5 -apple-system,\n    BlinkMacSystemFont,\n    "Segoe UI",\n    sans-serif;\n  padding: 9px 15px;\n  cursor: pointer;\n  white-space: normal;\n  transition:\n    border-color 0.2s,\n    background 0.2s,\n    box-shadow 0.2s,\n    transform 0.2s;\n}\n.pt-training-data-row > .pt-studio-btn {\n  min-width: 94px;\n}\n.pt-studio-context .pt-studio-btn {\n  min-height: 40px;\n  padding: 9px 14px;\n  font-size: 12px;\n}\n.pt-studio-btn:not(:disabled):hover {\n  border-color: color-mix(in srgb, var(--pt-accent) 60%, var(--pt-line));\n  color: var(--pt-accent);\n  background: var(--pt-accent-soft);\n}\n.pt-studio-btn.is-primary {\n  color: #fff;\n  background: linear-gradient(110deg, #187f83, #426bb2);\n  border-color: transparent;\n  box-shadow: 0 3px 10px #287d9420;\n}\n.pt-studio-btn.is-primary:not(:disabled):hover {\n  background: linear-gradient(110deg, #146e74, #375f9f);\n  color: #fff;\n  box-shadow: 0 5px 16px #287d9430;\n  transform: translateY(-1px);\n}\n.pt-console[data-theme="dark"] .pt-studio-btn.is-primary {\n  background: linear-gradient(110deg, #326e73, #496fa8);\n  color: #fff;\n}\n.pt-studio-footer {\n  border-top: 1px solid var(--pt-line);\n  padding-top: 22px;\n  margin-top: 26px;\n  display: flex;\n  align-items: center;\n  justify-content: flex-end;\n  gap: 12px;\n  flex-wrap: wrap;\n}\n.pt-studio-footer > div {\n  display: flex;\n  justify-content: flex-end;\n  gap: 9px;\n  flex-wrap: wrap;\n}\n.pt-studio-footer .is-primary {\n  padding-inline: 21px;\n}\n.pt-studio-drop {\n  position: relative;\n  display: flex;\n  flex-direction: column;\n  align-items: center;\n  gap: 12px;\n  padding: 34px 20px;\n  text-align: center;\n  border: 1px dashed color-mix(in srgb, var(--pt-accent) 35%, var(--pt-line));\n  border-radius: 12px;\n  background: linear-gradient(120deg, var(--pt-accent-soft), var(--pt-soft));\n  color: var(--pt-accent);\n  cursor: pointer;\n  overflow: hidden;\n  transition:\n    border-color 0.2s,\n    background 0.2s;\n}\n.pt-studio-drop > svg {\n  box-sizing: content-box;\n  padding: 13px;\n  border-radius: 13px;\n  background: var(--pt-card);\n  border: 1px solid color-mix(in srgb, var(--pt-accent) 15%, var(--pt-line));\n}\n.pt-studio-drop strong {\n  font-size: 13px;\n  font-weight: 600;\n  overflow-wrap: anywhere;\n  max-width: 100%;\n}\n.pt-studio-drop span {\n  font-size: 11px;\n  line-height: 1.7;\n  color: var(--pt-muted);\n}\n.pt-studio-drop input {\n  position: absolute;\n  inset: 0;\n  opacity: 0;\n  width: 100%;\n  height: 100%;\n  cursor: pointer;\n}\n.pt-studio-drop:hover {\n  border-color: var(--pt-accent);\n}\n.pt-studio-drop:focus-within {\n  outline: 2px solid var(--pt-accent);\n  outline-offset: 3px;\n}\n.pt-studio-review {\n  margin: 0;\n}\n.pt-studio-review > div {\n  display: grid;\n  grid-template-columns: 90px minmax(0, 1fr);\n  gap: 12px;\n  margin: 14px 0;\n  font-size: 12px;\n}\n.pt-studio-review dt {\n  color: var(--pt-muted);\n}\n.pt-studio-review dd {\n  margin: 0;\n  overflow-wrap: anywhere;\n}\n.pt-studio-review-line,\n.pt-studio-next {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 12px;\n  flex-wrap: wrap;\n  padding: 15px 16px;\n  background: var(--pt-soft);\n  border: 1px solid var(--pt-line);\n  border-radius: 9px;\n  margin-top: 20px;\n  font-size: 12px;\n  line-height: 1.7;\n  color: var(--pt-muted);\n}\n.pt-studio-review-line small {\n  font-size: 10px;\n}\n.pt-studio-next {\n  background: var(--pt-accent-soft);\n  border-color: color-mix(in srgb, var(--pt-accent) 20%, var(--pt-line));\n}\n.pt-studio-section-title {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 14px;\n  margin: 0 0 18px;\n  min-height: 38px;\n}\n.pt-studio-section-title h3 {\n  font-size: 14px;\n}\n.pt-studio-modes {\n  display: flex;\n  gap: 4px;\n  width: fit-content;\n  max-width: 100%;\n  padding: 4px;\n  margin-bottom: 18px;\n  background: var(--pt-soft);\n  border: 1px solid var(--pt-line);\n  border-radius: 10px;\n}\n.pt-studio-modes .pt-studio-btn {\n  background: transparent;\n  border: 1px solid transparent;\n  box-shadow: none;\n  min-height: 34px;\n  padding: 7px 16px;\n  color: var(--pt-muted);\n}\n.pt-studio-modes .is-primary {\n  background: var(--pt-card);\n  color: var(--pt-accent);\n  border-color: var(--pt-line);\n  box-shadow: 0 2px 5px #213f4b06;\n}\n.pt-studio-add {\n  font-size: 12px;\n  cursor: pointer;\n  text-align: end;\n}\n.pt-studio-add > summary {\n  color: var(--pt-accent);\n}\n.pt-studio-add > div {\n  display: flex;\n  gap: 8px;\n  flex-wrap: wrap;\n  justify-content: flex-end;\n  margin-top: 10px;\n}\n.pt-studio-library {\n  min-width: 0;\n  position: sticky;\n  top: 24px;\n  background: var(--pt-card);\n  border: 1px solid var(--pt-line);\n  border-radius: 14px;\n  overflow: hidden;\n}\n.pt-studio-library-head {\n  display: flex;\n  align-items: center;\n  gap: 9px;\n  padding: 19px 18px;\n  border-bottom: 1px solid var(--pt-line);\n  background: linear-gradient(130deg, var(--pt-card), var(--pt-soft));\n}\n.pt-studio-library-icon {\n  display: flex;\n  color: var(--pt-muted);\n}\n.pt-studio-library-head h2 {\n  min-width: 0;\n  font-size: 14px;\n  letter-spacing: 0;\n  font-weight: 600;\n}\n.pt-studio-library-count {\n  display: grid;\n  place-items: center;\n  min-width: 23px;\n  min-height: 22px;\n  padding: 1px 6px;\n  margin-inline-start: auto;\n  border: 1px solid var(--pt-line);\n  border-radius: 6px;\n  background: var(--pt-card);\n  color: var(--pt-muted);\n  font-size: 10px;\n}\n.pt-studio-library-body {\n  padding: 8px 16px;\n  max-height: 700px;\n  overflow: auto;\n  overscroll-behavior: contain;\n}\n.pt-studio-asset {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 12px;\n  min-width: 0;\n  padding: 18px 0;\n  border-bottom: 1px solid var(--pt-line);\n  background: transparent;\n}\n.pt-studio-asset:last-child {\n  border-bottom: 0;\n}\n.pt-studio-asset > div,\n.pt-studio-asset-body {\n  min-width: 0;\n  flex: 1;\n}\n.pt-studio-asset strong {\n  display: block;\n  font-size: 12px;\n  font-weight: 600;\n  line-height: 1.7;\n  overflow-wrap: anywhere;\n}\n.pt-studio-asset small {\n  display: block;\n  font-size: 10px;\n  line-height: 1.7;\n  color: var(--pt-muted);\n  margin-top: 5px;\n  overflow-wrap: anywhere;\n}\n.pt-studio-asset-heading {\n  display: flex;\n  align-items: flex-start;\n  justify-content: space-between;\n  gap: 10px;\n}\n.pt-studio-badge {\n  display: inline-flex;\n  align-items: center;\n  gap: 5px;\n  flex-shrink: 0;\n  font-size: 10px;\n  line-height: 1.6;\n  border: 1px solid var(--pt-line);\n  border-radius: 20px;\n  padding: 3px 8px;\n  background: var(--pt-soft);\n  color: var(--pt-muted);\n  white-space: nowrap;\n}\n.pt-studio-badge.is-ok {\n  color: var(--agnes-status-success-text, #168465);\n  background: var(--agnes-status-success-bg, #edf7f0);\n  border-color: transparent;\n}\n.pt-console[data-theme="dark"] .pt-studio-badge.is-ok {\n  color: var(--pt-accent);\n  background: color-mix(in srgb, var(--pt-accent) 12%, var(--pt-card));\n}\n.pt-studio-badge.is-warn {\n  color: var(--agnes-status-warning-text, #a56814);\n  background: var(--agnes-status-warning-bg, #fff6e8);\n  border-color: transparent;\n}\n.pt-studio-row-actions {\n  display: flex;\n  gap: 8px 14px;\n  flex-wrap: wrap;\n  margin-top: 12px;\n}\n.pt-studio-row-actions .pt-studio-btn {\n  min-height: 25px;\n  border: 0;\n  border-radius: 4px;\n  padding: 2px 0;\n  font-size: 11px;\n  background: transparent;\n  color: var(--pt-accent);\n  box-shadow: none;\n}\n.pt-studio-row-actions .pt-studio-btn:hover {\n  background: transparent;\n  text-decoration: underline;\n  text-underline-offset: 4px;\n}\n.pt-studio-asset > .pt-studio-btn {\n  min-height: 32px;\n  font-size: 11px;\n  padding: 6px 10px;\n}\n.pt-studio-empty {\n  text-align: center;\n  border: 1px solid var(--pt-line);\n  border-radius: 13px;\n  padding: 40px 24px;\n  color: var(--pt-muted);\n  background: var(--pt-card);\n}\n.pt-studio-empty-icon {\n  display: grid;\n  place-items: center;\n  width: 48px;\n  height: 48px;\n  margin: 0 auto 15px;\n  border: 1px solid var(--pt-line);\n  border-radius: 15px;\n  background: var(--pt-soft);\n  color: color-mix(in srgb, var(--pt-accent) 65%, var(--pt-muted));\n}\n.pt-studio-empty strong {\n  display: block;\n  font-size: 13px;\n  font-weight: 550;\n  color: var(--pt-text);\n  line-height: 1.7;\n}\n.pt-studio-nav button[aria-pressed="true"] strong {\n  color: var(--pt-accent);\n}\n.pt-studio-empty p {\n  font-size: 11px;\n  line-height: 1.9;\n  margin-top: 8px;\n}\n.pt-studio-library .pt-studio-empty {\n  border: 0;\n  border-radius: 0;\n  padding: 34px 10px 38px;\n  background: transparent;\n}\n.pt-studio-notice {\n  font-size: 12px;\n  line-height: 1.8;\n  background: var(--pt-card);\n  border: 1px solid var(--pt-line);\n  border-radius: 10px;\n  padding: 16px;\n  margin: 0 0 18px;\n  overflow-wrap: anywhere;\n}\n.pt-studio-notice p {\n  margin: 7px 0;\n}\n.pt-studio-notice button {\n  margin: 8px 8px 0 0;\n}\n.pt-studio-notice.is-warning {\n  border-color: var(--agnes-status-warning-text, #b58028);\n}\n.pt-studio-message {\n  display: flex;\n  align-items: center;\n  gap: 8px;\n  padding: 0 2px;\n  font-size: 11px;\n  color: var(--pt-muted);\n  line-height: 1.8;\n  margin: 16px 0;\n  overflow-wrap: anywhere;\n}\n.pt-studio-note,\n.pt-studio-caption {\n  font-size: 11px;\n  color: var(--pt-muted);\n  line-height: 1.8;\n  margin-top: 10px;\n}\n.pt-studio-note {\n  display: flex;\n  gap: 8px;\n  border-top: 1px solid var(--pt-line);\n  padding: 20px 2px 0;\n  margin-top: 28px;\n  opacity: 0.85;\n}\n.pt-studio pre {\n  font-size: 11px;\n  line-height: 1.8;\n  white-space: pre-wrap;\n  overflow-wrap: anywhere;\n}\n@keyframes pt-console-pulse {\n  50% {\n    opacity: 0.35;\n  }\n}\n@container pt-workspace (max-width: 1000px) {\n  .pt-studio-layout {\n    grid-template-columns: minmax(0, 1fr);\n  }\n  .pt-studio-library {\n    position: static;\n  }\n  .pt-studio-library-body {\n    max-height: 540px;\n  }\n  .pt-studio-nav button {\n    padding: 14px;\n    gap: 10px;\n  }\n  .pt-studio-nav-copy small {\n    font-size: 10px;\n  }\n}\n@container pt-workspace (max-width: 760px) {\n  .pt-studio-nav {\n    grid-template-columns: repeat(2, minmax(0, 1fr));\n  }\n  .pt-studio-nav button {\n    min-height: 76px;\n  }\n  .pt-studio-context {\n    flex-wrap: wrap;\n    gap: 10px;\n  }\n  .pt-studio-project {\n    flex: 1 1 240px;\n  }\n  .pt-studio-connection {\n    flex-basis: 100%;\n    margin-inline-start: 0;\n  }\n  .pt-studio-grid.pt-training-models {\n    grid-template-columns: repeat(2, minmax(0, 1fr));\n  }\n}\n@container pt-workspace (max-width: 560px) {\n  .pt-studio-nav {\n    gap: 9px;\n  }\n  .pt-studio-nav button {\n    padding: 12px;\n    gap: 9px;\n    min-height: 66px;\n  }\n  .pt-studio-nav-icon {\n    flex-basis: 30px;\n    height: 32px;\n    border-radius: 9px;\n  }\n  .pt-studio-nav-copy strong {\n    font-size: 12px;\n  }\n  .pt-studio-nav-copy small {\n    display: none;\n  }\n  .pt-studio-context {\n    padding: 13px;\n  }\n  .pt-studio-project .pt-studio-field {\n    grid-template-columns: minmax(0, 1fr);\n    gap: 7px;\n  }\n  .pt-studio-context > .pt-studio-btn {\n    align-self: flex-end;\n  }\n  .pt-studio-connection {\n    display: none;\n  }\n  .pt-studio-grid,\n  .pt-studio-grid.pt-training-models,\n  .pt-studio-parameters .pt-studio-grid {\n    grid-template-columns: minmax(0, 1fr);\n  }\n  .pt-studio-card {\n    padding: 19px 16px;\n  }\n  .pt-studio-card-head {\n    gap: 8px;\n    padding-bottom: 19px;\n    margin-bottom: 20px;\n  }\n  .pt-studio-card-title {\n    gap: 10px;\n  }\n  .pt-studio-card-icon {\n    flex-basis: 32px;\n    height: 34px;\n    border-radius: 10px;\n  }\n  .pt-studio-card-head h2 {\n    font-size: 17px;\n  }\n  .pt-studio-card-head p {\n    font-size: 11px;\n  }\n  .pt-training-data {\n    padding: 15px;\n  }\n  .pt-training-data-row {\n    flex-direction: column;\n    align-items: stretch;\n  }\n  .pt-studio-footer > div {\n    width: 100%;\n  }\n  .pt-studio-footer .pt-studio-btn {\n    flex: 1;\n  }\n  .pt-studio-review-line {\n    align-items: flex-start;\n    flex-direction: column;\n  }\n  .pt-studio-next > .pt-studio-btn {\n    width: 100%;\n  }\n  .pt-studio-modes {\n    width: 100%;\n  }\n  .pt-studio-modes .pt-studio-btn {\n    flex: 1;\n  }\n  .pt-studio-add > div {\n    flex-direction: column;\n  }\n  .pt-studio-note {\n    font-size: 10px;\n  }\n}\n@media (max-width: 600px) {\n  .pt-studio-layout {\n    grid-template-columns: minmax(0, 1fr);\n  }\n  .pt-studio-library {\n    position: static;\n  }\n  .pt-studio-nav {\n    grid-template-columns: repeat(2, minmax(0, 1fr));\n  }\n  .pt-studio-grid,\n  .pt-studio-grid.pt-training-models {\n    grid-template-columns: minmax(0, 1fr);\n  }\n}\n@media (prefers-reduced-motion: reduce) {\n  .pt-studio *,\n  .pt-studio *::after {\n    animation: none;\n    transition: none;\n  }\n  .pt-studio-nav button:not(:disabled):hover,\n  .pt-studio-btn.is-primary:not(:disabled):hover {\n    transform: none;\n  }\n}\n\n.pt-recipe-summary {\n  display: grid;\n  grid-template-columns: repeat(3, minmax(0, 1fr));\n  gap: 12px;\n  margin: 14px 0 20px;\n  padding: 14px 0;\n  border-block: 1px solid var(--pt-line);\n}\n.pt-recipe-summary div {\n  min-width: 0;\n}\n.pt-recipe-summary dt {\n  font-size: 12px;\n  color: var(--pt-muted);\n  margin-bottom: 6px;\n}\n.pt-recipe-summary dd {\n  margin: 0;\n  font-size: 13px;\n  color: var(--pt-text);\n  overflow-wrap: anywhere;\n}\n@media (max-width: 560px) {\n  .pt-recipe-summary {\n    grid-template-columns: 1fr;\n    gap: 12px;\n  }\n}\n';
@@ -8787,9 +9421,9 @@ function useVisualWorkspace({
   onDirtyChange
 }) {
   const t = useCopy(ctx), connection = useLogin(ctx), assistAvailable = canLaunchAssistance(ctx);
-  const [agentAssist, setAgentAssist] = useState18(false), assistRef = useRef14(false);
-  const [recoveredTraining, setRecoveredTraining] = useState18();
-  const [trainingSubmission, setTrainingSubmission] = useState18(), trainingAttempt = useRef14();
+  const [agentAssist, setAgentAssist] = useState21(false), assistRef = useRef14(false);
+  const [recoveredTraining, setRecoveredTraining] = useState21();
+  const [trainingSubmission, setTrainingSubmission] = useState21(), trainingAttempt = useRef14();
   const preparation = useRef14();
   function beginPreparation() {
     const pending2 = { cancelled: false };
@@ -8803,12 +9437,12 @@ function useVisualWorkspace({
     }
   };
   const workspaceFile = useRef14(false);
-  const fileGeneration = useRef14(0), filePreparing = useRef14(false), [fileError, setFileError] = useState18("");
-  const pendingFile = useRef14(), [pickedFile, setPickedFile] = useState18();
-  const [messageVars, setMessageVars] = useState18();
+  const fileGeneration = useRef14(0), filePreparing = useRef14(false), [fileError, setFileError] = useState21("");
+  const pendingFile = useRef14(), [pickedFile, setPickedFile] = useState21();
+  const [messageVars, setMessageVars] = useState21();
   const drawerNotice = useRef14(false);
-  const noticeOwner = useRef14(), [messageTaskId, setMessageTaskId] = useState18();
-  const [assistSession, setAssistSession] = useState18();
+  const noticeOwner = useRef14(), [messageTaskId, setMessageTaskId] = useState21();
+  const [assistSession, setAssistSession] = useState21();
   const setNotice = useCallback5((source, vars) => {
     drawerNotice.current = false;
     setAssistSession(void 0);
@@ -8819,9 +9453,9 @@ function useVisualWorkspace({
   const ready = workspaceId, loginEpoch = connection.status?.epoch, binding = ctx.availability.getSnapshot();
   const identity = useRef14({ ready, loginEpoch, failed: connection.failed });
   identity.current = { ready, loginEpoch, failed: connection.failed };
-  const [recoverable, setRecoverable] = useState18([]), resolved = useRef14(/* @__PURE__ */ new Set()), replayed = useRef14(/* @__PURE__ */ new Set());
-  const [catalog2, setCatalog] = useState18([]), [catalogStatus, setCatalogStatus] = useState18("loading"), [selected, setSelected] = useState18(""), [tool, setTool] = useState18("posttrain_plan"), [args, setArgs] = useState18({ action: "start" }), [revision, setRevision] = useState18(0), [dirty, setDirty] = useState18(false), [conflict, setConflict] = useState18(null), [busy, setBusy] = useState18(false), [message, setMessage] = useState18(""), [lastResult, setLastResult] = useState18(null), [nativeApproval, setNativeApproval] = useState18(false);
-  const [importReceipts, setImportReceipts] = useState18([]);
+  const [recoverable, setRecoverable] = useState21([]), resolved = useRef14(/* @__PURE__ */ new Set()), replayed = useRef14(/* @__PURE__ */ new Set());
+  const [catalog2, setCatalog] = useState21([]), [catalogStatus, setCatalogStatus] = useState21("loading"), [selected, setSelected] = useState21(""), [tool, setTool] = useState21("posttrain_plan"), [args, setArgs] = useState21({ action: "start" }), [revision, setRevision] = useState21(0), [dirty, setDirty] = useState21(false), [conflict, setConflict] = useState21(null), [busy, setBusy] = useState21(false), [message, setMessage] = useState21(""), [lastResult, setLastResult] = useState21(null), [nativeApproval, setNativeApproval] = useState21(false);
+  const [importReceipts, setImportReceipts] = useState21([]);
   function rememberImport(result) {
     const value2 = result.structured ?? result;
     if (result.isError || value2.phase !== "ready" || !value2.runId || !value2.specDigest) return;
@@ -8833,7 +9467,7 @@ function useVisualWorkspace({
       ].slice(-64)
     );
   }
-  useEffect14(() => {
+  useEffect16(() => {
     if (!importReceipts.length || !state?.refs?.benchmarks) return;
     const pending2 = importReceipts.filter(
       (r) => !state.refs?.benchmarks?.some(
@@ -8842,9 +9476,9 @@ function useVisualWorkspace({
     );
     if (pending2.length !== importReceipts.length) setImportReceipts(pending2);
   }, [state?.refs?.benchmarks, importReceipts]);
-  const [downloads, setDownloads] = useState18([]);
+  const [downloads, setDownloads] = useState21([]);
   const dismissDownload = (id) => setDownloads((rows) => rows.filter((row) => row.id !== id));
-  useEffect14(() => {
+  useEffect16(() => {
     if (!downloads.length) return;
     const expires = Math.min(...downloads.map((row) => row.expires));
     const timer = setTimeout(
@@ -8854,7 +9488,7 @@ function useVisualWorkspace({
     return () => clearTimeout(timer);
   }, [downloads]);
   const downloadScope = useRef14({ workspaceId, loginEpoch });
-  useEffect14(() => {
+  useEffect16(() => {
     if (downloadScope.current.workspaceId === workspaceId && downloadScope.current.loginEpoch === loginEpoch)
       return;
     downloadScope.current = { workspaceId, loginEpoch };
@@ -8879,7 +9513,7 @@ function useVisualWorkspace({
     if (!valid3()) throw Error("CONSOLE_WORKSPACE_CHANGED");
     if (identity.current.failed) throw Error("\u8FDE\u63A5\u6682\u65F6\u4E2D\u65AD\uFF0C\u5DF2\u505C\u6B62\u540E\u7EED\u51C6\u5907\u3002\u8BF7\u6062\u590D\u8FDE\u63A5\u540E\u6838\u5BF9\u539F\u8BF7\u6C42\u3002");
   }
-  useEffect14(() => {
+  useEffect16(() => {
     live.current = true;
     const sheet = new CSSStyleSheet();
     sheet.replaceSync(visual_default);
@@ -8888,7 +9522,7 @@ function useVisualWorkspace({
       document.adoptedStyleSheets = document.adoptedStyleSheets.filter((s) => s !== sheet);
     };
   }, []);
-  useEffect14(() => {
+  useEffect16(() => {
     live.current = identity.current.ready === ready && identity.current.loginEpoch === loginEpoch;
     return () => {
       live.current = false;
@@ -8896,7 +9530,7 @@ function useVisualWorkspace({
       clearTimeout(saveTimer.current);
     };
   }, [ready, loginEpoch]);
-  useEffect14(() => {
+  useEffect16(() => {
     let current = true;
     if (connection.failed) return;
     ctx.profile.services.query("posttrain.console.catalog", {}).then((v) => {
@@ -8914,7 +9548,7 @@ function useVisualWorkspace({
       current = false;
     };
   }, [ctx, valid3, setNotice, connection.failed]);
-  useEffect14(() => {
+  useEffect16(() => {
     const incoming = state?.selectedTask;
     if (!incoming || incoming.id !== edit.current.selected) return;
     if (!edit.current.dirty && incoming.revision > edit.current.revision) {
@@ -8922,17 +9556,17 @@ function useVisualWorkspace({
       edit.current = { ...edit.current, revision: incoming.revision };
     }
   }, [state?.selectedTask]);
-  useEffect14(() => {
+  useEffect16(() => {
     onDirtyChange?.(dirty || busy || !!conflict);
     return () => onDirtyChange?.(false);
   }, [dirty, busy, conflict, onDirtyChange]);
-  async function localEffect(name, input, options, guard = valid3) {
+  async function localEffect(name2, input, options, guard = valid3) {
     await awaitConnection();
     if (!guard()) throw Error("TRAINING_SUBMISSION_STOPPED");
-    let receipt = serviceReply(await ctx.profile.services.effect(name, input, options));
+    let receipt = serviceReply(await ctx.profile.services.effect(name2, input, options));
     while (valid3() && receipt?.state === "running") {
       await new Promise((resolve) => setTimeout(resolve, 250));
-      receipt = serviceReply(await ctx.profile.services.readOperation(name, options.operationId));
+      receipt = serviceReply(await ctx.profile.services.readOperation(name2, options.operationId));
     }
     if (!valid3()) throw Error("CONSOLE_WORKSPACE_CHANGED");
     if (receipt?.state && receipt.state !== "completed") throw Error(receipt.code ?? receipt.state);
@@ -8944,12 +9578,12 @@ function useVisualWorkspace({
     );
     if (!keep) resolved.current.add(record2.operationId);
   }
-  async function finish(request, initial2, recovery, mode = "submit", stillCurrent = valid3) {
-    const background = mode === "background";
+  async function finish(request, initial2, recovery, mode2 = "submit", stillCurrent = valid3) {
+    const background = mode2 === "background";
     const receipt = await waitEffectReceipt(ctx, request, initial2, {
       valid: stillCurrent,
       replayed: replayed.current,
-      resumeUnrecorded: mode === "manual",
+      resumeUnrecorded: mode2 === "manual",
       ...background ? { maxReads: 1 } : {},
       onApproved: () => {
         if (request.service !== approvalService) return;
@@ -9047,7 +9681,7 @@ function useVisualWorkspace({
     }
     return required(output2, "UI_RECEIPT_UNAVAILABLE");
   }
-  async function command(action, name, input, expected = edit.current.revision, target, guard = valid3) {
+  async function command(action, name2, input, expected = edit.current.revision, target, guard = valid3, retire = false) {
     await awaitConnection();
     if (!guard()) throw Error("TRAINING_SUBMISSION_STOPPED");
     const current = edit.current, taskId = target?.taskId ?? (current.selected || crypto.randomUUID());
@@ -9056,9 +9690,9 @@ function useVisualWorkspace({
       edit.current = { ...edit.current, selected: taskId };
     }
     noticeOwner.current = taskId;
-    const requiresApproval = action === "invoke" && catalog2.some((item) => item.name === name && item.approval);
+    const requiresApproval = retire || action === "invoke" && catalog2.some((item) => item.name === name2 && item.approval);
     const explicitlyReconciling = Boolean(
-      target && (name === "posttrain_training_reconcile" || name === "posttrain_cloud_execute" && input.reconcile === true)
+      target && (name2 === "posttrain_training_reconcile" || name2 === "posttrain_cloud_execute" && input.reconcile === true)
     );
     if (requiresApproval)
       for (const row of pending) {
@@ -9081,9 +9715,10 @@ function useVisualWorkspace({
           operationId,
           taskId,
           expectedRevision: target?.revision ?? expected,
-          tool: name,
+          tool: name2,
           args: input,
           action,
+          ...retire ? { prepareRetirement: true } : {},
           workspaceFile: workspaceFile.current,
           agentAssist: agentAssist2,
           ...agentAssist2 && ctx.profile.handoffs ? { nativeHandoff: true } : {}
@@ -9095,15 +9730,25 @@ function useVisualWorkspace({
     if (!valid3()) throw Error("CONSOLE_WORKSPACE_CHANGED");
     if (!guard()) throw Error("TRAINING_SUBMISSION_STOPPED");
     if (bound.error) throw Error(bound.error);
+    if (retire) {
+      if (bound.result?.isError) return bound;
+      const revision2 = bound.preparedRevision;
+      if (edit.current.selected !== taskId || bound.operationId !== operationId || bound.service !== approvalService || !bound.ticketId || typeof revision2 !== "number" || !Number.isSafeInteger(revision2) || revision2 < 1 || !input.request?.projectId || !input.request.modelVersionId || Object.entries(input.request).some(([key, value2]) => bound.review?.[key] !== value2))
+        throw Error("\u8BF7\u6C42\u72B6\u6001\u5DF2\u53D8\u5316\uFF0C\u8BF7\u91CD\u65B0\u68C0\u67E5\u672C\u6B21\u914D\u7F6E\u3002");
+      edit.current = { ...edit.current, revision: revision2, dirty: false };
+      setRevision(revision2);
+      setDirty(false);
+      name2 = "posttrain_cloud_execute";
+    }
     if (!bound.service || !bound.ticketId || !bound.operationId) throw Error("UI_RECEIPT_UNAVAILABLE");
     const request = {
       service: bound.service,
       input: { ticketId: bound.ticketId },
       operationId: bound.operationId
     };
-    if (action === "invoke" && trainingAttempt.current?.live && ["posttrain_plan", "posttrain_training_prepare", "posttrain_training_submit"].includes(name))
+    if (action === "invoke" && trainingAttempt.current?.live && ["posttrain_plan", "posttrain_training_prepare", "posttrain_training_submit"].includes(name2))
       trainingAttempt.current.operationId = operationId;
-    const recovery = request.service === approvalService ? { taskId, tool: name, ticketId: bound.ticketId, operationId: bound.operationId } : void 0;
+    const recovery = request.service === approvalService ? { taskId, tool: name2, ticketId: bound.ticketId, operationId: bound.operationId } : void 0;
     await awaitConnection();
     if (!guard()) throw Error("TRAINING_SUBMISSION_STOPPED");
     if (recovery) {
@@ -9112,10 +9757,14 @@ function useVisualWorkspace({
       form.current?.closest("dialog")?.close();
       setNativeApproval(true);
     }
-    const initial2 = await ctx.profile.services.effect(request.service, request.input, {
-      operationId: request.operationId
-    });
-    return await finish(request, initial2, recovery, "submit", recovery ? valid3 : guard);
+    try {
+      const initial2 = await ctx.profile.services.effect(request.service, request.input, {
+        operationId: request.operationId
+      });
+      return await finish(request, initial2, recovery, "submit", recovery ? valid3 : guard);
+    } finally {
+      if (retire && valid3() && edit.current.selected === taskId) onSelect(taskId);
+    }
   }
   async function resume(recovery, background = false) {
     if (busyRef.current || !valid3() || resolved.current.has(recovery.operationId)) return;
@@ -9167,7 +9816,7 @@ function useVisualWorkspace({
         }
         if (!output2?.assistance)
           setNotice(
-            queueFull(value2, t) || (training ? operationMessage("posttrain_training_submit", result) : "\u539F\u64CD\u4F5C\u5DF2\u5B8C\u6210\u3002")
+            queueFull(value2, t) || (value2?.operation === "model-release" ? operationMessage("posttrain_cloud_execute", result) : training ? operationMessage("posttrain_training_submit", result) : "\u539F\u64CD\u4F5C\u5DF2\u5B8C\u6210\u3002")
           );
       }
     } catch (error) {
@@ -9192,7 +9841,7 @@ function useVisualWorkspace({
       if (!record2.needsReview) await resume(record2, true);
     }
   };
-  useEffect14(() => {
+  useEffect16(() => {
     if (loginEpoch && !connection.failed && state && catalogStatus !== "loading" && valid3() && !busyRef.current)
       void recheck.current?.();
   }, [valid3, connection.failed, loginEpoch, catalogStatus, state]);
@@ -9300,17 +9949,17 @@ function useVisualWorkspace({
     setDirty(true);
     setNotice("");
   }
-  function choose(name, operation2, initial2) {
+  function choose(name2, operation2, initial2) {
     if (busyRef.current) return false;
     setTrainingSubmission(void 0);
-    const id = crypto.randomUUID(), next = initial2 ?? (operation2 ? { request: { operation: operation2 } } : name === "posttrain_plan" ? { action: "start" } : {});
+    const id = crypto.randomUUID(), next = initial2 ?? (operation2 ? { request: { operation: operation2 } } : name2 === "posttrain_plan" ? { action: "start" } : {});
     setFileError("");
     workspaceFile.current = false;
     assistRef.current = false;
     setAgentAssist(false);
-    edit.current = { selected: id, tool: name, args: next, revision: 0, dirty: true };
+    edit.current = { selected: id, tool: name2, args: next, revision: 0, dirty: true };
     setSelected(id);
-    setTool(name);
+    setTool(name2);
     setArgs(next);
     setRevision(0);
     setConflict(null);
@@ -9321,8 +9970,8 @@ function useVisualWorkspace({
     setPickedFile(void 0);
     return true;
   }
-  async function start(name, operation2, initial2) {
-    return choose(name, operation2, initial2);
+  async function start(name2, operation2, initial2) {
+    return choose(name2, operation2, initial2);
   }
   async function loadTask(task) {
     if (busyRef.current) return false;
@@ -9344,8 +9993,8 @@ function useVisualWorkspace({
     refresh();
     return true;
   }
-  async function invoke(name = tool, input = args) {
-    if (name === "posttrain_project_read") {
+  async function invoke(name2 = tool, input = args) {
+    if (name2 === "posttrain_project_read") {
       const result = {
         structured: await readQuery(required(input.query, "UI_INPUT_INVALID"), input.args ?? {})
       };
@@ -9356,12 +10005,12 @@ function useVisualWorkspace({
       return;
     }
     if (busyRef.current || conflict) return;
-    const fileFlow = name === "posttrain_upload_prepare" || name === "posttrain_eval_prepare";
+    const fileFlow = name2 === "posttrain_upload_prepare" || name2 === "posttrain_eval_prepare";
     const generation = fileGeneration.current;
-    const pending2 = ["posttrain_cloud_prepare", "posttrain_cloud_execute"].includes(name) && ["deployment", "evaluation"].includes(edit.current.args.request?.operation ?? "") ? beginPreparation() : void 0;
+    const pending2 = ["posttrain_cloud_prepare", "posttrain_cloud_execute"].includes(name2) && ["deployment", "evaluation"].includes(edit.current.args.request?.operation ?? "") ? beginPreparation() : void 0;
     const current = () => valid3() && !pending2?.cancelled && (!fileFlow || fileGeneration.current === generation);
     if (fileFlow) {
-      if ((name === "posttrain_eval_prepare" || input.purpose === "evaluation") && input.inputFormat !== "benchmark-cases-v1") {
+      if ((name2 === "posttrain_eval_prepare" || input.purpose === "evaluation") && input.inputFormat !== "benchmark-cases-v1") {
         setFileError("\u8BF7\u91CD\u65B0\u9009\u62E9\u6807\u51C6\u8BC4\u6D4B\u7528\u4F8B\u6587\u4EF6\u3002");
         return;
       }
@@ -9378,7 +10027,7 @@ function useVisualWorkspace({
         if (!current() || pendingFile.current) return;
         input = edit.current.args;
       }
-      const retire = name === "posttrain_cloud_prepare" && input.request?.operation === "model-release" && edit.current.dirty && edit.current.revision === 0;
+      const retire = name2 === "posttrain_cloud_prepare" && input.request?.operation === "model-release" && edit.current.dirty && edit.current.revision === 0;
       if (retire && !catalog2.some((item) => item.name === "posttrain_cloud_execute" && item.approval)) {
         setNotice("\u64CD\u4F5C\u6682\u4E0D\u53EF\u7528\u3002");
         return;
@@ -9388,7 +10037,7 @@ function useVisualWorkspace({
       busyRef.current = true;
       setBusy(true);
       setNotice("\u6B63\u5728\u51C6\u5907\u64CD\u4F5C\u2026");
-      if (name === "posttrain_plan") {
+      if (name2 === "posttrain_plan") {
         const snapshot = unwrap(
           await ctx.profile.services.query("posttrain.console.read", {
             workspaceId,
@@ -9397,7 +10046,7 @@ function useVisualWorkspace({
         );
         if (!valid3()) throw Error("CONSOLE_WORKSPACE_CHANGED");
         const plan = snapshot.controls?.plan, row = snapshot.controls?.selectedTask;
-        if (!row || row.id !== edit.current.selected || row.tool !== name)
+        if (!row || row.id !== edit.current.selected || row.tool !== name2)
           throw Error("TRAINING_CONFIGURATION_CHANGED");
         if (plan) {
           assertTrainingDraft(plan, input);
@@ -9411,26 +10060,8 @@ function useVisualWorkspace({
           ...plan ? { expectedRevision: plan.revision } : {}
         };
       }
-      const taskId = edit.current.selected;
-      let output2 = await command("invoke", name, input, edit.current.revision, void 0, current);
-      if (retire && current() && !output2.result?.isError) {
-        const frozen = output2.result?.structured, revision2 = output2.preparedRevision;
-        if (edit.current.selected !== taskId || typeof revision2 !== "number" || !Number.isSafeInteger(revision2) || revision2 < 1 || frozen?.phase !== "prepared" || !frozen.runId || !frozen.specDigest || frozen.operation !== "model-release" || !input.request?.projectId || !input.request.modelVersionId || Object.entries(input.request).some(([key, value2]) => frozen.review?.[key] !== value2))
-          throw Error("\u8BF7\u6C42\u72B6\u6001\u5DF2\u53D8\u5316\uFF0C\u8BF7\u91CD\u65B0\u68C0\u67E5\u672C\u6B21\u914D\u7F6E\u3002");
-        edit.current = { ...edit.current, revision: revision2, dirty: false };
-        setRevision(revision2);
-        setDirty(false);
-        onSelect(taskId);
-        name = "posttrain_cloud_execute";
-        output2 = await command(
-          "invoke",
-          name,
-          { runId: frozen.runId, specDigest: frozen.specDigest },
-          revision2,
-          { taskId, revision: revision2 },
-          current
-        );
-      }
+      const output2 = await command("invoke", name2, input, edit.current.revision, void 0, current, retire);
+      if (retire && !output2.result?.isError) name2 = "posttrain_cloud_execute";
       if (current()) {
         if (fileFlow && output2.result?.isError) {
           setNotice("");
@@ -9442,14 +10073,14 @@ function useVisualWorkspace({
           );
           return;
         }
-        if (output2.result?.structured?.revision && name === "posttrain_plan")
+        if (output2.result?.structured?.revision && name2 === "posttrain_plan")
           planRevision.current = output2.result.structured.revision;
         const result = output2.result ?? output2;
-        if (name === "posttrain_eval_import") rememberImport(result);
+        if (name2 === "posttrain_eval_import") rememberImport(result);
         setLastResult(result);
         if (!output2.assistance && !output2.assistancePending) {
-          setNotice(queueFull(result.structured ?? result, t) || operationMessage(name, result));
-          drawerNotice.current = !!pending2 && name === "posttrain_cloud_prepare" && !result.isError && (result.structured ?? result).phase === "prepared";
+          setNotice(queueFull(result.structured ?? result, t) || operationMessage(name2, result));
+          drawerNotice.current = !!pending2 && name2 === "posttrain_cloud_prepare" && !result.isError && (result.structured ?? result).phase === "prepared";
         }
         return result;
       }
@@ -9506,6 +10137,19 @@ function useVisualWorkspace({
     };
     setDownloads((rows) => [...rows.filter((row) => row.id !== entry.id), entry]);
     setNotice("");
+  }
+  function retireVersion(projectId, modelVersionId) {
+    const tool2 = "posttrain_cloud_prepare";
+    const request = { operation: "model-release", projectId, modelVersionId };
+    const args2 = { request, newAttempt: true };
+    if (!valid3() || busyRef.current) return;
+    if (conflict || !catalog2.some((item) => item.name === tool2)) {
+      setNotice("\u64CD\u4F5C\u6682\u4E0D\u53EF\u7528\u3002");
+      return;
+    }
+    if (!choose(tool2, request.operation, args2)) return;
+    noticeOwner.current = edit.current.selected;
+    return invoke(tool2, args2);
   }
   function downloadArtifact(request) {
     const tool2 = "posttrain_cloud_prepare", args2 = { request, newAttempt: true };
@@ -9801,15 +10445,15 @@ function useVisualWorkspace({
       refresh();
     }
   }
-  async function launch(name, input) {
+  async function launch(name2, input) {
     const assistance = assistRef.current;
-    if (!await start(name, void 0, input)) return;
+    if (!await start(name2, void 0, input)) return;
     assistRef.current = assistance;
     setAgentAssist(assistance);
     if (!await save()) return;
-    await invoke(name, input);
+    await invoke(name2, input);
   }
-  async function recordAction(name, input, runId) {
+  async function recordAction(name2, input, runId) {
     if (busyRef.current || catalogStatus !== "ready") return;
     const task = (state?.tasks ?? []).find((t2) => t2.run?.runId === runId), target = {
       taskId: task?.id ?? crypto.randomUUID(),
@@ -9818,7 +10462,7 @@ function useVisualWorkspace({
     busyRef.current = true;
     setBusy(true);
     try {
-      const output2 = await command("invoke", name, input, 0, target);
+      const output2 = await command("invoke", name2, input, 0, target);
       if (valid3()) {
         setLastResult(output2.result ?? output2);
         setNotice(output2.result?.isError ? "\u672A\u5B8C\u6210\uFF0C\u8BF7\u67E5\u770B\u539F\u56E0\u3002" : "\u8BB0\u5F55\u5DF2\u66F4\u65B0\u3002");
@@ -10021,6 +10665,7 @@ function useVisualWorkspace({
       if (!busyRef.current) setNotice("");
     },
     retryAssistance,
+    retireVersion,
     downloadArtifact,
     downloads,
     dismissDownload,
@@ -10079,7 +10724,7 @@ function useVisualWorkspace({
 }
 
 // src/ui/artifacts.ts
-import { createElement as h8, useEffect as useEffect15, useCallback as useCallback6, useRef as useRef15, useState as useState19 } from "react";
+import { createElement as h8, useEffect as useEffect17, useCallback as useCallback6, useRef as useRef15, useState as useState22 } from "react";
 import { Icon as Icon4 } from "@agnes/web-ui";
 var types = {
   model_weights: "\u6A21\u578B\u6743\u91CD",
@@ -10090,8 +10735,8 @@ var types = {
 };
 var validId = (id) => /^[a-zA-Z0-9_.@/-]{1,128}$/.test(id) && !id.split("/").some((segment) => segment === "." || segment === ".." || !segment);
 function ArtifactDirectory({ projectId, jobId, modelVersionId, query, busy, t, onDownload }) {
-  const [items, setItems] = useState19([]), [next, setNext] = useState19(null);
-  const [loading, setLoading] = useState19(true), [error, setError] = useState19(""), [manual, setManual] = useState19("");
+  const [items, setItems] = useState22([]), [next, setNext] = useState22(null);
+  const [loading, setLoading] = useState22(true), [error, setError] = useState22(""), [manual, setManual] = useState22("");
   const request = useLatestEvent(query), epoch = useRef15(0);
   const read = useCallback6(
     async (page = 1) => {
@@ -10123,7 +10768,7 @@ function ArtifactDirectory({ projectId, jobId, modelVersionId, query, busy, t, o
     },
     [projectId, jobId, modelVersionId, request]
   );
-  useEffect15(() => {
+  useEffect17(() => {
     setItems([]);
     setNext(null);
     void read();
@@ -10156,7 +10801,7 @@ function ArtifactDirectory({ projectId, jobId, modelVersionId, query, busy, t, o
       "ul",
       { className: "pt-artifacts-list" },
       ...items.map((row) => {
-        const id = row.artifact_id ?? row.artifactId ?? row.id ?? "", name = row.name || id, sha = row.digest?.value;
+        const id = row.artifact_id ?? row.artifactId ?? row.id ?? "", name2 = row.name || id, sha = row.digest?.value;
         const weights = ["model_weights", "lora_adapter", "checkpoint"].includes(row.type ?? "");
         return h8(
           "li",
@@ -10169,12 +10814,12 @@ function ArtifactDirectory({ projectId, jobId, modelVersionId, query, busy, t, o
           h8(
             "div",
             { className: "pt-artifact-file" },
-            h8("strong", null, name),
+            h8("strong", null, name2),
             h8(
               "small",
               null,
               t(types[row.type ?? ""] ?? row.type ?? "\u6587\u4EF6"),
-              id !== name ? " \xB7 " + id : null
+              id !== name2 ? " \xB7 " + id : null
             )
           ),
           sha ? h8(
@@ -10194,7 +10839,7 @@ function ArtifactDirectory({ projectId, jobId, modelVersionId, query, busy, t, o
               type: "button",
               className: "pt-artifact-download",
               disabled: disabled || !validId(id),
-              "aria-label": t("\u4E0B\u8F7D {file}", { file: name }),
+              "aria-label": t("\u4E0B\u8F7D {file}", { file: name2 }),
               onClick: () => onDownload(id)
             },
             h8(Icon4, { name: "download", size: 16 }),
@@ -10246,7 +10891,7 @@ function Artifacts({
   busy,
   t
 }) {
-  const [expanded, setExpanded] = useState19(false);
+  const [expanded, setExpanded] = useState22(false);
   if (!["succeeded", "completed"].includes(phase)) return null;
   return h8(
     "details",
@@ -10280,7 +10925,7 @@ function ArtifactDialog({
   const source = [...state.refs?.training ?? [], ...state.trainingOutputs ?? []].find(
     (row) => row.projectId === projectId && row.outputModelId === modelVersionId && ["succeeded", "completed"].includes(row.phase ?? "") && row.remoteId
   );
-  useEffect15(() => {
+  useEffect17(() => {
     const el = dialog.current;
     if (!el) return;
     el.showModal();
@@ -10348,7 +10993,7 @@ function ArtifactDialog({
 }
 
 // src/ui/project-management.tsx
-import * as React15 from "react";
+import * as React19 from "react";
 import { Icon as Icon5 } from "@agnes/web-ui";
 var sections = {
   members: { title: "\u6210\u5458", icon: "user", query: "list_project_members", empty: "\u5F53\u524D\u9879\u76EE\u6682\u65E0\u6210\u5458\u3002" },
@@ -10370,12 +11015,12 @@ var short = (id = "") => id?.length > 22 ? id.slice(0, 10) + "\u2026" + id.slice
 var operation = (result) => result?.operation ?? result?.input?.operation;
 function ProjectManagement(props) {
   const { t, w, projectPicker, projectId, projects, refreshDirectory: refreshDirectory2, directoryBusy, open } = props;
-  const [tab, setTab] = React15.useState("members");
+  const [tab, setTab] = React19.useState("members");
   const project = projects.find((p) => p.projectId === projectId);
   const account = tab === "invitations";
-  const [revision, update] = React15.useReducer((n) => n + 1, 0);
-  const last = React15.useRef(w.lastResult);
-  React15.useEffect(() => {
+  const [revision, update] = React19.useReducer((n) => n + 1, 0);
+  const last = React19.useRef(w.lastResult);
+  React19.useEffect(() => {
     if (last.current === w.lastResult) return;
     last.current = w.lastResult;
     const result = w.lastResult?.structured ?? w.lastResult;
@@ -10383,7 +11028,7 @@ function ProjectManagement(props) {
     if (operation(result) === "invitation-answer") refreshDirectory2();
     else if (operation(result) !== "project-create") update();
   }, [w.lastResult, refreshDirectory2]);
-  return /* @__PURE__ */ React15.createElement("div", { className: "pm-shell" }, /* @__PURE__ */ React15.createElement("header", { className: "pm-row pm-heading" }, /* @__PURE__ */ React15.createElement("h2", null, t("\u9879\u76EE\u7BA1\u7406")), /* @__PURE__ */ React15.createElement("nav", { className: "pm-tabs", "aria-label": t("\u9879\u76EE\u7BA1\u7406\u5206\u533A") }, Object.keys(sections).map((id) => /* @__PURE__ */ React15.createElement("button", { key: id, type: "button", "aria-pressed": tab === id, onClick: () => setTab(id) }, /* @__PURE__ */ React15.createElement(Icon5, { name: sections[id].icon, size: 16 }), t(sections[id].title)))), /* @__PURE__ */ React15.createElement(
+  return /* @__PURE__ */ React19.createElement("div", { className: "pm-shell" }, /* @__PURE__ */ React19.createElement("header", { className: "pm-row pm-heading" }, /* @__PURE__ */ React19.createElement("h2", null, t("\u9879\u76EE\u7BA1\u7406")), /* @__PURE__ */ React19.createElement("nav", { className: "pm-tabs", "aria-label": t("\u9879\u76EE\u7BA1\u7406\u5206\u533A") }, Object.keys(sections).map((id) => /* @__PURE__ */ React19.createElement("button", { key: id, type: "button", "aria-pressed": tab === id, onClick: () => setTab(id) }, /* @__PURE__ */ React19.createElement(Icon5, { name: sections[id].icon, size: 16 }), t(sections[id].title)))), /* @__PURE__ */ React19.createElement(
     "button",
     {
       type: "button",
@@ -10391,9 +11036,9 @@ function ProjectManagement(props) {
       disabled: w.busy,
       onClick: () => open("project-create", { request: { operation: "project-create" } })
     },
-    /* @__PURE__ */ React15.createElement(Icon5, { name: "plus", size: 16 }),
+    /* @__PURE__ */ React19.createElement(Icon5, { name: "plus", size: 16 }),
     t("\u521B\u5EFA\u9879\u76EE")
-  )), !account && /* @__PURE__ */ React15.createElement("div", { className: "pm-row pm-project" }, projectPicker, project?.role && /* @__PURE__ */ React15.createElement("span", { className: "pm-badge" }, t("\u6211\u7684\u89D2\u8272"), " \xB7 ", roleName(project.role, t)), /* @__PURE__ */ React15.createElement(
+  )), !account && /* @__PURE__ */ React19.createElement("div", { className: "pm-row pm-project" }, projectPicker, project?.role && /* @__PURE__ */ React19.createElement("span", { className: "pm-badge" }, t("\u6211\u7684\u89D2\u8272"), " \xB7 ", roleName(project.role, t)), /* @__PURE__ */ React19.createElement(
     "button",
     {
       type: "button",
@@ -10401,11 +11046,11 @@ function ProjectManagement(props) {
       disabled: w.busy || directoryBusy,
       onClick: refreshDirectory2
     },
-    directoryBusy ? /* @__PURE__ */ React15.createElement(Spinner, null) : /* @__PURE__ */ React15.createElement(Icon5, { name: "refresh-cw", size: 16 }),
+    directoryBusy ? /* @__PURE__ */ React19.createElement(Spinner, null) : /* @__PURE__ */ React19.createElement(Icon5, { name: "refresh-cw", size: 16 }),
     t(directoryBusy ? "\u6B63\u5728\u540C\u6B65\u9879\u76EE\u2026" : "\u5237\u65B0\u9879\u76EE\u5217\u8868")
-  )), !account && !project ? /* @__PURE__ */ React15.createElement("div", { className: "pm-picker" }, /* @__PURE__ */ React15.createElement("h3", null, t(
+  )), !account && !project ? /* @__PURE__ */ React19.createElement("div", { className: "pm-picker" }, /* @__PURE__ */ React19.createElement("h3", null, t(
     projects.length ? "\u9009\u62E9\u8981\u7BA1\u7406\u7684\u9879\u76EE" : directoryBusy ? "\u6B63\u5728\u540C\u6B65\u9879\u76EE\u2026" : "\u8BF7\u9009\u62E9\u9879\u76EE\u6216\u521B\u5EFA\u65B0\u9879\u76EE\u3002"
-  )), projects.map((p) => /* @__PURE__ */ React15.createElement(
+  )), projects.map((p) => /* @__PURE__ */ React19.createElement(
     "button",
     {
       key: p.projectId,
@@ -10413,11 +11058,11 @@ function ProjectManagement(props) {
       disabled: w.busy,
       onClick: () => p.projectId && props.chooseProject(p.projectId)
     },
-    /* @__PURE__ */ React15.createElement(Icon5, { name: "folder-open", size: 18 }),
-    /* @__PURE__ */ React15.createElement("span", null, /* @__PURE__ */ React15.createElement("strong", null, p.name), /* @__PURE__ */ React15.createElement("small", null, short(p.projectId))),
+    /* @__PURE__ */ React19.createElement(Icon5, { name: "folder-open", size: 18 }),
+    /* @__PURE__ */ React19.createElement("span", null, /* @__PURE__ */ React19.createElement("strong", null, p.name), /* @__PURE__ */ React19.createElement("small", null, short(p.projectId))),
     roleName(p.role, t),
-    /* @__PURE__ */ React15.createElement(Icon5, { name: "chevron-right", size: 16 })
-  ))) : /* @__PURE__ */ React15.createElement(
+    /* @__PURE__ */ React19.createElement(Icon5, { name: "chevron-right", size: 16 })
+  ))) : /* @__PURE__ */ React19.createElement(
     Directory,
     {
       key: JSON.stringify([props.workspaceId, projectId, tab, project?.role]),
@@ -10426,7 +11071,7 @@ function ProjectManagement(props) {
       role: project?.role,
       revision
     }
-  ), /* @__PURE__ */ React15.createElement(History, { key: JSON.stringify([props.workspaceId, projectId, tab]), ...props, tab }));
+  ), /* @__PURE__ */ React19.createElement(History2, { key: JSON.stringify([props.workspaceId, projectId, tab]), ...props, tab }));
 }
 function Directory({
   ctx,
@@ -10440,24 +11085,24 @@ function Directory({
   revision,
   generation
 }) {
-  const [rows, setRows] = React15.useState([]);
-  const [search, setSearch] = React15.useState("");
-  const [error, setError] = React15.useState("");
-  const [busy, setBusy] = React15.useState(true);
-  const [version, reload] = React15.useReducer((n) => n + 1, 0);
-  const { title: title2, query: name, empty: empty2, icon } = sections[tab];
+  const [rows, setRows] = React19.useState([]);
+  const [search, setSearch] = React19.useState("");
+  const [error, setError] = React19.useState("");
+  const [busy, setBusy] = React19.useState(true);
+  const [version, reload] = React19.useReducer((n) => n + 1, 0);
+  const { title: title2, query: name2, empty: empty2, icon } = sections[tab];
   const members = tab === "members", inbox = tab === "invitations";
   const { status, failed } = useLogin(ctx);
   const subject = members && !failed && status?.authenticated ? status.subject : null;
   const self = subject && /^[a-f0-9]{64}$/.test(subject) ? rows.find((r) => r.subject === subject) : void 0;
   const manage = role === "admin" || role === "owner";
   const read = useLatestEvent(query);
-  const scope = useReadScope(JSON.stringify([projectId, name, generation, revision, version]));
-  React15.useEffect(() => {
+  const scope = useReadScope(JSON.stringify([projectId, name2, generation, revision, version]));
+  React19.useEffect(() => {
     let live = true;
     setBusy(true);
     setError("");
-    read(name, inbox ? {} : { projectId }).then((result) => {
+    read(name2, inbox ? {} : { projectId }).then((result) => {
       if (!Array.isArray(result?.items)) throw Error("INVALID_RESPONSE");
       if (scope.active && live) setRows(result.items);
     }).catch((e) => {
@@ -10470,7 +11115,7 @@ function Directory({
     return () => {
       live = false;
     };
-  }, [scope, read, inbox, projectId, name]);
+  }, [scope, read, inbox, projectId, name2]);
   const key = search.trim().toLowerCase();
   const filtered = rows.filter(
     (r) => !key || [r.name, r.subject, r.projectId, r.role, roleName(r.role, t), r === self ? t("\u6211") : void 0].some(
@@ -10478,7 +11123,7 @@ function Directory({
     )
   );
   function action(flow, args = {}, style = "pt-task-link", label2 = workflows[flow].title) {
-    return /* @__PURE__ */ React15.createElement(
+    return /* @__PURE__ */ React19.createElement(
       "button",
       {
         type: "button",
@@ -10490,7 +11135,7 @@ function Directory({
     );
   }
   const hint = inbox ? "\u663E\u793A\u5F53\u524D\u8D26\u53F7\u6536\u5230\u7684\u6240\u6709\u9879\u76EE\u9080\u8BF7\u3002" : !manage ? "\u4EC5\u9879\u76EE\u6240\u6709\u8005\u548C\u7BA1\u7406\u5458\u53EF\u4EE5\u7BA1\u7406\u6210\u5458\u3002" : "\u5C55\u5F00\u6210\u5458\u8EAB\u4EFD\u6458\u8981\u53EF\u6838\u5BF9\u5B8C\u6574\u6807\u8BC6\u3002";
-  return /* @__PURE__ */ React15.createElement("section", { className: "pm-list", "aria-label": t(title2), "aria-busy": busy }, /* @__PURE__ */ React15.createElement("div", { className: "pm-row pm-tools" }, /* @__PURE__ */ React15.createElement("h3", null, t(title2), !error && (!busy || rows.length > 0) && /* @__PURE__ */ React15.createElement("span", null, key ? filtered.length + " / " : "", rows.length)), rows.length > 0 && !inbox && /* @__PURE__ */ React15.createElement(
+  return /* @__PURE__ */ React19.createElement("section", { className: "pm-list", "aria-label": t(title2), "aria-busy": busy }, /* @__PURE__ */ React19.createElement("div", { className: "pm-row pm-tools" }, /* @__PURE__ */ React19.createElement("h3", null, t(title2), !error && (!busy || rows.length > 0) && /* @__PURE__ */ React19.createElement("span", null, key ? filtered.length + " / " : "", rows.length)), rows.length > 0 && !inbox && /* @__PURE__ */ React19.createElement(
     "input",
     {
       type: "search",
@@ -10499,27 +11144,27 @@ function Directory({
       value: search,
       onChange: (e) => setSearch(e.target.value)
     }
-  ), /* @__PURE__ */ React15.createElement("button", { type: "button", className: "pt-task-btn", disabled: busy, onClick: reload }, /* @__PURE__ */ React15.createElement(Icon5, { name: "refresh-cw", size: 16 }), t("\u5237\u65B0")), members && manage && !error && action("member-invite", {}, "pt-task-btn is-primary")), /* @__PURE__ */ React15.createElement("p", { className: "pm-note" }, t(hint)), busy && /* @__PURE__ */ React15.createElement(
+  ), /* @__PURE__ */ React19.createElement("button", { type: "button", className: "pt-task-btn", disabled: busy, onClick: reload }, /* @__PURE__ */ React19.createElement(Icon5, { name: "refresh-cw", size: 16 }), t("\u5237\u65B0")), members && manage && !error && action("member-invite", {}, "pt-task-btn is-primary")), /* @__PURE__ */ React19.createElement("p", { className: "pm-note" }, t(hint)), busy && /* @__PURE__ */ React19.createElement(
     Loading,
     {
       t,
       shape: rows.length ? "inline" : "list",
       label: t("\u6B63\u5728\u52A0\u8F7D{section}\u2026", { section: t(title2) })
     }
-  ), error ? /* @__PURE__ */ React15.createElement("div", { role: "alert", className: "pm-feedback pm-error" }, /* @__PURE__ */ React15.createElement(Icon5, { name: "circle-alert", size: 18 }), t(error), /* @__PURE__ */ React15.createElement("button", { type: "button", className: "pt-task-btn", onClick: reload }, t("\u91CD\u8BD5"))) : !busy && !filtered.length ? /* @__PURE__ */ React15.createElement("div", { role: "status", className: "pm-feedback" }, /* @__PURE__ */ React15.createElement(Icon5, { name: icon, size: 20 }), t(key ? "\u6CA1\u6709\u5339\u914D\u7684\u8BB0\u5F55\u3002" : empty2), key && /* @__PURE__ */ React15.createElement("button", { type: "button", className: "pt-task-link", onClick: () => setSearch("") }, t("\u6E05\u9664\u641C\u7D22"))) : filtered.length > 0 && /* @__PURE__ */ React15.createElement("table", null, /* @__PURE__ */ React15.createElement("thead", null, /* @__PURE__ */ React15.createElement("tr", null, [members ? "\u6210\u5458\u8EAB\u4EFD\u6458\u8981" : "\u9879\u76EE", "\u9879\u76EE\u89D2\u8272", members ? "\u9080\u8BF7\u72B6\u6001" : "\u9080\u8BF7\u4EBA", "\u64CD\u4F5C"].map(
-    (label2) => /* @__PURE__ */ React15.createElement("th", { scope: "col", key: label2 }, t(label2))
-  ))), /* @__PURE__ */ React15.createElement("tbody", null, filtered.map((r, i) => {
+  ), error ? /* @__PURE__ */ React19.createElement("div", { role: "alert", className: "pm-feedback pm-error" }, /* @__PURE__ */ React19.createElement(Icon5, { name: "circle-alert", size: 18 }), t(error), /* @__PURE__ */ React19.createElement("button", { type: "button", className: "pt-task-btn", onClick: reload }, t("\u91CD\u8BD5"))) : !busy && !filtered.length ? /* @__PURE__ */ React19.createElement("div", { role: "status", className: "pm-feedback" }, /* @__PURE__ */ React19.createElement(Icon5, { name: icon, size: 20 }), t(key ? "\u6CA1\u6709\u5339\u914D\u7684\u8BB0\u5F55\u3002" : empty2), key && /* @__PURE__ */ React19.createElement("button", { type: "button", className: "pt-task-link", onClick: () => setSearch("") }, t("\u6E05\u9664\u641C\u7D22"))) : filtered.length > 0 && /* @__PURE__ */ React19.createElement("table", null, /* @__PURE__ */ React19.createElement("thead", null, /* @__PURE__ */ React19.createElement("tr", null, [members ? "\u6210\u5458\u8EAB\u4EFD\u6458\u8981" : "\u9879\u76EE", "\u9879\u76EE\u89D2\u8272", members ? "\u9080\u8BF7\u72B6\u6001" : "\u9080\u8BF7\u4EBA", "\u64CD\u4F5C"].map(
+    (label2) => /* @__PURE__ */ React19.createElement("th", { scope: "col", key: label2 }, t(label2))
+  ))), /* @__PURE__ */ React19.createElement("tbody", null, filtered.map((r, i) => {
     const id = members ? r.subject : r.projectId;
     const roleLabel = roleName(r.role, t);
     const canEdit = manage && id && ["admin", "editor", "viewer"].includes(r.role ?? "");
     const label2 = members ? short(id) : r.name || short(id);
-    return /* @__PURE__ */ React15.createElement("tr", { key: id ?? i }, /* @__PURE__ */ React15.createElement("td", null, /* @__PURE__ */ React15.createElement("div", { className: "pm-identity" }, /* @__PURE__ */ React15.createElement("span", { className: "pm-symbol" }, /* @__PURE__ */ React15.createElement(Icon5, { name: members && r.role === "owner" ? "shield-check" : icon, size: 16 })), /* @__PURE__ */ React15.createElement("details", null, /* @__PURE__ */ React15.createElement("summary", null, label2 || "\u2014"), /* @__PURE__ */ React15.createElement("code", null, id), inbox && r.createdAt && /* @__PURE__ */ React15.createElement(Facts, { value: { createdAt: r.createdAt }, t })), r === self && /* @__PURE__ */ React15.createElement("span", { className: "pm-badge pm-self" }, t("\u6211")))), /* @__PURE__ */ React15.createElement("td", null, /* @__PURE__ */ React15.createElement("span", { className: "pm-badge" }, roleLabel)), /* @__PURE__ */ React15.createElement("td", null, members ? /* @__PURE__ */ React15.createElement(
+    return /* @__PURE__ */ React19.createElement("tr", { key: id ?? i }, /* @__PURE__ */ React19.createElement("td", null, /* @__PURE__ */ React19.createElement("div", { className: "pm-identity" }, /* @__PURE__ */ React19.createElement("span", { className: "pm-symbol" }, /* @__PURE__ */ React19.createElement(Icon5, { name: members && r.role === "owner" ? "shield-check" : icon, size: 16 })), /* @__PURE__ */ React19.createElement("details", null, /* @__PURE__ */ React19.createElement("summary", null, label2 || "\u2014"), /* @__PURE__ */ React19.createElement("code", null, id), inbox && r.createdAt && /* @__PURE__ */ React19.createElement(Facts, { value: { createdAt: r.createdAt }, t })), r === self && /* @__PURE__ */ React19.createElement("span", { className: "pm-badge pm-self" }, t("\u6211")))), /* @__PURE__ */ React19.createElement("td", null, /* @__PURE__ */ React19.createElement("span", { className: "pm-badge" }, roleLabel)), /* @__PURE__ */ React19.createElement("td", null, members ? /* @__PURE__ */ React19.createElement(
       "span",
       {
         className: r.accepted === true ? "pm-accepted" : r.accepted === false ? "pm-pending" : ""
       },
       r.accepted === true ? t("\u5DF2\u63A5\u53D7") : r.accepted === false ? t("\u5F85\u63A5\u53D7") : "\u2014"
-    ) : r.invitedBy ? /* @__PURE__ */ React15.createElement("details", null, /* @__PURE__ */ React15.createElement("summary", null, short(r.invitedBy)), /* @__PURE__ */ React15.createElement("code", null, r.invitedBy)) : "\u2014"), /* @__PURE__ */ React15.createElement("td", null, /* @__PURE__ */ React15.createElement("div", { className: "pm-actions" }, members ? canEdit ? /* @__PURE__ */ React15.createElement(React15.Fragment, null, action("member-role", { subject: id }, "pt-task-link", "\u4FEE\u6539\u89D2\u8272"), action("member-remove", { subject: id }, "pt-task-link pm-danger")) : "\u2014" : id ? /* @__PURE__ */ React15.createElement(React15.Fragment, null, action(
+    ) : r.invitedBy ? /* @__PURE__ */ React19.createElement("details", null, /* @__PURE__ */ React19.createElement("summary", null, short(r.invitedBy)), /* @__PURE__ */ React19.createElement("code", null, r.invitedBy)) : "\u2014"), /* @__PURE__ */ React19.createElement("td", null, /* @__PURE__ */ React19.createElement("div", { className: "pm-actions" }, members ? canEdit ? /* @__PURE__ */ React19.createElement(React19.Fragment, null, action("member-role", { subject: id }, "pt-task-link", "\u4FEE\u6539\u89D2\u8272"), action("member-remove", { subject: id }, "pt-task-link pm-danger")) : "\u2014" : id ? /* @__PURE__ */ React19.createElement(React19.Fragment, null, action(
       "invitation-answer",
       { projectId: id, accept: true },
       "pt-task-link",
@@ -10532,18 +11177,18 @@ function Directory({
     )) : "\u2014")));
   }))));
 }
-function History({ tab, projectId, ctx, workspaceId, records, resume, w, t }) {
-  const [shown, setShown] = React15.useState();
-  const result = React15.useRef(w.lastResult);
-  React15.useEffect(() => {
+function History2({ tab, projectId, ctx, workspaceId, records, resume, w, t }) {
+  const [shown, setShown] = React19.useState();
+  const result = React19.useRef(w.lastResult);
+  React19.useEffect(() => {
     if (result.current === w.lastResult) return;
     result.current = w.lastResult;
     setShown(void 0);
     setFailed("");
   }, [w.lastResult]);
   const sameSection = (r) => tab === "invitations" ? r.operation === "invitation-answer" : r.projectId === projectId && r.operation?.startsWith("member-");
-  const [reading, setReading] = React15.useState("");
-  const [failed, setFailed] = React15.useState("");
+  const [reading, setReading] = React19.useState("");
+  const [failed, setFailed] = React19.useState("");
   const scoped = records.filter((r) => {
     if (!managementOperations.includes(r.operation ?? "")) return false;
     if (r.operation === "project-create") {
@@ -10570,7 +11215,7 @@ function History({ tab, projectId, ctx, workspaceId, records, resume, w, t }) {
       setReading("");
     }
   }
-  return /* @__PURE__ */ React15.createElement(React15.Fragment, null, scoped.length > 0 && /* @__PURE__ */ React15.createElement("details", { className: "pm-history", open: scoped.some((r) => r.phase === "prepared") || void 0 }, /* @__PURE__ */ React15.createElement("summary", null, /* @__PURE__ */ React15.createElement(Icon5, { name: "history", size: 16 }), t("\u7BA1\u7406\u64CD\u4F5C\u8BB0\u5F55"), " \xB7 ", scoped.length), scoped.map((r) => /* @__PURE__ */ React15.createElement("article", { key: r.runId }, /* @__PURE__ */ React15.createElement("div", { className: "pm-row" }, /* @__PURE__ */ React15.createElement("strong", null, t(workflows[r.operation ?? ""].title), r.name && r.name !== r.operation ? " \xB7 " + r.name : ""), /* @__PURE__ */ React15.createElement("span", null, t(statusLabel(r.phase))), r.phase === "prepared" ? /* @__PURE__ */ React15.createElement(
+  return /* @__PURE__ */ React19.createElement(React19.Fragment, null, scoped.length > 0 && /* @__PURE__ */ React19.createElement("details", { className: "pm-history", open: scoped.some((r) => r.phase === "prepared") || void 0 }, /* @__PURE__ */ React19.createElement("summary", null, /* @__PURE__ */ React19.createElement(Icon5, { name: "history", size: 16 }), t("\u7BA1\u7406\u64CD\u4F5C\u8BB0\u5F55"), " \xB7 ", scoped.length), scoped.map((r) => /* @__PURE__ */ React19.createElement("article", { key: r.runId }, /* @__PURE__ */ React19.createElement("div", { className: "pm-row" }, /* @__PURE__ */ React19.createElement("strong", null, t(workflows[r.operation ?? ""].title), r.name && r.name !== r.operation ? " \xB7 " + r.name : ""), /* @__PURE__ */ React19.createElement("span", null, t(statusLabel(r.phase))), r.phase === "prepared" ? /* @__PURE__ */ React19.createElement(
     "button",
     {
       type: "button",
@@ -10579,7 +11224,7 @@ function History({ tab, projectId, ctx, workspaceId, records, resume, w, t }) {
       onClick: () => r.runId && resume(r.runId)
     },
     t("\u7EE7\u7EED\u786E\u8BA4")
-  ) : /* @__PURE__ */ React15.createElement(
+  ) : /* @__PURE__ */ React19.createElement(
     "button",
     {
       type: "button",
@@ -10587,11 +11232,11 @@ function History({ tab, projectId, ctx, workspaceId, records, resume, w, t }) {
       className: "pt-task-link",
       onClick: () => shown?.runId === r.runId ? setShown(void 0) : r.runId && void read(r.runId)
     },
-    reading === r.runId && /* @__PURE__ */ React15.createElement(Spinner, null),
+    reading === r.runId && /* @__PURE__ */ React19.createElement(Spinner, null),
     t(
       reading === r.runId ? "\u52A0\u8F7D\u56DE\u6267\u4E2D\u2026" : shown?.runId === r.runId ? "\u6536\u8D77\u56DE\u6267" : "\u67E5\u770B\u56DE\u6267"
     )
-  )), failed === r.runId && /* @__PURE__ */ React15.createElement("p", { className: "pm-error", role: "alert" }, t("\u6682\u65F6\u65E0\u6CD5\u8BFB\u53D6\u56DE\u6267\uFF0C\u8BF7\u91CD\u8BD5\u3002")), shown?.runId === r.runId && /* @__PURE__ */ React15.createElement(React15.Fragment, null, /* @__PURE__ */ React15.createElement(Facts, { value: shown?.observation, t }), r.operation === "project-create" && /* @__PURE__ */ React15.createElement(
+  )), failed === r.runId && /* @__PURE__ */ React19.createElement("p", { className: "pm-error", role: "alert" }, t("\u6682\u65F6\u65E0\u6CD5\u8BFB\u53D6\u56DE\u6267\uFF0C\u8BF7\u91CD\u8BD5\u3002")), shown?.runId === r.runId && /* @__PURE__ */ React19.createElement(React19.Fragment, null, /* @__PURE__ */ React19.createElement(Facts, { value: shown?.observation, t }), r.operation === "project-create" && /* @__PURE__ */ React19.createElement(
     ReceiptReveal,
     {
       key: r.runId,
@@ -10600,7 +11245,7 @@ function History({ tab, projectId, ctx, workspaceId, records, resume, w, t }) {
       receipt: shown?.observation ?? {},
       t
     }
-  ))))), receipt && !shown && scoped.some((r) => r.operation === operation(w.lastResult?.structured ?? w.lastResult)) && /* @__PURE__ */ React15.createElement(Facts, { value: receipt, t }));
+  ))))), receipt && !shown && scoped.some((r) => r.operation === operation(w.lastResult?.structured ?? w.lastResult)) && /* @__PURE__ */ React19.createElement(Facts, { value: receipt, t }));
 }
 
 // src/ui/experiments/results.ts
@@ -10634,10 +11279,10 @@ function comparisonResult(value2) {
 }
 
 // src/ui/experiments/panel.tsx
-import * as React19 from "react";
+import * as React23 from "react";
 
 // src/ui/experiments/catalog.tsx
-import * as React16 from "react";
+import * as React20 from "react";
 var emptyPair = { baselineJobId: "", candidateJobId: "" };
 var short2 = (id) => id?.replace(/^bmv_p_/, "").slice(0, 8);
 var uuid2 = (id = "") => /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(id);
@@ -10652,12 +11297,12 @@ var pairOf = (row) => ({
   baselineJobId: row.baselineJobId || "",
   candidateJobId: row.candidateJobId || ""
 });
-var idFor = (name, row) => row[{
+var idFor = (name2, row) => row[{
   list_evaluations: "cloudJobId",
   list_project_benchmarks: "benchmarkVersionId",
   list_deployments: "deploymentId",
   list_training_recipes: "recipeId"
-}[name] ?? "id"];
+}[name2] ?? "id"];
 var catalogNames = {
   list_evaluations: "\u8BC4\u6D4B\u76EE\u5F55",
   list_project_benchmarks: "\u8BC4\u6D4B\u9898\u96C6",
@@ -10670,8 +11315,8 @@ var catalogNames = {
 };
 var initial = ["list_evaluations", "list_project_benchmarks", "list_deployments"];
 function useDirectory(project, query, generation, editing) {
-  const [catalogs, set] = React16.useState({});
-  const requests = React16.useRef({});
+  const [catalogs, set] = React20.useState({});
+  const requests = React20.useRef({});
   const scope = useReadScope(JSON.stringify([project, generation]));
   const load = useLatestEvent(async (key, more = false) => {
     if (!project) return;
@@ -10699,15 +11344,15 @@ function useDirectory(project, query, generation, editing) {
       if (scope.active && requests.current[key] === token) patch({ failed: true, loading: false });
     }
   });
-  React16.useEffect(() => {
+  React20.useEffect(() => {
     if (scope.active) for (const key of initial) void load(key);
   }, [scope, load]);
-  React16.useEffect(() => {
+  React20.useEffect(() => {
     if (editing && scope.active) {
       for (const key of Object.keys(catalogNames)) if (!initial.includes(key)) void load(key);
     }
   }, [editing, scope, load]);
-  const items = (name) => catalogs[name]?.items ?? [];
+  const items = (name2) => catalogs[name2]?.items ?? [];
   return { catalogs, load, items };
 }
 function DirectoryActions({
@@ -10715,10 +11360,10 @@ function DirectoryActions({
   t,
   manager = false
 }) {
-  return /* @__PURE__ */ React16.createElement("div", { className: "xp-actions" }, Object.entries(dir.catalogs).map(([key, c]) => {
+  return /* @__PURE__ */ React20.createElement("div", { className: "xp-actions" }, Object.entries(dir.catalogs).map(([key, c]) => {
     if (manager === initial.includes(key) || !c.failed && c.next == null) return null;
-    const name = t(catalogNames[key]);
-    return /* @__PURE__ */ React16.createElement(
+    const name2 = t(catalogNames[key]);
+    return /* @__PURE__ */ React20.createElement(
       "button",
       {
         type: "button",
@@ -10728,8 +11373,8 @@ function DirectoryActions({
         "aria-busy": c.loading,
         onClick: () => dir.load(key, c.next != null)
       },
-      c.loading && /* @__PURE__ */ React16.createElement(Spinner, null),
-      c.failed ? name + " \xB7 " + t("\u8BFB\u53D6\u5931\u8D25\uFF0C\u91CD\u8BD5") : key === "list_evaluations" ? t("\u52A0\u8F7D\u66F4\u591A\u8BC4\u6D4B") : t("\u52A0\u8F7D\u66F4\u591A") + " \xB7 " + name
+      c.loading && /* @__PURE__ */ React20.createElement(Spinner, null),
+      c.failed ? name2 + " \xB7 " + t("\u8BFB\u53D6\u5931\u8D25\uFF0C\u91CD\u8BD5") : key === "list_evaluations" ? t("\u52A0\u8F7D\u66F4\u591A\u8BC4\u6D4B") : t("\u52A0\u8F7D\u66F4\u591A") + " \xB7 " + name2
     );
   }));
 }
@@ -10765,34 +11410,34 @@ function PairPicker({
   items,
   t
 }) {
-  const [text3, search] = React16.useState("");
+  const [text3, search] = React20.useState("");
   const jobs = items.filter((r) => r.state === "completed");
   const found = jobs.filter((r) => r.search?.includes(text3.trim().toLowerCase()));
   function field(side, other) {
     const current = items.find((r) => r.cloudJobId === value2[side]), opposite = items.find((r) => r.cloudJobId === value2[other]);
-    const badge2 = side === "baselineJobId" ? "A" : "B", name = t(side === "baselineJobId" ? "\u57FA\u7EBF\u8BC4\u6D4B" : "\u5019\u9009\u8BC4\u6D4B");
+    const badge2 = side === "baselineJobId" ? "A" : "B", name2 = t(side === "baselineJobId" ? "\u57FA\u7EBF\u8BC4\u6D4B" : "\u5019\u9009\u8BC4\u6D4B");
     const options = jobs.filter(
       (r) => r.cloudJobId === value2[side] || r.search?.includes(text3.trim().toLowerCase()) && r.cloudJobId !== value2[other] && (!opposite?.benchmarkVersionId || !r.benchmarkVersionId || r.benchmarkVersionId === opposite.benchmarkVersionId)
     );
-    return /* @__PURE__ */ React16.createElement("div", { className: "xp-side" }, /* @__PURE__ */ React16.createElement("label", null, /* @__PURE__ */ React16.createElement("span", null, /* @__PURE__ */ React16.createElement("b", null, badge2), name), /* @__PURE__ */ React16.createElement(PendingSelect, { pending }, /* @__PURE__ */ React16.createElement(
+    return /* @__PURE__ */ React20.createElement("div", { className: "xp-side" }, /* @__PURE__ */ React20.createElement("label", null, /* @__PURE__ */ React20.createElement("span", null, /* @__PURE__ */ React20.createElement("b", null, badge2), name2), /* @__PURE__ */ React20.createElement(PendingSelect, { pending }, /* @__PURE__ */ React20.createElement(
       "select",
       {
         disabled: pending,
-        "aria-label": name,
+        "aria-label": name2,
         value: value2[side],
         title: current?.text,
         onChange: (e) => change({ ...value2, [side]: e.target.value })
       },
-      /* @__PURE__ */ React16.createElement("option", { value: "" }, t(pending ? "\u6B63\u5728\u83B7\u53D6\u8BC4\u6D4B\u2026" : "\u8BF7\u9009\u62E9\u5DF2\u5B8C\u6210\u7684\u8BC4\u6D4B")),
-      value2[side] && !options.some((r) => r.cloudJobId === value2[side]) && /* @__PURE__ */ React16.createElement("option", { value: value2[side] }, current?.text ?? value2[side]),
-      options.map((row) => /* @__PURE__ */ React16.createElement("option", { key: row.cloudJobId, value: row.cloudJobId }, row.text))
-    ))), /* @__PURE__ */ React16.createElement("small", null, current ? [
+      /* @__PURE__ */ React20.createElement("option", { value: "" }, t(pending ? "\u6B63\u5728\u83B7\u53D6\u8BC4\u6D4B\u2026" : "\u8BF7\u9009\u62E9\u5DF2\u5B8C\u6210\u7684\u8BC4\u6D4B")),
+      value2[side] && !options.some((r) => r.cloudJobId === value2[side]) && /* @__PURE__ */ React20.createElement("option", { value: value2[side] }, current?.text ?? value2[side]),
+      options.map((row) => /* @__PURE__ */ React20.createElement("option", { key: row.cloudJobId, value: row.cloudJobId }, row.text))
+    ))), /* @__PURE__ */ React20.createElement("small", null, current ? [
       current.modelLabel ? t("\u6A21\u578B") + " " + short2(String(current.modelLabel)) : "",
       Number.isInteger(current.totalCases) ? current.totalCases + " " + t("\u9898") : "",
       current.benchmarkVersionId ? t("\u9898\u96C6") + " " + short2(current.benchmarkVersionId) : short2(value2[side])
     ].filter(Boolean).join(" \xB7 ") : value2[side] ? short2(value2[side]) : opposite ? t("\u4EC5\u5217\u51FA\u540C\u9898\u96C6\u6216\u5F85\u6838\u9A8C\u7684\u5176\u4ED6\u8BC4\u6D4B") : t(side === "baselineJobId" ? "\u9009\u4F5C\u53C2\u7167\u7684\u8BC4\u6D4B" : "\u9009\u62E9\u8981\u9A8C\u8BC1\u7684\u8BC4\u6D4B")));
   }
-  return /* @__PURE__ */ React16.createElement("div", { className: "xp-picker" }, /* @__PURE__ */ React16.createElement("div", { className: "xp-line" }, /* @__PURE__ */ React16.createElement("strong", null, t("\u9009\u62E9\u8BC4\u6D4B\u4EFB\u52A1")), /* @__PURE__ */ React16.createElement(
+  return /* @__PURE__ */ React20.createElement("div", { className: "xp-picker" }, /* @__PURE__ */ React20.createElement("div", { className: "xp-line" }, /* @__PURE__ */ React20.createElement("strong", null, t("\u9009\u62E9\u8BC4\u6D4B\u4EFB\u52A1")), /* @__PURE__ */ React20.createElement(
     "input",
     {
       type: "search",
@@ -10801,7 +11446,7 @@ function PairPicker({
       value: text3,
       onChange: (e) => search(e.target.value)
     }
-  )), /* @__PURE__ */ React16.createElement("div", { className: "xp-sides" }, field("baselineJobId", "candidateJobId"), /* @__PURE__ */ React16.createElement(
+  )), /* @__PURE__ */ React20.createElement("div", { className: "xp-sides" }, field("baselineJobId", "candidateJobId"), /* @__PURE__ */ React20.createElement(
     "button",
     {
       type: "button",
@@ -10812,7 +11457,7 @@ function PairPicker({
       onClick: () => change({ baselineJobId: value2.candidateJobId, candidateJobId: value2.baselineJobId })
     },
     "\u21C4"
-  ), field("candidateJobId", "baselineJobId")), !found.length && text3 && /* @__PURE__ */ React16.createElement("p", { role: "status" }, t("\u6CA1\u6709\u5339\u914D\u7684\u8BC4\u6D4B\uFF0C\u8BF7\u66F4\u6362\u5173\u952E\u8BCD\u3002")));
+  ), field("candidateJobId", "baselineJobId")), !found.length && text3 && /* @__PURE__ */ React20.createElement("p", { role: "status" }, t("\u6CA1\u6709\u5339\u914D\u7684\u8BC4\u6D4B\uFF0C\u8BF7\u66F4\u6362\u5173\u952E\u8BCD\u3002")));
 }
 
 // src/contracts/comparison.ts
@@ -10821,10 +11466,10 @@ var casePageSizes = [10, 20, 50];
 var caseBatchOffset = (offset) => offset - offset % comparisonBatchSize;
 
 // src/ui/experiments/manager.tsx
-import * as React18 from "react";
+import * as React22 from "react";
 
 // src/ui/experiments/report.tsx
-import * as React17 from "react";
+import * as React21 from "react";
 var labels3 = {
   improved: "\u6539\u5584",
   regressed: "\u9000\u5316",
@@ -10853,7 +11498,7 @@ function share(data, pair, projectId) {
 }
 function Evidence({ report, t }) {
   const { baseline, candidate, rows, statistics: statistics2, ...meta } = report;
-  return /* @__PURE__ */ React17.createElement("details", { className: "xp-card" }, /* @__PURE__ */ React17.createElement("summary", null, t("\u6838\u9A8C\u8BE6\u60C5\u4E0E\u5E73\u53F0\u6307\u6807")), /* @__PURE__ */ React17.createElement(Facts, { value: meta, t }), /* @__PURE__ */ React17.createElement("div", { className: "xp-columns" }, [baseline, candidate].map((row, i) => /* @__PURE__ */ React17.createElement("div", { key: i === 0 ? "baseline" : "candidate" }, /* @__PURE__ */ React17.createElement("strong", null, t(i ? "\u5019\u9009\u8BC4\u6D4B" : "\u57FA\u7EBF\u8BC4\u6D4B")), /* @__PURE__ */ React17.createElement(Facts, { value: row, t })))));
+  return /* @__PURE__ */ React21.createElement("details", { className: "xp-card" }, /* @__PURE__ */ React21.createElement("summary", null, t("\u6838\u9A8C\u8BE6\u60C5\u4E0E\u5E73\u53F0\u6307\u6807")), /* @__PURE__ */ React21.createElement(Facts, { value: meta, t }), /* @__PURE__ */ React21.createElement("div", { className: "xp-columns" }, [baseline, candidate].map((row, i) => /* @__PURE__ */ React21.createElement("div", { key: i === 0 ? "baseline" : "candidate" }, /* @__PURE__ */ React21.createElement("strong", null, t(i ? "\u5019\u9009\u8BC4\u6D4B" : "\u57FA\u7EBF\u8BC4\u6D4B")), /* @__PURE__ */ React21.createElement(Facts, { value: row, t })))));
 }
 function Report({
   report,
@@ -10865,13 +11510,13 @@ function Report({
   pair,
   projectId
 }) {
-  const caseTable = React17.useRef(null);
-  React17.useEffect(() => {
+  const caseTable = React21.useRef(null);
+  React21.useEffect(() => {
     if (filter.focusCases) caseTable.current?.scrollIntoView({ block: "start" });
   }, [filter]);
-  const [search, edit] = React17.useState(filter.caseSearch);
-  const [prompt, show] = React17.useState("");
-  const [copied, mark] = React17.useState(false);
+  const [search, edit] = React21.useState(filter.caseSearch);
+  const [prompt, show] = React21.useState("");
+  const [copied, mark] = React21.useState(false);
   async function copy2() {
     const text3 = t(
       "\u8BF7\u53EA\u8BFB\u5206\u6790\u9879\u76EE {project} \u7684\u4E24\u6B21\u8BC4\u6D4B\uFF0C\u57FA\u7EBF {a}\uFF0C\u5019\u9009 {b}\u3002\u8BF7\u7528 posttrain_experiment_read \u6838\u9A8C\u540C\u9898\u6761\u4EF6\uFF0C\u5206\u6790\u5206\u6570\u53D8\u5316\u3001\u9000\u5316\u9898\u3001\u5EF6\u8FDF\u548C Token\uFF0C\u6807\u660E\u8BC1\u636E\u4E0D\u8DB3\u4E4B\u5904\uFF0C\u4E0D\u6267\u884C\u5199\u64CD\u4F5C\u3002",
@@ -10886,7 +11531,7 @@ function Report({
     }
   }
   if (!report.comparable)
-    return /* @__PURE__ */ React17.createElement("section", { className: "xp-stack" }, /* @__PURE__ */ React17.createElement("div", { className: "xp-card" }, /* @__PURE__ */ React17.createElement("h3", null, t("\u5F53\u524D\u4E0D\u80FD\u6BD4\u8F83")), report.reasons?.map((r) => /* @__PURE__ */ React17.createElement("p", { key: r }, t(r))), /* @__PURE__ */ React17.createElement("button", { type: "button", className: "pt-task-btn", onClick: () => read("all", "", 0) }, t("\u91CD\u65B0\u8BFB\u53D6"))), /* @__PURE__ */ React17.createElement(Evidence, { ...{ report, t } }));
+    return /* @__PURE__ */ React21.createElement("section", { className: "xp-stack" }, /* @__PURE__ */ React21.createElement("div", { className: "xp-card" }, /* @__PURE__ */ React21.createElement("h3", null, t("\u5F53\u524D\u4E0D\u80FD\u6BD4\u8F83")), report.reasons?.map((r) => /* @__PURE__ */ React21.createElement("p", { key: r }, t(r))), /* @__PURE__ */ React21.createElement("button", { type: "button", className: "pt-task-btn", onClick: () => read("all", "", 0) }, t("\u91CD\u65B0\u8BFB\u53D6"))), /* @__PURE__ */ React21.createElement(Evidence, { ...{ report, t } }));
   const {
     statistics: s,
     caseCount: n,
@@ -10922,16 +11567,16 @@ function Report({
     nextOffset: void 0,
     filteredCount: void 0
   };
-  return /* @__PURE__ */ React17.createElement("div", { className: "xp-stack" }, /* @__PURE__ */ React17.createElement("section", { className: "xp-card xp-score" }, /* @__PURE__ */ React17.createElement("div", { className: "xp-line" }, /* @__PURE__ */ React17.createElement("h3", null, t("\u540C\u9898\u6761\u4EF6\u5DF2\u6838\u9A8C"), " \xB7 ", n, " ", t("\u9898")), /* @__PURE__ */ React17.createElement("small", null, [typeof report.scorer === "string" ? report.scorer : "", short2(report.benchmarkVersionId)].filter(Boolean).join(" \xB7 "))), /* @__PURE__ */ React17.createElement("div", { className: "xp-metrics" }, ["baseline", "candidate", "change"].map((key, i) => /* @__PURE__ */ React17.createElement("div", { key }, /* @__PURE__ */ React17.createElement("small", null, [t("\u57FA\u7EBF"), t("\u5019\u9009"), t("\u5019\u9009\u76F8\u5BF9\u57FA\u7EBF")][i], " \xB7", " ", t(i === 2 && s.binary ? "\u767E\u5206\u70B9" : s.binary ? "\u5F97\u5206\u7387" : "\u5E73\u5747\u5206")), /* @__PURE__ */ React17.createElement(
+  return /* @__PURE__ */ React21.createElement("div", { className: "xp-stack" }, /* @__PURE__ */ React21.createElement("section", { className: "xp-card xp-score" }, /* @__PURE__ */ React21.createElement("div", { className: "xp-line" }, /* @__PURE__ */ React21.createElement("h3", null, t("\u540C\u9898\u6761\u4EF6\u5DF2\u6838\u9A8C"), " \xB7 ", n, " ", t("\u9898")), /* @__PURE__ */ React21.createElement("small", null, [typeof report.scorer === "string" ? report.scorer : "", short2(report.benchmarkVersionId)].filter(Boolean).join(" \xB7 "))), /* @__PURE__ */ React21.createElement("div", { className: "xp-metrics" }, ["baseline", "candidate", "change"].map((key, i) => /* @__PURE__ */ React21.createElement("div", { key }, /* @__PURE__ */ React21.createElement("small", null, [t("\u57FA\u7EBF"), t("\u5019\u9009"), t("\u5019\u9009\u76F8\u5BF9\u57FA\u7EBF")][i], " \xB7", " ", t(i === 2 && s.binary ? "\u767E\u5206\u70B9" : s.binary ? "\u5F97\u5206\u7387" : "\u5E73\u5747\u5206")), /* @__PURE__ */ React21.createElement(
     "strong",
     {
       className: i === 2 ? delta > 0 ? "xp-improved" : delta < 0 ? "xp-regressed" : "" : ""
     },
     i === 2 ? s.unscored ? "\u2014" : s.binary ? (delta > 0 ? "+" : "") + (delta * 100).toFixed(2) : signed(delta) : score(s, s[key])
-  )))), /* @__PURE__ */ React17.createElement("div", { className: "xp-bar", "aria-hidden": "true" }, Object.keys(labels3).map((k) => /* @__PURE__ */ React17.createElement("span", { key: k, className: "xp-" + k, style: { width: s[k] / n * 100 + "%" } }))), /* @__PURE__ */ React17.createElement("div", { className: "xp-line" }, /* @__PURE__ */ React17.createElement("div", { className: "xp-actions xp-legend" }, Object.entries(labels3).map(([k, label2]) => /* @__PURE__ */ React17.createElement("span", { className: "xp-" + k, key: k }, t(label2), " ", /* @__PURE__ */ React17.createElement("strong", null, s[k])))), s.unscored > 0 && /* @__PURE__ */ React17.createElement("p", null, t("\u5B58\u5728\u7F3A\u5931\u5206\u6570\uFF0C\u6682\u4E0D\u6C47\u603B\u5747\u5206\u6216\u8BB0\u5F55\u63A5\u53D7\u51B3\u7B56\u3002")), s.regressed > 0 && /* @__PURE__ */ React17.createElement("button", { type: "button", className: "pt-task-link", onClick: () => read("regressed", "", 0) }, t("\u67E5\u770B\u5168\u90E8\u9000\u5316\u9898"), " \u2192"))), /* @__PURE__ */ React17.createElement("section", { className: "xp-card" }, /* @__PURE__ */ React17.createElement("strong", null, t("\u8FD0\u884C\u6210\u672C\u4E0E\u6548\u7387")), metrics2.map(([label2, m], i) => {
+  )))), /* @__PURE__ */ React21.createElement("div", { className: "xp-bar", "aria-hidden": "true" }, Object.keys(labels3).map((k) => /* @__PURE__ */ React21.createElement("span", { key: k, className: "xp-" + k, style: { width: s[k] / n * 100 + "%" } }))), /* @__PURE__ */ React21.createElement("div", { className: "xp-line" }, /* @__PURE__ */ React21.createElement("div", { className: "xp-actions xp-legend" }, Object.entries(labels3).map(([k, label2]) => /* @__PURE__ */ React21.createElement("span", { className: "xp-" + k, key: k }, t(label2), " ", /* @__PURE__ */ React21.createElement("strong", null, s[k])))), s.unscored > 0 && /* @__PURE__ */ React21.createElement("p", null, t("\u5B58\u5728\u7F3A\u5931\u5206\u6570\uFF0C\u6682\u4E0D\u6C47\u603B\u5747\u5206\u6216\u8BB0\u5F55\u63A5\u53D7\u51B3\u7B56\u3002")), s.regressed > 0 && /* @__PURE__ */ React21.createElement("button", { type: "button", className: "pt-task-link", onClick: () => read("regressed", "", 0) }, t("\u67E5\u770B\u5168\u90E8\u9000\u5316\u9898"), " \u2192"))), /* @__PURE__ */ React21.createElement("section", { className: "xp-card" }, /* @__PURE__ */ React21.createElement("strong", null, t("\u8FD0\u884C\u6210\u672C\u4E0E\u6548\u7387")), metrics2.map(([label2, m], i) => {
     const d = i ? 1 : m.count;
-    return /* @__PURE__ */ React17.createElement("div", { className: "xp-line xp-row", key: label2 }, /* @__PURE__ */ React17.createElement("span", null, t(label2)), m.count ? /* @__PURE__ */ React17.createElement("span", null, "A ", number(m.baseline / d), " \u2192 B ", number(m.candidate / d), "\u3000(", signed((m.candidate - m.baseline) / d), ")") : /* @__PURE__ */ React17.createElement("small", null, t("\u65E0\u6210\u5BF9\u8BB0\u5F55")), /* @__PURE__ */ React17.createElement("small", null, t("\u6709\u6548\u9898\u6570"), " ", m.count, " / ", n));
-  })), platformMetrics.length > 0 && /* @__PURE__ */ React17.createElement("details", { className: "xp-card" }, /* @__PURE__ */ React17.createElement("summary", null, t("\u5E73\u53F0\u6307\u6807"), " \xB7 ", platformMetrics.length), /* @__PURE__ */ React17.createElement("div", { className: "xp-case" }, /* @__PURE__ */ React17.createElement("small", null, t("\u6307\u6807")), /* @__PURE__ */ React17.createElement("small", null, t("\u57FA\u7EBF")), /* @__PURE__ */ React17.createElement("small", null, t("\u5019\u9009")), /* @__PURE__ */ React17.createElement("small", null, t("\u5DEE\u503C"))), platformMetrics.map((k) => /* @__PURE__ */ React17.createElement("div", { className: "xp-case xp-row", key: k }, /* @__PURE__ */ React17.createElement("span", null, k), /* @__PURE__ */ React17.createElement("span", null, number(base[k])), /* @__PURE__ */ React17.createElement("span", null, number(candidate[k])), /* @__PURE__ */ React17.createElement("span", null, Number.isFinite(base[k]) && Number.isFinite(candidate[k]) ? signed(candidate[k] - base[k]) : "\u2014")))), /* @__PURE__ */ React17.createElement(Evidence, { ...{ report, t } }), /* @__PURE__ */ React17.createElement("div", { className: "xp-actions" }, /* @__PURE__ */ React17.createElement("button", { type: "button", className: "pt-task-btn", onClick: () => share(summary, pair, projectId) }, t("\u5BFC\u51FA\u62A5\u544A\u6458\u8981")), /* @__PURE__ */ React17.createElement("button", { type: "button", className: "pt-task-btn", onClick: copy2 }, t("\u590D\u5236 Agent \u5206\u6790\u8BF7\u6C42"))), prompt && /* @__PURE__ */ React17.createElement("div", { role: "status" }, t(copied ? "\u5DF2\u590D\u5236\uFF0C\u8BF7\u7C98\u8D34\u5230\u4F1A\u8BDD\u4E2D\u5206\u6790\u3002" : "\u590D\u5236\u5931\u8D25\uFF0C\u8BF7\u9009\u62E9\u6587\u672C\u590D\u5236\u3002"), /* @__PURE__ */ React17.createElement("textarea", { readOnly: true, value: prompt })), /* @__PURE__ */ React17.createElement("section", { ref: caseTable, className: "xp-card xp-cases" }, /* @__PURE__ */ React17.createElement("div", { className: "xp-line" }, /* @__PURE__ */ React17.createElement("strong", null, t("\u9010\u9898\u5BF9\u6BD4"), " \xB7 ", count4), /* @__PURE__ */ React17.createElement("button", { type: "button", className: "pt-task-btn", disabled: !rows.length, onClick: exportPage }, t("\u5BFC\u51FA\u5F53\u524D\u9875"))), /* @__PURE__ */ React17.createElement("div", { className: "xp-line" }, /* @__PURE__ */ React17.createElement("div", { className: "xp-tabs" }, Object.entries({ all: "\u5168\u90E8", ...labels3 }).map(([k, v]) => /* @__PURE__ */ React17.createElement(
+    return /* @__PURE__ */ React21.createElement("div", { className: "xp-line xp-row", key: label2 }, /* @__PURE__ */ React21.createElement("span", null, t(label2)), m.count ? /* @__PURE__ */ React21.createElement("span", null, "A ", number(m.baseline / d), " \u2192 B ", number(m.candidate / d), "\u3000(", signed((m.candidate - m.baseline) / d), ")") : /* @__PURE__ */ React21.createElement("small", null, t("\u65E0\u6210\u5BF9\u8BB0\u5F55")), /* @__PURE__ */ React21.createElement("small", null, t("\u6709\u6548\u9898\u6570"), " ", m.count, " / ", n));
+  })), platformMetrics.length > 0 && /* @__PURE__ */ React21.createElement("details", { className: "xp-card" }, /* @__PURE__ */ React21.createElement("summary", null, t("\u5E73\u53F0\u6307\u6807"), " \xB7 ", platformMetrics.length), /* @__PURE__ */ React21.createElement("div", { className: "xp-case" }, /* @__PURE__ */ React21.createElement("small", null, t("\u6307\u6807")), /* @__PURE__ */ React21.createElement("small", null, t("\u57FA\u7EBF")), /* @__PURE__ */ React21.createElement("small", null, t("\u5019\u9009")), /* @__PURE__ */ React21.createElement("small", null, t("\u5DEE\u503C"))), platformMetrics.map((k) => /* @__PURE__ */ React21.createElement("div", { className: "xp-case xp-row", key: k }, /* @__PURE__ */ React21.createElement("span", null, k), /* @__PURE__ */ React21.createElement("span", null, number(base[k])), /* @__PURE__ */ React21.createElement("span", null, number(candidate[k])), /* @__PURE__ */ React21.createElement("span", null, Number.isFinite(base[k]) && Number.isFinite(candidate[k]) ? signed(candidate[k] - base[k]) : "\u2014")))), /* @__PURE__ */ React21.createElement(Evidence, { ...{ report, t } }), /* @__PURE__ */ React21.createElement("div", { className: "xp-actions" }, /* @__PURE__ */ React21.createElement("button", { type: "button", className: "pt-task-btn", onClick: () => share(summary, pair, projectId) }, t("\u5BFC\u51FA\u62A5\u544A\u6458\u8981")), /* @__PURE__ */ React21.createElement("button", { type: "button", className: "pt-task-btn", onClick: copy2 }, t("\u590D\u5236 Agent \u5206\u6790\u8BF7\u6C42"))), prompt && /* @__PURE__ */ React21.createElement("div", { role: "status" }, t(copied ? "\u5DF2\u590D\u5236\uFF0C\u8BF7\u7C98\u8D34\u5230\u4F1A\u8BDD\u4E2D\u5206\u6790\u3002" : "\u590D\u5236\u5931\u8D25\uFF0C\u8BF7\u9009\u62E9\u6587\u672C\u590D\u5236\u3002"), /* @__PURE__ */ React21.createElement("textarea", { readOnly: true, value: prompt })), /* @__PURE__ */ React21.createElement("section", { ref: caseTable, className: "xp-card xp-cases" }, /* @__PURE__ */ React21.createElement("div", { className: "xp-line" }, /* @__PURE__ */ React21.createElement("strong", null, t("\u9010\u9898\u5BF9\u6BD4"), " \xB7 ", count4), /* @__PURE__ */ React21.createElement("button", { type: "button", className: "pt-task-btn", disabled: !rows.length, onClick: exportPage }, t("\u5BFC\u51FA\u5F53\u524D\u9875"))), /* @__PURE__ */ React21.createElement("div", { className: "xp-line" }, /* @__PURE__ */ React21.createElement("div", { className: "xp-tabs" }, Object.entries({ all: "\u5168\u90E8", ...labels3 }).map(([k, v]) => /* @__PURE__ */ React21.createElement(
     "button",
     {
       type: "button",
@@ -10940,7 +11585,7 @@ function Report({
       onClick: () => read(k, search.trim(), 0)
     },
     t(v)
-  ))), /* @__PURE__ */ React17.createElement(
+  ))), /* @__PURE__ */ React21.createElement(
     "form",
     {
       className: "xp-actions",
@@ -10949,7 +11594,7 @@ function Report({
         read(filter.caseFilter, search.trim(), 0);
       }
     },
-    /* @__PURE__ */ React17.createElement(
+    /* @__PURE__ */ React21.createElement(
       "input",
       {
         type: "search",
@@ -10960,22 +11605,22 @@ function Report({
         onChange: (e) => edit(e.target.value)
       }
     ),
-    /* @__PURE__ */ React17.createElement("button", { type: "submit", className: "pt-task-btn" }, t("\u641C\u7D22"))
-  )), /* @__PURE__ */ React17.createElement("div", { className: "xp-case" }, /* @__PURE__ */ React17.createElement("small", null, t("\u7528\u4F8B")), /* @__PURE__ */ React17.createElement("small", null, t("\u57FA\u7EBF\u5F97\u5206")), /* @__PURE__ */ React17.createElement("small", null, t("\u5019\u9009\u5F97\u5206")), /* @__PURE__ */ React17.createElement("small", null, t("\u5DEE\u503C"))), rows.map((r) => /* @__PURE__ */ React17.createElement("details", { name: "comparison-case", key: r.caseId }, /* @__PURE__ */ React17.createElement("summary", null, /* @__PURE__ */ React17.createElement("span", { className: "xp-case" }, /* @__PURE__ */ React17.createElement("span", null, "\u203A\u3000", r.caseId), /* @__PURE__ */ React17.createElement("span", null, number(r.baseline.score ?? NaN)), /* @__PURE__ */ React17.createElement("span", null, number(r.candidate.score ?? NaN)), /* @__PURE__ */ React17.createElement(
+    /* @__PURE__ */ React21.createElement("button", { type: "submit", className: "pt-task-btn" }, t("\u641C\u7D22"))
+  )), /* @__PURE__ */ React21.createElement("div", { className: "xp-case" }, /* @__PURE__ */ React21.createElement("small", null, t("\u7528\u4F8B")), /* @__PURE__ */ React21.createElement("small", null, t("\u57FA\u7EBF\u5F97\u5206")), /* @__PURE__ */ React21.createElement("small", null, t("\u5019\u9009\u5F97\u5206")), /* @__PURE__ */ React21.createElement("small", null, t("\u5DEE\u503C"))), rows.map((r) => /* @__PURE__ */ React21.createElement("details", { name: "comparison-case", key: r.caseId }, /* @__PURE__ */ React21.createElement("summary", null, /* @__PURE__ */ React21.createElement("span", { className: "xp-case" }, /* @__PURE__ */ React21.createElement("span", null, "\u203A\u3000", r.caseId), /* @__PURE__ */ React21.createElement("span", null, number(r.baseline.score ?? NaN)), /* @__PURE__ */ React21.createElement("span", null, number(r.candidate.score ?? NaN)), /* @__PURE__ */ React21.createElement(
     "strong",
     {
       className: (r.delta ?? 0) > 0 ? "xp-improved" : (r.delta ?? 0) < 0 ? "xp-regressed" : ""
     },
     r.delta === null ? "\u2014" : signed(r.delta)
-  ))), /* @__PURE__ */ React17.createElement("div", { className: "xp-columns" }, [r.baseline, r.candidate].map((side, i) => /* @__PURE__ */ React17.createElement("div", { key: i === 0 ? "baseline" : "candidate" }, /* @__PURE__ */ React17.createElement("strong", null, t(i ? "\u5019\u9009\u8BC1\u636E" : "\u57FA\u7EBF\u8BC1\u636E")), /* @__PURE__ */ React17.createElement(Facts, { value: side, t })))))), !count4 && /* @__PURE__ */ React17.createElement("p", null, t("\u6CA1\u6709\u5339\u914D\u7684\u7528\u4F8B\u3002")), count4 > 0 && /* @__PURE__ */ React17.createElement("div", { className: "xp-line xp-foot" }, /* @__PURE__ */ React17.createElement("small", { "aria-live": "polite" }, offset + 1, "\u2013", offset + rows.length, " / ", count4, " ", t("\u9898")), /* @__PURE__ */ React17.createElement("div", { className: "pt-task-page-controls" }, /* @__PURE__ */ React17.createElement("label", null, t("\u6BCF\u9875"), /* @__PURE__ */ React17.createElement(
+  ))), /* @__PURE__ */ React21.createElement("div", { className: "xp-columns" }, [r.baseline, r.candidate].map((side, i) => /* @__PURE__ */ React21.createElement("div", { key: i === 0 ? "baseline" : "candidate" }, /* @__PURE__ */ React21.createElement("strong", null, t(i ? "\u5019\u9009\u8BC1\u636E" : "\u57FA\u7EBF\u8BC1\u636E")), /* @__PURE__ */ React21.createElement(Facts, { value: side, t })))))), !count4 && /* @__PURE__ */ React21.createElement("p", null, t("\u6CA1\u6709\u5339\u914D\u7684\u7528\u4F8B\u3002")), count4 > 0 && /* @__PURE__ */ React21.createElement("div", { className: "xp-line xp-foot" }, /* @__PURE__ */ React21.createElement("small", { "aria-live": "polite" }, offset + 1, "\u2013", offset + rows.length, " / ", count4, " ", t("\u9898")), /* @__PURE__ */ React21.createElement("div", { className: "pt-task-page-controls" }, /* @__PURE__ */ React21.createElement("label", null, t("\u6BCF\u9875"), /* @__PURE__ */ React21.createElement(
     "select",
     {
       "aria-label": t("\u6BCF\u9875\u6761\u6570"),
       value: pageSize,
       onChange: (e) => onSize(Number(e.target.value))
     },
-    casePageSizes.map((size) => /* @__PURE__ */ React17.createElement("option", { key: size, value: size }, size))
-  )), pages > 1 && /* @__PURE__ */ React17.createElement("nav", { "aria-label": t("\u9010\u9898\u5BF9\u6BD4\u5206\u9875") }, /* @__PURE__ */ React17.createElement(
+    casePageSizes.map((size2) => /* @__PURE__ */ React21.createElement("option", { key: size2, value: size2 }, size2))
+  )), pages > 1 && /* @__PURE__ */ React21.createElement("nav", { "aria-label": t("\u9010\u9898\u5BF9\u6BD4\u5206\u9875") }, /* @__PURE__ */ React21.createElement(
     "button",
     {
       type: "button",
@@ -10984,7 +11629,7 @@ function Report({
       onClick: () => go(index - 1)
     },
     t("\u4E0A\u4E00\u9875")
-  ), numbers.map((page, i) => /* @__PURE__ */ React17.createElement(React17.Fragment, { key: page }, page - numbers[i - 1] > 1 && /* @__PURE__ */ React17.createElement("span", { "aria-hidden": "true" }, "\u2026"), /* @__PURE__ */ React17.createElement(
+  ), numbers.map((page, i) => /* @__PURE__ */ React21.createElement(React21.Fragment, { key: page }, page - numbers[i - 1] > 1 && /* @__PURE__ */ React21.createElement("span", { "aria-hidden": "true" }, "\u2026"), /* @__PURE__ */ React21.createElement(
     "button",
     {
       type: "button",
@@ -10994,7 +11639,7 @@ function Report({
       onClick: () => go(page)
     },
     page
-  ))), /* @__PURE__ */ React17.createElement(
+  ))), /* @__PURE__ */ React21.createElement(
     "button",
     {
       type: "button",
@@ -11043,20 +11688,20 @@ function Manager({
   history,
   pair
 }) {
-  const [cursor, more] = React18.useState();
-  const [list, update] = React18.useState([]), [failed, fail] = React18.useState(false), [loading, setLoading] = React18.useState(!!projectId);
-  const [selected, choose] = React18.useState(), [title2, name] = React18.useState(""), [note, write] = React18.useState("");
-  const [index, edit] = React18.useState(), [draft, fill] = React18.useState({});
-  const [message, notify] = React18.useState(""), [busy, wait2] = React18.useState(false);
-  const [pending, ask] = React18.useState();
-  const token = React18.useRef(0), alive = React18.useRef(true), id = React18.useRef(crypto.randomUUID());
+  const [cursor, more] = React22.useState();
+  const [list, update] = React22.useState([]), [failed, fail] = React22.useState(false), [loading, setLoading] = React22.useState(!!projectId);
+  const [selected, choose] = React22.useState(), [title2, name2] = React22.useState(""), [note, write] = React22.useState("");
+  const [index, edit] = React22.useState(), [draft, fill] = React22.useState({});
+  const [message, notify] = React22.useState(""), [busy, wait2] = React22.useState(false);
+  const [pending, ask] = React22.useState();
+  const token = React22.useRef(0), alive = React22.useRef(true), id = React22.useRef(crypto.randomUUID());
   const rounds = selected?.rounds ?? [];
   const dirty = title2 !== (selected?.title ?? "") || note !== (selected?.note ?? "") || index !== void 0;
   const scope = useReadScope(JSON.stringify([projectId, workspaceId, generation]));
-  const load = React18.useCallback(
+  const load = React22.useCallback(
     async (after) => {
       if (!projectId) return;
-      const seq = ++token.current;
+      const seq2 = ++token.current;
       setLoading(true);
       try {
         const r = serviceReply(
@@ -11066,7 +11711,7 @@ function Manager({
             ...after ? { cursor: after } : {}
           })
         );
-        if (scope.active && seq === token.current) {
+        if (scope.active && seq2 === token.current) {
           const { items: items2, nextCursor } = r.output ?? r;
           if (!Array.isArray(items2) || !items2.every(isSummary) || nextCursor != null && typeof nextCursor !== "string")
             throw Error("INVALID_INDEX");
@@ -11078,14 +11723,14 @@ function Manager({
           fail(false);
         }
       } catch {
-        if (scope.active && seq === token.current) fail(true);
+        if (scope.active && seq2 === token.current) fail(true);
       } finally {
-        if (scope.active && seq === token.current) setLoading(false);
+        if (scope.active && seq2 === token.current) setLoading(false);
       }
     },
     [ctx, projectId, workspaceId, scope]
   );
-  React18.useEffect(() => {
+  React22.useEffect(() => {
     alive.current = true;
     void load();
     return () => {
@@ -11096,7 +11741,7 @@ function Manager({
   function reset(row) {
     request.current++;
     choose(row);
-    name(row?.title ?? "");
+    name2(row?.title ?? "");
     write(row?.note ?? "");
     edit(void 0);
     fill({});
@@ -11147,7 +11792,7 @@ function Manager({
   const jobMap = new Map(jobs.map((j) => [j.id ?? "", j]));
   for (const row of local)
     if (!jobMap.has(row.remoteId ?? "")) jobMap.set(row.remoteId ?? "", { id: row.remoteId, name: row.name });
-  const request = React18.useRef(0);
+  const request = React22.useRef(0);
   async function training(jobId) {
     const ticket = ++request.current;
     const r = jobMap.get(jobId), own = local.find((j) => j.remoteId === jobId);
@@ -11250,7 +11895,7 @@ function Manager({
       (r) => [r.benchmarkVersionId, r.snapshotDigest, r.caseSetDigest, r.caseCount, r.statistics?.binary].join("/")
     )
   );
-  return /* @__PURE__ */ React18.createElement("fieldset", { className: "xp-stack", disabled: busy }, /* @__PURE__ */ React18.createElement("section", { className: "xp-card" }, /* @__PURE__ */ React18.createElement("div", { className: "xp-line" }, /* @__PURE__ */ React18.createElement("strong", null, t("\u5B9E\u9A8C\u8BB0\u5F55"), (!loading || list.length > 0) && " \xB7 " + list.length), /* @__PURE__ */ React18.createElement("button", { type: "button", className: "pt-task-btn", onClick: () => switchTo() }, t("\u65B0\u5EFA\u5B9E\u9A8C"))), failed && /* @__PURE__ */ React18.createElement("button", { type: "button", className: "pt-task-link", onClick: () => void load(cursor) }, t("\u8BFB\u53D6\u5931\u8D25\uFF0C\u91CD\u8BD5")), /* @__PURE__ */ React18.createElement("div", { className: "xp-columns" }, /* @__PURE__ */ React18.createElement("label", null, t("\u9009\u62E9\u5B9E\u9A8C"), /* @__PURE__ */ React18.createElement(PendingSelect, { pending: loading }, /* @__PURE__ */ React18.createElement(
+  return /* @__PURE__ */ React22.createElement("fieldset", { className: "xp-stack", disabled: busy }, /* @__PURE__ */ React22.createElement("section", { className: "xp-card" }, /* @__PURE__ */ React22.createElement("div", { className: "xp-line" }, /* @__PURE__ */ React22.createElement("strong", null, t("\u5B9E\u9A8C\u8BB0\u5F55"), (!loading || list.length > 0) && " \xB7 " + list.length), /* @__PURE__ */ React22.createElement("button", { type: "button", className: "pt-task-btn", onClick: () => switchTo() }, t("\u65B0\u5EFA\u5B9E\u9A8C"))), failed && /* @__PURE__ */ React22.createElement("button", { type: "button", className: "pt-task-link", onClick: () => void load(cursor) }, t("\u8BFB\u53D6\u5931\u8D25\uFF0C\u91CD\u8BD5")), /* @__PURE__ */ React22.createElement("div", { className: "xp-columns" }, /* @__PURE__ */ React22.createElement("label", null, t("\u9009\u62E9\u5B9E\u9A8C"), /* @__PURE__ */ React22.createElement(PendingSelect, { pending: loading }, /* @__PURE__ */ React22.createElement(
     "select",
     {
       "aria-label": t("\u9009\u62E9\u5B9E\u9A8C"),
@@ -11258,12 +11903,12 @@ function Manager({
       value: selected?.id ?? "",
       onChange: (e) => switchTo(list.find((r) => r.id === e.target.value))
     },
-    /* @__PURE__ */ React18.createElement("option", { value: "" }, t(loading ? "\u6B63\u5728\u8BFB\u53D6" : "\u65B0\u5EFA\u5B9E\u9A8C")),
-    selected && !latest && /* @__PURE__ */ React18.createElement("option", { value: selected.id }, selected.title),
-    list.map((r) => /* @__PURE__ */ React18.createElement("option", { key: r.id, value: r.id }, r.title, " \xB7 ", r.roundCount, " ", t("\u8F6E\u6B21"), " \xB7 ", stamp(r.updatedAt)))
-  ))), /* @__PURE__ */ React18.createElement("label", null, t("\u5B9E\u9A8C\u540D\u79F0"), /* @__PURE__ */ React18.createElement("input", { maxLength: 160, value: title2, onChange: (e) => name(e.target.value) }))), cursor && !failed && /* @__PURE__ */ React18.createElement("button", { type: "button", className: "pt-task-link", disabled: loading, onClick: () => void load(cursor) }, t("\u52A0\u8F7D\u66F4\u591A")), stale && /* @__PURE__ */ React18.createElement("button", { type: "button", className: "pt-task-link", onClick: () => switchTo(latest) }, t("\u5B9E\u9A8C\u5DF2\u66F4\u65B0\uFF0C\u8BF7\u91CD\u65B0\u8F7D\u5165\u540E\u7F16\u8F91\u3002")), pending && /* @__PURE__ */ React18.createElement("div", { className: "xp-actions", role: "alert" }, t("\u653E\u5F03\u672A\u4FDD\u5B58\u7684\u6539\u52A8\uFF1F"), /* @__PURE__ */ React18.createElement("button", { type: "button", className: "pt-task-btn", onClick: () => ask(void 0) }, t("\u7EE7\u7EED\u7F16\u8F91")), /* @__PURE__ */ React18.createElement("button", { type: "button", className: "pt-task-btn", onClick: () => void open(pending.row) }, t("\u653E\u5F03\u6539\u52A8")))), trends.length > 1 && /* @__PURE__ */ React18.createElement("section", { className: "xp-card" }, /* @__PURE__ */ React18.createElement("strong", null, t("\u5DF2\u8BFB\u8F6E\u6B21 \xB7 \u5F97\u5206\u53D8\u5316")), distinct.size !== 1 ? /* @__PURE__ */ React18.createElement("p", null, t("\u9898\u96C6\u3001\u8303\u56F4\u6216\u8BC4\u5206\u53E3\u5F84\u4E0D\u540C\uFF0C\u8BF7\u9010\u8F6E\u67E5\u770B\u3002")) : trends.map(({ identity, roundNumber, statistics: s }) => /* @__PURE__ */ React18.createElement("div", { className: "xp-line xp-row", key: identity }, /* @__PURE__ */ React18.createElement("span", null, t("\u8F6E\u6B21"), " ", roundNumber), /* @__PURE__ */ React18.createElement("span", null, "A ", score(s, s.baseline), " \u2192 B ", score(s, s.candidate)), s.binary && s.baseline !== null && s.candidate !== null && /* @__PURE__ */ React18.createElement("div", { className: "xp-trend" }, /* @__PURE__ */ React18.createElement("span", { style: { width: s.baseline * 100 + "%" } }), /* @__PURE__ */ React18.createElement("span", { style: { width: s.candidate * 100 + "%" } }))))), /* @__PURE__ */ React18.createElement("section", { className: "xp-card" }, selected && /* @__PURE__ */ React18.createElement("small", null, t("\u5F53\u524D\u51B3\u7B56"), " \xB7", " ", t(
+    /* @__PURE__ */ React22.createElement("option", { value: "" }, t(loading ? "\u6B63\u5728\u8BFB\u53D6" : "\u65B0\u5EFA\u5B9E\u9A8C")),
+    selected && !latest && /* @__PURE__ */ React22.createElement("option", { value: selected.id }, selected.title),
+    list.map((r) => /* @__PURE__ */ React22.createElement("option", { key: r.id, value: r.id }, r.title, " \xB7 ", r.roundCount, " ", t("\u8F6E\u6B21"), " \xB7 ", stamp(r.updatedAt)))
+  ))), /* @__PURE__ */ React22.createElement("label", null, t("\u5B9E\u9A8C\u540D\u79F0"), /* @__PURE__ */ React22.createElement("input", { maxLength: 160, value: title2, onChange: (e) => name2(e.target.value) }))), cursor && !failed && /* @__PURE__ */ React22.createElement("button", { type: "button", className: "pt-task-link", disabled: loading, onClick: () => void load(cursor) }, t("\u52A0\u8F7D\u66F4\u591A")), stale && /* @__PURE__ */ React22.createElement("button", { type: "button", className: "pt-task-link", onClick: () => switchTo(latest) }, t("\u5B9E\u9A8C\u5DF2\u66F4\u65B0\uFF0C\u8BF7\u91CD\u65B0\u8F7D\u5165\u540E\u7F16\u8F91\u3002")), pending && /* @__PURE__ */ React22.createElement("div", { className: "xp-actions", role: "alert" }, t("\u653E\u5F03\u672A\u4FDD\u5B58\u7684\u6539\u52A8\uFF1F"), /* @__PURE__ */ React22.createElement("button", { type: "button", className: "pt-task-btn", onClick: () => ask(void 0) }, t("\u7EE7\u7EED\u7F16\u8F91")), /* @__PURE__ */ React22.createElement("button", { type: "button", className: "pt-task-btn", onClick: () => void open(pending.row) }, t("\u653E\u5F03\u6539\u52A8")))), trends.length > 1 && /* @__PURE__ */ React22.createElement("section", { className: "xp-card" }, /* @__PURE__ */ React22.createElement("strong", null, t("\u5DF2\u8BFB\u8F6E\u6B21 \xB7 \u5F97\u5206\u53D8\u5316")), distinct.size !== 1 ? /* @__PURE__ */ React22.createElement("p", null, t("\u9898\u96C6\u3001\u8303\u56F4\u6216\u8BC4\u5206\u53E3\u5F84\u4E0D\u540C\uFF0C\u8BF7\u9010\u8F6E\u67E5\u770B\u3002")) : trends.map(({ identity, roundNumber, statistics: s }) => /* @__PURE__ */ React22.createElement("div", { className: "xp-line xp-row", key: identity }, /* @__PURE__ */ React22.createElement("span", null, t("\u8F6E\u6B21"), " ", roundNumber), /* @__PURE__ */ React22.createElement("span", null, "A ", score(s, s.baseline), " \u2192 B ", score(s, s.candidate)), s.binary && s.baseline !== null && s.candidate !== null && /* @__PURE__ */ React22.createElement("div", { className: "xp-trend" }, /* @__PURE__ */ React22.createElement("span", { style: { width: s.baseline * 100 + "%" } }), /* @__PURE__ */ React22.createElement("span", { style: { width: s.candidate * 100 + "%" } }))))), /* @__PURE__ */ React22.createElement("section", { className: "xp-card" }, selected && /* @__PURE__ */ React22.createElement("small", null, t("\u5F53\u524D\u51B3\u7B56"), " \xB7", " ", t(
     selected.decision === "candidate" ? "\u5019\u9009" : selected.decision === "baseline" ? "\u57FA\u7EBF" : "\u5F85\u5B9A"
-  )), /* @__PURE__ */ React18.createElement("div", { className: "xp-line" }, /* @__PURE__ */ React18.createElement("strong", null, t("\u8BAD\u7EC3\u8F6E\u6B21"), " \xB7 ", rounds.length), /* @__PURE__ */ React18.createElement(
+  )), /* @__PURE__ */ React22.createElement("div", { className: "xp-line" }, /* @__PURE__ */ React22.createElement("strong", null, t("\u8BAD\u7EC3\u8F6E\u6B21"), " \xB7 ", rounds.length), /* @__PURE__ */ React22.createElement(
     "button",
     {
       type: "button",
@@ -11272,10 +11917,10 @@ function Manager({
       onClick: () => start(rounds.length)
     },
     t("\u6DFB\u52A0\u8F6E\u6B21")
-  )), /* @__PURE__ */ React18.createElement("small", null, t("\u5173\u8054\u8BAD\u7EC3\u4EFB\u52A1\u4E0E\u524D\u540E\u4E24\u6B21\u8BC4\u6D4B\u3002\u8BFB\u53D6\u672C\u8F6E\u5BF9\u6BD4\u540E\uFF0C\u8FD4\u56DE\u8FD9\u91CC\u6838\u5BF9\u5E76\u8BB0\u5F55\u63A5\u53D7\u51B3\u7B56\u3002")), roundViews.map(({ record: r, roundIndex: i, identity }) => {
+  )), /* @__PURE__ */ React22.createElement("small", null, t("\u5173\u8054\u8BAD\u7EC3\u4EFB\u52A1\u4E0E\u524D\u540E\u4E24\u6B21\u8BC4\u6D4B\u3002\u8BFB\u53D6\u672C\u8F6E\u5BF9\u6BD4\u540E\uFF0C\u8FD4\u56DE\u8FD9\u91CC\u6838\u5BF9\u5E76\u8BB0\u5F55\u63A5\u53D7\u51B3\u7B56\u3002")), roundViews.map(({ record: r, roundIndex: i, identity }) => {
     const s = current(r)?.statistics, job2 = jobMap.get(r.trainingJobId ?? "");
     const reason = !r.lineageVerified ? "\u5F53\u524D\u5DE5\u4F5C\u533A\u6CA1\u6709\u5BF9\u5E94\u7684\u8BAD\u7EC3\u8F93\u5165\u8BB0\u5F55\u3002" : !r.outputModelId ? "\u5C1A\u672A\u786E\u8BA4\u8BAD\u7EC3\u4EA7\u7269\u3002" : !r.baselineJobId || !r.candidateJobId ? "\u8BF7\u5148\u5173\u8054\u4E24\u6B21\u8BC4\u6D4B\u3002" : !s ? "\u8BF7\u5148\u8BFB\u53D6\u672C\u8F6E\u5BF9\u6BD4\u3002" : s.unscored ? "\u5B58\u5728\u7F3A\u5931\u5206\u6570\uFF0C\u6682\u4E0D\u6C47\u603B\u5747\u5206\u6216\u8BB0\u5F55\u63A5\u53D7\u51B3\u7B56\u3002" : current(r).modelEvidence?.baseline !== r.inputModelId || current(r).modelEvidence?.candidate !== r.outputModelId ? "\u8BC4\u6D4B\u6A21\u578B\u4E0E\u8BAD\u7EC3\u8F93\u5165\u3001\u4EA7\u7269\u7684\u5173\u8054\u8BC1\u636E\u4E0D\u8DB3\u3002" : "";
-    return /* @__PURE__ */ React18.createElement("div", { className: "xp-round", key: identity }, /* @__PURE__ */ React18.createElement("div", { className: "xp-line" }, /* @__PURE__ */ React18.createElement("strong", null, t("\u8F6E\u6B21"), " ", i + 1, " \xB7 ", job2?.name ?? short2(r.trainingJobId)), /* @__PURE__ */ React18.createElement("div", { className: "xp-actions" }, /* @__PURE__ */ React18.createElement(
+    return /* @__PURE__ */ React22.createElement("div", { className: "xp-round", key: identity }, /* @__PURE__ */ React22.createElement("div", { className: "xp-line" }, /* @__PURE__ */ React22.createElement("strong", null, t("\u8F6E\u6B21"), " ", i + 1, " \xB7 ", job2?.name ?? short2(r.trainingJobId)), /* @__PURE__ */ React22.createElement("div", { className: "xp-actions" }, /* @__PURE__ */ React22.createElement(
       "button",
       {
         type: "button",
@@ -11284,7 +11929,7 @@ function Manager({
         onClick: () => start(i)
       },
       t("\u7F16\u8F91\u5173\u8054")
-    ), /* @__PURE__ */ React18.createElement(
+    ), /* @__PURE__ */ React22.createElement(
       "button",
       {
         type: "button",
@@ -11293,7 +11938,7 @@ function Manager({
         onClick: () => compare(pairOf(r))
       },
       t("\u8BFB\u53D6\u672C\u8F6E\u5BF9\u6BD4")
-    ))), /* @__PURE__ */ React18.createElement("details", null, /* @__PURE__ */ React18.createElement("summary", null, short2(r.inputModelId), " \u2192 ", short2(r.outputModelId) ?? "\u2014", " \xB7 ", t("\u5173\u8054\u8BE6\u60C5")), /* @__PURE__ */ React18.createElement(Facts, { value: r, t })), reason || !s ? /* @__PURE__ */ React18.createElement("small", null, t(reason)) : /* @__PURE__ */ React18.createElement("div", { className: "xp-actions" }, /* @__PURE__ */ React18.createElement("span", null, "A ", score(s, s.baseline), " \u2192 B ", score(s, s.candidate)), ["baseline", "candidate"].map((k) => /* @__PURE__ */ React18.createElement(
+    ))), /* @__PURE__ */ React22.createElement("details", null, /* @__PURE__ */ React22.createElement("summary", null, short2(r.inputModelId), " \u2192 ", short2(r.outputModelId) ?? "\u2014", " \xB7 ", t("\u5173\u8054\u8BE6\u60C5")), /* @__PURE__ */ React22.createElement(Facts, { value: r, t })), reason || !s ? /* @__PURE__ */ React22.createElement("small", null, t(reason)) : /* @__PURE__ */ React22.createElement("div", { className: "xp-actions" }, /* @__PURE__ */ React22.createElement("span", null, "A ", score(s, s.baseline), " \u2192 B ", score(s, s.candidate)), ["baseline", "candidate"].map((k) => /* @__PURE__ */ React22.createElement(
       "button",
       {
         type: "button",
@@ -11304,7 +11949,7 @@ function Manager({
       },
       t(k === "baseline" ? "\u8BB0\u5F55\u63A5\u53D7\u57FA\u7EBF" : "\u8BB0\u5F55\u63A5\u53D7\u5019\u9009")
     ))));
-  }), index !== void 0 && /* @__PURE__ */ React18.createElement("div", { className: "xp-round xp-stack" }, /* @__PURE__ */ React18.createElement("div", { className: "xp-line" }, /* @__PURE__ */ React18.createElement("strong", null, t("\u8F6E\u6B21"), " ", index + 1), /* @__PURE__ */ React18.createElement(
+  }), index !== void 0 && /* @__PURE__ */ React22.createElement("div", { className: "xp-round xp-stack" }, /* @__PURE__ */ React22.createElement("div", { className: "xp-line" }, /* @__PURE__ */ React22.createElement("strong", null, t("\u8F6E\u6B21"), " ", index + 1), /* @__PURE__ */ React22.createElement(
     "button",
     {
       type: "button",
@@ -11316,17 +11961,17 @@ function Manager({
       }
     },
     t("\u53D6\u6D88\u7F16\u8F91")
-  )), /* @__PURE__ */ React18.createElement("div", { className: "xp-columns" }, /* @__PURE__ */ React18.createElement("label", null, t("\u8BAD\u7EC3\u4EFB\u52A1"), /* @__PURE__ */ React18.createElement(
+  )), /* @__PURE__ */ React22.createElement("div", { className: "xp-columns" }, /* @__PURE__ */ React22.createElement("label", null, t("\u8BAD\u7EC3\u4EFB\u52A1"), /* @__PURE__ */ React22.createElement(
     "select",
     {
       "aria-label": t("\u8BAD\u7EC3\u4EFB\u52A1"),
       value: draft.trainingJobId ?? "",
       onChange: (e) => training(e.target.value)
     },
-    /* @__PURE__ */ React18.createElement("option", { value: "" }, t("\u8BF7\u9009\u62E9")),
-    draft.trainingJobId && !jobMap.has(draft.trainingJobId) && /* @__PURE__ */ React18.createElement("option", { value: draft.trainingJobId }, draft.trainingJobId),
-    [...jobMap.values()].map((j) => /* @__PURE__ */ React18.createElement("option", { key: j.id, value: j.id }, [j.name, j.model_name, stamp(j.created_at), short2(j.id)].filter(Boolean).join(" \xB7 ")))
-  )), Object.entries(inputs).map(([key, [label2, options]]) => /* @__PURE__ */ React18.createElement("label", { key }, t(label2), /* @__PURE__ */ React18.createElement(
+    /* @__PURE__ */ React22.createElement("option", { value: "" }, t("\u8BF7\u9009\u62E9")),
+    draft.trainingJobId && !jobMap.has(draft.trainingJobId) && /* @__PURE__ */ React22.createElement("option", { value: draft.trainingJobId }, draft.trainingJobId),
+    [...jobMap.values()].map((j) => /* @__PURE__ */ React22.createElement("option", { key: j.id, value: j.id }, [j.name, j.model_name, stamp(j.created_at), short2(j.id)].filter(Boolean).join(" \xB7 ")))
+  )), Object.entries(inputs).map(([key, [label2, options]]) => /* @__PURE__ */ React22.createElement("label", { key }, t(label2), /* @__PURE__ */ React22.createElement(
     "input",
     {
       "aria-label": t(label2),
@@ -11336,14 +11981,14 @@ function Manager({
       value: String(draft[key] ?? ""),
       onChange: (e) => fill({ ...draft, [key]: e.target.value })
     }
-  ), !!draft[key] && /* @__PURE__ */ React18.createElement("small", null, options.find((o) => (o.recipeId ?? o.id) === draft[key])?.name), /* @__PURE__ */ React18.createElement("datalist", { id: "xp-" + key }, options.map((r) => /* @__PURE__ */ React18.createElement("option", { key: r.recipeId ?? r.id, value: r.recipeId ?? r.id }, r.name ?? r.trainingObjective)))))), /* @__PURE__ */ React18.createElement("details", null, /* @__PURE__ */ React18.createElement("summary", null, t("\u624B\u52A8\u586B\u5199\u8BAD\u7EC3\u4EFB\u52A1 ID")), /* @__PURE__ */ React18.createElement(
+  ), !!draft[key] && /* @__PURE__ */ React22.createElement("small", null, options.find((o) => (o.recipeId ?? o.id) === draft[key])?.name), /* @__PURE__ */ React22.createElement("datalist", { id: "xp-" + key }, options.map((r) => /* @__PURE__ */ React22.createElement("option", { key: r.recipeId ?? r.id, value: r.recipeId ?? r.id }, r.name ?? r.trainingObjective)))))), /* @__PURE__ */ React22.createElement("details", null, /* @__PURE__ */ React22.createElement("summary", null, t("\u624B\u52A8\u586B\u5199\u8BAD\u7EC3\u4EFB\u52A1 ID")), /* @__PURE__ */ React22.createElement(
     "input",
     {
       "aria-label": t("\u8BAD\u7EC3\u4EFB\u52A1 ID"),
       value: draft.trainingJobId ?? "",
       onChange: (e) => training(e.target.value.trim())
     }
-  )), /* @__PURE__ */ React18.createElement(DirectoryActions, { dir, t, manager: true }), pair.baselineJobId && pair.candidateJobId && /* @__PURE__ */ React18.createElement("button", { type: "button", className: "pt-task-link", onClick: () => fill({ ...draft, ...pair }) }, t("\u4F7F\u7528\u5FEB\u901F\u5BF9\u6BD4\u4E2D\u7684\u4E24\u6B21\u8BC4\u6D4B")), /* @__PURE__ */ React18.createElement(PairPicker, { value: pairOf(draft), change: (p) => fill({ ...draft, ...p }), items, t }), /* @__PURE__ */ React18.createElement(DirectoryActions, { dir, t }), !valid3 && /* @__PURE__ */ React18.createElement("small", null, t("\u8BF7\u6838\u5BF9\u8BAD\u7EC3\u4EFB\u52A1\u3001\u8F93\u5165\u6A21\u578B\u548C\u6240\u586B\u6570\u636E\u7248\u672C\u7684 UUID\uFF0C\u4E24\u6B21\u8BC4\u6D4B\u987B\u4E0D\u540C\u3002")))), /* @__PURE__ */ React18.createElement("section", { className: "xp-card" }, /* @__PURE__ */ React18.createElement("label", null, t("\u63A5\u53D7\u51B3\u7B56\u8BF4\u660E"), /* @__PURE__ */ React18.createElement("textarea", { rows: 2, maxLength: 2e3, value: note, onChange: (e) => write(e.target.value) })), /* @__PURE__ */ React18.createElement("div", { className: "xp-line" }, /* @__PURE__ */ React18.createElement("small", null, t("\u4FDD\u5B58\u4EC5\u66F4\u65B0\u5B9E\u9A8C\u8BB0\u5F55\uFF0C\u63A5\u53D7\u51B3\u7B56\u4F1A\u91CD\u65B0\u6838\u9A8C\u8BAD\u7EC3\u548C\u8BC4\u6D4B\u7684\u6A21\u578B\u7248\u672C\u3002")), /* @__PURE__ */ React18.createElement(
+  )), /* @__PURE__ */ React22.createElement(DirectoryActions, { dir, t, manager: true }), pair.baselineJobId && pair.candidateJobId && /* @__PURE__ */ React22.createElement("button", { type: "button", className: "pt-task-link", onClick: () => fill({ ...draft, ...pair }) }, t("\u4F7F\u7528\u5FEB\u901F\u5BF9\u6BD4\u4E2D\u7684\u4E24\u6B21\u8BC4\u6D4B")), /* @__PURE__ */ React22.createElement(PairPicker, { value: pairOf(draft), change: (p) => fill({ ...draft, ...p }), items, t }), /* @__PURE__ */ React22.createElement(DirectoryActions, { dir, t }), !valid3 && /* @__PURE__ */ React22.createElement("small", null, t("\u8BF7\u6838\u5BF9\u8BAD\u7EC3\u4EFB\u52A1\u3001\u8F93\u5165\u6A21\u578B\u548C\u6240\u586B\u6570\u636E\u7248\u672C\u7684 UUID\uFF0C\u4E24\u6B21\u8BC4\u6D4B\u987B\u4E0D\u540C\u3002")))), /* @__PURE__ */ React22.createElement("section", { className: "xp-card" }, /* @__PURE__ */ React22.createElement("label", null, t("\u63A5\u53D7\u51B3\u7B56\u8BF4\u660E"), /* @__PURE__ */ React22.createElement("textarea", { rows: 2, maxLength: 2e3, value: note, onChange: (e) => write(e.target.value) })), /* @__PURE__ */ React22.createElement("div", { className: "xp-line" }, /* @__PURE__ */ React22.createElement("small", null, t("\u4FDD\u5B58\u4EC5\u66F4\u65B0\u5B9E\u9A8C\u8BB0\u5F55\uFF0C\u63A5\u53D7\u51B3\u7B56\u4F1A\u91CD\u65B0\u6838\u9A8C\u8BAD\u7EC3\u548C\u8BC4\u6D4B\u7684\u6A21\u578B\u7248\u672C\u3002")), /* @__PURE__ */ React22.createElement(
     "button",
     {
       type: "button",
@@ -11352,7 +11997,7 @@ function Manager({
       onClick: () => save()
     },
     t("\u4FDD\u5B58\u5B9E\u9A8C\u4E0E\u8F6E\u6B21")
-  )), busy ? /* @__PURE__ */ React18.createElement(Loading, { t, label: t("\u6B63\u5728\u6838\u9A8C\u5E76\u4FDD\u5B58\u2026") }) : message && /* @__PURE__ */ React18.createElement("p", { role: "status" }, t(message)), selected && !!selected.decisions?.length && /* @__PURE__ */ React18.createElement("details", null, /* @__PURE__ */ React18.createElement("summary", null, t("\u51B3\u7B56\u5386\u53F2"), " \xB7 ", selected.decisions.length), selected.decisions.map((d) => /* @__PURE__ */ React18.createElement("div", { key: d.recordedAt + "-" + d.roundIndex, className: "xp-row" }, /* @__PURE__ */ React18.createElement("strong", null, t("\u8F6E\u6B21"), " ", Number(d.roundIndex) + 1, " \xB7 ", t(d.decision === "candidate" ? "\u5019\u9009" : "\u57FA\u7EBF"), " \xB7", " ", stamp(d.recordedAt)), /* @__PURE__ */ React18.createElement("p", null, d.note), /* @__PURE__ */ React18.createElement(Facts, { value: d.evidence, t }))))));
+  )), busy ? /* @__PURE__ */ React22.createElement(Loading, { t, label: t("\u6B63\u5728\u6838\u9A8C\u5E76\u4FDD\u5B58\u2026") }) : message && /* @__PURE__ */ React22.createElement("p", { role: "status" }, t(message)), selected && !!selected.decisions?.length && /* @__PURE__ */ React22.createElement("details", null, /* @__PURE__ */ React22.createElement("summary", null, t("\u51B3\u7B56\u5386\u53F2"), " \xB7 ", selected.decisions.length), selected.decisions.map((d) => /* @__PURE__ */ React22.createElement("div", { key: d.recordedAt + "-" + d.roundIndex, className: "xp-row" }, /* @__PURE__ */ React22.createElement("strong", null, t("\u8F6E\u6B21"), " ", Number(d.roundIndex) + 1, " \xB7 ", t(d.decision === "candidate" ? "\u5019\u9009" : "\u57FA\u7EBF"), " \xB7", " ", stamp(d.recordedAt)), /* @__PURE__ */ React22.createElement("p", null, d.note), /* @__PURE__ */ React22.createElement(Facts, { value: d.evidence, t }))))));
 }
 
 // src/ui/experiments/panel.tsx
@@ -11366,24 +12011,24 @@ function ExperimentPanel({
   refs,
   generation
 }) {
-  const [tab, view] = React19.useState("quick"), [pair, select] = React19.useState(emptyPair);
-  const [report, set] = React19.useState(), [history, remember] = React19.useState({});
-  const [busy, wait2] = React19.useState(false), [error, fail] = React19.useState(false);
-  const [pageSize, setPageSize] = React19.useState(casePageSizes[0]);
-  const [filter, apply2] = React19.useState({ focusCases: false, caseFilter: "all", caseSearch: "", offset: 0 });
-  const [editing, enable] = React19.useState(false);
-  const seq = React19.useRef(0), top = React19.useRef(null);
+  const [tab, view] = React23.useState("quick"), [pair, select] = React23.useState(emptyPair);
+  const [report, set] = React23.useState(), [history, remember] = React23.useState({});
+  const [busy, wait2] = React23.useState(false), [error, fail] = React23.useState(false);
+  const [pageSize, setPageSize] = React23.useState(casePageSizes[0]);
+  const [filter, apply2] = React23.useState({ focusCases: false, caseFilter: "all", caseSearch: "", offset: 0 });
+  const [editing, enable] = React23.useState(false);
+  const seq2 = React23.useRef(0), top = React23.useRef(null);
   const dir = useDirectory(projectId, query, generation, editing);
   const items = evaluationLabels(dir, refs, projectId, t);
-  React19.useEffect(
+  React23.useEffect(
     () => () => {
-      seq.current++;
+      seq2.current++;
     },
     []
   );
   function go(key) {
     if (tab === key) return;
-    seq.current++;
+    seq2.current++;
     wait2(false);
     fail(false);
     if (key === "manage") enable(true);
@@ -11394,7 +12039,7 @@ function ExperimentPanel({
     select(next);
     set(void 0);
     fail(false);
-    seq.current++;
+    seq2.current++;
     wait2(false);
   }
   async function compare(next, caseFilter = "all", caseSearch = "", offset = 0, focusCases = false) {
@@ -11405,7 +12050,7 @@ function ExperimentPanel({
     go("report");
     apply2({ ...params, focusCases });
     wait2(true);
-    const id = ++seq.current;
+    const id = ++seq2.current;
     const key = next.baselineJobId + "/" + next.candidateJobId;
     remember((old) => {
       const copy2 = { ...old };
@@ -11414,7 +12059,7 @@ function ExperimentPanel({
     });
     try {
       const deadline = Date.now() + 9e5;
-      while (seq.current === id) {
+      while (seq2.current === id) {
         if (Date.now() >= deadline) throw Error("COMPARISON_TIMEOUT");
         const res = serviceReply(
           await ctx.profile.services.query("posttrain.experiments.read", {
@@ -11425,7 +12070,7 @@ function ExperimentPanel({
             offset: caseBatchOffset(offset)
           })
         );
-        if (seq.current !== id) return;
+        if (seq2.current !== id) return;
         const data = comparisonResult(res.output ?? res);
         set(data);
         if (data.state !== "collecting") {
@@ -11446,9 +12091,9 @@ function ExperimentPanel({
         await new Promise((resolve) => setTimeout(resolve, 500));
       }
     } catch {
-      if (id === seq.current) fail(true);
+      if (id === seq2.current) fail(true);
     } finally {
-      if (id === seq.current) wait2(false);
+      if (id === seq2.current) wait2(false);
     }
   }
   function readCases(kind, search, offset) {
@@ -11459,8 +12104,8 @@ function ExperimentPanel({
     void compare(pair, kind, search, offset, true);
   }
   const refreshPair = useLatestEvent(compare);
-  const version = React19.useRef(generation);
-  React19.useEffect(() => {
+  const version = React23.useRef(generation);
+  React23.useEffect(() => {
     if (version.current === generation) return;
     version.current = generation;
     remember({});
@@ -11476,13 +12121,13 @@ function ExperimentPanel({
     }
   const ready = [...groups.values()].filter((j) => j.length > 1).map((list) => list.sort((a, b) => String(b.updatedAt ?? "").localeCompare(a.updatedAt ?? "")));
   const catalog2 = dir.catalogs.list_evaluations;
-  const [reset, resetSearch] = React19.useState(0);
-  const [more, expand] = React19.useState(false);
+  const [reset, resetSearch] = React23.useState(0);
+  const [more, expand] = React23.useState(false);
   const reportRoot = useDetailAssembly(
     tab === "report" ? JSON.stringify([tab, pair.baselineJobId, pair.candidateJobId]) : tab,
     tab === "report" && !busy && !!report && report.state !== "collecting"
   );
-  return /* @__PURE__ */ React19.createElement("div", { className: "xp", ref: top }, /* @__PURE__ */ React19.createElement("div", { className: "xp-line" }, /* @__PURE__ */ React19.createElement("h2", null, t("\u5B9E\u9A8C\u4E0E\u540C\u9898\u5BF9\u6BD4")), /* @__PURE__ */ React19.createElement(
+  return /* @__PURE__ */ React23.createElement("div", { className: "xp", ref: top }, /* @__PURE__ */ React23.createElement("div", { className: "xp-line" }, /* @__PURE__ */ React23.createElement("h2", null, t("\u5B9E\u9A8C\u4E0E\u540C\u9898\u5BF9\u6BD4")), /* @__PURE__ */ React23.createElement(
     "button",
     {
       type: "button",
@@ -11491,7 +12136,7 @@ function ExperimentPanel({
       onClick: () => open("evaluation")
     },
     t("\u5355\u72EC\u53D1\u8D77\u8BC4\u6D4B")
-  )), /* @__PURE__ */ React19.createElement("div", { className: "xp-tabs" }, Object.entries({ quick: "\u5FEB\u901F\u5BF9\u6BD4", manage: "\u5B9E\u9A8C\u7BA1\u7406", report: "\u5BF9\u6BD4\u62A5\u544A" }).map(([key, label2]) => /* @__PURE__ */ React19.createElement(
+  )), /* @__PURE__ */ React23.createElement("div", { className: "xp-tabs" }, Object.entries({ quick: "\u5FEB\u901F\u5BF9\u6BD4", manage: "\u5B9E\u9A8C\u7BA1\u7406", report: "\u5BF9\u6BD4\u62A5\u544A" }).map(([key, label2]) => /* @__PURE__ */ React23.createElement(
     "button",
     {
       type: "button",
@@ -11501,7 +12146,7 @@ function ExperimentPanel({
       onClick: () => key === "report" && !busy && !report ? compare(pair) : go(key)
     },
     t(label2)
-  ))), tab === "quick" && /* @__PURE__ */ React19.createElement("div", { className: "xp-stack" }, /* @__PURE__ */ React19.createElement("section", { className: "xp-card" }, /* @__PURE__ */ React19.createElement(
+  ))), tab === "quick" && /* @__PURE__ */ React23.createElement("div", { className: "xp-stack" }, /* @__PURE__ */ React23.createElement("section", { className: "xp-card" }, /* @__PURE__ */ React23.createElement(
     PairPicker,
     {
       pending: !catalog2 || catalog2.loading && !items.length,
@@ -11511,7 +12156,7 @@ function ExperimentPanel({
       items,
       t
     }
-  ), /* @__PURE__ */ React19.createElement(DirectoryActions, { dir, t }), /* @__PURE__ */ React19.createElement("div", { className: "xp-line xp-foot" }, /* @__PURE__ */ React19.createElement("small", null, t("\u540C\u4E00\u9898\u96C6\u7248\u672C\u3001\u76F8\u540C\u8303\u56F4\uFF0C\u9010\u9898\u6838\u9A8C\u540E\u5C55\u793A\u5DEE\u5F02\u3002")), /* @__PURE__ */ React19.createElement("div", { className: "xp-actions" }, /* @__PURE__ */ React19.createElement(
+  ), /* @__PURE__ */ React23.createElement(DirectoryActions, { dir, t }), /* @__PURE__ */ React23.createElement("div", { className: "xp-line xp-foot" }, /* @__PURE__ */ React23.createElement("small", null, t("\u540C\u4E00\u9898\u96C6\u7248\u672C\u3001\u76F8\u540C\u8303\u56F4\uFF0C\u9010\u9898\u6838\u9A8C\u540E\u5C55\u793A\u5DEE\u5F02\u3002")), /* @__PURE__ */ React23.createElement("div", { className: "xp-actions" }, /* @__PURE__ */ React23.createElement(
     "button",
     {
       type: "button",
@@ -11522,7 +12167,7 @@ function ExperimentPanel({
       }
     },
     t("\u91CD\u7F6E")
-  ), /* @__PURE__ */ React19.createElement(
+  ), /* @__PURE__ */ React23.createElement(
     "button",
     {
       type: "button",
@@ -11531,9 +12176,9 @@ function ExperimentPanel({
       onClick: () => compare(pair)
     },
     t("\u8BFB\u53D6\u540C\u9898\u5BF9\u6BD4")
-  )))), /* @__PURE__ */ React19.createElement("section", { className: "xp-card" }, /* @__PURE__ */ React19.createElement("div", { className: "xp-line" }, /* @__PURE__ */ React19.createElement("strong", null, t("\u53EF\u9009\u9898\u96C6"), " \xB7 ", ready.length), /* @__PURE__ */ React19.createElement("small", null, t("\u6309\u540C\u4E00\u7248\u672C\u5206\u7EC4\uFF0C\u9ED8\u8BA4\u9009\u53D6\u6700\u8FD1\u4E24\u6B21\u8BC4\u6D4B"))), !ready.length && (!catalog2 || catalog2.loading) && /* @__PURE__ */ React19.createElement(Loading, { t, shape: "list", label: t("\u6B63\u5728\u83B7\u53D6\u8BC4\u6D4B\u2026") }), !ready.length && catalog2 && !catalog2.loading && /* @__PURE__ */ React19.createElement("p", { role: "status" }, t(
+  )))), /* @__PURE__ */ React23.createElement("section", { className: "xp-card" }, /* @__PURE__ */ React23.createElement("div", { className: "xp-line" }, /* @__PURE__ */ React23.createElement("strong", null, t("\u53EF\u9009\u9898\u96C6"), " \xB7 ", ready.length), /* @__PURE__ */ React23.createElement("small", null, t("\u6309\u540C\u4E00\u7248\u672C\u5206\u7EC4\uFF0C\u9ED8\u8BA4\u9009\u53D6\u6700\u8FD1\u4E24\u6B21\u8BC4\u6D4B"))), !ready.length && (!catalog2 || catalog2.loading) && /* @__PURE__ */ React23.createElement(Loading, { t, shape: "list", label: t("\u6B63\u5728\u83B7\u53D6\u8BC4\u6D4B\u2026") }), !ready.length && catalog2 && !catalog2.loading && /* @__PURE__ */ React23.createElement("p", { role: "status" }, t(
     catalog2.failed ? "\u8BC4\u6D4B\u76EE\u5F55\u4E0D\u53EF\u7528\uFF0C\u8BF7\u91CD\u8BD5\u3002" : "\u5DF2\u52A0\u8F7D\u7684\u9898\u96C6\u4E2D\u6682\u65E0\u4E24\u6B21\u5DF2\u5B8C\u6210\u7684\u8BC4\u6D4B\u3002\u8BF7\u52A0\u8F7D\u66F4\u591A\u6216\u7528\u540C\u4E00\u9898\u96C6\u518D\u8BC4\u6D4B\u4E00\u6B21\u3002"
-  )), ready.slice(0, more ? ready.length : 5).map(([b, a, ...rest]) => /* @__PURE__ */ React19.createElement("div", { className: "xp-line xp-row", key: b.benchmarkVersionId }, /* @__PURE__ */ React19.createElement("div", null, /* @__PURE__ */ React19.createElement("strong", null, b.title), /* @__PURE__ */ React19.createElement("small", null, short2(b.benchmarkVersionId), " \xB7 ", rest.length + 2, " ", t("\u6B21\u8BC4\u6D4B"))), /* @__PURE__ */ React19.createElement("small", null, stamp(a.updatedAt) || short2(a.cloudJobId), " \u2192 ", stamp(b.updatedAt) || short2(b.cloudJobId)), /* @__PURE__ */ React19.createElement(
+  )), ready.slice(0, more ? ready.length : 5).map(([b, a, ...rest]) => /* @__PURE__ */ React23.createElement("div", { className: "xp-line xp-row", key: b.benchmarkVersionId }, /* @__PURE__ */ React23.createElement("div", null, /* @__PURE__ */ React23.createElement("strong", null, b.title), /* @__PURE__ */ React23.createElement("small", null, short2(b.benchmarkVersionId), " \xB7 ", rest.length + 2, " ", t("\u6B21\u8BC4\u6D4B"))), /* @__PURE__ */ React23.createElement("small", null, stamp(a.updatedAt) || short2(a.cloudJobId), " \u2192 ", stamp(b.updatedAt) || short2(b.cloudJobId)), /* @__PURE__ */ React23.createElement(
     "button",
     {
       type: "button",
@@ -11544,7 +12189,7 @@ function ExperimentPanel({
       }
     },
     t("\u9009\u7528\u6700\u8FD1\u4E24\u6B21")
-  ))), ready.length > 5 && /* @__PURE__ */ React19.createElement("button", { type: "button", className: "pt-task-link", onClick: () => expand(!more) }, t(more ? "\u6536\u8D77" : "\u663E\u793A\u5168\u90E8")))), editing && /* @__PURE__ */ React19.createElement("div", { hidden: tab !== "manage" }, /* @__PURE__ */ React19.createElement(
+  ))), ready.length > 5 && /* @__PURE__ */ React23.createElement("button", { type: "button", className: "pt-task-link", onClick: () => expand(!more) }, t(more ? "\u6536\u8D77" : "\u663E\u793A\u5168\u90E8")))), editing && /* @__PURE__ */ React23.createElement("div", { hidden: tab !== "manage" }, /* @__PURE__ */ React23.createElement(
     Manager,
     {
       ...{
@@ -11562,7 +12207,7 @@ function ExperimentPanel({
         query
       }
     }
-  )), tab === "report" && /* @__PURE__ */ React19.createElement("div", { ref: reportRoot, className: "xp-stack" }, /* @__PURE__ */ React19.createElement("div", { className: "xp-line" }, /* @__PURE__ */ React19.createElement("button", { type: "button", className: "pt-task-link", onClick: () => go("quick") }, "\u2190 ", t("\u91CD\u65B0\u9009\u62E9")), /* @__PURE__ */ React19.createElement("button", { type: "button", className: "pt-task-link", onClick: () => go("manage") }, t("\u7BA1\u7406\u5B9E\u9A8C\u8F6E\u6B21"), " \u2192")), /* @__PURE__ */ React19.createElement("div", { className: "xp-columns" }, [pair.baselineJobId, pair.candidateJobId].map((id, i) => /* @__PURE__ */ React19.createElement("div", { className: "xp-id", key: i === 0 ? "baseline" : "candidate", title: id }, /* @__PURE__ */ React19.createElement("b", null, i ? "B" : "A"), items.find((r) => r.cloudJobId === id)?.text ?? id))), busy && /* @__PURE__ */ React19.createElement("div", { className: "xp-card" }, /* @__PURE__ */ React19.createElement(Loading, { t, shape: report ? "inline" : "detail", label: t("\u6B63\u5728\u6838\u9A8C\u9010\u9898\u7ED3\u679C\u2026") }), report?.state === "collecting" && /* @__PURE__ */ React19.createElement("p", null, "A ", report.receivedBaseline, "/", report.totalCases, " \xB7 B ", report.receivedCandidate, "/", report.totalCases)), !busy && (!report || report.state === "collecting") && /* @__PURE__ */ React19.createElement("div", { className: "xp-card" }, /* @__PURE__ */ React19.createElement("p", { role: "status" }, t(error ? "\u5BF9\u6BD4\u8BFB\u53D6\u5931\u8D25\uFF0C\u8BF7\u68C0\u67E5\u4EFB\u52A1\u4E0E\u8FDE\u63A5\u540E\u91CD\u8BD5\u3002" : "\u8BF7\u9009\u62E9\u4E24\u6B21\u8BC4\u6D4B\u6216\u7EE7\u7EED\u8BFB\u53D6\u3002")), /* @__PURE__ */ React19.createElement(
+  )), tab === "report" && /* @__PURE__ */ React23.createElement("div", { ref: reportRoot, className: "xp-stack" }, /* @__PURE__ */ React23.createElement("div", { className: "xp-line" }, /* @__PURE__ */ React23.createElement("button", { type: "button", className: "pt-task-link", onClick: () => go("quick") }, "\u2190 ", t("\u91CD\u65B0\u9009\u62E9")), /* @__PURE__ */ React23.createElement("button", { type: "button", className: "pt-task-link", onClick: () => go("manage") }, t("\u7BA1\u7406\u5B9E\u9A8C\u8F6E\u6B21"), " \u2192")), /* @__PURE__ */ React23.createElement("div", { className: "xp-columns" }, [pair.baselineJobId, pair.candidateJobId].map((id, i) => /* @__PURE__ */ React23.createElement("div", { className: "xp-id", key: i === 0 ? "baseline" : "candidate", title: id }, /* @__PURE__ */ React23.createElement("b", null, i ? "B" : "A"), items.find((r) => r.cloudJobId === id)?.text ?? id))), busy && /* @__PURE__ */ React23.createElement("div", { className: "xp-card" }, /* @__PURE__ */ React23.createElement(Loading, { t, shape: report ? "inline" : "detail", label: t("\u6B63\u5728\u6838\u9A8C\u9010\u9898\u7ED3\u679C\u2026") }), report?.state === "collecting" && /* @__PURE__ */ React23.createElement("p", null, "A ", report.receivedBaseline, "/", report.totalCases, " \xB7 B ", report.receivedCandidate, "/", report.totalCases)), !busy && (!report || report.state === "collecting") && /* @__PURE__ */ React23.createElement("div", { className: "xp-card" }, /* @__PURE__ */ React23.createElement("p", { role: "status" }, t(error ? "\u5BF9\u6BD4\u8BFB\u53D6\u5931\u8D25\uFF0C\u8BF7\u68C0\u67E5\u4EFB\u52A1\u4E0E\u8FDE\u63A5\u540E\u91CD\u8BD5\u3002" : "\u8BF7\u9009\u62E9\u4E24\u6B21\u8BC4\u6D4B\u6216\u7EE7\u7EED\u8BFB\u53D6\u3002")), /* @__PURE__ */ React23.createElement(
     "button",
     {
       type: "button",
@@ -11571,29 +12216,29 @@ function ExperimentPanel({
       onClick: () => compare(pair, filter.caseFilter, filter.caseSearch, filter.offset)
     },
     t("\u91CD\u65B0\u8BFB\u53D6")
-  )), !busy && report && report.state !== "collecting" && /* @__PURE__ */ React19.createElement(
+  )), !busy && report && report.state !== "collecting" && /* @__PURE__ */ React23.createElement(
     Report,
     {
       ...{ report, filter, t, pair, projectId },
       read: readCases,
       pageSize,
-      onSize: (size) => {
-        setPageSize(size);
-        readCases(filter.caseFilter, filter.caseSearch, filter.offset - filter.offset % size);
+      onSize: (size2) => {
+        setPageSize(size2);
+        readCases(filter.caseFilter, filter.caseSearch, filter.offset - filter.offset % size2);
       }
     }
   )));
 }
 
 // src/ui/queue-forecast.tsx
-import * as React20 from "react";
+import * as React24 from "react";
 function PoolForecast({ purpose, value: value2, read, t }) {
   const { projectId, site, gpuModel, gpuCount } = value2;
   const query = useLatestEvent(read);
-  const [refresh, reload] = React20.useReducer((i) => i + 1, 0);
+  const [refresh, reload] = React24.useReducer((i) => i + 1, 0);
   const key = JSON.stringify([purpose, projectId, refresh]);
-  const [result, set] = React20.useState();
-  React20.useEffect(() => {
+  const [result, set] = React24.useState();
+  React24.useEffect(() => {
     if (!projectId) return;
     let current = true;
     query("list_resource_pools", { projectId, purpose }).then((r) => {
@@ -11610,12 +12255,12 @@ function PoolForecast({ purpose, value: value2, read, t }) {
     (p) => p.purpose === purpose && p.queue && (!site || p.site === site) && (!gpuModel || !p.gpuModels?.length || p.gpuModels.includes(String(gpuModel))) && (gpuCount == null || !p.supportedGpuCounts?.length || p.supportedGpuCounts.includes(gpuCount)) && (!p.freshness || p.freshness === "fresh") && p.status !== "observation_incomplete" && forecastText(p.queue, t)
   );
   if (!pools.length) return null;
-  const lines = pools.map((p) => /* @__PURE__ */ React20.createElement("div", { key: p.poolId }, [p.site, p.poolId].filter(Boolean).join(" / "), " \xB7 ", forecastText(p.queue ?? {}, t)));
-  return /* @__PURE__ */ React20.createElement("div", { className: "pt-observation-note" }, lines.length > 1 ? /* @__PURE__ */ React20.createElement("details", null, /* @__PURE__ */ React20.createElement("summary", null, t("\u8D44\u6E90\u6C60\u6392\u961F\u9884\u4F30"), " \xB7 ", lines.length), lines) : lines, /* @__PURE__ */ React20.createElement("button", { type: "button", className: "pt-task-link", onClick: () => reload() }, t("\u5237\u65B0\u6392\u961F\u9884\u4F30")));
+  const lines = pools.map((p) => /* @__PURE__ */ React24.createElement("div", { key: p.poolId }, [p.site, p.poolId].filter(Boolean).join(" / "), " \xB7 ", forecastText(p.queue ?? {}, t)));
+  return /* @__PURE__ */ React24.createElement("div", { className: "pt-observation-note" }, lines.length > 1 ? /* @__PURE__ */ React24.createElement("details", null, /* @__PURE__ */ React24.createElement("summary", null, t("\u8D44\u6E90\u6C60\u6392\u961F\u9884\u4F30"), " \xB7 ", lines.length), lines) : lines, /* @__PURE__ */ React24.createElement("button", { type: "button", className: "pt-task-link", onClick: () => reload() }, t("\u5237\u65B0\u6392\u961F\u9884\u4F30")));
 }
 
 // src/ui/training-estimate.tsx
-import * as React21 from "react";
+import * as React25 from "react";
 function estimateFacts(estimate, t) {
   const fields3 = /* @__PURE__ */ new Map();
   for (const note of estimate.assumptions ?? []) {
@@ -11680,9 +12325,9 @@ function TrainingEstimate({
     gpu_count: gpuCount || void 0,
     training_options
   }) : void 0;
-  const [revision, refresh] = React21.useReducer((n) => n + 1, 0);
-  const [data, set] = React21.useState();
-  React21.useEffect(() => {
+  const [revision, refresh] = React25.useReducer((n) => n + 1, 0);
+  const [data, set] = React25.useState();
+  React25.useEffect(() => {
     if (!key) return;
     let live = true;
     const timer = setTimeout(() => {
@@ -11713,14 +12358,14 @@ function TrainingEstimate({
     },
     translate
   );
-  return /* @__PURE__ */ React21.createElement("div", { className: "pt-observation-note pt-step-estimate" }, /* @__PURE__ */ React21.createElement("div", { role: "status" }, !current ? t("\u6B63\u5728\u9884\u4F30\u8BAD\u7EC3\u6B65\u6570\u2026", "Estimating steps\u2026") : estimate?.estimated_total_steps == null ? info?.unknownGpu && !gpuCount ? t(
+  return /* @__PURE__ */ React25.createElement("div", { className: "pt-observation-note pt-step-estimate" }, /* @__PURE__ */ React25.createElement("div", { role: "status" }, !current ? t("\u6B63\u5728\u9884\u4F30\u8BAD\u7EC3\u6B65\u6570\u2026", "Estimating steps\u2026") : estimate?.estimated_total_steps == null ? info?.unknownGpu && !gpuCount ? t(
     "GPU \u5361\u6570\u7531\u5E73\u53F0\u81EA\u52A8\u5206\u914D\uFF0C\u6682\u65F6\u65E0\u6CD5\u9884\u4F30\u6B65\u6570\u3002\u53EF\u76F4\u63A5\u63D0\u4EA4\u8BAD\u7EC3\u3002",
     "The platform will assign GPUs automatically. Step estimates are pending. You can still submit training."
-  ) : t("\u6682\u65E0\u6CD5\u9884\u4F30\u8BAD\u7EC3\u6B65\u6570", "Step estimate unavailable") : /* @__PURE__ */ React21.createElement(React21.Fragment, null, /* @__PURE__ */ React21.createElement("b", null, t("\u9884\u8BA1\u603B\u6B65\u6570", "Estimated steps"), " ", estimate.estimated_total_steps), estimate.steps_per_epoch != null && " \xB7 " + t("\u6BCF\u8F6E", "Steps per epoch") + " " + estimate.steps_per_epoch, estimate.effective_global_batch_size != null && " \xB7 " + t("\u5168\u5C40\u6279\u91CF", "Global batch") + " " + estimate.effective_global_batch_size)), forecast ? /* @__PURE__ */ React21.createElement("div", { role: "status" }, forecast, " ", /* @__PURE__ */ React21.createElement("button", { type: "button", className: "pt-task-link", onClick: refresh }, translate("\u5237\u65B0\u6392\u961F\u9884\u4F30"))) : current ? /* @__PURE__ */ React21.createElement(PoolForecast, { purpose: "training", read, value: value2, t: translate }) : null, !!info?.facts.length && /* @__PURE__ */ React21.createElement("details", null, /* @__PURE__ */ React21.createElement("summary", null, t("\u9884\u4F30\u4F9D\u636E", "Assumptions")), /* @__PURE__ */ React21.createElement("dl", null, info.facts.map(([label2, detail]) => /* @__PURE__ */ React21.createElement("div", { key: label2 }, /* @__PURE__ */ React21.createElement("dt", null, label2), /* @__PURE__ */ React21.createElement("dd", null, detail))))));
+  ) : t("\u6682\u65E0\u6CD5\u9884\u4F30\u8BAD\u7EC3\u6B65\u6570", "Step estimate unavailable") : /* @__PURE__ */ React25.createElement(React25.Fragment, null, /* @__PURE__ */ React25.createElement("b", null, t("\u9884\u8BA1\u603B\u6B65\u6570", "Estimated steps"), " ", estimate.estimated_total_steps), estimate.steps_per_epoch != null && " \xB7 " + t("\u6BCF\u8F6E", "Steps per epoch") + " " + estimate.steps_per_epoch, estimate.effective_global_batch_size != null && " \xB7 " + t("\u5168\u5C40\u6279\u91CF", "Global batch") + " " + estimate.effective_global_batch_size)), forecast ? /* @__PURE__ */ React25.createElement("div", { role: "status" }, forecast, " ", /* @__PURE__ */ React25.createElement("button", { type: "button", className: "pt-task-link", onClick: refresh }, translate("\u5237\u65B0\u6392\u961F\u9884\u4F30"))) : current ? /* @__PURE__ */ React25.createElement(PoolForecast, { purpose: "training", read, value: value2, t: translate }) : null, !!info?.facts.length && /* @__PURE__ */ React25.createElement("details", null, /* @__PURE__ */ React25.createElement("summary", null, t("\u9884\u4F30\u4F9D\u636E", "Assumptions")), /* @__PURE__ */ React25.createElement("dl", null, info.facts.map(([label2, detail]) => /* @__PURE__ */ React25.createElement("div", { key: label2 }, /* @__PURE__ */ React25.createElement("dt", null, label2), /* @__PURE__ */ React25.createElement("dd", null, detail))))));
 }
 
 // src/ui/insights.tsx
-import * as React22 from "react";
+import * as React26 from "react";
 var valid2 = ([, v]) => typeof v === "string" && v.trim() !== "" || typeof v === "number" && Number.isFinite(v);
 var localTime = (at, locale) => at && Number.isFinite(Date.parse(at)) ? new Date(at).toLocaleString(locale, { hour12: false }) : void 0;
 function byteSize(n) {
@@ -11738,7 +12383,7 @@ function duration3(sec, t) {
 }
 function Stats({ items, t }) {
   const list = items.filter(valid2);
-  return list.length ? /* @__PURE__ */ React22.createElement("div", { className: "ptx-summary" }, list.map(([k, v]) => /* @__PURE__ */ React22.createElement("div", { key: k }, /* @__PURE__ */ React22.createElement("span", null, t(k)), /* @__PURE__ */ React22.createElement("b", null, String(v))))) : null;
+  return list.length ? /* @__PURE__ */ React26.createElement("div", { className: "ptx-summary" }, list.map(([k, v]) => /* @__PURE__ */ React26.createElement("div", { key: k }, /* @__PURE__ */ React26.createElement("span", null, t(k)), /* @__PURE__ */ React26.createElement("b", null, String(v))))) : null;
 }
 function Fields({
   title: title2,
@@ -11747,12 +12392,12 @@ function Fields({
   children
 }) {
   const list = items.filter(valid2);
-  return !list.length && !React22.Children.toArray(children).length ? null : /* @__PURE__ */ React22.createElement("section", { className: "ptx-box" }, /* @__PURE__ */ React22.createElement("div", { className: "ptx-title" }, /* @__PURE__ */ React22.createElement("h3", null, t(title2))), list.map(([k, v]) => /* @__PURE__ */ React22.createElement("div", { key: k, className: "ptx-row" }, /* @__PURE__ */ React22.createElement("span", null, t(k)), /* @__PURE__ */ React22.createElement("b", null, String(v)))), children);
+  return !list.length && !React26.Children.toArray(children).length ? null : /* @__PURE__ */ React26.createElement("section", { className: "ptx-box" }, /* @__PURE__ */ React26.createElement("div", { className: "ptx-title" }, /* @__PURE__ */ React26.createElement("h3", null, t(title2))), list.map(([k, v]) => /* @__PURE__ */ React26.createElement("div", { key: k, className: "ptx-row" }, /* @__PURE__ */ React26.createElement("span", null, t(k)), /* @__PURE__ */ React26.createElement("b", null, String(v)))), children);
 }
 function Lifetime({ expiresAt, t }) {
   const end = Date.parse(expiresAt);
-  const [now, tick] = React22.useState(Date.now);
-  React22.useEffect(() => {
+  const [now, tick] = React26.useState(Date.now);
+  React26.useEffect(() => {
     if (!Number.isFinite(end) || end <= Date.now()) return;
     const timer = setInterval(() => {
       tick(Date.now());
@@ -11761,7 +12406,7 @@ function Lifetime({ expiresAt, t }) {
     return () => clearInterval(timer);
   }, [end]);
   if (!Number.isFinite(end)) return null;
-  return /* @__PURE__ */ React22.createElement("p", { className: "ptx-note" }, end <= now ? t("\u5DF2\u5230\u56DE\u6267\u6807\u6CE8\u7684\u5230\u671F\u65F6\u95F4\uFF0C\u8BF7\u5237\u65B0\u786E\u8BA4\u670D\u52A1\u72B6\u6001\u3002") : t("\u5269\u4F59\u6709\u6548\u671F") + " \xB7 " + duration3(Math.ceil((end - now) / 1e3), t));
+  return /* @__PURE__ */ React26.createElement("p", { className: "ptx-note" }, end <= now ? t("\u5DF2\u5230\u56DE\u6267\u6807\u6CE8\u7684\u5230\u671F\u65F6\u95F4\uFF0C\u8BF7\u5237\u65B0\u786E\u8BA4\u670D\u52A1\u72B6\u6001\u3002") : t("\u5269\u4F59\u6709\u6548\u671F") + " \xB7 " + duration3(Math.ceil((end - now) / 1e3), t));
 }
 function ServiceOverview({
   preparation: p = {},
@@ -11776,7 +12421,7 @@ function ServiceOverview({
   const managed = d.accessScope === "managed_benchmark_runner";
   const expires = isWaiting(phase) ? void 0 : d.expiresAt ?? d.aggregate?.expiresAt;
   const url = typeof d.inferenceUrl === "string" && /^https:\/\/aicloud\.agnes-ai\.cn\/[^?#]*$/.test(d.inferenceUrl) ? d.inferenceUrl : void 0;
-  return /* @__PURE__ */ React22.createElement(React22.Fragment, null, /* @__PURE__ */ React22.createElement(
+  return /* @__PURE__ */ React26.createElement(React26.Fragment, null, /* @__PURE__ */ React26.createElement(
     Stats,
     {
       t,
@@ -11787,7 +12432,7 @@ function ServiceOverview({
         ["\u8D44\u6E90\u6C60", d.site ?? c.site]
       ]
     }
-  ), /* @__PURE__ */ React22.createElement("div", { className: "ptx-pair" }, phase && ["stopped", "expired", "released", "deleted"].includes(phase) ? /* @__PURE__ */ React22.createElement(
+  ), /* @__PURE__ */ React26.createElement("div", { className: "ptx-pair" }, phase && ["stopped", "expired", "released", "deleted"].includes(phase) ? /* @__PURE__ */ React26.createElement(
     Fields,
     {
       title: "\u8D44\u6E90\u56DE\u6536",
@@ -11804,7 +12449,7 @@ function ServiceOverview({
         ["\u670D\u52A1 ID", d.deploymentId ?? d.aggregate?.workloadId ?? c.deploymentId]
       ]
     }
-  ) : /* @__PURE__ */ React22.createElement(
+  ) : /* @__PURE__ */ React26.createElement(
     Fields,
     {
       title: "\u670D\u52A1\u63A5\u5165",
@@ -11819,9 +12464,9 @@ function ServiceOverview({
         ["\u63A2\u6D4B\u65F6\u95F4", localTime(probe?.observedAt, locale)]
       ]
     },
-    phase && expires && !["expired", "released", "deleted", "failed", "stopped"].includes(phase) ? /* @__PURE__ */ React22.createElement(Lifetime, { key: expires, expiresAt: expires, t }) : null,
-    managed && /* @__PURE__ */ React22.createElement("p", { className: "ptx-note" }, t("\u6B64\u670D\u52A1\u7531\u5E73\u53F0\u6258\u7BA1\u3002\u8BF7\u901A\u8FC7\u5DE5\u4F5C\u53F0\u63D0\u4F9B\u7684\u5165\u53E3\u8C03\u7528\u3002"))
-  ), /* @__PURE__ */ React22.createElement(
+    phase && expires && !["expired", "released", "deleted", "failed", "stopped"].includes(phase) ? /* @__PURE__ */ React26.createElement(Lifetime, { key: expires, expiresAt: expires, t }) : null,
+    managed && /* @__PURE__ */ React26.createElement("p", { className: "ptx-note" }, t("\u6B64\u670D\u52A1\u7531\u5E73\u53F0\u6258\u7BA1\u3002\u8BF7\u901A\u8FC7\u5DE5\u4F5C\u53F0\u63D0\u4F9B\u7684\u5165\u53E3\u8C03\u7528\u3002"))
+  ), /* @__PURE__ */ React26.createElement(
     Fields,
     {
       title: "\u8FD0\u884C\u914D\u7F6E",
@@ -11868,7 +12513,7 @@ function EvaluationOverview({
   );
   const elapsed = end >= start ? duration3(Math.floor((end - start) / 1e3), t) : void 0;
   const m = partial?.summaryMetrics ?? summary ?? {};
-  return /* @__PURE__ */ React22.createElement(React22.Fragment, null, partial && /* @__PURE__ */ React22.createElement("p", { className: "pt-task-notice is-warning" }, t("\u5F53\u524D\u4E3A\u90E8\u5206\u7ED3\u679C\uFF0C\u4E0D\u80FD\u4F5C\u4E3A\u6700\u7EC8\u8BC4\u6D4B\u7ED3\u8BBA\u3002")), /* @__PURE__ */ React22.createElement(
+  return /* @__PURE__ */ React26.createElement(React26.Fragment, null, partial && /* @__PURE__ */ React26.createElement("p", { className: "pt-task-notice is-warning" }, t("\u5F53\u524D\u4E3A\u90E8\u5206\u7ED3\u679C\uFF0C\u4E0D\u80FD\u4F5C\u4E3A\u6700\u7EC8\u8BC4\u6D4B\u7ED3\u8BBA\u3002")), /* @__PURE__ */ React26.createElement(
     Stats,
     {
       t,
@@ -11879,7 +12524,7 @@ function EvaluationOverview({
         ...Object.entries(m).map(([k, v]) => [scoreLabels[k] ?? k, scoreValue(k, v)])
       ]
     }
-  ), !terminal && /* @__PURE__ */ React22.createElement("p", { className: "pt-observation-note" }, t("\u8FD0\u884C\u4E2D\u7684\u9898\u6570\u6765\u81EA\u5E73\u53F0\u5DF2\u6838\u9A8C\u7684 Runner \u8FDB\u5EA6\uFF0C\u90E8\u5206\u5F97\u5206\u4E0D\u4EE3\u8868\u6700\u7EC8\u7ED3\u8BBA\u3002")), /* @__PURE__ */ React22.createElement("div", { className: "ptx-pair" }, /* @__PURE__ */ React22.createElement(
+  ), !terminal && /* @__PURE__ */ React26.createElement("p", { className: "pt-observation-note" }, t("\u8FD0\u884C\u4E2D\u7684\u9898\u6570\u6765\u81EA\u5E73\u53F0\u5DF2\u6838\u9A8C\u7684 Runner \u8FDB\u5EA6\uFF0C\u90E8\u5206\u5F97\u5206\u4E0D\u4EE3\u8868\u6700\u7EC8\u7ED3\u8BBA\u3002")), /* @__PURE__ */ React26.createElement("div", { className: "ptx-pair" }, /* @__PURE__ */ React26.createElement(
     Fields,
     {
       title: "\u8BC4\u6D4B\u8303\u56F4",
@@ -11894,7 +12539,7 @@ function EvaluationOverview({
         ["\u5E76\u53D1\u4E0A\u9650", d.shards?.maxShards ?? d.maxShards]
       ]
     }
-  ), /* @__PURE__ */ React22.createElement(
+  ), /* @__PURE__ */ React26.createElement(
     Fields,
     {
       title: "\u5173\u8054\u670D\u52A1",
@@ -11906,13 +12551,13 @@ function EvaluationOverview({
         ["\u5B9E\u9645\u6A21\u578B", d.observedModel]
       ]
     },
-    waiting2 && serviceExpires ? /* @__PURE__ */ React22.createElement(Lifetime, { t, key: serviceExpires, expiresAt: serviceExpires }) : null
+    waiting2 && serviceExpires ? /* @__PURE__ */ React26.createElement(Lifetime, { t, key: serviceExpires, expiresAt: serviceExpires }) : null
   )));
 }
 function DiagnosticHint({ reason, phase, t }) {
   const code = reason?.code ?? reason?.causeCode;
   const message = code === "placement_timeout" ? "\u8BC4\u6D4B\u8C03\u5EA6\u8D85\u65F6\uFF0C\u5E73\u53F0\u672A\u80FD\u5728\u671F\u9650\u5185\u5206\u914D\u7AD9\u70B9\u3002\u8BF7\u68C0\u67E5\u8D44\u6E90\u53EF\u7528\u6027\u3002" : code === "waiting_resources" ? "\u6B63\u5728\u7B49\u5F85\u8BC4\u6D4B\u8D44\u6E90\uFF0C\u5E73\u53F0\u5C06\u7EE7\u7EED\u8C03\u5EA6\u3002" : typeof reason === "string" ? reason : reason?.message;
-  return typeof message === "string" && message ? /* @__PURE__ */ React22.createElement("div", { role: "status", className: "ptx-hint" + (phase === "failed" ? " ptx-failure" : "") }, t(message), " ", typeof code === "string" && /* @__PURE__ */ React22.createElement("code", null, code)) : null;
+  return typeof message === "string" && message ? /* @__PURE__ */ React26.createElement("div", { role: "status", className: "ptx-hint" + (phase === "failed" ? " ptx-failure" : "") }, t(message), " ", typeof code === "string" && /* @__PURE__ */ React26.createElement("code", null, code)) : null;
 }
 
 // src/ui/evaluation-options.ts
@@ -11933,9 +12578,9 @@ function evaluationOptions(workflow, payload, state, args, t, locale) {
   ) : void 0;
   const expires = localTime(service?.expiresAt, locale);
   const noService = workflow === "evaluation" && serviceField === "deploymentId" && state.evaluationOptions?.list_deployments === "ready" && !assetOptions(serviceField, state, args, t).some((o) => !o.disabled);
-  const evaluationBlocked = workflow === "evaluation" && evaluationFields.some((name) => {
-    const query = sourceQuery(name);
-    return query && state.evaluationOptions?.[query] !== "ready" || !assetOptions(name, state, args, t).some((o) => o.value === payload[name] && !o.disabled);
+  const evaluationBlocked = workflow === "evaluation" && evaluationFields.some((name2) => {
+    const query = sourceQuery(name2);
+    return query && state.evaluationOptions?.[query] !== "ready" || !assetOptions(name2, state, args, t).some((o) => o.value === payload[name2] && !o.disabled);
   });
   return {
     scale,
@@ -11946,6 +12591,8 @@ function evaluationOptions(workflow, payload, state, args, t, locale) {
     expires,
     noService,
     evaluationBlocked,
+    serviceId,
+    service,
     serviceField,
     evaluationFields
   };
@@ -11985,13 +12632,13 @@ function DeploymentPrice({ rows, value: value2, t }) {
 function PlacementSelector({
   state,
   value: value2,
-  mode,
+  mode: mode2,
   busy,
   onChange,
   onRefresh,
   t
 }) {
-  const query = mode === "training" ? "list_training_resources" : "read_serving_profiles", catalog2 = cached(state, query, value2.projectId), rows = catalog2?.items ?? [], status = state.evaluationOptions?.[query];
+  const query = mode2 === "training" ? "list_training_resources" : "read_serving_profiles", catalog2 = cached(state, query, value2.projectId), rows = catalog2?.items ?? [], status = state.evaluationOptions?.[query];
   const unique = (key) => [
     ...new Set(
       rows.filter(
@@ -12016,7 +12663,7 @@ function PlacementSelector({
       delete next.gpuModel;
       delete next.preferredGpuModels;
     }
-    if (mode === "deployment" && key === "gpuCount") {
+    if (mode2 === "deployment" && key === "gpuCount") {
       next.resourceProfile = { "0": "cpu-small", "1": "gpu-1x", "2": "gpu-2x", "4": "gpu-4x", "8": "gpu-8x" }[String(v)] ?? "auto";
     }
     onChange(next);
@@ -12024,14 +12671,14 @@ function PlacementSelector({
   const select = (key, label2) => h9(
     "div",
     { className: "pt-studio-field", key },
-    h9("label", { htmlFor: `pt-compute-${mode}-${key}` }, t(label2)),
+    h9("label", { htmlFor: `pt-compute-${mode2}-${key}` }, t(label2)),
     h9(
       PendingSelect,
       { pending: status === "loading" },
       h9(
         "select",
         {
-          id: `pt-compute-${mode}-${key}`,
+          id: `pt-compute-${mode2}-${key}`,
           value: value2[key] ?? "",
           disabled: busy || status === "loading",
           onChange: (e) => change(
@@ -12061,7 +12708,7 @@ function PlacementSelector({
     h9(
       "div",
       { className: "pt-task-actions" },
-      mode === "deployment" ? h9(DeploymentPrice, { rows, value: value2, t }) : null,
+      mode2 === "deployment" ? h9(DeploymentPrice, { rows, value: value2, t }) : null,
       h9(
         "button",
         {
@@ -12076,7 +12723,7 @@ function PlacementSelector({
     h9(
       "p",
       { className: "pt-observation-note" },
-      mode === "training" ? t("\u4EC5\u5217\u51FA\u9879\u76EE\u6388\u6743\u7684\u8D44\u6E90\u7EC4\u5408\u3002\u81EA\u52A8\u5206\u914D\u4EE5\u5E73\u53F0\u5B9E\u9645\u53D7\u7406\u4E3A\u51C6\u3002") : t("\u4EC5\u5217\u51FA\u9879\u76EE\u6388\u6743\u7684\u8D44\u6E90\u7EC4\u5408\u3002\u62A5\u4EF7\u4E0D\u662F\u7ED3\u7B97\u91D1\u989D\uFF1B\u81EA\u52A8\u5206\u914D\u4EE5\u5E73\u53F0\u5B9E\u9645\u53D7\u7406\u4E3A\u51C6\u3002")
+      mode2 === "training" ? t("\u4EC5\u5217\u51FA\u9879\u76EE\u6388\u6743\u7684\u8D44\u6E90\u7EC4\u5408\u3002\u81EA\u52A8\u5206\u914D\u4EE5\u5E73\u53F0\u5B9E\u9645\u53D7\u7406\u4E3A\u51C6\u3002") : t("\u4EC5\u5217\u51FA\u9879\u76EE\u6388\u6743\u7684\u8D44\u6E90\u7EC4\u5408\u3002\u62A5\u4EF7\u4E0D\u662F\u7ED3\u7B97\u91D1\u989D\uFF1B\u81EA\u52A8\u5206\u914D\u4EE5\u5E73\u53F0\u5B9E\u9645\u53D7\u7406\u4E3A\u51C6\u3002")
     ),
     h9(
       "details",
@@ -12107,7 +12754,7 @@ function PlacementSelector({
 import { createElement as h11 } from "react";
 
 // src/ui/model-picker.ts
-import { createElement as h10, useEffect as useEffect24, useRef as useRef21, useState as useState28 } from "react";
+import { createElement as h10, useEffect as useEffect26, useRef as useRef21, useState as useState31 } from "react";
 import { Icon as Icon6 } from "@agnes/web-ui";
 function isModelOption(row) {
   return typeof row.value === "string" && typeof row.model?.source === "string";
@@ -12127,7 +12774,7 @@ function ModelPicker({
   placeholder,
   listLabel = "\u53EF\u90E8\u7F72\u7684\u6A21\u578B\u7248\u672C"
 }) {
-  const [open, setOpen] = useState28(false), [search, setSearch] = useState28(""), [active, setActive] = useState28(0), [groupId, setGroupId] = useState28(initialGroup ?? groups[0]?.id ?? ""), [selectionGroup, setSelectionGroup] = useState28(initialGroup ?? groups[0]?.id ?? "");
+  const [open, setOpen] = useState31(false), [search, setSearch] = useState31(""), [active, setActive] = useState31(0), [groupId, setGroupId] = useState31(initialGroup ?? groups[0]?.id ?? ""), [selectionGroup, setSelectionGroup] = useState31(initialGroup ?? groups[0]?.id ?? "");
   const root = useRef21(null), trigger = useRef21(null), input = useRef21(null);
   const group = groups.find((g) => g.id === groupId) ?? groups[0], listOptions = group?.options ?? options, pending = loading || !!group?.loading, blocked = disabled || pending || !!group?.unavailable;
   const selected = groups.find((g) => g.id === selectionGroup)?.options.find((o) => o.value === value2) ?? groups.flatMap((g) => g.options).find((o) => o.value === value2) ?? options.find((o) => o.value === value2);
@@ -12157,7 +12804,7 @@ function ModelPicker({
     setActive(0);
     if (focus) document.getElementById(id + "-tab-" + next)?.focus();
   };
-  useEffect24(() => {
+  useEffect26(() => {
     if (open) {
       input.current?.focus();
       const outside = (event) => {
@@ -12168,12 +12815,12 @@ function ModelPicker({
     }
   }, [open]);
   const lastSelection = useRef21(value2);
-  useEffect24(() => {
+  useEffect26(() => {
     if (disabled || value2 !== lastSelection.current) setOpen(false);
     lastSelection.current = value2;
   }, [value2, disabled]);
   const activeOption = available[active]?.value;
-  useEffect24(() => {
+  useEffect26(() => {
     if (open && activeOption !== void 0)
       document.getElementById(listId + "-" + activeOption)?.scrollIntoView({ block: "nearest" });
   }, [open, listId, activeOption]);
@@ -12536,14 +13183,14 @@ function ModelSelection({
 }
 
 // src/ui/operation-form.ts
-import { Fragment as Fragment17, createElement as h15, useEffect as useEffect27, useRef as useRef22, useState as useState32 } from "react";
+import { Fragment as Fragment20, createElement as h15, useEffect as useEffect29, useRef as useRef22, useState as useState35 } from "react";
 import { Icon as Icon7 } from "@agnes/web-ui";
 
 // src/ui/compute-pools.tsx
-import * as React24 from "react";
+import * as React28 from "react";
 
 // src/ui/compute-shared.tsx
-import * as React23 from "react";
+import * as React27 from "react";
 var kinds = { training: "\u8BAD\u7EC3", deployment: "\u90E8\u7F72", evaluation: "\u8BC4\u6D4B" };
 var numeric3 = (v) => typeof v === "number" && Number.isFinite(v) && v >= 0;
 var time = (v) => v && Number.isFinite(Date.parse(v)) ? new Date(v).toLocaleString() : void 0;
@@ -12566,11 +13213,11 @@ function Badge({ value: value2 = "", t }) {
   const tone = ["available", "running", "succeeded", "completed", "ready", "active", "healthy"].includes(
     value2
   ) ? "good" : ["failed", "unavailable", "rejected"].includes(value2) ? "bad" : ["queued", "busy", "degraded", "observation_incomplete", "pending"].includes(value2) ? "warn" : "neutral";
-  return /* @__PURE__ */ React23.createElement("span", { className: "rc-badge " + tone }, t(labels4[value2] ?? statusLabel(value2)));
+  return /* @__PURE__ */ React27.createElement("span", { className: "rc-badge " + tone }, t(labels4[value2] ?? statusLabel(value2)));
 }
 function Info({ items, t }) {
   const present = items.filter(([, v]) => v !== "" && v != null && v !== false);
-  return present.length ? /* @__PURE__ */ React23.createElement("dl", { className: "rc-info" }, present.map(([k, v]) => /* @__PURE__ */ React23.createElement("div", { key: k }, /* @__PURE__ */ React23.createElement("dt", null, t(k)), /* @__PURE__ */ React23.createElement("dd", null, v)))) : null;
+  return present.length ? /* @__PURE__ */ React27.createElement("dl", { className: "rc-info" }, present.map(([k, v]) => /* @__PURE__ */ React27.createElement("div", { key: k }, /* @__PURE__ */ React27.createElement("dt", null, t(k)), /* @__PURE__ */ React27.createElement("dd", null, v)))) : null;
 }
 function Select({
   label: label2,
@@ -12579,7 +13226,7 @@ function Select({
   onChange,
   t
 }) {
-  return /* @__PURE__ */ React23.createElement("select", { "aria-label": t(label2), value: value2, onChange: (e) => onChange(e.target.value) }, Object.entries(options).map(([k, v]) => /* @__PURE__ */ React23.createElement("option", { key: k, value: k }, t(v))));
+  return /* @__PURE__ */ React27.createElement("select", { "aria-label": t(label2), value: value2, onChange: (e) => onChange(e.target.value) }, Object.entries(options).map(([k, v]) => /* @__PURE__ */ React27.createElement("option", { key: k, value: k }, t(v))));
 }
 function quote(p, t) {
   if (!p) return "";
@@ -12592,14 +13239,14 @@ function quote(p, t) {
     ([key, label2]) => t(label2) + " " + (Number(p[key]) === 0 ? t("\u5F85\u5B9A\u4EF7") : [p[key], p.currency].filter(Boolean).join(" "))
   ).join(" \xB7 ");
 }
-function usePage({ projectId, query, generation, auto }, name, args) {
+function usePage({ projectId, query, generation, auto }, name2, args) {
   const scope = JSON.stringify({ projectId, ...args });
   const reader = useLatestEvent(query);
-  const key = JSON.stringify([name, scope]);
-  const [result, setResult] = React23.useState();
-  const [retry, refresh] = React23.useReducer((n) => n + 1, 0);
-  const request = useReadScope(JSON.stringify([scope, name, generation, retry]));
-  React23.useEffect(() => {
+  const key = JSON.stringify([name2, scope]);
+  const [result, setResult] = React27.useState();
+  const [retry, refresh] = React27.useReducer((n) => n + 1, 0);
+  const request = useReadScope(JSON.stringify([scope, name2, generation, retry]));
+  React27.useEffect(() => {
     let live = true, timer;
     const update = (values2) => {
       if (live && request.active) setResult((old) => ({ ...old?.key === key ? old : { key }, ...values2 }));
@@ -12607,7 +13254,7 @@ function usePage({ projectId, query, generation, auto }, name, args) {
     const load = async (manual = false) => {
       update({ busy: true, manual, error: false });
       try {
-        const page = await reader(name, JSON.parse(scope));
+        const page = await reader(name2, JSON.parse(scope));
         update({ page, busy: false });
       } catch {
         update({ busy: false, error: true });
@@ -12625,7 +13272,7 @@ function usePage({ projectId, query, generation, auto }, name, args) {
       live = false;
       clearTimeout(timer);
     };
-  }, [scope, name, request, auto, key, reader]);
+  }, [scope, name2, request, auto, key, reader]);
   const current = result?.key === key ? result : void 0;
   return {
     manual: current?.manual,
@@ -12641,15 +13288,15 @@ function Feedback({
   shape = "list"
 }) {
   if (state.error)
-    return /* @__PURE__ */ React23.createElement("div", { className: "pt-task-notice is-warning", role: "alert" }, t(state.page ? "\u66F4\u65B0\u5931\u8D25\uFF0C\u5F53\u524D\u663E\u793A\u4E0A\u6B21\u8BFB\u53D6\u7684\u7ED3\u679C\u3002" : "\u8BFB\u53D6\u5931\u8D25\uFF0C\u8BF7\u91CD\u8BD5\u3002"), " ", /* @__PURE__ */ React23.createElement("button", { type: "button", className: "pt-task-link", onClick: state.refresh }, t("\u91CD\u8BD5")));
-  if (!state.page) return /* @__PURE__ */ React23.createElement(Loading, { t, shape });
-  if (state.busy && state.manual) return /* @__PURE__ */ React23.createElement(Loading, { t });
+    return /* @__PURE__ */ React27.createElement("div", { className: "pt-task-notice is-warning", role: "alert" }, t(state.page ? "\u66F4\u65B0\u5931\u8D25\uFF0C\u5F53\u524D\u663E\u793A\u4E0A\u6B21\u8BFB\u53D6\u7684\u7ED3\u679C\u3002" : "\u8BFB\u53D6\u5931\u8D25\uFF0C\u8BF7\u91CD\u8BD5\u3002"), " ", /* @__PURE__ */ React27.createElement("button", { type: "button", className: "pt-task-link", onClick: state.refresh }, t("\u91CD\u8BD5")));
+  if (!state.page) return /* @__PURE__ */ React27.createElement(Loading, { t, shape });
+  if (state.busy && state.manual) return /* @__PURE__ */ React27.createElement(Loading, { t });
   if (state.page.items?.length === 0)
-    return /* @__PURE__ */ React23.createElement("p", { className: "rc-empty", role: "status" }, t("\u6CA1\u6709\u5339\u914D\u7684\u8BB0\u5F55"));
+    return /* @__PURE__ */ React27.createElement("p", { className: "rc-empty", role: "status" }, t("\u6CA1\u6709\u5339\u914D\u7684\u8BB0\u5F55"));
   return null;
 }
 function usePaging() {
-  const [offsets, set] = React23.useState([0]), [limit, size] = React23.useState(10);
+  const [offsets, set] = React27.useState([0]), [limit, size2] = React27.useState(10);
   const offset = required(offsets.at(-1), "EMPTY_SEQUENCE");
   return {
     args: { offset, limit },
@@ -12657,19 +13304,19 @@ function usePaging() {
     footer: (state, t) => {
       const next = state.page?.nextOffset;
       if (!offset && !state.page?.items?.length) return null;
-      return /* @__PURE__ */ React23.createElement("footer", { className: "pt-task-pagination" }, /* @__PURE__ */ React23.createElement("span", null, t("\u7B2C {page} \u9875", { page: offsets.length })), /* @__PURE__ */ React23.createElement(
+      return /* @__PURE__ */ React27.createElement("footer", { className: "pt-task-pagination" }, /* @__PURE__ */ React27.createElement("span", null, t("\u7B2C {page} \u9875", { page: offsets.length })), /* @__PURE__ */ React27.createElement(
         Select,
         {
           label: "\u6BCF\u9875\u6761\u6570",
           t,
           value: String(limit),
           onChange: (v) => {
-            size(Number(v));
+            size2(Number(v));
             set([0]);
           },
           options: Object.fromEntries([10, 20, 50].map((n) => [n, t("\u6BCF\u9875 {n} \u6761", { n })]))
         }
-      ), /* @__PURE__ */ React23.createElement(
+      ), /* @__PURE__ */ React27.createElement(
         "button",
         {
           type: "button",
@@ -12678,7 +13325,7 @@ function usePaging() {
           onClick: () => set(offsets.slice(0, -1))
         },
         t("\u4E0A\u4E00\u9875")
-      ), /* @__PURE__ */ React23.createElement(
+      ), /* @__PURE__ */ React27.createElement(
         "button",
         {
           type: "button",
@@ -12698,10 +13345,10 @@ function Capacity({ pool: p, t }) {
   const reliable = p.freshness === "fresh" && p.status !== "observation_incomplete";
   const showFree = reliable && numeric3(free) && (!numeric3(total) || free <= total);
   const prices = (p.prices ?? []).filter((v) => quote(v, t));
-  return /* @__PURE__ */ React24.createElement(React24.Fragment, null, /* @__PURE__ */ React24.createElement("div", { className: "rc-cap" }, /* @__PURE__ */ React24.createElement("div", null, (showFree || numeric3(total)) && /* @__PURE__ */ React24.createElement("span", null, t(showFree ? "\u7A7A\u95F2 GPU" : "GPU \u603B\u91CF")), showFree ? /* @__PURE__ */ React24.createElement("strong", null, free, numeric3(total) && /* @__PURE__ */ React24.createElement("small", null, " / ", total)) : numeric3(total) ? /* @__PURE__ */ React24.createElement("strong", null, total) : null, numeric3(total) && showFree && total > 0 && /* @__PURE__ */ React24.createElement("progress", { "aria-label": t("\u7A7A\u95F2 GPU"), value: free, max: total })), /* @__PURE__ */ React24.createElement("div", { className: "rc-hardware" }, !!p.gpuModels?.length && /* @__PURE__ */ React24.createElement("b", null, p.gpuModels.join(" \xB7 ")), !!p.supportedGpuCounts?.length && /* @__PURE__ */ React24.createElement("span", null, t("\u652F\u6301 {n} \u5361", { n: p.supportedGpuCounts.join(" / ") })), !showFree && /* @__PURE__ */ React24.createElement("span", null, [
+  return /* @__PURE__ */ React28.createElement(React28.Fragment, null, /* @__PURE__ */ React28.createElement("div", { className: "rc-cap" }, /* @__PURE__ */ React28.createElement("div", null, (showFree || numeric3(total)) && /* @__PURE__ */ React28.createElement("span", null, t(showFree ? "\u7A7A\u95F2 GPU" : "GPU \u603B\u91CF")), showFree ? /* @__PURE__ */ React28.createElement("strong", null, free, numeric3(total) && /* @__PURE__ */ React28.createElement("small", null, " / ", total)) : numeric3(total) ? /* @__PURE__ */ React28.createElement("strong", null, total) : null, numeric3(total) && showFree && total > 0 && /* @__PURE__ */ React28.createElement("progress", { "aria-label": t("\u7A7A\u95F2 GPU"), value: free, max: total })), /* @__PURE__ */ React28.createElement("div", { className: "rc-hardware" }, !!p.gpuModels?.length && /* @__PURE__ */ React28.createElement("b", null, p.gpuModels.join(" \xB7 ")), !!p.supportedGpuCounts?.length && /* @__PURE__ */ React28.createElement("span", null, t("\u652F\u6301 {n} \u5361", { n: p.supportedGpuCounts.join(" / ") })), !showFree && /* @__PURE__ */ React28.createElement("span", null, [
     p.freshness && p.freshness !== "fresh" ? t(labels4[p.freshness] ?? p.freshness) : null,
     t("\u7A7A\u95F2\u5361\u6570\u672A\u786E\u8BA4")
-  ].filter(Boolean).join(" \xB7 ")))), /* @__PURE__ */ React24.createElement(
+  ].filter(Boolean).join(" \xB7 ")))), /* @__PURE__ */ React28.createElement(
     Info,
     {
       t,
@@ -12722,7 +13369,7 @@ function Capacity({ pool: p, t }) {
         ["\u672C\u9879\u76EE\u8FD0\u884C\u4E2D", numeric3(q.projectRunningCount) && q.projectRunningCount]
       ]
     }
-  ), p.unavailableReason && /* @__PURE__ */ React24.createElement("p", { className: "rc-reason" }, t(labels4[p.unavailableReason] ?? p.unavailableReason)), prices.length > 0 && /* @__PURE__ */ React24.createElement("details", null, /* @__PURE__ */ React24.createElement("summary", null, t("\u5E73\u53F0\u62A5\u4EF7"), " \xB7 ", prices.length), prices.map((v) => /* @__PURE__ */ React24.createElement("p", { key: JSON.stringify([v.site, v.gpuModel, v.gpuCount, v.currency, v.updatedAt, quote(v, t)]) }, [v.gpuModel, numeric3(v.gpuCount) ? v.gpuCount + " GPU" : null, quote(v, t), time(v.updatedAt)].filter(Boolean).join(" \xB7 ")))));
+  ), p.unavailableReason && /* @__PURE__ */ React28.createElement("p", { className: "rc-reason" }, t(labels4[p.unavailableReason] ?? p.unavailableReason)), prices.length > 0 && /* @__PURE__ */ React28.createElement("details", null, /* @__PURE__ */ React28.createElement("summary", null, t("\u5E73\u53F0\u62A5\u4EF7"), " \xB7 ", prices.length), prices.map((v) => /* @__PURE__ */ React28.createElement("p", { key: JSON.stringify([v.site, v.gpuModel, v.gpuCount, v.currency, v.updatedAt, quote(v, t)]) }, [v.gpuModel, numeric3(v.gpuCount) ? v.gpuCount + " GPU" : null, quote(v, t), time(v.updatedAt)].filter(Boolean).join(" \xB7 ")))));
 }
 function Pools({
   ctx,
@@ -12731,11 +13378,11 @@ function Pools({
   onTasks
 }) {
   const { t } = ctx, state = usePage(ctx, "list_resource_pools", purpose ? { purpose } : {}), page = state.page, items = page?.items ?? [], policy = page?.schedulingPolicy;
-  const [status, filter] = React24.useState("");
+  const [status, filter] = React28.useState("");
   const shown = items.filter((p) => !status || status === p.status);
   const groups = Array.from(new Set(items.map((p) => p.status).filter(Boolean)));
   if (status && !groups.includes(status)) groups.push(status);
-  return /* @__PURE__ */ React24.createElement(React24.Fragment, null, /* @__PURE__ */ React24.createElement("div", { className: "rc-bar" }, /* @__PURE__ */ React24.createElement(
+  return /* @__PURE__ */ React28.createElement(React28.Fragment, null, /* @__PURE__ */ React28.createElement("div", { className: "rc-bar" }, /* @__PURE__ */ React28.createElement(
     Select,
     {
       label: "\u8D44\u6E90\u7528\u9014",
@@ -12747,20 +13394,20 @@ function Pools({
         filter("");
       }
     }
-  ), page && items.length > 0 && /* @__PURE__ */ React24.createElement("div", { className: "rc-counts" }, ["", ...groups].map((v) => /* @__PURE__ */ React24.createElement("button", { type: "button", key: v, "aria-pressed": status === v, onClick: () => filter(v ?? "") }, t(v ? labels4[v] ?? v : "\u5168\u90E8\u8D44\u6E90\u6C60"), " ", /* @__PURE__ */ React24.createElement("b", null, v ? items.filter((p) => p.status === v).length : items.length)))), time(page?.observedAt) && /* @__PURE__ */ React24.createElement("small", null, t("\u89C2\u6D4B\u65F6\u95F4"), " ", time(page?.observedAt))), /* @__PURE__ */ React24.createElement(Feedback, { shape: "cards", state, t }), page && /* @__PURE__ */ React24.createElement("div", { className: "rc-sub" }, [
+  ), page && items.length > 0 && /* @__PURE__ */ React28.createElement("div", { className: "rc-counts" }, ["", ...groups].map((v) => /* @__PURE__ */ React28.createElement("button", { type: "button", key: v, "aria-pressed": status === v, onClick: () => filter(v ?? "") }, t(v ? labels4[v] ?? v : "\u5168\u90E8\u8D44\u6E90\u6C60"), " ", /* @__PURE__ */ React28.createElement("b", null, v ? items.filter((p) => p.status === v).length : items.length)))), time(page?.observedAt) && /* @__PURE__ */ React28.createElement("small", null, t("\u89C2\u6D4B\u65F6\u95F4"), " ", time(page?.observedAt))), /* @__PURE__ */ React28.createElement(Feedback, { shape: "cards", state, t }), page && /* @__PURE__ */ React28.createElement("div", { className: "rc-sub" }, [
     page.capacityState && t(labels4[page.capacityState] ?? page.capacityState),
     page.capacityReason,
     policy?.mode && t("\u8C03\u5EA6\u7B56\u7565") + " " + policy.mode,
     typeof policy?.preemptionEnabled === "boolean" ? t(policy.preemptionEnabled ? "\u5141\u8BB8\u62A2\u5360" : "\u4E0D\u5141\u8BB8\u62A2\u5360") : null
-  ].filter(Boolean).join(" \xB7 ")), page && !!items.length && !shown.length && /* @__PURE__ */ React24.createElement("p", { className: "rc-empty" }, t("\u6CA1\u6709\u5339\u914D\u7684\u8BB0\u5F55")), /* @__PURE__ */ React24.createElement("div", { className: "rc-grid", "aria-busy": state.busy }, shown.map((p, i) => /* @__PURE__ */ React24.createElement("article", { key: [p.poolId, p.site, p.purpose, i].join(":") }, /* @__PURE__ */ React24.createElement("header", null, /* @__PURE__ */ React24.createElement("div", null, /* @__PURE__ */ React24.createElement("h3", null, p.site || p.poolId), /* @__PURE__ */ React24.createElement("small", null, [
+  ].filter(Boolean).join(" \xB7 ")), page && !!items.length && !shown.length && /* @__PURE__ */ React28.createElement("p", { className: "rc-empty" }, t("\u6CA1\u6709\u5339\u914D\u7684\u8BB0\u5F55")), /* @__PURE__ */ React28.createElement("div", { className: "rc-grid", "aria-busy": state.busy }, shown.map((p, i) => /* @__PURE__ */ React28.createElement("article", { key: [p.poolId, p.site, p.purpose, i].join(":") }, /* @__PURE__ */ React28.createElement("header", null, /* @__PURE__ */ React28.createElement("div", null, /* @__PURE__ */ React28.createElement("h3", null, p.site || p.poolId), /* @__PURE__ */ React28.createElement("small", null, [
     t(kinds[p.purpose ?? ""] ?? p.purpose ?? ""),
     p.engineType,
     p.healthStatus && t(labels4[p.healthStatus] ?? p.healthStatus)
-  ].filter(Boolean).join(" \xB7 "))), /* @__PURE__ */ React24.createElement(Badge, { value: p.status, t })), /* @__PURE__ */ React24.createElement(Capacity, { pool: p, t }), /* @__PURE__ */ React24.createElement("footer", null, /* @__PURE__ */ React24.createElement("small", { title: p.poolId }, time(p.observedAt) ?? (p.site ? p.poolId : null)), p.site && p.site.length <= 64 && /* @__PURE__ */ React24.createElement("button", { type: "button", className: "pt-task-link", onClick: () => onTasks(p) }, t("\u67E5\u770B\u540C\u7AD9\u70B9\u4EFB\u52A1"), " \u2192"))))));
+  ].filter(Boolean).join(" \xB7 "))), /* @__PURE__ */ React28.createElement(Badge, { value: p.status, t })), /* @__PURE__ */ React28.createElement(Capacity, { pool: p, t }), /* @__PURE__ */ React28.createElement("footer", null, /* @__PURE__ */ React28.createElement("small", { title: p.poolId }, time(p.observedAt) ?? (p.site ? p.poolId : null)), p.site && p.site.length <= 64 && /* @__PURE__ */ React28.createElement("button", { type: "button", className: "pt-task-link", onClick: () => onTasks(p) }, t("\u67E5\u770B\u540C\u7AD9\u70B9\u4EFB\u52A1"), " \u2192"))))));
 }
 function EvaluationEvidence({ ctx, leaseId }) {
-  const [open, toggle] = React24.useState(false);
-  return /* @__PURE__ */ React24.createElement("details", { className: "rc-evidence", onToggle: (e) => toggle(e.currentTarget.open) }, /* @__PURE__ */ React24.createElement("summary", null, ctx.t(leaseId ? "\u79DF\u7EA6\u8BE6\u60C5" : "\u5F53\u524D\u8BC4\u6D4B\u5BB9\u91CF")), open && /* @__PURE__ */ React24.createElement(EvaluationRead, { ctx, leaseId }));
+  const [open, toggle] = React28.useState(false);
+  return /* @__PURE__ */ React28.createElement("details", { className: "rc-evidence", onToggle: (e) => toggle(e.currentTarget.open) }, /* @__PURE__ */ React28.createElement("summary", null, ctx.t(leaseId ? "\u79DF\u7EA6\u8BE6\u60C5" : "\u5F53\u524D\u8BC4\u6D4B\u5BB9\u91CF")), open && /* @__PURE__ */ React28.createElement(EvaluationRead, { ctx, leaseId }));
 }
 function capacityItems(row) {
   const r = row;
@@ -12782,7 +13429,7 @@ function capacityItems(row) {
 function EvaluationRead({ ctx, leaseId }) {
   const state = usePage(ctx, leaseId ? "read_lease" : "read_capacity", leaseId ? { leaseId } : {});
   const r = state.page, { t } = ctx;
-  return /* @__PURE__ */ React24.createElement(React24.Fragment, null, /* @__PURE__ */ React24.createElement(Feedback, { shape: "cards", state, t }), r && /* @__PURE__ */ React24.createElement(
+  return /* @__PURE__ */ React28.createElement(React28.Fragment, null, /* @__PURE__ */ React28.createElement(Feedback, { shape: "cards", state, t }), r && /* @__PURE__ */ React28.createElement(
     Info,
     {
       t,
@@ -12807,7 +13454,7 @@ function Catalog({
   source,
   setSource
 }) {
-  const { t } = ctx, [status, filter] = React24.useState(""), [unbound, toggle] = React24.useState(false), paging = usePaging();
+  const { t } = ctx, [status, filter] = React28.useState(""), [unbound, toggle] = React28.useState(false), paging = usePaging();
   const leases = source === "list_benchmark_leases", training = source === "list_training_resources";
   const state = usePage(
     ctx,
@@ -12815,7 +13462,7 @@ function Catalog({
     leases ? { ...paging.args, ...status ? { status } : {}, ...unbound ? { unboundOnly: true } : {} } : {}
   );
   const page = state.page;
-  return /* @__PURE__ */ React24.createElement(React24.Fragment, null, /* @__PURE__ */ React24.createElement("div", { className: "rc-bar" }, /* @__PURE__ */ React24.createElement(
+  return /* @__PURE__ */ React28.createElement(React28.Fragment, null, /* @__PURE__ */ React28.createElement("div", { className: "rc-bar" }, /* @__PURE__ */ React28.createElement(
     Select,
     {
       label: "\u8D44\u6E90\u76EE\u5F55",
@@ -12831,7 +13478,7 @@ function Catalog({
         paging.reset();
       }
     }
-  ), leases && /* @__PURE__ */ React24.createElement(React24.Fragment, null, /* @__PURE__ */ React24.createElement(
+  ), leases && /* @__PURE__ */ React28.createElement(React28.Fragment, null, /* @__PURE__ */ React28.createElement(
     Select,
     {
       label: "\u79DF\u7EA6\u72B6\u6001",
@@ -12843,7 +13490,7 @@ function Catalog({
         paging.reset();
       }
     }
-  ), /* @__PURE__ */ React24.createElement("label", null, /* @__PURE__ */ React24.createElement(
+  ), /* @__PURE__ */ React28.createElement("label", null, /* @__PURE__ */ React28.createElement(
     "input",
     {
       type: "checkbox",
@@ -12853,7 +13500,7 @@ function Catalog({
         paging.reset();
       }
     }
-  ), t("\u4EC5\u672A\u7ED1\u5B9A")))), /* @__PURE__ */ React24.createElement(Feedback, { shape: "cards", state, t }), page && /* @__PURE__ */ React24.createElement(
+  ), t("\u4EC5\u672A\u7ED1\u5B9A")))), /* @__PURE__ */ React28.createElement(Feedback, { shape: "cards", state, t }), page && /* @__PURE__ */ React28.createElement(
     Info,
     {
       t,
@@ -12867,7 +13514,7 @@ function Catalog({
         ["\u539F\u56E0", page.capacityReason]
       ]
     }
-  ), !training && !leases && /* @__PURE__ */ React24.createElement(EvaluationEvidence, { ctx }), /* @__PURE__ */ React24.createElement("div", { className: "rc-grid", "aria-busy": state.busy }, page?.items?.map((r, i) => /* @__PURE__ */ React24.createElement("article", { key: r.leaseId ?? i }, /* @__PURE__ */ React24.createElement("header", null, /* @__PURE__ */ React24.createElement("h3", null, training ? [r.site, r.gpuModel, numeric3(r.gpuCount) ? r.gpuCount + " GPU" : null].filter(Boolean).join(" \xB7 ") : r.resourceProfile ?? r.profile ?? r.leaseId), leases ? /* @__PURE__ */ React24.createElement(Badge, { value: r.status ?? r.state, t }) : r.supported === false ? /* @__PURE__ */ React24.createElement("b", null, t("\u4E0D\u652F\u6301")) : typeof r.available === "boolean" ? /* @__PURE__ */ React24.createElement(Badge, { value: r.available ? "available" : "unavailable", t }) : null), /* @__PURE__ */ React24.createElement(
+  ), !training && !leases && /* @__PURE__ */ React28.createElement(EvaluationEvidence, { ctx }), /* @__PURE__ */ React28.createElement("div", { className: "rc-grid", "aria-busy": state.busy }, page?.items?.map((r, i) => /* @__PURE__ */ React28.createElement("article", { key: r.leaseId ?? i }, /* @__PURE__ */ React28.createElement("header", null, /* @__PURE__ */ React28.createElement("h3", null, training ? [r.site, r.gpuModel, numeric3(r.gpuCount) ? r.gpuCount + " GPU" : null].filter(Boolean).join(" \xB7 ") : r.resourceProfile ?? r.profile ?? r.leaseId), leases ? /* @__PURE__ */ React28.createElement(Badge, { value: r.status ?? r.state, t }) : r.supported === false ? /* @__PURE__ */ React28.createElement("b", null, t("\u4E0D\u652F\u6301")) : typeof r.available === "boolean" ? /* @__PURE__ */ React28.createElement(Badge, { value: r.available ? "available" : "unavailable", t }) : null), /* @__PURE__ */ React28.createElement(
     Info,
     {
       t,
@@ -12886,11 +13533,11 @@ function Catalog({
         ["\u5DF2\u7533\u8BF7\u91CA\u653E", r.releaseRequested === true && t("\u662F")]
       ]
     }
-  ), r.unavailableReason && /* @__PURE__ */ React24.createElement("p", { className: "rc-reason" }, t(labels4[r.unavailableReason] ?? r.unavailableReason)), leases && r.leaseId && /* @__PURE__ */ React24.createElement(EvaluationEvidence, { ctx, leaseId: r.leaseId }), quote(r.price, t) && /* @__PURE__ */ React24.createElement("p", null, quote(r.price, t), " ", /* @__PURE__ */ React24.createElement("small", null, time(r.price?.updatedAt)))))), leases && paging.footer(state, t));
+  ), r.unavailableReason && /* @__PURE__ */ React28.createElement("p", { className: "rc-reason" }, t(labels4[r.unavailableReason] ?? r.unavailableReason)), leases && r.leaseId && /* @__PURE__ */ React28.createElement(EvaluationEvidence, { ctx, leaseId: r.leaseId }), quote(r.price, t) && /* @__PURE__ */ React28.createElement("p", null, quote(r.price, t), " ", /* @__PURE__ */ React28.createElement("small", null, time(r.price?.updatedAt)))))), leases && paging.footer(state, t));
 }
 
 // src/ui/visual.ts
-import { createElement as h13, useState as useState31, useEffect as useEffect26 } from "react";
+import { createElement as h13, useState as useState34, useEffect as useEffect28 } from "react";
 var fieldChoices = {
   role: [
     ["admin", "\u7BA1\u7406\u5458"],
@@ -12928,7 +13575,7 @@ var selectionKeys = /* @__PURE__ */ new Set([
   "leaseRunId"
 ]);
 function Field({
-  name,
+  name: name2,
   value: value2,
   schema = {},
   state,
@@ -12944,18 +13591,26 @@ function Field({
   labelOverride
 }) {
   const { labels: labels7 } = localizedModel(t);
-  const [jsonText, setJsonText] = useState31(name === "messages" && value2 ? JSON.stringify(value2, null, 2) : "");
-  useEffect26(() => {
-    if (name === "messages") setJsonText(value2 ? JSON.stringify(value2, null, 2) : "");
-  }, [name, value2]);
-  const [showDisabled, setShowDisabled] = useState31(false);
+  const [jsonText, setJsonText] = useState34(name2 === "messages" && value2 ? JSON.stringify(value2, null, 2) : "");
+  useEffect28(() => {
+    if (name2 === "messages") setJsonText(value2 ? JSON.stringify(value2, null, 2) : "");
+  }, [name2, value2]);
+  const [showDisabled, setShowDisabled] = useState34(false);
   const freeEvaluationProfile = false;
-  const options = assetOptions(name, state, args, t, modelSource), choices = options.length ? options : (["site", "framework", "startupProfile", "resourceProfile"].includes(name) ? [] : fieldChoices[name] ?? schema.enum?.map((v) => [v, v]) ?? (schema.anyOf ?? []).filter((v) => v.const !== void 0).map((v) => [v.const, v.const])).map(
-    (o) => Array.isArray(o) ? { value: o[0], label: name === "scorer" ? scorerLabel(o[0], t) : t(o[1]) } : o
+  const options = assetOptions(name2, state, args, t, modelSource), choices = options.length ? options : (["site", "framework", "startupProfile", "resourceProfile"].includes(name2) ? [] : fieldChoices[name2] ?? schema.enum?.map((v) => [v, v]) ?? (schema.anyOf ?? []).filter((v) => v.const !== void 0).map((v) => [v.const, v.const])).map(
+    (o) => Array.isArray(o) ? { value: o[0], label: name2 === "scorer" ? scorerLabel(o[0], t) : t(o[1]) } : o
   );
-  const actual = schema.anyOf?.find((s) => s.type !== "null") ?? schema, id = `pt-field-${name}`, multi = ["goal", "successCriteria", "constraints", "prompt", "stopSequences", "messages"].includes(name);
+  const actual = schema.anyOf?.find((s) => s.type !== "null") ?? schema, id = `pt-field-${name2}`, multi = [
+    "goal",
+    "successCriteria",
+    "constraints",
+    "prompt",
+    "stopSequences",
+    "stop",
+    "messages"
+  ].includes(name2);
   let control;
-  if (name === "modelVersionId" && args.request?.operation === "deployment")
+  if (name2 === "modelVersionId" && args.request?.operation === "deployment")
     control = h13(ModelPicker, {
       id,
       value: typeof value2 === "string" ? value2 : void 0,
@@ -12975,7 +13630,7 @@ function Field({
       disabled,
       onChange: (e) => onChange(e.target.checked)
     });
-  else if (!freeEvaluationProfile && (selectionKeys.has(name) || choices.length)) {
+  else if (!freeEvaluationProfile && (selectionKeys.has(name2) || choices.length)) {
     control = h13(
       "select",
       {
@@ -12987,7 +13642,7 @@ function Field({
       h13(
         "option",
         { value: "" },
-        loading ? t("\u6B63\u5728\u8BFB\u53D6\u9879\u76EE\u8D44\u6E90\u2026") : name === "deploymentId" && options.length && options.every((o) => o.disabled) ? t("\u5F53\u524D\u9875\u6CA1\u6709\u53EF\u9009\u670D\u52A1") : options.length || choices.length ? defaultLabel ?? t("\u8BF7\u9009\u62E9") : name === "projectId" ? t("\u8BF7\u5148\u5237\u65B0\u9879\u76EE") : t(emptyLabel ?? "\u6682\u65E0\u53EF\u9009\u9879\uFF0C\u8BF7\u5237\u65B0\u6216\u5148\u51C6\u5907\u8D44\u4EA7")
+        loading ? t("\u6B63\u5728\u8BFB\u53D6\u9879\u76EE\u8D44\u6E90\u2026") : name2 === "deploymentId" && options.length && options.every((o) => o.disabled) ? t("\u5F53\u524D\u9875\u6CA1\u6709\u53EF\u9009\u670D\u52A1") : options.length || choices.length ? defaultLabel ?? t("\u8BF7\u9009\u62E9") : name2 === "projectId" ? t("\u8BF7\u5148\u5237\u65B0\u9879\u76EE") : t(emptyLabel ?? "\u6682\u65E0\u53EF\u9009\u9879\uFF0C\u8BF7\u5237\u65B0\u6216\u5148\u51C6\u5907\u8D44\u4EA7")
       ),
       ...value2 && !choices.some((o) => String(o.value) === String(value2)) ? [h13("option", { key: "saved", value: value2 }, t("\u5DF2\u9009 \xB7 {value}", { value: String(value2).slice(0, 12) }))] : [],
       ...choices.map(
@@ -12997,29 +13652,29 @@ function Field({
             key: String(o.value),
             value: o.value,
             disabled: o.disabled,
-            hidden: name === "deploymentId" && o.disabled && !showDisabled && o.value !== value2
+            hidden: name2 === "deploymentId" && o.disabled && !showDisabled && o.value !== value2
           },
           o.label
         )
       )
     );
   } else {
-    const number4 = actual.type === "number" || actual.type === "integer" || ["expectedCases", "ttlSec", "contextLength", "maxCompletionTokens", "maxTokens"].includes(name);
+    const number4 = actual.type === "number" || actual.type === "integer" || ["expectedCases", "ttlSec", "contextLength", "maxCompletionTokens", "maxTokens"].includes(name2);
     control = h13(multi ? "textarea" : "input", {
       id,
       required: required2,
-      type: number4 ? "number" : name === "sourceUrl" ? "url" : "text",
+      type: number4 ? "number" : name2 === "sourceUrl" ? "url" : "text",
       rows: multi ? 2 : void 0,
       min: actual.minimum,
       max: actual.maximum,
-      maxLength: actual.maxLength,
+      maxLength: name2 === "stop" ? void 0 : actual.maxLength,
       step: actual.type === "integer" ? 1 : "any",
-      value: name === "messages" ? jsonText : Array.isArray(value2) ? value2.join("\n") : value2 ?? "",
+      value: name2 === "messages" ? jsonText : name2 === "stop" && Array.isArray(value2) ? value2.map((s) => s === "\n" ? "\\n" : s).join("\n") : Array.isArray(value2) ? value2.join("\n") : value2 ?? "",
       disabled,
-      placeholder: name === "path" ? t("\u8F93\u5165\u5F53\u524D\u5DE5\u4F5C\u533A\u5185\u7684\u6587\u4EF6\u8DEF\u5F84") : ["url", "sourceUrl"].includes(name) ? "https://\u2026" : name === "benchmarkId" ? t("\u9009\u62E9\u6587\u4EF6\u540E\u81EA\u52A8\u751F\u6210") : void 0,
-      "data-field": `args.${name}`,
+      placeholder: name2 === "path" ? t("\u8F93\u5165\u5F53\u524D\u5DE5\u4F5C\u533A\u5185\u7684\u6587\u4EF6\u8DEF\u5F84") : ["url", "sourceUrl"].includes(name2) ? "https://\u2026" : name2 === "benchmarkId" ? t("\u9009\u62E9\u6587\u4EF6\u540E\u81EA\u52A8\u751F\u6210") : name2 === "maxTokens" ? t("\u7559\u7A7A\u4F7F\u7528\u670D\u52A1\u53EF\u7528\u4E0A\u9650") : void 0,
+      "data-field": `args.${name2}`,
       onChange: (e) => {
-        if (name === "messages") {
+        if (name2 === "messages") {
           setJsonText(e.target.value);
           if (!e.target.value) {
             e.target.setCustomValidity("");
@@ -13036,7 +13691,7 @@ function Field({
           return;
         }
         onChange(
-          !e.target.value ? void 0 : name === "stopSequences" ? e.target.value.split("\n").filter(Boolean) : number4 ? Number(e.target.value) : e.target.value
+          !e.target.value ? void 0 : name2 === "stop" ? e.target.value.split("\n").map((s) => s === "\\n" ? "\n" : s) : name2 === "stopSequences" ? e.target.value.split("\n").filter(Boolean) : number4 ? Number(e.target.value) : e.target.value
         );
       }
     });
@@ -13044,9 +13699,9 @@ function Field({
   return h13(
     "div",
     { className: "pt-studio-field" },
-    h13("label", { htmlFor: id }, labelOverride ?? labels7[name] ?? name),
+    h13("label", { htmlFor: id }, labelOverride ?? labels7[name2] ?? name2),
     control.type === "select" ? h13(PendingSelect, { pending: loading }, control) : control,
-    name === "deploymentId" && options.some((o) => o.disabled) ? h13(
+    name2 === "deploymentId" && options.some((o) => o.disabled) ? h13(
       "button",
       {
         type: "button",
@@ -13056,6 +13711,7 @@ function Field({
       },
       showDisabled ? t("\u4EC5\u663E\u793A\u53EF\u9009\u670D\u52A1") : t("\u67E5\u770B\u4E0D\u53EF\u9009\u670D\u52A1\uFF08{count}\uFF09", { count: options.filter((o) => o.disabled).length })
     ) : null,
+    name2 === "stop" ? h13("small", null, t("\u6BCF\u884C\u4E00\u4E2A\uFF0C\u6700\u591A 4 \u4E2A\u3002\u7528 \\n \u8868\u793A\u6362\u884C\u7B26\u3002")) : null,
     freeEvaluationProfile ? h13("small", null, t("\u53EF\u9009\uFF0C\u4EC5\u586B\u5199\u5E73\u53F0\u5DF2\u786E\u8BA4\u7684\u8BC4\u6D4B\u89C4\u683C\uFF1B\u7559\u7A7A\u65F6\u4F7F\u7528\u6240\u9009\u79DF\u7EA6\u89C4\u683C\u6216\u7531\u5E73\u53F0\u9009\u62E9\u3002")) : null
   );
 }
@@ -13073,7 +13729,7 @@ function RecipeSelector({
   t
 }) {
   const { catalog: catalog2, recipes, recipe: recipe2 } = trainingSelection(state, args), custom = (!args.recipeId || !!recipe2) && recipeIsCustom(args, recipe2), status = state.evaluationOptions?.list_training_recipes;
-  const source = recipes.find((r) => r.recipeId === (args.recipeSourceId ?? args.recipeId)), name = source?.name ?? source?.recipeId ?? args.recipeSourceId;
+  const source = recipes.find((r) => r.recipeId === (args.recipeSourceId ?? args.recipeId)), name2 = source?.name ?? source?.recipeId ?? args.recipeSourceId;
   const objective = args.trainingObjective ?? recipe2?.trainingObjective ?? "", method = args.updateMethod ?? recipe2?.updateMethod ?? "";
   const matches = matchingRecipes({ ...args, trainingObjective: objective, updateMethod: method }, recipes);
   if (["loading", "unavailable", "cold"].includes(status ?? "")) {
@@ -13096,7 +13752,7 @@ function RecipeSelector({
           )
         ),
         loading ? null : h14("small", { role: "status" }, t(message)),
-        args.recipeId ? h14("small", null, t("\u5DF2\u4FDD\u7559\u4E0A\u6B21\u9009\u62E9 {name}\uFF0C\u7B49\u5F85\u8BFB\u53D6\u6700\u65B0\u914D\u65B9\u3002", { name: name ?? args.recipeId })) : null
+        args.recipeId ? h14("small", null, t("\u5DF2\u4FDD\u7559\u4E0A\u6B21\u9009\u62E9 {name}\uFF0C\u7B49\u5F85\u8BFB\u53D6\u6700\u65B0\u914D\u65B9\u3002", { name: name2 ?? args.recipeId })) : null
       ),
       h14(
         "button",
@@ -13154,7 +13810,7 @@ function RecipeSelector({
         custom ? h14(
           "option",
           { value: "__custom__", disabled: true },
-          name ? t("\u81EA\u5B9A\u4E49\uFF08\u57FA\u4E8E {name}\uFF09", { name }) : t("\u81EA\u5B9A\u4E49\u914D\u7F6E")
+          name2 ? t("\u81EA\u5B9A\u4E49\uFF08\u57FA\u4E8E {name}\uFF09", { name: name2 }) : t("\u81EA\u5B9A\u4E49\u914D\u7F6E")
         ) : null,
         ...catalog2.map((r) => option(r.recipeId, r.name ?? r.recipeId, recipes.includes(r)))
       ),
@@ -13237,7 +13893,7 @@ function RecipeSelector({
 
 // src/ui/operation-form.ts
 function LocalPreview({ file, t }) {
-  const [preview, setPreview] = useState32();
+  const [preview, setPreview] = useState35();
   return h15(
     "details",
     {
@@ -13269,7 +13925,7 @@ function OperationForm({
   const canvasEdit = section !== void 0 && workflow === "training" && w.tool === "posttrain_plan";
   const compact = canvasEdit && section !== 4;
   const yieldsToApproval = trainingFlow && (w.trainingSubmission?.outcome === "accepted" || w.trainingSubmission?.active && ["approval", "submitting", "handoff"].includes(w.trainingSubmission.phase ?? ""));
-  useEffect27(() => {
+  useEffect29(() => {
     const el = dialog.current;
     if (!el) return;
     if (w.nativeApproval || yieldsToApproval) {
@@ -13282,15 +13938,15 @@ function OperationForm({
     }
     return () => el.close();
   }, [w.nativeApproval, yieldsToApproval, docked]);
-  const [fileSource, setFileSource] = useState32(
+  const [fileSource, setFileSource] = useState35(
     payload.path && !String(payload.path).startsWith("posttrain-file://") ? "workspace" : "browser"
-  ), [chatMode, setChatMode] = useState32(payload.messages ? "messages" : "prompt");
+  ), [chatMode, setChatMode] = useState35(payload.messages ? "messages" : "prompt");
   const evaluationFile = workflow === "upload" && payload.purpose === "evaluation";
-  const [pendingUpload, setPendingUpload] = useState32();
-  const [settings, setSettings] = useState32({});
+  const [pendingUpload, setPendingUpload] = useState35();
+  const [settings, setSettings] = useState35({});
   const defaultName = String(w.pickedFile?.name || payload.path?.split(/[\\/]/).pop() || "").replace(/\.jsonl?$/i, "").slice(0, 128);
   const draft = { name: defaultName, ...settings };
-  const draftField = (name) => evaluationFile && benchmarkFields.includes(name);
+  const draftField = (name2) => evaluationFile && benchmarkFields.includes(name2);
   const freezeSchema = evaluationFile ? businessSchema(w.catalog, "posttrain_cloud_prepare", { request: { operation: "freeze-benchmark" } }) : schema;
   const benchmarkFlow = evaluationFile || workflow === "benchmark" || workflow === "freeze";
   const benchmarkSource = workflow !== "freeze" ? "file" : dataSource === "uploaded" ? "dataset" : dataSource ?? (payload.sourceUrl || payload.sourceFormat ? "url" : payload.catalogId ? "catalog" : payload.datasetVersionId || payload.datasetRunId ? "dataset" : "local");
@@ -13302,28 +13958,28 @@ function OperationForm({
     (r) => r.benchmarkVersionId === payload.benchmarkVersionId
   ) : void 0;
   const mounted = useRef22(true);
-  useEffect27(() => {
+  useEffect29(() => {
     mounted.current = true;
     return () => {
       mounted.current = false;
     };
   }, []);
-  useEffect27(() => {
+  useEffect29(() => {
     w.setWorkspaceFileMode?.(fileSource === "workspace");
   }, [fileSource, w.setWorkspaceFileMode]);
-  const change = (name, value2) => {
-    if (draftField(name)) {
+  const change = (name2, value2) => {
+    if (draftField(name2)) {
       setSettings((old) => {
         const next2 = { ...old };
-        if (name === "name") next2.name = String(value2 ?? "");
-        else if (value2 === void 0) delete next2[name];
-        else next2[name] = value2;
+        if (name2 === "name") next2.name = String(value2 ?? "");
+        else if (value2 === void 0) delete next2[name2];
+        else next2[name2] = value2;
         return next2;
       });
       return;
     }
     if (workflow === "training") {
-      if (name === "recipeId") {
+      if (name2 === "recipeId") {
         w.change(
           selectTrainingRecipe(
             payload,
@@ -13332,37 +13988,42 @@ function OperationForm({
         );
         return;
       }
-      if (name === "trainingObjective" || name === "updateMethod") {
+      if (name2 === "trainingObjective" || name2 === "updateMethod") {
         w.change(
           changeTrainingAxis(
             payload,
             trainingSelection(state, payload).recipes,
-            name,
+            name2,
             typeof value2 === "string" ? value2 : void 0
           )
         );
         return;
       }
     }
-    const next = changeReference(payload, name, value2);
-    if (["site", "framework", "startupProfile", "resourceProfile"].includes(name) && workflow === "deployment") {
+    const next = changeReference(payload, name2, value2);
+    if (["deploymentRunId", "deploymentId"].includes(name2) && payload[name2] !== value2) {
+      delete next.enableThinking;
+      delete next.disableThinking;
+    }
+    if (name2 === "enableThinking") delete next.disableThinking;
+    if (["site", "framework", "startupProfile", "resourceProfile"].includes(name2) && workflow === "deployment") {
       const profiles = cached(state, "read_serving_profiles", payload.projectId)?.items ?? [];
       for (const k of ["site", "framework", "startupProfile", "resourceProfile"])
-        if (k !== name && next[k] && !profiles.some((p) => p[name] === value2 && p[k] === next[k]))
+        if (k !== name2 && next[k] && !profiles.some((p) => p[name2] === value2 && p[k] === next[k]))
           delete next[k];
     }
-    if (name === "purpose") {
+    if (name2 === "purpose") {
       if (value2 === "training") delete next.inputFormat;
       else next.inputFormat = "benchmark-cases-v1";
     }
-    if (name === "benchmarkVersionId" && next.caseLimit && next.caseLimit > 0) {
+    if (name2 === "benchmarkVersionId" && next.caseLimit && next.caseLimit > 0) {
       const n = cached(state, "list_project_benchmarks", payload.projectId)?.items?.find(
         (r) => r.benchmarkVersionId === value2
       )?.caseCount;
       if (n) next.caseLimit = Math.min(next.caseLimit, n);
     }
-    if (value2 === void 0) delete next[name];
-    else next[name] = value2;
+    if (value2 === void 0) delete next[name2];
+    else next[name2] = value2;
     w.change(w.tool === "posttrain_cloud_prepare" ? { ...w.args, request: next } : next);
   };
   const {
@@ -13374,35 +14035,81 @@ function OperationForm({
     expires,
     noService,
     evaluationBlocked,
+    service,
+    serviceId,
     serviceField,
     evaluationFields
   } = evaluationOptions(workflow, payload, state, w.args, t, ctx.locale.getSnapshot());
+  const readService = useLatestEvent(w.readQuery);
+  const [capability, setCapability] = useState35();
+  const needsCapability = !!w.readQuery && ["chat", "evaluation"].includes(workflow) && !!projectId && !!serviceId && typeof service?.thinkingControlSupported !== "boolean";
+  useEffect29(() => {
+    setCapability(void 0);
+    if (!needsCapability) return;
+    let live = true;
+    readService("read_deployment", { projectId, deploymentId: serviceId }).then((data) => {
+      if (live && data.deploymentId === serviceId && (!data.projectId || data.projectId === projectId))
+        setCapability({ ...data, projectId });
+    }).catch(() => {
+    });
+    return () => {
+      live = false;
+    };
+  }, [needsCapability, projectId, serviceId, readService]);
+  const selectedService = needsCapability && capability?.projectId === projectId && capability?.deploymentId === serviceId ? capability : service;
   const profile = (cached(state, "read_serving_profiles", payload.projectId)?.items ?? []).find(
     (p) => ["site", "framework", "startupProfile", "resourceProfile"].every(
       (k) => !payload[k] || payload[k] === "auto" || p[k] === payload[k]
     )
   );
-  const fieldSchema = (name) => {
-    const base = (draftField(name) ? freezeSchema : schema).properties?.[name] ?? {}, limits = profile?.startupParameters?.context_length;
+  const fieldSchema = (name2) => {
+    const base = (draftField(name2) ? freezeSchema : schema).properties?.[name2] ?? {}, limits = profile?.startupParameters?.context_length;
     if (workflow === "deployment") {
-      if (name === "contextLength" && limits)
+      if (name2 === "contextLength" && limits)
         return { ...base, minimum: limits.minimum, maximum: limits.maximum };
-      if (name === "ttlSec" && profile?.maxTtlSec) return { ...base, maximum: profile.maxTtlSec };
-      if (name === "maxCompletionTokens" && profile?.maxCompletionTokens)
+      if (name2 === "ttlSec" && profile?.maxTtlSec) return { ...base, maximum: profile.maxTtlSec };
+      if (name2 === "maxCompletionTokens" && profile?.maxCompletionTokens)
         return { ...base, maximum: Math.min(profile.maxCompletionTokens, payload.contextLength ?? Infinity) };
     }
     const capacity2 = cached(state, "read_capacity", payload.projectId)?.available;
-    if (workflow === "resources" && capacity2 && ["cpu", "memoryGb", "gpu"].includes(name))
-      return { ...base, maximum: capacity2[name] };
+    if (workflow === "resources" && capacity2 && ["cpu", "memoryGb", "gpu"].includes(name2))
+      return { ...base, maximum: capacity2[name2] };
     return base;
   };
-  const [stopMode, setStopMode] = useState32(
+  const [stopMode, setStopMode] = useState35(
     payload.stopSequences === null || payload.stopSequences === void 0 ? "default" : payload.stopSequences.length ? "custom" : "none"
   );
   const chatDraft = useRef22({});
-  const field = (name) => {
-    const values2 = draftField(name) ? draft : payload;
-    if (name === "messages" && workflow === "chat") {
+  const field = (name2) => {
+    const values2 = draftField(name2) ? draft : payload;
+    if (name2 === "enableThinking") {
+      if (selectedService?.thinkingControlSupported !== true) return null;
+      const enabled = selectedService.defaultThinkingEnabled;
+      return h15(
+        "div",
+        { key: name2, className: "pt-studio-field" },
+        h15("label", { htmlFor: "pt-field-enableThinking" }, t("\u6DF1\u5EA6\u601D\u8003")),
+        h15(
+          "select",
+          {
+            id: "pt-field-enableThinking",
+            disabled: w.busy,
+            value: String(values2.enableThinking ?? (values2.disableThinking ? "false" : "")),
+            onChange: (event) => change(name2, event.target.value === "" ? void 0 : event.target.value === "true")
+          },
+          h15(
+            "option",
+            { value: "" },
+            t(
+              enabled === true ? "\u8DDF\u968F\u6A21\u578B\uFF08\u9ED8\u8BA4\u5F00\u542F\uFF09" : enabled === false ? "\u8DDF\u968F\u6A21\u578B\uFF08\u9ED8\u8BA4\u5173\u95ED\uFF09" : "\u8DDF\u968F\u6A21\u578B"
+            )
+          ),
+          h15("option", { value: "false" }, t("\u5173\u95ED\u6DF1\u5EA6\u601D\u8003")),
+          h15("option", { value: "true" }, t("\u5F00\u542F\u6DF1\u5EA6\u601D\u8003"))
+        )
+      );
+    }
+    if (name2 === "messages" && workflow === "chat") {
       const turns = Array.isArray(payload.messages) ? payload.messages : [];
       const update = (index, patch) => change(
         "messages",
@@ -13410,7 +14117,7 @@ function OperationForm({
       );
       return h15(
         "section",
-        { key: name, className: "pt-task-form-section" },
+        { key: name2, className: "pt-task-form-section" },
         ...turns.map(
           (turn, i) => h15(
             "div",
@@ -13448,7 +14155,7 @@ function OperationForm({
                 className: "pt-task-link",
                 disabled: w.busy || turns.length === 1,
                 onClick: () => change(
-                  name,
+                  name2,
                   turns.filter((_, j) => j !== i)
                 )
               },
@@ -13462,7 +14169,7 @@ function OperationForm({
             type: "button",
             className: "pt-task-link",
             disabled: w.busy || turns.length >= 32,
-            onClick: () => change(name, [
+            onClick: () => change(name2, [
               ...turns,
               { role: turns.at(-1)?.role === "user" ? "assistant" : "user", content: "" }
             ])
@@ -13471,10 +14178,10 @@ function OperationForm({
         )
       );
     }
-    if (name === "stopSequences")
+    if (name2 === "stopSequences")
       return h15(
         "div",
-        { key: name, className: "pt-studio-field" },
+        { key: name2, className: "pt-studio-field" },
         h15(
           "label",
           null,
@@ -13500,66 +14207,58 @@ function OperationForm({
         ),
         stopMode === "custom" ? h15(Field, {
           t,
-          name,
-          value: values2[name],
-          schema: fieldSchema(name),
+          name: name2,
+          value: values2[name2],
+          schema: fieldSchema(name2),
           state,
           args: w.args,
           disabled: w.busy,
-          onChange: (v) => change(name, v)
+          onChange: (v) => change(name2, v)
         }) : null
       );
-    if (name === "modelId" && workflow === "training")
+    if (name2 === "modelId" && workflow === "training")
       return h15(TrainingModelPicker, {
-        key: name,
+        key: name2,
         state,
         args: payload,
         busy: w.busy,
-        onChange: (value2) => change(name, value2),
+        onChange: (value2) => change(name2, value2),
         onOptions,
         t
       });
-    if (workflow === "model-release" && name === "modelVersionId") {
+    const query = name2 === "resourceProfile" && workflow === "deployment" ? "read_serving_profiles" : sourceQuery(name2), directoryStatus = query ? state.evaluationOptions?.[query] : void 0, verifying = name2 === "datasetId" && workflow === "training" && state.evaluationOptions?.read_training_inputs === "loading", status2 = verifying ? "loading" : directoryStatus, source = query ? cached(state, query, payload.projectId) : void 0;
+    if (["member-role", "member-remove"].includes(workflow) && name2 === "subject" || workflow === "invitation-answer" && name2 === "accept") {
       return h15(
         "div",
-        { key: name, className: "pm-target" },
-        h15("strong", null, String(state.retirementName || t("\u6A21\u578B\u7248\u672C"))),
-        h15("code", null, payload.modelVersionId)
-      );
-    }
-    const query = name === "resourceProfile" && workflow === "deployment" ? "read_serving_profiles" : sourceQuery(name), directoryStatus = query ? state.evaluationOptions?.[query] : void 0, verifying = name === "datasetId" && workflow === "training" && state.evaluationOptions?.read_training_inputs === "loading", status2 = verifying ? "loading" : directoryStatus, source = query ? cached(state, query, payload.projectId) : void 0;
-    if (["member-role", "member-remove"].includes(workflow) && name === "subject" || workflow === "invitation-answer" && name === "accept") {
-      return h15(
-        "div",
-        { key: name, className: "pm-target" },
-        h15("strong", null, t(name === "subject" ? "\u6210\u5458\u8EAB\u4EFD\u6458\u8981" : "\u5904\u7406\u9080\u8BF7")),
-        h15("code", null, name === "accept" ? t(payload.accept ? "\u63A5\u53D7\u9080\u8BF7" : "\u62D2\u7EDD\u9080\u8BF7") : payload[name])
+        { key: name2, className: "pm-target" },
+        h15("strong", null, t(name2 === "subject" ? "\u6210\u5458\u8EAB\u4EFD\u6458\u8981" : "\u5904\u7406\u9080\u8BF7")),
+        h15("code", null, name2 === "accept" ? t(payload.accept ? "\u63A5\u53D7\u9080\u8BF7" : "\u62D2\u7EDD\u9080\u8BF7") : payload[name2])
       );
     }
     return h15(
       "div",
-      { key: name },
+      { key: name2 },
       h15(Field, {
         t,
-        name,
+        name: name2,
         loading: status2 === "loading",
-        required: workflow === "training" && ["goal", "successCriteria"].includes(name),
-        labelOverride: name === "name" && workflow === "project-create" ? t("\u9879\u76EE\u540D\u79F0") : void 0,
-        value: values2[name],
-        defaultLabel: name === "resourceProfile" && workflow === "evaluation" && preferred ? t("\u9ED8\u8BA4\u89C4\u683C") + " \xB7 " + preferred : void 0,
-        schema: fieldSchema(name),
+        required: workflow === "training" && ["goal", "successCriteria"].includes(name2),
+        labelOverride: name2 === "name" && workflow === "project-create" ? t("\u9879\u76EE\u540D\u79F0") : void 0,
+        value: values2[name2],
+        defaultLabel: name2 === "resourceProfile" && workflow === "evaluation" && preferred ? t("\u9ED8\u8BA4\u89C4\u683C") + " \xB7 " + preferred : void 0,
+        schema: fieldSchema(name2),
         state,
         args: w.args,
-        disabled: w.busy || status2 === "unavailable" || status2 === "loading" && !(name === "modelVersionId" && workflow === "deployment") || !!pendingUpload && name === "path",
-        emptyLabel: !query ? void 0 : status2 === "loading" ? "\u6B63\u5728\u8BFB\u53D6\u9879\u76EE\u8D44\u6E90\u2026" : status2 === "unavailable" ? "\u8BFB\u53D6\u5931\u8D25\uFF0C\u8BF7\u91CD\u8BD5" : name === "leaseId" && status2 === "ready" ? "\u6682\u65E0\u53EF\u7528\u79DF\u7EA6\uFF0C\u53EF\u7559\u7A7A" : name === "deploymentId" ? "\u5F53\u524D\u9879\u76EE\u5C1A\u65E0\u6A21\u578B\u670D\u52A1" : name === "benchmarkVersionId" ? "\u5F53\u524D\u9875\u6CA1\u6709\u5DF2\u51BB\u7ED3\u7684\u8BC4\u6D4B\u9898\u96C6" : name === "datasetId" ? "\u5F53\u524D\u9875\u6CA1\u6709\u8BAD\u7EC3\u6570\u636E\u96C6" : name === "datasetVersionId" ? "\u5F53\u524D\u9875\u6CA1\u6709\u5DF2\u5C31\u7EEA\u7684\u8BC4\u6D4B\u6570\u636E" : name === "modelId" || name === "modelVersionId" ? "\u5F53\u524D\u9879\u76EE\u5C1A\u65E0\u53EF\u7528\u6A21\u578B" : "\u6682\u65E0\u53EF\u9009\u9879\uFF0C\u8BF7\u5237\u65B0\u6216\u5148\u51C6\u5907\u8D44\u4EA7",
-        onChange: (value2) => change(name, value2)
+        disabled: w.busy || status2 === "unavailable" || status2 === "loading" && !(name2 === "modelVersionId" && workflow === "deployment") || !!pendingUpload && name2 === "path",
+        emptyLabel: !query ? void 0 : status2 === "loading" ? "\u6B63\u5728\u8BFB\u53D6\u9879\u76EE\u8D44\u6E90\u2026" : status2 === "unavailable" ? "\u8BFB\u53D6\u5931\u8D25\uFF0C\u8BF7\u91CD\u8BD5" : name2 === "leaseId" && status2 === "ready" ? "\u6682\u65E0\u53EF\u7528\u79DF\u7EA6\uFF0C\u53EF\u7559\u7A7A" : name2 === "deploymentId" ? "\u5F53\u524D\u9879\u76EE\u5C1A\u65E0\u6A21\u578B\u670D\u52A1" : name2 === "benchmarkVersionId" ? "\u5F53\u524D\u9875\u6CA1\u6709\u5DF2\u51BB\u7ED3\u7684\u8BC4\u6D4B\u9898\u96C6" : name2 === "datasetId" ? "\u5F53\u524D\u9875\u6CA1\u6709\u8BAD\u7EC3\u6570\u636E\u96C6" : name2 === "datasetVersionId" ? "\u5F53\u524D\u9875\u6CA1\u6709\u5DF2\u5C31\u7EEA\u7684\u8BC4\u6D4B\u6570\u636E" : name2 === "modelId" || name2 === "modelVersionId" ? "\u5F53\u524D\u9879\u76EE\u5C1A\u65E0\u53EF\u7528\u6A21\u578B" : "\u6682\u65E0\u53EF\u9009\u9879\uFF0C\u8BF7\u5237\u65B0\u6216\u5148\u51C6\u5907\u8D44\u4EA7",
+        onChange: (value2) => change(name2, value2)
       }),
-      name === "datasetId" ? h15(
+      name2 === "datasetId" ? h15(
         "small",
         { role: "status" },
         t(verifying ? "\u6B63\u5728\u6838\u9A8C\u8BAD\u7EC3\u8D44\u683C\u2026" : "\u4EC5\u663E\u793A\u8BAD\u7EC3\u6570\u636E\u96C6\u3002\u4E0D\u53EF\u9009\u7684\u6570\u636E\u96C6\u5DF2\u6807\u6CE8\u539F\u56E0\u3002")
       ) : null,
-      name === "modelVersionId" && workflow === "deployment" ? h15(ModelSelection, {
+      name2 === "modelVersionId" && workflow === "deployment" ? h15(ModelSelection, {
         state,
         loading: status2 === "loading" || !source && !status2,
         projectId: payload.projectId,
@@ -13573,7 +14272,7 @@ function OperationForm({
           "span",
           { role: "status" },
           t(
-            status2 === "unavailable" ? "\u8D44\u6E90\u8BFB\u53D6\u5931\u8D25\uFF0C\u8BF7\u91CD\u8BD5\u3002" : name === "deploymentId" ? workflow === "stop" ? "\u53EF\u505C\u6B62\u6392\u961F\u4E2D\u3001\u542F\u52A8\u4E2D\u6216\u5DF2\u5C31\u7EEA\u7684\u670D\u52A1\u3002" : "\u4EC5\u53EF\u4F7F\u7528\u5DF2\u5C31\u7EEA\u4E14\u672A\u5230\u671F\u7684\u6A21\u578B\u670D\u52A1\u3002" : name === "benchmarkVersionId" ? "\u9009\u62E9\u5DF2\u51BB\u7ED3\u7684\u4E91\u7AEF\u9898\u96C6\u7248\u672C\u3002" : "\u9009\u9879\u6765\u81EA\u5F53\u524D\u6388\u6743\u76EE\u5F55\u3002"
+            status2 === "unavailable" ? "\u8D44\u6E90\u8BFB\u53D6\u5931\u8D25\uFF0C\u8BF7\u91CD\u8BD5\u3002" : name2 === "deploymentId" ? workflow === "stop" ? "\u53EF\u505C\u6B62\u6392\u961F\u4E2D\u3001\u542F\u52A8\u4E2D\u6216\u5DF2\u5C31\u7EEA\u7684\u670D\u52A1\u3002" : "\u4EC5\u53EF\u4F7F\u7528\u5DF2\u5C31\u7EEA\u4E14\u672A\u5230\u671F\u7684\u6A21\u578B\u670D\u52A1\u3002" : name2 === "benchmarkVersionId" ? "\u9009\u62E9\u5DF2\u51BB\u7ED3\u7684\u4E91\u7AEF\u9898\u96C6\u7248\u672C\u3002" : "\u9009\u9879\u6765\u81EA\u5F53\u524D\u6388\u6743\u76EE\u5F55\u3002"
           )
         ),
         h15(
@@ -13583,12 +14282,12 @@ function OperationForm({
             className: "pt-task-link",
             disabled: w.busy || status2 === "loading",
             onClick: () => {
-              if (name === "datasetId") onOptions?.("read_training_inputs");
+              if (name2 === "datasetId") onOptions?.("read_training_inputs");
               onOptions?.(query);
             }
           },
           t(
-            name === "scorer" ? "\u5237\u65B0\u8BC4\u5206\u5668" : name === "deploymentId" ? "\u5237\u65B0\u6A21\u578B\u670D\u52A1" : name === "benchmarkVersionId" ? "\u5237\u65B0\u8BC4\u6D4B\u9898\u96C6" : "\u5237\u65B0\u9009\u9879"
+            name2 === "scorer" ? "\u5237\u65B0\u8BC4\u5206\u5668" : name2 === "deploymentId" ? "\u5237\u65B0\u6A21\u578B\u670D\u52A1" : name2 === "benchmarkVersionId" ? "\u5237\u65B0\u8BC4\u6D4B\u9898\u96C6" : "\u5237\u65B0\u9009\u9879"
           )
         ),
         source?.next_page != null ? h15(
@@ -13600,7 +14299,7 @@ function OperationForm({
             onClick: () => onOptions?.(query, true)
           },
           t(
-            name === "deploymentId" ? "\u52A0\u8F7D\u66F4\u591A\u670D\u52A1" : name === "benchmarkVersionId" ? "\u52A0\u8F7D\u66F4\u591A\u9898\u96C6" : "\u52A0\u8F7D\u66F4\u591A\u9009\u9879"
+            name2 === "deploymentId" ? "\u52A0\u8F7D\u66F4\u591A\u670D\u52A1" : name2 === "benchmarkVersionId" ? "\u52A0\u8F7D\u66F4\u591A\u9898\u96C6" : "\u52A0\u8F7D\u66F4\u591A\u9009\u9879"
           )
         ) : null
       ) : null
@@ -13629,7 +14328,7 @@ function OperationForm({
   const formatError = typeof issue === "string" ? issue : issue && sampleMessage(issue, t);
   const fileHint = !spec.file || run ? "" : check && "pending" in check ? "\u6B63\u5728\u6821\u9A8C\u8BC4\u6D4B\u6587\u4EF6\u2026" : formatError || (fileSource === "workspace" ? !String(payload.path ?? "").trim() || String(payload.path).startsWith("posttrain-file://") ? "\u8BF7\u586B\u5199\u5DE5\u4F5C\u533A\u6587\u4EF6\u8DEF\u5F84\u3002" : "" : w.pickedFile ? "" : "\u8BF7\u5148\u9009\u62E9\u672C\u5730\u6587\u4EF6\u3002");
   const managementHint = workflow === "project-create" ? !payload.name?.trim() || payload.name.length > 80 ? "\u540D\u79F0\u9700\u586B\u5199 1 \u81F3 80 \u4E2A\u5B57\u7B26\u3002" : "" : workflow === "member-invite" || workflow === "member-role" ? !/^[a-f0-9]{64}$/.test(payload.subject ?? "") ? "\u8BF7\u586B\u5199\u6210\u5458\u7684 64 \u4F4D\u5C0F\u5199\u5341\u516D\u8FDB\u5236\u8EAB\u4EFD\u6458\u8981\uFF0C\u4E0D\u8981\u586B\u5199\u90AE\u7BB1\u6216 Token\u3002" : !payload.role ? "\u8BF7\u9009\u62E9\u9879\u76EE\u89D2\u8272\u3002" : "" : "";
-  const formHint = managementHint || (evaluationFile ? benchmarkHint(draft, stopMode === "custom") || (state.evaluationOptions?.list_benchmark_catalog !== "ready" || !assetOptions("scorer", state, w.args, t).some((o) => o.value === settings.scorer) ? "\u8BF7\u5237\u65B0\u5E76\u9009\u62E9\u53EF\u7528\u7684\u8BC4\u5206\u5668\u3002" : "") : workflow === "freeze" ? ![
+  const formHint = managementHint || (workflow === "evaluation" && payload.enableThinking === true && selectedBenchmark?.generation?.stopSequences?.includes("\n") ? thinkingConflictHint : "") || (workflow === "chat" && Array.isArray(payload.stop) && (payload.stop.length > 4 || new Set(payload.stop).size !== payload.stop.length || payload.stop.some((s) => !s || Array.from(s).length > 64)) ? "\u6700\u591A\u586B\u5199 4 \u4E2A\u4E0D\u540C\u7684\u505C\u6B62\u5E8F\u5217\uFF0C\u6BCF\u4E2A 1 \u81F3 64 \u4E2A\u5B57\u7B26\u3002" : "") || (evaluationFile ? benchmarkHint(draft, stopMode === "custom") || (state.evaluationOptions?.list_benchmark_catalog !== "ready" || !assetOptions("scorer", state, w.args, t).some((o) => o.value === settings.scorer) ? "\u8BF7\u5237\u65B0\u5E76\u9009\u62E9\u53EF\u7528\u7684\u8BC4\u5206\u5668\u3002" : "") : workflow === "freeze" ? ![
     payload.localBenchmarkRunId,
     payload.catalogId,
     payload.datasetVersionId,
@@ -13664,7 +14363,7 @@ function OperationForm({
   ) : run?.phase === "prepared" && task?.canExecute === true;
   const formRef = w.form;
   const submissionActive = w.trainingSubmission?.active === true;
-  useEffect27(() => {
+  useEffect29(() => {
     if (trainingFlow && !submissionActive && ["blocked", "waiting-input"].includes(review?.phase ?? "") && formRef.current)
       formRef.current.scrollTop = 0;
   }, [trainingFlow, submissionActive, review?.phase, formRef]);
@@ -13756,7 +14455,7 @@ function OperationForm({
           "p",
           null,
           t(
-            compact ? "\u5E94\u7528\u914D\u7F6E\u540E\uFF0C\u53EF\u5728\u753B\u5E03\u4E2D\u7EE7\u7EED\u7F16\u8F91\u3002" : w.nativeApproval ? "\u7B49\u5F85\u539F\u751F\u5BA1\u6279\uFF1B\u6279\u51C6\u524D\u4E0D\u4F1A\u6267\u884C\u3002" : workflow === "model-release" ? "\u6838\u5BF9\u6A21\u578B\u7248\u672C\u540E\u7533\u8BF7\u9000\u5F79\uFF0C\u6279\u51C6\u524D\u4E0D\u4F1A\u6267\u884C\u3002" : trainingFlow ? "\u70B9\u51FB\u63D0\u4EA4\u540E\u81EA\u52A8\u6821\u9A8C\u548C\u51C6\u5907\uFF0C\u4EC5\u9700\u4E00\u6B21\u539F\u751F\u5BA1\u6279\u3002" : evaluationFile ? "\u4E00\u6B21\u586B\u5199\u9898\u96C6\u914D\u7F6E\u3002\u4E0A\u4F20\u6587\u4EF6\u548C\u521B\u5EFA\u9898\u96C6\u5206\u522B\u9700\u8981\u5BA1\u6279\u3002" : workflow === "freeze" && dataSource === "uploaded" ? "\u6587\u4EF6\u5DF2\u4E0A\u4F20\u3002\u521B\u5EFA\u9898\u96C6\u65F6\u5C06\u4F7F\u7528\u4EE5\u4E0B\u914D\u7F6E\uFF0C\u65E0\u9700\u518D\u6B21\u4E0A\u4F20\u3002" : workflow === "freeze" ? "\u9009\u62E9\u9898\u76EE\u548C\u8BC4\u5206\u89C4\u5219\u3002\u521B\u5EFA\u540E\u53EF\u5728\u300C\u6A21\u578B\u8BC4\u6D4B\u300D\u4E2D\u4F7F\u7528\u3002" : workflow === "benchmark" ? "\u5BFC\u5165\u672C\u5730\u9898\u5E93\u540E\uFF0C\u53EF\u968F\u65F6\u521B\u5EFA\u4E91\u7AEF\u9898\u96C6\u3002" : "\u68C0\u67E5\u672C\u6B21\u914D\u7F6E\uFF0C\u518D\u5355\u72EC\u786E\u8BA4\u64CD\u4F5C\u3002"
+            compact ? "\u5E94\u7528\u914D\u7F6E\u540E\uFF0C\u53EF\u5728\u753B\u5E03\u4E2D\u7EE7\u7EED\u7F16\u8F91\u3002" : w.nativeApproval ? "\u7B49\u5F85\u539F\u751F\u5BA1\u6279\uFF1B\u6279\u51C6\u524D\u4E0D\u4F1A\u6267\u884C\u3002" : trainingFlow ? "\u70B9\u51FB\u63D0\u4EA4\u540E\u81EA\u52A8\u6821\u9A8C\u548C\u51C6\u5907\uFF0C\u4EC5\u9700\u4E00\u6B21\u539F\u751F\u5BA1\u6279\u3002" : evaluationFile ? "\u4E00\u6B21\u586B\u5199\u9898\u96C6\u914D\u7F6E\u3002\u4E0A\u4F20\u6587\u4EF6\u548C\u521B\u5EFA\u9898\u96C6\u5206\u522B\u9700\u8981\u5BA1\u6279\u3002" : workflow === "freeze" && dataSource === "uploaded" ? "\u6587\u4EF6\u5DF2\u4E0A\u4F20\u3002\u521B\u5EFA\u9898\u96C6\u65F6\u5C06\u4F7F\u7528\u4EE5\u4E0B\u914D\u7F6E\uFF0C\u65E0\u9700\u518D\u6B21\u4E0A\u4F20\u3002" : workflow === "freeze" ? "\u9009\u62E9\u9898\u76EE\u548C\u8BC4\u5206\u89C4\u5219\u3002\u521B\u5EFA\u540E\u53EF\u5728\u300C\u6A21\u578B\u8BC4\u6D4B\u300D\u4E2D\u4F7F\u7528\u3002" : workflow === "benchmark" ? "\u5BFC\u5165\u672C\u5730\u9898\u5E93\u540E\uFF0C\u53EF\u968F\u65F6\u521B\u5EFA\u4E91\u7AEF\u9898\u96C6\u3002" : "\u68C0\u67E5\u672C\u6B21\u914D\u7F6E\uFF0C\u518D\u5355\u72EC\u786E\u8BA4\u64CD\u4F5C\u3002"
           )
         )
       ),
@@ -13995,11 +14694,6 @@ function OperationForm({
         t("\u5F53\u524D\u9875\u6CA1\u6709\u53EF\u9009\u670D\u52A1\uFF0C\u8BF7\u52A0\u8F7D\u66F4\u591A\u6216\u5237\u65B0\u670D\u52A1\u3002")
       ) : null,
       !run && !evaluationFile && formHint ? h15("p", { role: "status", className: "pt-observation-note" }, t(formHint)) : null,
-      workflow === "model-release" ? h15(
-        "p",
-        { className: "pt-task-notice is-warning" },
-        t("\u9000\u5F79\u4F1A\u5F71\u54CD\u8BE5\u7248\u672C\u540E\u7EED\u4F7F\u7528\uFF0C\u8BF7\u5148\u6838\u5BF9\u7248\u672C ID\u3001\u5173\u8054\u670D\u52A1\u548C\u6240\u9700\u5907\u4EFD\u3002")
-      ) : null,
       workflow === "resources" ? h15(
         "p",
         { className: "pt-observation-note" },
@@ -14043,13 +14737,13 @@ function OperationForm({
             value: chatMode,
             "aria-label": t("\u5BF9\u8BDD\u65B9\u5F0F"),
             onChange: (e) => {
-              const mode = e.target.value;
+              const mode2 = e.target.value;
               chatDraft.current[chatMode] = payload[chatMode];
-              setChatMode(mode);
+              setChatMode(mode2);
               const next = { ...payload };
               delete next.prompt;
               delete next.messages;
-              next[mode] = chatDraft.current[mode] ?? (mode === "messages" ? [{ role: "user", content: payload.prompt ?? "" }] : "");
+              next[mode2] = chatDraft.current[mode2] ?? (mode2 === "messages" ? [{ role: "user", content: payload.prompt ?? "" }] : "");
               w.change({ ...w.args, request: next });
             }
           },
@@ -14303,7 +14997,7 @@ function OperationForm({
             ["\u5199\u5165\u8303\u56F4", t("\u4EC5\u4FDD\u5B58\u5230\u672C\u5730\u9898\u5E93")]
           ]
         }) : ["upload", "freeze", "evaluation", "deployment", "stop"].includes(workflow) ? h15(
-          Fragment17,
+          Fragment20,
           null,
           h15(Info, {
             t,
@@ -14352,7 +15046,11 @@ function OperationForm({
       fullMessage ? null : status?.reason || status?.lastError ? h15(
         "div",
         { role: "alert", className: "pt-task-notice is-warning" },
-        h15("p", null, typeof status.reason === "string" ? status.reason : status.lastError),
+        h15(
+          "p",
+          null,
+          status.lastError === "thinking_stop_sequence_conflict" || status.code === "thinking_stop_sequence_conflict" ? t(thinkingConflictHint) : typeof status.reason === "string" ? t(status.reason) : t(status.lastError ?? "")
+        ),
         status.errorEvidence ? h15(Facts, { value: status.errorEvidence, t }) : status.code ? h15("small", null, status.code) : typeof status.reason === "object" ? h15(Facts, { value: status.reason, t }) : null
       ) : null
     ),
@@ -14396,14 +15094,14 @@ function OperationForm({
         evaluationFile ? "\u521B\u5EFA\u8BC4\u6D4B\u9898\u96C6" : spec.cta,
         () => void (evaluationFile ? createFromFile() : w.invoke(w.tool, w.args)),
         true,
-        !!evaluationBlocked || !!fileHint || !!formHint || workflow === "model-release" && (!w.dirty || !payload.modelVersionId)
+        !!evaluationBlocked || !!fileHint || !!formHint
       ) : null
     )
   );
 }
 
 // src/ui/compute-panel.tsx
-import * as React25 from "react";
+import * as React29 from "react";
 
 // src/ui/task-center-model.ts
 var activeStates = /* @__PURE__ */ new Set([
@@ -14522,7 +15220,8 @@ function evaluationTitle(r, t) {
 function taskRows(state, project, area, remote, imports = []) {
   const local = [
     ...state.refs?.training ?? [],
-    ...(state.refs?.cloud ?? []).map((r) => ({
+    // A retirement receipt is not a model. Keep only unresolved writes for reconciliation.
+    ...(state.refs?.cloud ?? []).filter((r) => r.operation !== "model-release" || r.phase === "unknown").map((r) => ({
       ...r,
       kind: "cloud",
       ...r.retired ? { phase: "history", savedPhase: r.phase } : {}
@@ -14702,14 +15401,14 @@ function requestedRun(state, project, runId) {
   }
   return void 0;
 }
-function listPage(items, requested, size) {
-  const pages = Math.max(1, Math.ceil(items.length / size)), index = Math.max(1, Math.min(requested, pages)), offset = (index - 1) * size;
+function listPage(items, requested, size2) {
+  const pages = Math.max(1, Math.ceil(items.length / size2)), index = Math.max(1, Math.min(requested, pages)), offset = (index - 1) * size2;
   return {
     index,
     pages,
     start: items.length ? offset + 1 : 0,
-    end: Math.min(offset + size, items.length),
-    items: items.slice(offset, offset + size)
+    end: Math.min(offset + size2, items.length),
+    items: items.slice(offset, offset + size2)
   };
 }
 function category(area, r) {
@@ -14798,9 +15497,9 @@ function progress(r, t) {
   ].filter(Boolean).join(" \xB7 ");
 }
 function WorkloadSnapshot({ row: r, t, aggregate }) {
-  const [show, toggle] = React25.useState(false);
+  const [show, toggle] = React29.useState(false);
   const q = activeQueue(r) ?? {};
-  return /* @__PURE__ */ React25.createElement("details", { className: "rc-snapshot" }, /* @__PURE__ */ React25.createElement("summary", null, t("\u4EFB\u52A1\u5217\u8868\u5FEB\u7167"), " \xB7", " ", [allocation(r), time(r.observedAt) ?? r.workloadId].filter(Boolean).join(" \xB7 ")), /* @__PURE__ */ React25.createElement(
+  return /* @__PURE__ */ React29.createElement("details", { className: "rc-snapshot" }, /* @__PURE__ */ React29.createElement("summary", null, t("\u4EFB\u52A1\u5217\u8868\u5FEB\u7167"), " \xB7", " ", [allocation(r), time(r.observedAt) ?? r.workloadId].filter(Boolean).join(" \xB7 ")), /* @__PURE__ */ React29.createElement(
     Info,
     {
       t,
@@ -14827,12 +15526,12 @@ function WorkloadSnapshot({ row: r, t, aggregate }) {
         ["Trace ID", r.traceId]
       ]
     }
-  ), Object.keys(aggregate).length > 0 && /* @__PURE__ */ React25.createElement("details", { onToggle: (e) => toggle(e.currentTarget.open) }, /* @__PURE__ */ React25.createElement("summary", null, t("\u5E73\u53F0\u89C2\u6D4B\u8BE6\u60C5")), show && /* @__PURE__ */ React25.createElement(Facts, { value: aggregate, t })));
+  ), Object.keys(aggregate).length > 0 && /* @__PURE__ */ React29.createElement("details", { onToggle: (e) => toggle(e.currentTarget.open) }, /* @__PURE__ */ React29.createElement("summary", null, t("\u5E73\u53F0\u89C2\u6D4B\u8BE6\u60C5")), show && /* @__PURE__ */ React29.createElement(Facts, { value: aggregate, t })));
 }
 function Range({ value: value2, apply: apply2, t }) {
-  const [draft, set] = React25.useState(value2);
+  const [draft, set] = React29.useState(value2);
   const invalid = draft.from && draft.to && Date.parse(draft.from) >= Date.parse(draft.to);
-  return /* @__PURE__ */ React25.createElement(
+  return /* @__PURE__ */ React29.createElement(
     "form",
     {
       className: "rc-range",
@@ -14841,8 +15540,8 @@ function Range({ value: value2, apply: apply2, t }) {
         if (!invalid) apply2({ ...draft, site: draft.site.trim() });
       }
     },
-    /* @__PURE__ */ React25.createElement("label", null, t("\u7AD9\u70B9"), /* @__PURE__ */ React25.createElement("input", { maxLength: 64, value: draft.site, onChange: (e) => set({ ...draft, site: e.target.value }) })),
-    /* @__PURE__ */ React25.createElement("label", null, t("\u521B\u5EFA\u65F6\u95F4\u4ECE"), /* @__PURE__ */ React25.createElement(
+    /* @__PURE__ */ React29.createElement("label", null, t("\u7AD9\u70B9"), /* @__PURE__ */ React29.createElement("input", { maxLength: 64, value: draft.site, onChange: (e) => set({ ...draft, site: e.target.value }) })),
+    /* @__PURE__ */ React29.createElement("label", null, t("\u521B\u5EFA\u65F6\u95F4\u4ECE"), /* @__PURE__ */ React29.createElement(
       "input",
       {
         type: "datetime-local",
@@ -14850,7 +15549,7 @@ function Range({ value: value2, apply: apply2, t }) {
         onChange: (e) => set({ ...draft, from: e.target.value })
       }
     )),
-    /* @__PURE__ */ React25.createElement("label", null, t("\u521B\u5EFA\u65F6\u95F4\u81F3"), /* @__PURE__ */ React25.createElement(
+    /* @__PURE__ */ React29.createElement("label", null, t("\u521B\u5EFA\u65F6\u95F4\u81F3"), /* @__PURE__ */ React29.createElement(
       "input",
       {
         type: "datetime-local",
@@ -14858,8 +15557,8 @@ function Range({ value: value2, apply: apply2, t }) {
         onChange: (e) => set({ ...draft, to: e.target.value })
       }
     )),
-    /* @__PURE__ */ React25.createElement("button", { type: "submit", disabled: !!invalid, className: "pt-task-btn is-primary" }, t("\u5E94\u7528\u7B5B\u9009")),
-    invalid && /* @__PURE__ */ React25.createElement("span", { role: "alert" }, t("\u5F00\u59CB\u65F6\u95F4\u5FC5\u987B\u65E9\u4E8E\u7ED3\u675F\u65F6\u95F4\u3002"))
+    /* @__PURE__ */ React29.createElement("button", { type: "submit", disabled: !!invalid, className: "pt-task-btn is-primary" }, t("\u5E94\u7528\u7B5B\u9009")),
+    invalid && /* @__PURE__ */ React29.createElement("span", { role: "alert" }, t("\u5F00\u59CB\u65F6\u95F4\u5FC5\u987B\u65E9\u4E8E\u7ED3\u675F\u65F6\u95F4\u3002"))
   );
 }
 function TaskList({
@@ -14872,7 +15571,7 @@ function TaskList({
   paging,
   focusId
 }) {
-  const { t } = ctx, [expand, toggle] = React25.useState(false), [previous, remember] = React25.useState();
+  const { t } = ctx, [expand, toggle] = React29.useState(false), [previous, remember] = React29.useState();
   const state = usePage(ctx, "list_workloads", {
     ...paging.args,
     ...kind ? { kind } : {},
@@ -14890,14 +15589,14 @@ function TaskList({
   const metrics2 = Object.entries({ total: "\u4EFB\u52A1\u603B\u6570", ...states }).filter(([k]) => numeric3(summary?.[k]));
   const hasResources = items.some((r) => allocation(r) || quote(workloadPrice(r), t) || r.gpuIds?.length);
   const hasTime = items.some((r) => time(r.createdAt));
-  const focus = React25.useRef(null), restored = React25.useRef(false);
-  React25.useEffect(() => {
+  const focus = React29.useRef(null), restored = React29.useRef(false);
+  React29.useEffect(() => {
     if (page && focus.current && !restored.current) {
       focus.current.focus();
       restored.current = true;
     }
   }, [page]);
-  return /* @__PURE__ */ React25.createElement(React25.Fragment, null, /* @__PURE__ */ React25.createElement("div", { className: "rc-bar" }, /* @__PURE__ */ React25.createElement(
+  return /* @__PURE__ */ React29.createElement(React29.Fragment, null, /* @__PURE__ */ React29.createElement("div", { className: "rc-bar" }, /* @__PURE__ */ React29.createElement(
     Select,
     {
       label: "\u4EFB\u52A1\u7C7B\u578B",
@@ -14906,7 +15605,7 @@ function TaskList({
       options: { "": "\u5168\u90E8\u7C7B\u578B", ...kinds },
       onChange: (v) => change(v, status, filters)
     }
-  ), /* @__PURE__ */ React25.createElement(
+  ), /* @__PURE__ */ React29.createElement(
     Select,
     {
       label: "\u4EFB\u52A1\u72B6\u6001",
@@ -14915,7 +15614,7 @@ function TaskList({
       options: { "": "\u5168\u90E8\u72B6\u6001", ...states },
       onChange: (v) => change(kind, v, filters)
     }
-  ), /* @__PURE__ */ React25.createElement("button", { type: "button", className: "pt-task-btn", "aria-expanded": expand, onClick: () => toggle(!expand) }, t("\u7AD9\u70B9\u4E0E\u65F6\u95F4"), " ", expand ? "\u2212" : "+"), chips.length > 0 && /* @__PURE__ */ React25.createElement("span", { className: "rc-chip" }, chips.join(" \xB7 ")), (kind || status || !!chips.length || expand) && /* @__PURE__ */ React25.createElement(
+  ), /* @__PURE__ */ React29.createElement("button", { type: "button", className: "pt-task-btn", "aria-expanded": expand, onClick: () => toggle(!expand) }, t("\u7AD9\u70B9\u4E0E\u65F6\u95F4"), " ", expand ? "\u2212" : "+"), chips.length > 0 && /* @__PURE__ */ React29.createElement("span", { className: "rc-chip" }, chips.join(" \xB7 ")), (kind || status || !!chips.length || expand) && /* @__PURE__ */ React29.createElement(
     "button",
     {
       type: "button",
@@ -14927,9 +15626,9 @@ function TaskList({
       }
     },
     t("\u91CD\u7F6E\u7B5B\u9009")
-  ), summary && /* @__PURE__ */ React25.createElement("section", { className: "rc-metrics", "aria-label": t("\u5E73\u53F0\u7EDF\u8BA1") }, metrics2.map(([k, label2]) => /* @__PURE__ */ React25.createElement("span", { key: k }, t(label2), " ", /* @__PURE__ */ React25.createElement("b", null, numeric3(summary[k]) && summary[k]))), Object.entries(kinds).map(
-    ([k, label2]) => numeric3(summary.byKind?.[k]) ? /* @__PURE__ */ React25.createElement("span", { key: k }, t(label2), " ", /* @__PURE__ */ React25.createElement("b", null, summary.byKind[k])) : null
-  ), time(page?.observedAt) && /* @__PURE__ */ React25.createElement("small", null, t("\u89C2\u6D4B\u65F6\u95F4"), " ", time(page?.observedAt)))), expand && /* @__PURE__ */ React25.createElement(
+  ), summary && /* @__PURE__ */ React29.createElement("section", { className: "rc-metrics", "aria-label": t("\u5E73\u53F0\u7EDF\u8BA1") }, metrics2.map(([k, label2]) => /* @__PURE__ */ React29.createElement("span", { key: k }, t(label2), " ", /* @__PURE__ */ React29.createElement("b", null, numeric3(summary[k]) && summary[k]))), Object.entries(kinds).map(
+    ([k, label2]) => numeric3(summary.byKind?.[k]) ? /* @__PURE__ */ React29.createElement("span", { key: k }, t(label2), " ", /* @__PURE__ */ React29.createElement("b", null, summary.byKind[k])) : null
+  ), time(page?.observedAt) && /* @__PURE__ */ React29.createElement("small", null, t("\u89C2\u6D4B\u65F6\u95F4"), " ", time(page?.observedAt)))), expand && /* @__PURE__ */ React29.createElement(
     Range,
     {
       value: filters,
@@ -14939,7 +15638,7 @@ function TaskList({
       },
       t
     }
-  ), filters.site && /* @__PURE__ */ React25.createElement("div", { className: "pt-observation-note" }, t("\u7AD9\u70B9\u7B5B\u9009\u53EA\u663E\u793A\u5DF2\u5173\u8054\u8BE5\u7AD9\u70B9\u7684\u4EFB\u52A1\u3002\u5C1A\u672A\u5206\u914D\u7AD9\u70B9\u7684\u4EFB\u52A1\u53EF\u80FD\u53EA\u51FA\u73B0\u5728\u8DE8\u7AD9\u70B9\u5217\u8868\u4E2D\u3002"), /* @__PURE__ */ React25.createElement(
+  ), filters.site && /* @__PURE__ */ React29.createElement("div", { className: "pt-observation-note" }, t("\u7AD9\u70B9\u7B5B\u9009\u53EA\u663E\u793A\u5DF2\u5173\u8054\u8BE5\u7AD9\u70B9\u7684\u4EFB\u52A1\u3002\u5C1A\u672A\u5206\u914D\u7AD9\u70B9\u7684\u4EFB\u52A1\u53EF\u80FD\u53EA\u51FA\u73B0\u5728\u8DE8\u7AD9\u70B9\u5217\u8868\u4E2D\u3002"), /* @__PURE__ */ React29.createElement(
     "button",
     {
       type: "button",
@@ -14950,7 +15649,7 @@ function TaskList({
       }
     },
     t("\u67E5\u770B\u8DE8\u7AD9\u70B9\u6392\u961F\u4EFB\u52A1")
-  )), previous && !filters.site && /* @__PURE__ */ React25.createElement(
+  )), previous && !filters.site && /* @__PURE__ */ React29.createElement(
     "button",
     {
       type: "button",
@@ -14961,14 +15660,14 @@ function TaskList({
       }
     },
     t("\u6062\u590D\u7AD9\u70B9\u7B5B\u9009")
-  ), /* @__PURE__ */ React25.createElement(Feedback, { state, t }), (!!items.length || paging.args.offset > 0) && /* @__PURE__ */ React25.createElement("div", { className: "pt-task-list", "aria-busy": state.busy }, !!items.length && /* @__PURE__ */ React25.createElement(
+  ), /* @__PURE__ */ React29.createElement(Feedback, { state, t }), (!!items.length || paging.args.offset > 0) && /* @__PURE__ */ React29.createElement("div", { className: "pt-task-list", "aria-busy": state.busy }, !!items.length && /* @__PURE__ */ React29.createElement(
     "section",
     {
       className: "pt-task-table-scroll",
       "aria-label": t("\u5168\u90E8\u4EFB\u52A1"),
       key: JSON.stringify([kind, status, filters, paging.args])
     },
-    /* @__PURE__ */ React25.createElement("table", null, /* @__PURE__ */ React25.createElement("thead", null, /* @__PURE__ */ React25.createElement("tr", null, /* @__PURE__ */ React25.createElement("th", null, t("\u4EFB\u52A1")), /* @__PURE__ */ React25.createElement("th", null, t("\u72B6\u6001\u4E0E\u8FDB\u5EA6")), hasResources && /* @__PURE__ */ React25.createElement("th", null, t("\u7AD9\u70B9\u4E0E\u8D44\u6E90")), hasTime && /* @__PURE__ */ React25.createElement("th", null, t("\u521B\u5EFA\u65F6\u95F4")), /* @__PURE__ */ React25.createElement("th", null, t("\u64CD\u4F5C")))), /* @__PURE__ */ React25.createElement("tbody", null, items.map((r) => /* @__PURE__ */ React25.createElement("tr", { key: (r.kind ?? "") + (r.workloadId ?? "") }, /* @__PURE__ */ React25.createElement("td", null, /* @__PURE__ */ React25.createElement("b", null, r.kind === "evaluation" ? ctx.evaluationName(r) : r.kind === "deployment" ? deploymentTitle(r, t) : r.name || r.workloadId), /* @__PURE__ */ React25.createElement("small", { title: r.workloadId }, t(kinds[r.kind ?? ""]), r.kind === "deployment" && r.name && r.name !== r.workloadId ? " \xB7 " + r.name : r.name && r.kind !== "evaluation" && r.kind !== "deployment" ? " \xB7 " + r.workloadId?.slice(0, 8) : "")), /* @__PURE__ */ React25.createElement("td", null, /* @__PURE__ */ React25.createElement(Badge, { value: r.state, t }), r.phase && r.phase !== r.state && /* @__PURE__ */ React25.createElement("span", null, " \xB7 ", t(statusLabel(r.phase))), /* @__PURE__ */ React25.createElement("small", null, progress(r, t)), /* @__PURE__ */ React25.createElement("small", { className: "rc-reason" }, description(activeQueue(r)?.reason) || description(r.reason))), hasResources && /* @__PURE__ */ React25.createElement("td", null, allocation(r), /* @__PURE__ */ React25.createElement("small", null, quote(workloadPrice(r), t)), !!r.gpuIds?.length && /* @__PURE__ */ React25.createElement("details", null, /* @__PURE__ */ React25.createElement("summary", null, "GPU ID"), r.gpuIds.join(" \xB7 "))), hasTime && /* @__PURE__ */ React25.createElement("td", null, time(r.createdAt)), /* @__PURE__ */ React25.createElement("td", null, /* @__PURE__ */ React25.createElement(
+    /* @__PURE__ */ React29.createElement("table", null, /* @__PURE__ */ React29.createElement("thead", null, /* @__PURE__ */ React29.createElement("tr", null, /* @__PURE__ */ React29.createElement("th", null, t("\u4EFB\u52A1")), /* @__PURE__ */ React29.createElement("th", null, t("\u72B6\u6001\u4E0E\u8FDB\u5EA6")), hasResources && /* @__PURE__ */ React29.createElement("th", null, t("\u7AD9\u70B9\u4E0E\u8D44\u6E90")), hasTime && /* @__PURE__ */ React29.createElement("th", null, t("\u521B\u5EFA\u65F6\u95F4")), /* @__PURE__ */ React29.createElement("th", null, t("\u64CD\u4F5C")))), /* @__PURE__ */ React29.createElement("tbody", null, items.map((r) => /* @__PURE__ */ React29.createElement("tr", { key: (r.kind ?? "") + (r.workloadId ?? "") }, /* @__PURE__ */ React29.createElement("td", null, /* @__PURE__ */ React29.createElement("b", null, r.kind === "evaluation" ? ctx.evaluationName(r) : r.kind === "deployment" ? deploymentTitle(r, t) : r.name || r.workloadId), /* @__PURE__ */ React29.createElement("small", { title: r.workloadId }, t(kinds[r.kind ?? ""]), r.kind === "deployment" && r.name && r.name !== r.workloadId ? " \xB7 " + r.name : r.name && r.kind !== "evaluation" && r.kind !== "deployment" ? " \xB7 " + r.workloadId?.slice(0, 8) : "")), /* @__PURE__ */ React29.createElement("td", null, /* @__PURE__ */ React29.createElement(Badge, { value: r.state, t }), r.phase && r.phase !== r.state && /* @__PURE__ */ React29.createElement("span", null, " \xB7 ", t(statusLabel(r.phase))), /* @__PURE__ */ React29.createElement("small", null, progress(r, t)), /* @__PURE__ */ React29.createElement("small", { className: "rc-reason" }, description(activeQueue(r)?.reason) || description(r.reason))), hasResources && /* @__PURE__ */ React29.createElement("td", null, allocation(r), /* @__PURE__ */ React29.createElement("small", null, quote(workloadPrice(r), t)), !!r.gpuIds?.length && /* @__PURE__ */ React29.createElement("details", null, /* @__PURE__ */ React29.createElement("summary", null, "GPU ID"), r.gpuIds.join(" \xB7 "))), hasTime && /* @__PURE__ */ React29.createElement("td", null, time(r.createdAt)), /* @__PURE__ */ React29.createElement("td", null, /* @__PURE__ */ React29.createElement(
       "button",
       {
         type: "button",
@@ -14981,10 +15680,10 @@ function TaskList({
   ), paging.footer(state, t)));
 }
 function ComputePanel(props) {
-  const { projectId, t, detail } = props, [view, setView] = React25.useState("pools"), [auto, toggle] = React25.useState(false);
-  const [purpose, setPurpose] = React25.useState(""), [source, setSource] = React25.useState("list_training_resources");
-  const [kind, setKind] = React25.useState(""), [status, setStatus] = React25.useState(""), [filters, setFilters] = React25.useState(empty);
-  const [selected, select] = React25.useState(), focusId = React25.useRef(void 0), root = React25.useRef(null);
+  const { projectId, t, detail } = props, [view, setView] = React29.useState("pools"), [auto, toggle] = React29.useState(false);
+  const [purpose, setPurpose] = React29.useState(""), [source, setSource] = React29.useState("list_training_resources");
+  const [kind, setKind] = React29.useState(""), [status, setStatus] = React29.useState(""), [filters, setFilters] = React29.useState(empty);
+  const [selected, select] = React29.useState(), focusId = React29.useRef(void 0), root = React29.useRef(null);
   const ctx = { ...props, auto }, paging = usePaging();
   function change(k, s, f) {
     setKind(k);
@@ -15004,14 +15703,14 @@ function ComputePanel(props) {
       select(row);
     }
   }
-  React25.useEffect(() => {
+  React29.useEffect(() => {
     if (selected) root.current?.querySelector(".pt-task-back")?.focus();
   }, [selected]);
-  if (!projectId) return /* @__PURE__ */ React25.createElement("p", { className: "pt-task-notice" }, t("\u8BF7\u5148\u9009\u62E9\u9879\u76EE"));
-  if (selected) return /* @__PURE__ */ React25.createElement("section", { ref: root }, detail(selected, () => select(void 0)));
-  return /* @__PURE__ */ React25.createElement("section", { className: "pt-compute-panel" }, /* @__PURE__ */ React25.createElement("header", { className: "rc-head" }, /* @__PURE__ */ React25.createElement("h2", null, t("\u8D44\u6E90\u4E0E\u4EFB\u52A1")), /* @__PURE__ */ React25.createElement("div", { className: "rc-nav" }, Object.entries({ pools: "\u7B97\u529B\u8D44\u6E90\u6C60", tasks: "\u5168\u90E8\u4EFB\u52A1", catalog: "\u89C4\u683C\u4E0E\u79DF\u7EA6" }).map(
-    ([v, label2]) => /* @__PURE__ */ React25.createElement("button", { key: v, type: "button", "aria-pressed": v === view, onClick: () => setView(v) }, t(label2))
-  )), /* @__PURE__ */ React25.createElement("label", null, /* @__PURE__ */ React25.createElement("input", { type: "checkbox", checked: auto, onChange: (e) => toggle(e.target.checked) }), t("\u6BCF 30 \u79D2\u5237\u65B0"))), view === "pools" ? /* @__PURE__ */ React25.createElement(
+  if (!projectId) return /* @__PURE__ */ React29.createElement("p", { className: "pt-task-notice" }, t("\u8BF7\u5148\u9009\u62E9\u9879\u76EE"));
+  if (selected) return /* @__PURE__ */ React29.createElement("section", { ref: root }, detail(selected, () => select(void 0)));
+  return /* @__PURE__ */ React29.createElement("section", { className: "pt-compute-panel" }, /* @__PURE__ */ React29.createElement("header", { className: "rc-head" }, /* @__PURE__ */ React29.createElement("h2", null, t("\u8D44\u6E90\u4E0E\u4EFB\u52A1")), /* @__PURE__ */ React29.createElement("div", { className: "rc-nav" }, Object.entries({ pools: "\u7B97\u529B\u8D44\u6E90\u6C60", tasks: "\u5168\u90E8\u4EFB\u52A1", catalog: "\u89C4\u683C\u4E0E\u79DF\u7EA6" }).map(
+    ([v, label2]) => /* @__PURE__ */ React29.createElement("button", { key: v, type: "button", "aria-pressed": v === view, onClick: () => setView(v) }, t(label2))
+  )), /* @__PURE__ */ React29.createElement("label", null, /* @__PURE__ */ React29.createElement("input", { type: "checkbox", checked: auto, onChange: (e) => toggle(e.target.checked) }), t("\u6BCF 30 \u79D2\u5237\u65B0"))), view === "pools" ? /* @__PURE__ */ React29.createElement(
     Pools,
     {
       ctx,
@@ -15022,14 +15721,14 @@ function ComputePanel(props) {
         setView("tasks");
       }
     }
-  ) : view === "tasks" ? /* @__PURE__ */ React25.createElement(
+  ) : view === "tasks" ? /* @__PURE__ */ React29.createElement(
     TaskList,
     {
       ctx,
       ...{ kind, status, filters, change, inspect, paging },
       focusId: focusId.current
     }
-  ) : /* @__PURE__ */ React25.createElement(Catalog, { key: source, ctx, source, setSource }));
+  ) : /* @__PURE__ */ React29.createElement(Catalog, { key: source, ctx, source, setSource }));
 }
 
 // src/ui/task-center.css
@@ -15474,6 +16173,10 @@ var task_center_default = `/* A: asset and task lists first; forms never share t
 }
 .pt-task-logs article:last-child {
   border: 0;
+}
+:where(.pt-task-answer) div {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 .pt-task-answer {
   min-width: 220px;
@@ -17738,7 +18441,7 @@ var compute_default = '.pt-compute-panel {\n  container-type: inline-size;\n  fo
 var experiment_default = '.xp,\n.xp-stack,\n.xp-card,\n.xp-picker {\n  display: grid;\n  min-width: 0;\n  grid-template-columns: minmax(0, 1fr);\n  gap: 18px;\n}\n.xp {\n  container-type: inline-size;\n  font-size: 13px;\n  line-height: 1.55;\n  overflow-wrap: anywhere;\n  padding-bottom: 44px;\n  scroll-margin-top: 15px;\n}\n.xp [hidden],\n.xp-actions:empty {\n  display: none;\n}\n.xp fieldset {\n  border: 0;\n  margin: 0;\n  padding: 0;\n}\n.xp :is(h2, h3, p) {\n  margin: 0;\n}\n.xp h2 {\n  font-size: 24px;\n  letter-spacing: -0.03em;\n}\n.xp h3 {\n  font-size: 16px;\n}\n.xp small,\n.xp p {\n  color: var(--pt-muted);\n  font-size: 12px;\n  display: block;\n  font-weight: 400;\n}\n.xp-line,\n.xp-actions,\n.xp-tabs {\n  display: flex;\n  align-items: center;\n  gap: 10px;\n  flex-wrap: wrap;\n  min-width: 0;\n}\n.xp-line {\n  justify-content: space-between;\n}\n.xp-line > strong,\n.xp-picker strong {\n  font-size: 15px;\n}\n.xp-tabs {\n  background: var(--pt-soft);\n  padding: 4px;\n  border-radius: 9px;\n  width: fit-content;\n  gap: 3px;\n  max-width: 100%;\n}\n.xp-tabs button {\n  background: none;\n  color: var(--pt-muted);\n  font: inherit;\n  font-weight: 550;\n  border: 1px solid transparent;\n  cursor: pointer;\n  border-radius: 6px;\n  padding: 6px 16px;\n}\n.xp-tabs button[aria-pressed="true"] {\n  color: var(--pt-accent);\n  background: var(--pt-card);\n  border-color: var(--pt-line);\n  box-shadow: 0 1px 2px #00000008;\n}\n.xp-tabs button:disabled {\n  cursor: default;\n  opacity: 0.55;\n}\n.xp-tabs button:enabled:hover {\n  color: var(--pt-accent);\n}\n.xp-card {\n  background: var(--pt-card);\n  border: 1px solid var(--pt-line);\n  border-radius: 13px;\n  padding: 22px;\n  gap: 16px;\n}\n.xp label,\n.xp-side {\n  display: grid;\n  gap: 8px;\n  min-width: 0;\n  align-content: start;\n  font-size: 12px;\n  font-weight: 600;\n}\n.xp :is(select, input, textarea) {\n  display: block;\n  border-radius: 7px;\n  border: 1px solid var(--pt-line);\n  color: var(--pt-text);\n  background-color: var(--pt-card);\n  font: inherit;\n  font-weight: 450;\n  padding: 10px 12px;\n  min-height: 41px;\n  min-width: 0;\n  width: 100%;\n  box-sizing: border-box;\n  text-overflow: ellipsis;\n}\n.xp select {\n  cursor: pointer;\n  padding-right: 27px;\n}\n.xp input[type="search"] {\n  width: min(275px, 100%);\n  font-size: 12px;\n  min-height: 36px;\n  padding: 8px 12px;\n}\n.xp :is(button, input, textarea, select, summary):focus-visible {\n  outline: 2px solid var(--pt-accent);\n  outline-offset: 2px;\n}\n.xp-columns,\n.xp-sides,\n.xp-metrics {\n  display: grid;\n  grid-template-columns: repeat(2, minmax(0, 1fr));\n  gap: 16px;\n}\n.xp-sides {\n  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);\n  align-items: start;\n  gap: 12px;\n}\n.xp .xp-swap {\n  font-size: 20px;\n  line-height: 1;\n  padding: 0;\n  width: 40px;\n  border-radius: 50%;\n  margin-top: 31px;\n}\n.xp-side b,\n.xp-id b {\n  display: grid;\n  place-items: center;\n  width: 23px;\n  height: 23px;\n  border-radius: 6px;\n  background: var(--pt-accent-soft);\n  color: var(--pt-accent);\n  flex-shrink: 0;\n}\n.xp-side:last-child b,\n.xp-id:last-child b {\n  color: color-mix(in srgb, #6482ef 68%, var(--pt-text));\n  background: #6482ef1a;\n}\n.xp-id {\n  font-size: 12px;\n}\n.xp-foot,\n.xp-row,\n.xp-round,\n.xp-cases details {\n  border-top: 1px solid var(--pt-line);\n  padding-top: 15px;\n}\n.xp-round {\n  display: grid;\n  gap: 13px;\n  min-width: 0;\n}\n.xp details {\n  min-width: 0;\n}\n.xp summary {\n  cursor: pointer;\n  font-weight: 550;\n  color: var(--pt-accent);\n}\n.xp-score {\n  background: linear-gradient(110deg, var(--pt-accent-soft), transparent 75%), var(--pt-card);\n  font-variant-numeric: tabular-nums;\n}\n.xp-metrics {\n  grid-template-columns: repeat(3, minmax(0, 1fr));\n}\n.xp-metrics > div + div {\n  border-left: 1px solid var(--pt-line);\n  padding-left: 20px;\n}\n.xp-metrics strong {\n  font-size: clamp(19px, 2.2vw, 34px);\n  letter-spacing: -0.035em;\n}\n.xp-bar {\n  display: flex;\n  height: 10px;\n  border-radius: 5px;\n  overflow: hidden;\n  gap: 0;\n}\n.xp-bar span,\n.xp-legend span:before {\n  background: currentColor;\n}\n.xp-legend {\n  gap: 20px;\n}\n.xp-legend span:before {\n  content: "";\n  display: inline-block;\n  height: 8px;\n  width: 8px;\n  border-radius: 50%;\n  margin-right: 6px;\n}\n.xp-improved {\n  color: var(--pt-accent);\n}\n.xp-regressed {\n  color: color-mix(in srgb, #ed5c32 70%, var(--pt-text));\n}\n.xp-unchanged {\n  color: var(--pt-muted);\n}\n.xp-bar .xp-unchanged,\n.xp-legend .xp-unchanged:before {\n  opacity: 0.36;\n}\n.xp-unscored {\n  color: color-mix(in srgb, #b58a33 75%, var(--pt-text));\n}\n.xp-trend {\n  width: 35%;\n  display: grid;\n  gap: 3px;\n}\n.xp-trend span {\n  height: 6px;\n  background: var(--pt-accent);\n  border-radius: 5px;\n}\n.xp-side label > span,\n.xp-id {\n  display: flex;\n  align-items: center;\n  gap: 9px;\n  min-width: 0;\n}\n.xp-trend span + span {\n  background: #6482ef;\n}\n.xp-case {\n  display: grid;\n  grid-template-columns: minmax(0, 2fr) repeat(3, minmax(0, 1fr));\n  gap: 8px;\n  text-align: right;\n  font-variant-numeric: tabular-nums;\n}\n.xp-case > :first-child {\n  text-align: left;\n}\n.xp-cases {\n  scroll-margin-top: 24px;\n}\n.xp-cases details {\n  padding: 0;\n}\n.xp-cases summary {\n  list-style: none;\n  color: var(--pt-text);\n  font-weight: 450;\n  padding: 8px 4px;\n}\n.xp details[open] > summary {\n  margin-bottom: 12px;\n}\n.xp-cases form.xp-actions {\n  width: min(340px, 100%);\n  flex-wrap: nowrap;\n}\n.xp-cases form.xp-actions button {\n  flex-shrink: 0;\n}\n.xp-cases .pt-task-page-controls label {\n  display: flex;\n  align-items: center;\n}\n.xp-cases .pt-task-page-controls select {\n  width: auto;\n  min-height: 36px;\n  padding: 6px 28px 6px 10px;\n}\n.xp-cases .pt-task-page-controls nav {\n  flex-wrap: wrap;\n}\n.xp-cases summary::-webkit-details-marker {\n  display: none;\n}\n.xp-cases summary:hover,\n.xp-cases details[open] {\n  background: var(--pt-soft);\n}\n.xp-cases details[open] .xp-columns {\n  padding: 12px;\n}\n.xp-cases details + details {\n  margin-top: -16px;\n}\n@container (max-width: 680px) {\n  .xp-sides,\n  .xp-columns {\n    grid-template-columns: minmax(0, 1fr);\n  }\n  .xp .xp-swap {\n    margin: 0 auto;\n    transform: rotate(90deg);\n  }\n  .xp-card {\n    padding: 14px;\n  }\n  .xp-tabs button {\n    padding: 5px 8px;\n  }\n  .xp-metrics > div + div {\n    padding-left: 6px;\n  }\n}\n';
 
 // src/ui/task-detail.tsx
-import { Fragment as Fragment20 } from "react";
+import { Fragment as Fragment23 } from "react";
 
 // src/ui/task-actions.tsx
 import { createElement as h16 } from "react";
@@ -17945,7 +18648,7 @@ function TaskActions({
 import { createElement as h20 } from "react";
 
 // src/ui/observation-board.tsx
-import * as React26 from "react";
+import * as React30 from "react";
 var serviceMetrics = [
   "gpu.utilization",
   "gpu.memory.used",
@@ -17961,15 +18664,15 @@ var specs = [
   ["power_w", "GPU \u529F\u8017", "W", "purple"],
   ["fb_total_mib", "\u603B\u663E\u5B58", "MiB", "blue"]
 ];
-function metricTitle(name, t) {
-  const item = specs[serviceMetrics.indexOf(name)];
-  return item ? t(item[1]) : name;
+function metricTitle(name2, t) {
+  const item = specs[serviceMetrics.indexOf(name2)];
+  return item ? t(item[1]) : name2;
 }
 var number2 = (n, digits = 5) => n !== 0 && Math.abs(n) < 1e-3 ? n.toExponential(3) : n.toLocaleString("en-US", { maximumFractionDigits: digits });
 var clock = (x) => new Date(x).toLocaleTimeString("en-GB", { hour12: false });
 var sorted = (rows) => rows.filter((p) => Number.isFinite(p.x) && Number.isFinite(p.y)).sort((a, b) => a.x - b.x);
 function useCursor(lines) {
-  const [x, select] = React26.useState();
+  const [x, select] = React30.useState();
   const axis = [...new Set(lines.flatMap((l) => l.data.map((p) => p.x)))].sort((a, b) => a - b);
   return { axis, x: x != null && axis.includes(x) ? x : void 0, select };
 }
@@ -17981,9 +18684,9 @@ function Plot({
   stepSeconds,
   t
 }) {
-  const id = React26.useId().replace(/:/g, "");
+  const id = React30.useId().replace(/:/g, "");
   const { axis, x, select } = cursor;
-  const { data, name, color: color2, unit } = line;
+  const { data, name: name2, color: color3, unit } = line;
   const width = mini ? 240 : 520, height = mini ? 38 : 104;
   const lo = Math.min(0, ...data.map((p) => p.y)), peak = Math.max(...data.map((p) => p.y));
   const hi = peak === lo ? 1 : peak;
@@ -18004,8 +18707,8 @@ function Plot({
     select(axis.reduce((a, b) => Math.abs(a - target) <= Math.abs(b - target) ? a : b));
   }
   const value2 = current ? number2(current.y, mini ? 2 : 5) : "\u2014";
-  const legend = /* @__PURE__ */ React26.createElement("span", { className: "ptx-label" }, /* @__PURE__ */ React26.createElement("i", null), name, unit && /* @__PURE__ */ React26.createElement("small", null, unit));
-  return /* @__PURE__ */ React26.createElement("div", { className: "ptx-plot ptx-" + color2 + (mini ? " ptx-mini" : "") }, mini ? legend : /* @__PURE__ */ React26.createElement("div", { className: "ptx-caption" }, legend, /* @__PURE__ */ React26.createElement("b", null, value2)), /* @__PURE__ */ React26.createElement("div", { className: "ptx-canvas" }, !mini && /* @__PURE__ */ React26.createElement("div", { className: "ptx-scale" }, /* @__PURE__ */ React26.createElement("span", null, number2(hi)), /* @__PURE__ */ React26.createElement("span", null, number2((hi + lo) / 2)), /* @__PURE__ */ React26.createElement("span", null, number2(lo))), /* @__PURE__ */ React26.createElement("div", { className: "ptx-scrubber" }, /* @__PURE__ */ React26.createElement(
+  const legend = /* @__PURE__ */ React30.createElement("span", { className: "ptx-label" }, /* @__PURE__ */ React30.createElement("i", null), name2, unit && /* @__PURE__ */ React30.createElement("small", null, unit));
+  return /* @__PURE__ */ React30.createElement("div", { className: "ptx-plot ptx-" + color3 + (mini ? " ptx-mini" : "") }, mini ? legend : /* @__PURE__ */ React30.createElement("div", { className: "ptx-caption" }, legend, /* @__PURE__ */ React30.createElement("b", null, value2)), /* @__PURE__ */ React30.createElement("div", { className: "ptx-canvas" }, !mini && /* @__PURE__ */ React30.createElement("div", { className: "ptx-scale" }, /* @__PURE__ */ React30.createElement("span", null, number2(hi)), /* @__PURE__ */ React30.createElement("span", null, number2((hi + lo) / 2)), /* @__PURE__ */ React30.createElement("span", null, number2(lo))), /* @__PURE__ */ React30.createElement("div", { className: "ptx-scrubber" }, /* @__PURE__ */ React30.createElement(
     "input",
     {
       type: "range",
@@ -18017,7 +18720,7 @@ function Plot({
         const target = e.currentTarget.valueAsNumber;
         select(axis.reduce((a, b) => Math.abs(a - target) <= Math.abs(b - target) ? a : b));
       },
-      "aria-label": name,
+      "aria-label": name2,
       "aria-valuemin": start,
       "aria-valuemax": end,
       "aria-valuenow": x ?? current?.x ?? end,
@@ -18035,7 +18738,7 @@ function Plot({
         );
       }
     }
-  ), /* @__PURE__ */ React26.createElement("svg", { "aria-hidden": "true", viewBox: "0 0 " + width + " " + height, preserveAspectRatio: "none" }, /* @__PURE__ */ React26.createElement("defs", null, /* @__PURE__ */ React26.createElement("linearGradient", { id, x1: "0", x2: "0", y1: "0", y2: "1" }, /* @__PURE__ */ React26.createElement("stop", { stopColor: "currentColor", stopOpacity: ".22" }), /* @__PURE__ */ React26.createElement("stop", { offset: "1", stopColor: "currentColor", stopOpacity: ".015" }))), (!mini ? [0, 0.5, 1] : [1]).map((v) => /* @__PURE__ */ React26.createElement(
+  ), /* @__PURE__ */ React30.createElement("svg", { "aria-hidden": "true", viewBox: "0 0 " + width + " " + height, preserveAspectRatio: "none" }, /* @__PURE__ */ React30.createElement("defs", null, /* @__PURE__ */ React30.createElement("linearGradient", { id, x1: "0", x2: "0", y1: "0", y2: "1" }, /* @__PURE__ */ React30.createElement("stop", { stopColor: "currentColor", stopOpacity: ".22" }), /* @__PURE__ */ React30.createElement("stop", { offset: "1", stopColor: "currentColor", stopOpacity: ".015" }))), (!mini ? [0, 0.5, 1] : [1]).map((v) => /* @__PURE__ */ React30.createElement(
     "path",
     {
       key: v,
@@ -18043,7 +18746,7 @@ function Plot({
       stroke: "var(--pt-line)",
       strokeDasharray: "4 3"
     }
-  )), bars ? data.map((p) => /* @__PURE__ */ React26.createElement(
+  )), bars ? data.map((p) => /* @__PURE__ */ React30.createElement(
     "rect",
     {
       key: p.x,
@@ -18057,7 +18760,7 @@ function Plot({
     }
   )) : parts2.map((s) => {
     const d = s.map((p, j) => (j ? "L" : "M") + px(p.x) + " " + py(p.y)).join(" ");
-    return /* @__PURE__ */ React26.createElement("g", { key: s[0].x }, /* @__PURE__ */ React26.createElement("path", { d: d + " V" + height + " H" + px(s[0].x) + " Z", fill: "url(#" + id + ")" }), /* @__PURE__ */ React26.createElement(
+    return /* @__PURE__ */ React30.createElement("g", { key: s[0].x }, /* @__PURE__ */ React30.createElement("path", { d: d + " V" + height + " H" + px(s[0].x) + " Z", fill: "url(#" + id + ")" }), /* @__PURE__ */ React30.createElement(
       "path",
       {
         d,
@@ -18067,7 +18770,7 @@ function Plot({
         strokeLinejoin: "round",
         vectorEffect: "non-scaling-stroke"
       }
-    ), s.length === 1 && /* @__PURE__ */ React26.createElement(
+    ), s.length === 1 && /* @__PURE__ */ React30.createElement(
       "path",
       {
         d: "M" + px(s[0].x) + " " + py(s[0].y) + "h0",
@@ -18077,7 +18780,7 @@ function Plot({
         strokeWidth: "6"
       }
     ));
-  }), x != null && /* @__PURE__ */ React26.createElement("path", { d: "M" + px(x) + " 0V" + height, stroke: "currentColor", strokeDasharray: "3 2" }), current && /* @__PURE__ */ React26.createElement("g", { strokeLinecap: "round" }, [9, 6].map((w) => /* @__PURE__ */ React26.createElement(
+  }), x != null && /* @__PURE__ */ React30.createElement("path", { d: "M" + px(x) + " 0V" + height, stroke: "currentColor", strokeDasharray: "3 2" }), current && /* @__PURE__ */ React30.createElement("g", { strokeLinecap: "round" }, [9, 6].map((w) => /* @__PURE__ */ React30.createElement(
     "path",
     {
       key: w,
@@ -18086,16 +18789,16 @@ function Plot({
       stroke: w === 9 ? "var(--pt-card)" : "currentColor",
       strokeWidth: w
     }
-  ))))), !mini && /* @__PURE__ */ React26.createElement("div", { className: "ptx-axis" }, /* @__PURE__ */ React26.createElement("span", null, start), /* @__PURE__ */ React26.createElement("b", null, x == null ? t("\u8BAD\u7EC3\u6B65\u6570") : t("\u7B2C {step} \u6B65", { step: x })), start !== end && /* @__PURE__ */ React26.createElement("span", null, end))), mini && /* @__PURE__ */ React26.createElement(React26.Fragment, null, /* @__PURE__ */ React26.createElement("b", { title: current ? clock(current.x) : void 0 }, value2), /* @__PURE__ */ React26.createElement("span", null, number2(peak, 2))));
+  ))))), !mini && /* @__PURE__ */ React30.createElement("div", { className: "ptx-axis" }, /* @__PURE__ */ React30.createElement("span", null, start), /* @__PURE__ */ React30.createElement("b", null, x == null ? t("\u8BAD\u7EC3\u6B65\u6570") : t("\u7B2C {step} \u6B65", { step: x })), start !== end && /* @__PURE__ */ React30.createElement("span", null, end))), mini && /* @__PURE__ */ React30.createElement(React30.Fragment, null, /* @__PURE__ */ React30.createElement("b", { title: current ? clock(current.x) : void 0 }, value2), /* @__PURE__ */ React30.createElement("span", null, number2(peak, 2))));
 }
 function gpuLines(gpu, t) {
   const devices = /* @__PURE__ */ new Map();
-  function add(device, index, values2, name, unit) {
-    const [_, label2, u, color2] = specs[index] ?? ["", name ?? "", unit ?? "", "teal"];
+  function add(device, index, values2, name2, unit) {
+    const [_, label2, u, color3] = specs[index] ?? ["", name2 ?? "", unit ?? "", "teal"];
     const data = sorted(values2.map((p) => ({ x: Date.parse(p.at ?? ""), y: p.value })));
     if (!data.length) return;
     const lines = devices.get(device) ?? [];
-    lines.push({ name: t(label2), unit: unit === "Cel" ? "\u2103" : unit || u, color: color2, data });
+    lines.push({ name: t(label2), unit: unit === "Cel" ? "\u2103" : unit || u, color: color3, data });
     devices.set(device, lines);
   }
   for (const d of gpu.devices ?? [])
@@ -18114,14 +18817,14 @@ function gpuLines(gpu, t) {
   return devices;
 }
 function DeviceBoard({ gpu, t }) {
-  const devices = React26.useMemo(() => gpuLines(gpu, t), [gpu, t]);
-  const [device, setDevice] = React26.useState("");
+  const devices = React30.useMemo(() => gpuLines(gpu, t), [gpu, t]);
+  const [device, setDevice] = React30.useState("");
   const selected = devices.has(device) ? device : [...devices.keys()][0];
   const lines = devices.get(selected) ?? [];
   const cursor = useCursor(lines);
-  if (!lines.length) return gpu.series ? /* @__PURE__ */ React26.createElement("p", { role: "status" }, t("\u6682\u65E0\u53EF\u7528\u91C7\u6837\uFF1B\u7F3A\u6D4B\u4E0D\u6309\u96F6\u503C\u7ED8\u5236\u3002")) : null;
+  if (!lines.length) return gpu.series ? /* @__PURE__ */ React30.createElement("p", { role: "status" }, t("\u6682\u65E0\u53EF\u7528\u91C7\u6837\uFF1B\u7F3A\u6D4B\u4E0D\u6309\u96F6\u503C\u7ED8\u5236\u3002")) : null;
   const { axis, x } = cursor;
-  return /* @__PURE__ */ React26.createElement("section", { className: "ptx-box ptx-dev" }, /* @__PURE__ */ React26.createElement("div", { className: "ptx-title" }, /* @__PURE__ */ React26.createElement("h3", null, t("GPU \u8D44\u6E90\u76D1\u63A7")), devices.size > 1 ? /* @__PURE__ */ React26.createElement(
+  return /* @__PURE__ */ React30.createElement("section", { className: "ptx-box ptx-dev" }, /* @__PURE__ */ React30.createElement("div", { className: "ptx-title" }, /* @__PURE__ */ React30.createElement("h3", null, t("GPU \u8D44\u6E90\u76D1\u63A7")), devices.size > 1 ? /* @__PURE__ */ React30.createElement(
     "select",
     {
       "aria-label": t("\u8BBE\u5907"),
@@ -18131,8 +18834,8 @@ function DeviceBoard({ gpu, t }) {
         setDevice(e.target.value);
       }
     },
-    [...devices.keys()].map((id) => /* @__PURE__ */ React26.createElement("option", { key: id, value: id }, id))
-  ) : selected && /* @__PURE__ */ React26.createElement("code", null, selected)), /* @__PURE__ */ React26.createElement("div", { className: "ptx-mini ptx-head" }, /* @__PURE__ */ React26.createElement("span", null, t("\u6307\u6807")), /* @__PURE__ */ React26.createElement("span", null, x == null ? t("\u91C7\u6837\u8D8B\u52BF") : clock(x)), /* @__PURE__ */ React26.createElement("span", null, t(x == null ? "\u672B\u6B21" : "\u9009\u4E2D\u503C")), /* @__PURE__ */ React26.createElement("span", null, t("\u5CF0\u503C"))), lines.map((line) => /* @__PURE__ */ React26.createElement(
+    [...devices.keys()].map((id) => /* @__PURE__ */ React30.createElement("option", { key: id, value: id }, id))
+  ) : selected && /* @__PURE__ */ React30.createElement("code", null, selected)), /* @__PURE__ */ React30.createElement("div", { className: "ptx-mini ptx-head" }, /* @__PURE__ */ React30.createElement("span", null, t("\u6307\u6807")), /* @__PURE__ */ React30.createElement("span", null, x == null ? t("\u91C7\u6837\u8D8B\u52BF") : clock(x)), /* @__PURE__ */ React30.createElement("span", null, t(x == null ? "\u672B\u6B21" : "\u9009\u4E2D\u503C")), /* @__PURE__ */ React30.createElement("span", null, t("\u5CF0\u503C"))), lines.map((line) => /* @__PURE__ */ React30.createElement(
     Plot,
     {
       key: selected + line.name,
@@ -18142,7 +18845,7 @@ function DeviceBoard({ gpu, t }) {
       stepSeconds: gpu.stepSeconds,
       t
     }
-  )), /* @__PURE__ */ React26.createElement("div", { className: "ptx-axis" }, /* @__PURE__ */ React26.createElement("span", null, clock(axis[0])), /* @__PURE__ */ React26.createElement("span", null, t("\u5171 {count} \u4E2A\u65F6\u523B", { count: axis.length })), /* @__PURE__ */ React26.createElement("span", null, clock(required(axis.at(-1), "EMPTY_SEQUENCE")))));
+  )), /* @__PURE__ */ React30.createElement("div", { className: "ptx-axis" }, /* @__PURE__ */ React30.createElement("span", null, clock(axis[0])), /* @__PURE__ */ React30.createElement("span", null, t("\u5171 {count} \u4E2A\u65F6\u523B", { count: axis.length })), /* @__PURE__ */ React30.createElement("span", null, clock(required(axis.at(-1), "EMPTY_SEQUENCE")))));
 }
 function TrainerBoard({
   trainer,
@@ -18159,17 +18862,17 @@ function TrainerBoard({
     data: sorted(trend.map((p) => ({ x: p.step, y: p[k] })))
   })).filter((l) => l.data.length);
   const cursor = useCursor(lines);
-  return /* @__PURE__ */ React26.createElement("div", { className: "ptx-board" }, !!lines.length && /* @__PURE__ */ React26.createElement("section", { className: "ptx-box ptx-trend" }, /* @__PURE__ */ React26.createElement("div", { className: "ptx-title" }, /* @__PURE__ */ React26.createElement("h3", null, t("\u8BAD\u7EC3\u8D8B\u52BF")), /* @__PURE__ */ React26.createElement("span", null, terminal ? t("\u5386\u53F2\u91C7\u6837") : t("\u5DF2\u91C7\u6837"), " \xB7 ", cursor.axis.length, " ", t("\u6B65"))), lines.map((l) => /* @__PURE__ */ React26.createElement(Plot, { key: l.color, line: l, cursor, bars: l.color === "blue", t }))), gpuPending && !gpu && /* @__PURE__ */ React26.createElement("section", { className: "ptx-box" }, /* @__PURE__ */ React26.createElement("div", { className: "ptx-title" }, /* @__PURE__ */ React26.createElement("h3", null, t("GPU \u8D44\u6E90\u76D1\u63A7"))), /* @__PURE__ */ React26.createElement(Loading, { t, shape: "chart", label: t("\u6B63\u5728\u8BFB\u53D6\u76D1\u63A7\u91C7\u6837\u2026") })), gpu && /* @__PURE__ */ React26.createElement(DeviceBoard, { gpu, t }));
+  return /* @__PURE__ */ React30.createElement("div", { className: "ptx-board" }, !!lines.length && /* @__PURE__ */ React30.createElement("section", { className: "ptx-box ptx-trend" }, /* @__PURE__ */ React30.createElement("div", { className: "ptx-title" }, /* @__PURE__ */ React30.createElement("h3", null, t("\u8BAD\u7EC3\u8D8B\u52BF")), /* @__PURE__ */ React30.createElement("span", null, terminal ? t("\u5386\u53F2\u91C7\u6837") : t("\u5DF2\u91C7\u6837"), " \xB7 ", cursor.axis.length, " ", t("\u6B65"))), lines.map((l) => /* @__PURE__ */ React30.createElement(Plot, { key: l.color, line: l, cursor, bars: l.color === "blue", t }))), gpuPending && !gpu && /* @__PURE__ */ React30.createElement("section", { className: "ptx-box" }, /* @__PURE__ */ React30.createElement("div", { className: "ptx-title" }, /* @__PURE__ */ React30.createElement("h3", null, t("GPU \u8D44\u6E90\u76D1\u63A7"))), /* @__PURE__ */ React30.createElement(Loading, { t, shape: "chart", label: t("\u6B63\u5728\u8BFB\u53D6\u76D1\u63A7\u91C7\u6837\u2026") })), gpu && /* @__PURE__ */ React30.createElement(DeviceBoard, { gpu, t }));
 }
 
 // src/ui/training-gpu.ts
-import { createElement as h18, useId as useId4, useState as useState36 } from "react";
+import { createElement as h18, useId as useId4, useState as useState39 } from "react";
 
 // src/ui/metric-motion.ts
-import { useEffect as useEffect29, useRef as useRef24, useState as useState35 } from "react";
+import { useEffect as useEffect31, useRef as useRef24, useState as useState38 } from "react";
 function useMetricMotion(active) {
-  const ref = useRef24(null), [moving, setMoving] = useState35(false);
-  useEffect29(() => {
+  const ref = useRef24(null), [moving, setMoving] = useState38(false);
+  useEffect31(() => {
     const el = ref.current;
     if (!el) return;
     const media = matchMedia("(prefers-reduced-motion: reduce)");
@@ -18331,7 +19034,7 @@ function Counts({
     "small",
     { className: "pt-gpu-sample-count-inline" },
     t("\u91C7\u6837\u6570") + " \xB7 " + keys2.map(
-      (key) => `${t(metrics.find(([name]) => name === key)?.[1] ?? key)} ${displayValue(device.sampleCountByMetric?.[key] ?? points(device.metrics?.[key]).length)}`
+      (key) => `${t(metrics.find(([name2]) => name2 === key)?.[1] ?? key)} ${displayValue(device.sampleCountByMetric?.[key] ?? points(device.metrics?.[key]).length)}`
     ).join(" \xB7 ")
   );
 }
@@ -18574,7 +19277,7 @@ function RawSamples({
   t,
   locale
 }) {
-  const [open, setOpen] = useState36(false), [page, setPage] = useState36(0), rows = metrics.flatMap(([key, label2, unit]) => points(device.metrics?.[key]).map((p) => ({ ...p, label: label2, unit }))).sort((a, b) => Date.parse(a.at) - Date.parse(b.at)), size = 100;
+  const [open, setOpen] = useState39(false), [page, setPage] = useState39(0), rows = metrics.flatMap(([key, label2, unit]) => points(device.metrics?.[key]).map((p) => ({ ...p, label: label2, unit }))).sort((a, b) => Date.parse(a.at) - Date.parse(b.at)), size2 = 100;
   return h18(
     "details",
     {
@@ -18599,7 +19302,7 @@ function RawSamples({
           h18(
             "tbody",
             null,
-            ...rows.slice(page * size, (page + 1) * size).map(
+            ...rows.slice(page * size2, (page + 1) * size2).map(
               (p, i) => h18(
                 "tr",
                 { key: i },
@@ -18625,13 +19328,13 @@ function RawSamples({
           },
           t("\u4E0A\u4E00\u9875")
         ),
-        h18("span", null, `${page + 1} / ${Math.max(1, Math.ceil(rows.length / size))}`),
+        h18("span", null, `${page + 1} / ${Math.max(1, Math.ceil(rows.length / size2))}`),
         h18(
           "button",
           {
             type: "button",
             className: "pt-task-btn",
-            disabled: (page + 1) * size >= rows.length,
+            disabled: (page + 1) * size2 >= rows.length,
             onClick: () => setPage((v) => v + 1)
           },
           t("\u4E0B\u4E00\u9875")
@@ -18794,12 +19497,12 @@ var events = {
   trainer_step_observed: "\u8BAD\u7EC3\u6B65\u6570\u89C2\u6D4B",
   trainer_metric: "\u8BAD\u7EC3\u5668\u6307\u6807"
 };
-function date(value2, locale) {
+function date2(value2, locale) {
   return typeof value2 === "string" && Number.isFinite(Date.parse(value2)) ? new Date(value2).toLocaleString(locale) : "\u2014";
 }
 function value(key, v, t, locale) {
   if (v === void 0 || v === null) return "\u2014";
-  if (/(?:_at|At)$/.test(key) || key === "estimated_finish_at") return date(v, locale);
+  if (/(?:_at|At)$/.test(key) || key === "estimated_finish_at") return date2(v, locale);
   if (typeof v === "boolean") return t(v ? "\u662F" : "\u5426");
   return `${displayValue(v)}${units[key] ? " " + units[key] : ""}`;
 }
@@ -18929,7 +19632,7 @@ function TrainingOverview({
           h19(
             "p",
             { className: "pt-observation-note" },
-            t("\u89C2\u6D4B\u65F6\u95F4") + " \xB7 " + date(stage.observedAt, locale)
+            t("\u89C2\u6D4B\u65F6\u95F4") + " \xB7 " + date2(stage.observedAt, locale)
           )
         ) : stages2.length ? h19(
           "div",
@@ -18970,14 +19673,14 @@ function TrainingOverview({
                 "\u6570\u636E\u8BFB\u53D6\u6765\u6E90",
                 o.trainer_source === "native_workflow_logs" ? t("\u539F\u751F\u8BAD\u7EC3\u65E5\u5FD7") : o.trainer_source
               ],
-              ["Trainer \u91C7\u6837\u65F6\u95F4", trainer.log_updated_at ? date(trainer.log_updated_at, locale) : null],
-              ["\u8FDB\u5EA6\u91C7\u6837\u65F6\u95F4", p.as_of ? date(p.as_of, locale) : null],
-              ["\u5E73\u53F0\u89C2\u6D4B\u65F6\u95F4", a.observedAt ? date(a.observedAt, locale) : null],
+              ["Trainer \u91C7\u6837\u65F6\u95F4", trainer.log_updated_at ? date2(trainer.log_updated_at, locale) : null],
+              ["\u8FDB\u5EA6\u91C7\u6837\u65F6\u95F4", p.as_of ? date2(p.as_of, locale) : null],
+              ["\u5E73\u53F0\u89C2\u6D4B\u65F6\u95F4", a.observedAt ? date2(a.observedAt, locale) : null],
               [
                 "\u6700\u8FD1\u6210\u529F\u89C2\u6D4B",
-                a.lastSuccessfulObservationAt ? date(a.lastSuccessfulObservationAt, locale) : null
+                a.lastSuccessfulObservationAt ? date2(a.lastSuccessfulObservationAt, locale) : null
               ],
-              ["\u6700\u8FD1\u8BF7\u6C42", receivedAt ? date(receivedAt, locale) : null],
+              ["\u6700\u8FD1\u8BF7\u6C42", receivedAt ? date2(receivedAt, locale) : null],
               ["\u8F6E\u8BE2\u95F4\u9694", a.pollAfterSeconds ?? o.poll_after_seconds],
               ["\u7F3A\u6D4B\u539F\u56E0", o.availabilityReason]
             ],
@@ -18992,11 +19695,11 @@ function TrainingOverview({
             [
               ["GPU \u72B6\u6001", device?.state ? t(statusLabel(device.state)) : null],
               ["\u8BBE\u5907\u6570\u91CF", device?.device_count],
-              ["GPU \u89C2\u6D4B\u65F6\u95F4", device?.observed_at ? date(device.observed_at, locale) : null],
+              ["GPU \u89C2\u6D4B\u65F6\u95F4", device?.observed_at ? date2(device.observed_at, locale) : null],
               ["GPU \u7F3A\u6D4B\u539F\u56E0", a.gpuAvailabilityReason],
               ["\u9065\u6D4B\u72B6\u6001", t(availability[telemetry.status ?? ""] ?? telemetry.status ?? "\u2014")],
               ["\u9065\u6D4B\u6765\u6E90", telemetry.source],
-              ["\u9065\u6D4B\u91C7\u6837\u65F6\u95F4", telemetry.observed_at ? date(telemetry.observed_at, locale) : null],
+              ["\u9065\u6D4B\u91C7\u6837\u65F6\u95F4", telemetry.observed_at ? date2(telemetry.observed_at, locale) : null],
               ["\u9065\u6D4B\u7F3A\u6D4B\u539F\u56E0", telemetry.reason]
             ],
             t,
@@ -19036,9 +19739,9 @@ function TrainingOverview({
                 { key: i },
                 h19("td", null, t(events[s.stage ?? ""] ?? statusLabel(s.stage ?? s.name ?? "\u2014"))),
                 h19("td", null, t(statusLabel(s.phase ?? s.state ?? "unknown"))),
-                h19("td", null, date(s.startedAt, locale)),
-                h19("td", null, date(s.finishedAt, locale)),
-                h19("td", null, date(s.observedAt, locale)),
+                h19("td", null, date2(s.startedAt, locale)),
+                h19("td", null, date2(s.finishedAt, locale)),
+                h19("td", null, date2(s.observedAt, locale)),
                 h19("td", null, displayValue(s.count))
               )
             )
@@ -19049,11 +19752,11 @@ function TrainingOverview({
         "div",
         { className: "pt-telemetry-grid" },
         ...Object.entries(telemetry.phases ?? {}).map(
-          ([name, e]) => h19(
+          ([name2, e]) => h19(
             "section",
-            { className: "pt-telemetry-event", key: name },
-            h19("h4", null, t(events[name] ?? name)),
-            h19("time", null, date(e.timestamp, locale)),
+            { className: "pt-telemetry-event", key: name2 },
+            h19("h4", null, t(events[name2] ?? name2)),
+            h19("time", null, date2(e.timestamp, locale)),
             h19("p", { className: "pt-observation-note" }, t(statusLabel(e.phase ?? e.event ?? ""))),
             h19(TelemetryDetails, { details: e.details ?? {}, t, locale })
           )
@@ -19216,7 +19919,7 @@ function TrainingMonitor({
                 dcgm_prometheus: t("DCGM / Prometheus")
               }[gpu.source] ?? gpu.source : null
             ],
-            ["\u6700\u65B0\u91C7\u6837\u65F6\u95F4", gpu?.latestSampleAt ? date(gpu.latestSampleAt, locale) : null],
+            ["\u6700\u65B0\u91C7\u6837\u65F6\u95F4", gpu?.latestSampleAt ? date2(gpu.latestSampleAt, locale) : null],
             ["\u91C7\u6837\u95F4\u9694", gpu?.stepSeconds],
             [
               "\u7F3A\u6D4B\u539F\u56E0",
@@ -19225,8 +19928,8 @@ function TrainingMonitor({
             ["GPU \u9636\u6BB5", gpuStage?.stage ? t(statusLabel(gpuStage.stage)) : null],
             ["GPU \u6267\u884C\u9636\u6BB5", gpuStage?.phase ? t(statusLabel(gpuStage.phase)) : null],
             ["GPU \u9636\u6BB5\u72B6\u6001", gpuStage?.state ? t(statusLabel(gpuStage.state)) : null],
-            ["GPU \u9636\u6BB5\u5F00\u59CB", gpuStage?.startedAt ? date(gpuStage.startedAt, locale) : null],
-            ["GPU \u9636\u6BB5\u7ED3\u675F", gpuStage?.finishedAt ? date(gpuStage.finishedAt, locale) : null]
+            ["GPU \u9636\u6BB5\u5F00\u59CB", gpuStage?.startedAt ? date2(gpuStage.startedAt, locale) : null],
+            ["GPU \u9636\u6BB5\u7ED3\u675F", gpuStage?.finishedAt ? date2(gpuStage.finishedAt, locale) : null]
           ],
           t,
           locale
@@ -19271,7 +19974,7 @@ function TrainingMonitor({
                 h19("td", null, displayValue(m.value)),
                 h19("td", null, m.unit ?? "\u2014"),
                 h19("td", null, displayValue(m.step)),
-                h19("td", null, date(m.observedAt, locale)),
+                h19("td", null, date2(m.observedAt, locale)),
                 h19("td", null, m.source ?? "\u2014"),
                 h19("td", null, m.deviceRef ?? "\u2014")
               )
@@ -19447,6 +20150,8 @@ function TaskMonitor({
 import { createElement as h21 } from "react";
 function TaskCases({
   extra,
+  caseResults,
+  partial,
   failed,
   terminal,
   phase,
@@ -19458,12 +20163,14 @@ function TaskCases({
   t,
   button
 }) {
-  const selectedCases = (extra?.items ?? []).filter(
-    (r) => caseFilter === "all" || r.verdict === caseFilter
-  );
+  const byId = new Map(caseResults?.map((r) => [r.caseId, r]));
+  const fallback = offset === 0 && !!caseResults?.length && !extra?.items?.length;
+  const items = fallback ? caseResults : (extra?.items ?? []).map((r) => ({ ...byId.get(r.caseId), ...r }));
+  const selectedCases = items.filter((r) => caseFilter === "all" || r.verdict === caseFilter);
   return h21(
     "section",
     { className: "pt-task-card" },
+    partial && (fallback || items.some((r) => !byId.has(r.caseId) && r.scoredResponseText === void 0)) ? h21("p", null, t("\u4EC5\u5C55\u793A\u5E73\u53F0\u8FD4\u56DE\u7684\u90E8\u5206\u9010\u9898\u7ED3\u679C\u3002")) : null,
     scorer ? h21("p", null, t("\u8BC4\u5206\u5668"), " \xB7 ", scorer) : null,
     h21("p", { className: "pt-observation-note" }, t("\u8BC4\u5206\u672A\u901A\u8FC7\u4E0D\u7B49\u4E8E\u6267\u884C\u5931\u8D25\u3002")),
     h21("p", { className: "pt-observation-note" }, t("\u6B64\u89C6\u56FE\u4E0D\u5C55\u793A\u9898\u5E72\u548C\u53C2\u8003\u7B54\u6848\uFF0C\u8BF7\u6309\u7528\u4F8B ID \u5BF9\u7167\u539F\u9898\u96C6\u3002")),
@@ -19525,7 +20232,20 @@ function TaskCases({
                 r.score != null ? h21("small", null, t("\u5F97\u5206"), " ", displayValue(r.score)) : null,
                 typeof r.reason === "string" && r.reason ? h21("small", null, r.reason) : null
               ),
-              h21("td", { className: "pt-task-answer" }, r.responseText || "\u2014"),
+              h21(
+                "td",
+                { className: "pt-task-answer" },
+                typeof r.scoredResponseText === "string" ? h21(
+                  "div",
+                  null,
+                  h21("strong", null, t(r.scoredResponseText ? "\u8BC4\u5206\u6587\u672C" : "\u8BC4\u5206\u6587\u672C\u4E3A\u7A7A")),
+                  h21("div", null, r.scoredResponseText)
+                ) : null,
+                r.thinkingStripped === true ? h21("small", null, t("\u5DF2\u5265\u79BB\u601D\u8003")) : null,
+                r.thinkingIncomplete === true ? h21("small", null, t("\u601D\u8003\u672A\u5B8C\u6210")) : null,
+                r.thinkingTruncatedByStop === true ? h21("small", null, t("\u505C\u6B62\u7B26\u622A\u65AD")) : null,
+                typeof r.scoredResponseText !== "string" ? r.responseText || "\u2014" : typeof r.responseText === "string" ? h21("details", null, h21("summary", null, t("\u539F\u59CB\u56DE\u7B54")), h21("div", null, r.responseText)) : null
+              ),
               h21("td", null, displayValue(r.latencyMs)),
               h21(
                 "td",
@@ -19541,6 +20261,7 @@ function TaskCases({
                       score: r.score,
                       observedModel: r.observedModel,
                       finish_reason: r.finish_reason,
+                      thinkingChars: r.thinkingChars,
                       usage: r.usage,
                       responseId: r.responseId,
                       traceRef: r.traceRef,
@@ -19572,7 +20293,7 @@ function TaskCases({
 }
 
 // src/ui/event-list.tsx
-import * as React27 from "react";
+import * as React31 from "react";
 var names = {
   "deployment.accepted": "\u90E8\u7F72\u5DF2\u53D7\u7406",
   "deployment.assigned": "\u5DF2\u5206\u914D\u8D44\u6E90",
@@ -19593,9 +20314,9 @@ function EventList({
   next,
   failed
 }) {
-  const [search, setSearch] = React27.useState(""), [level, setLevel] = React27.useState(""), [reverse, setReverse] = React27.useState(false);
-  const [copy2, setCopy] = React27.useState("");
-  const list = React27.useRef(null);
+  const [search, setSearch] = React31.useState(""), [level, setLevel] = React31.useState(""), [reverse, setReverse] = React31.useState(false);
+  const [copy2, setCopy] = React31.useState("");
+  const list = React31.useRef(null);
   const logs = typeof extra?.logs === "string" ? extra.logs.split(/\r?\n/).map((message) => ({ message })) : extra?.items ?? [];
   const levels2 = [...new Set(logs.map((e) => e.level).filter(Boolean))];
   const rows = logs.map((r, i) => {
@@ -19618,8 +20339,8 @@ function EventList({
     ({ r, text: text3 }) => (!level || r.level === level) && text3.toLowerCase().includes(search.trim().toLowerCase())
   );
   if (reverse) rows.reverse();
-  const button = (label2, fn) => /* @__PURE__ */ React27.createElement("button", { type: "button", className: "pt-task-btn", onClick: fn }, t(label2));
-  return /* @__PURE__ */ React27.createElement("section", { className: "ptx-box" }, /* @__PURE__ */ React27.createElement("div", { className: "ptx-title" }, /* @__PURE__ */ React27.createElement("h3", null, t("\u4EFB\u52A1\u65E5\u5FD7")), logs.length > 0 && /* @__PURE__ */ React27.createElement("span", null, rows.length, " / ", logs.length)), !!logs.length && /* @__PURE__ */ React27.createElement("div", { className: "ptx-tools" }, /* @__PURE__ */ React27.createElement(
+  const button = (label2, fn) => /* @__PURE__ */ React31.createElement("button", { type: "button", className: "pt-task-btn", onClick: fn }, t(label2));
+  return /* @__PURE__ */ React31.createElement("section", { className: "ptx-box" }, /* @__PURE__ */ React31.createElement("div", { className: "ptx-title" }, /* @__PURE__ */ React31.createElement("h3", null, t("\u4EFB\u52A1\u65E5\u5FD7")), logs.length > 0 && /* @__PURE__ */ React31.createElement("span", null, rows.length, " / ", logs.length)), !!logs.length && /* @__PURE__ */ React31.createElement("div", { className: "ptx-tools" }, /* @__PURE__ */ React31.createElement(
     "input",
     {
       type: "search",
@@ -19628,31 +20349,31 @@ function EventList({
       value: search,
       onChange: (e) => setSearch(e.target.value)
     }
-  ), (levels2.length > 1 || level) && /* @__PURE__ */ React27.createElement("select", { "aria-label": t("\u65E5\u5FD7\u7EA7\u522B"), value: level, onChange: (e) => setLevel(e.target.value) }, /* @__PURE__ */ React27.createElement("option", { value: "" }, t("\u5168\u90E8\u7EA7\u522B")), levels2.map((l) => /* @__PURE__ */ React27.createElement("option", { key: l }, l))), button(reverse ? "\u539F\u59CB\u987A\u5E8F" : "\u5012\u5E8F\u67E5\u770B", () => {
+  ), (levels2.length > 1 || level) && /* @__PURE__ */ React31.createElement("select", { "aria-label": t("\u65E5\u5FD7\u7EA7\u522B"), value: level, onChange: (e) => setLevel(e.target.value) }, /* @__PURE__ */ React31.createElement("option", { value: "" }, t("\u5168\u90E8\u7EA7\u522B")), levels2.map((l) => /* @__PURE__ */ React31.createElement("option", { key: l }, l))), button(reverse ? "\u539F\u59CB\u987A\u5E8F" : "\u5012\u5E8F\u67E5\u770B", () => {
     setReverse(!reverse);
     list.current?.scrollTo(0, 0);
-  }), button("\u8DF3\u81F3\u672B\u884C", () => list.current?.scrollTo(0, list.current.scrollHeight))), copy2 && /* @__PURE__ */ React27.createElement("span", { role: "status" }, t(copy2)), /* @__PURE__ */ React27.createElement("div", { className: "ptx-log", ref: list }, rows.map(({ r, i, label: label2, raw, timestamp, text: text3 }) => /* @__PURE__ */ React27.createElement("details", { key: [offset, i, r.timestamp ?? r.at, raw.slice(0, 35)].join("-") }, /* @__PURE__ */ React27.createElement("summary", null, /* @__PURE__ */ React27.createElement("time", null, timestamp ?? "#" + (offset + i + 1)), /* @__PURE__ */ React27.createElement(
+  }), button("\u8DF3\u81F3\u672B\u884C", () => list.current?.scrollTo(0, list.current.scrollHeight))), copy2 && /* @__PURE__ */ React31.createElement("span", { role: "status" }, t(copy2)), /* @__PURE__ */ React31.createElement("div", { className: "ptx-log", ref: list }, rows.map(({ r, i, label: label2, raw, timestamp, text: text3 }) => /* @__PURE__ */ React31.createElement("details", { key: [offset, i, r.timestamp ?? r.at, raw.slice(0, 35)].join("-") }, /* @__PURE__ */ React31.createElement("summary", null, /* @__PURE__ */ React31.createElement("time", null, timestamp ?? "#" + (offset + i + 1)), /* @__PURE__ */ React31.createElement(
     "b",
     {
       className: /error|fatal/i.test(r.level ?? "") ? "ptx-error" : /warn/i.test(r.level ?? "") ? "ptx-critical" : ""
     },
     r.level
-  ), /* @__PURE__ */ React27.createElement("span", null, label2)), label2 !== raw && /* @__PURE__ */ React27.createElement("code", null, raw), /* @__PURE__ */ React27.createElement(TelemetryDetails, { details: r.details ?? {}, t, locale }), /* @__PURE__ */ React27.createElement(LogFields, { row: r, raw, t }), typeof navigator !== "undefined" && navigator.clipboard?.writeText && button("\u590D\u5236\u6B64\u884C", async () => {
+  ), /* @__PURE__ */ React31.createElement("span", null, label2)), label2 !== raw && /* @__PURE__ */ React31.createElement("code", null, raw), /* @__PURE__ */ React31.createElement(TelemetryDetails, { details: r.details ?? {}, t, locale }), /* @__PURE__ */ React31.createElement(LogFields, { row: r, raw, t }), typeof navigator !== "undefined" && navigator.clipboard?.writeText && button("\u590D\u5236\u6B64\u884C", async () => {
     try {
       await navigator.clipboard.writeText(text3);
       setCopy("\u5DF2\u590D\u5236");
     } catch {
       setCopy("\u590D\u5236\u5931\u8D25\uFF0C\u8BF7\u624B\u52A8\u9009\u62E9\u6587\u672C\u3002");
     }
-  })))), !extra && /* @__PURE__ */ React27.createElement(Loading, { t, shape: "log", label: t("\u6B63\u5728\u8BFB\u53D6\u4EFB\u52A1\u65E5\u5FD7\u2026") }), !rows.length && extra && !extra.unavailable && /* @__PURE__ */ React27.createElement("p", { role: "status" }, t(
+  })))), !extra && /* @__PURE__ */ React31.createElement(Loading, { t, shape: "log", label: t("\u6B63\u5728\u8BFB\u53D6\u4EFB\u52A1\u65E5\u5FD7\u2026") }), !rows.length && extra && !extra.unavailable && /* @__PURE__ */ React31.createElement("p", { role: "status" }, t(
     logs.length ? "\u6CA1\u6709\u5339\u914D\u7684\u65E5\u5FD7" : failed ? "\u672A\u8FD4\u56DE\u751F\u547D\u5468\u671F\u65E5\u5FD7\uFF0C\u8BF7\u5C55\u5F00\u6280\u672F\u8BCA\u65AD\u67E5\u770B\u6545\u969C\u4E8B\u4EF6\u3002" : "\u6682\u65E0\u751F\u547D\u5468\u671F\u65E5\u5FD7\u3002"
-  )), (offset > 0 || extra?.nextOffset != null) && /* @__PURE__ */ React27.createElement("div", { className: "ptx-tools" }, offset > 0 && button("\u7B2C\u4E00\u9875", () => next(0)), extra?.nextOffset != null && button("\u4E0B\u4E00\u9875", () => next(extra.nextOffset ?? 0))));
+  )), (offset > 0 || extra?.nextOffset != null) && /* @__PURE__ */ React31.createElement("div", { className: "ptx-tools" }, offset > 0 && button("\u7B2C\u4E00\u9875", () => next(0)), extra?.nextOffset != null && button("\u4E0B\u4E00\u9875", () => next(extra.nextOffset ?? 0))));
 }
 function LogFields({ row, raw, t }) {
   const entries = Object.entries(row).filter(
     ([key, value2]) => !["details", "timestamp", "time", "at", "level"].includes(key) && value2 != null && value2 !== raw
   );
-  return entries.length ? /* @__PURE__ */ React27.createElement(Facts, { value: Object.fromEntries(entries), t }) : null;
+  return entries.length ? /* @__PURE__ */ React31.createElement(Facts, { value: Object.fromEntries(entries), t }) : null;
 }
 
 // src/ui/benchmark-import-panel.ts
@@ -19724,20 +20445,70 @@ function BenchmarkImportPanel({
 }
 
 // src/ui/task-detail.tsx
-import { createElement as h26, useState as useState43 } from "react";
+import { createElement as h26, useState as useState46 } from "react";
 import { Icon as Icon9 } from "@agnes/web-ui";
 
 // src/ui/model-result.ts
-import { createElement as h23, useEffect as useEffect30, useState as useState38 } from "react";
+import { createElement as h23, useEffect as useEffect32, useState as useState41 } from "react";
+function PlatformNotices({
+  warnings,
+  t,
+  training = false
+}) {
+  if (!warnings?.length) return null;
+  return h23(
+    "div",
+    {
+      role: "status",
+      className: "pt-task-notice" + (warnings.some((w) => w.severity !== "info") ? " is-warning" : "")
+    },
+    training ? h23("strong", null, t("\u8BAD\u7EC3\u8D28\u91CF\u63D0\u793A")) : null,
+    ...warnings.map(
+      (w, i) => h23(
+        "div",
+        { key: i },
+        w.message,
+        w.metrics ? h23(
+          "small",
+          null,
+          ...[
+            ["steps", "\u8BAD\u7EC3\u6B65\u6570"],
+            ["finalLoss", "\u6700\u7EC8 Loss"]
+          ].map(
+            ([key, label2]) => w.metrics?.[key] != null ? " \xB7 " + t(label2) + " " + w.metrics[key] : null
+          )
+        ) : null
+      )
+    )
+  );
+}
+function EvaluationDiagnostics({ value: value2, t }) {
+  if (!value2) return null;
+  const counts = [
+    ["thinkingStrippedCases", "\u5DF2\u5265\u79BB\u601D\u8003"],
+    ["incompleteThinkingCases", "\u601D\u8003\u672A\u5B8C\u6210"],
+    ["stopTruncatedThinkingCases", "\u505C\u6B62\u7B26\u622A\u65AD"],
+    ["lengthLimitedCases", "\u957F\u5EA6\u53D7\u9650"]
+  ].filter(([k]) => Number.isSafeInteger(value2[k]));
+  if (!counts.length && !value2.warnings?.length) return null;
+  return h23(
+    "section",
+    { className: "pt-task-card" },
+    h23("h3", null, t("\u601D\u8003\u4E0E\u8BC4\u5206\u8BCA\u65AD")),
+    counts.length ? h23("p", null, counts.map(([k, label2]) => t(label2) + " " + value2[k]).join(" \xB7 ")) : null,
+    h23(PlatformNotices, { warnings: value2.warnings, t })
+  );
+}
 function ModelResult({
   projectId,
   modelVersionId,
+  warningsOnly = false,
   query,
   t
 }) {
-  const [value2, setValue] = useState38(), [error, setError] = useState38("");
+  const [value2, setValue] = useState41(), [error, setError] = useState41("");
   const read = useLatestEvent(query);
-  useEffect30(() => {
+  useEffect32(() => {
     setValue(void 0);
     setError("");
     let live = true;
@@ -19750,10 +20521,13 @@ function ModelResult({
       live = false;
     };
   }, [projectId, modelVersionId, read]);
+  const notices = h23(PlatformNotices, { warnings: value2?.qualityWarnings, t, training: true });
+  if (warningsOnly) return notices;
   return h23(
     "section",
     { className: "pt-task-card" },
     h23("h3", null, t("\u6A21\u578B\u8BAD\u7EC3\u7ED3\u679C")),
+    notices,
     value2 ? h23(
       "div",
       null,
@@ -19785,7 +20559,7 @@ function ModelResult({
 }
 
 // src/ui/receipt-details.ts
-import { createElement as h24, useState as useState39 } from "react";
+import { createElement as h24, useState as useState42 } from "react";
 var labels6 = {
   gpuIds: "\u7269\u7406 GPU \u6807\u8BC6",
   gpuModel: "GPU \u5361\u578B",
@@ -19953,10 +20727,10 @@ function text2(key, value2, t, locale) {
   if (typeof value2 === "string" && stateKeys.has(key)) return t(values[value2] ?? statusLabel(value2));
   return String(value2);
 }
-function ReceiptValue({ name, value: value2, t, locale }) {
-  const [copied, setCopied] = useState39(false), [failed, setFailed] = useState39(false);
-  const copyable = typeof value2 === "string" && /(?:^id$|Id$|_id$|Sha256$|Digest$)/.test(name);
-  const shown = text2(name, value2, t, locale);
+function ReceiptValue({ name: name2, value: value2, t, locale }) {
+  const [copied, setCopied] = useState42(false), [failed, setFailed] = useState42(false);
+  const copyable = typeof value2 === "string" && /(?:^id$|Id$|_id$|Sha256$|Digest$)/.test(name2);
+  const shown = text2(name2, value2, t, locale);
   return h24(
     "div",
     { className: "pt-receipt-value" },
@@ -19966,7 +20740,7 @@ function ReceiptValue({ name, value: value2, t, locale }) {
       {
         type: "button",
         className: "pt-receipt-copy",
-        "aria-label": t("\u590D\u5236 {field}", { field: title(name, t) }),
+        "aria-label": t("\u590D\u5236 {field}", { field: title(name2, t) }),
         onClick: async () => {
           try {
             await navigator.clipboard.writeText(value2);
@@ -19983,13 +20757,13 @@ function ReceiptValue({ name, value: value2, t, locale }) {
   );
 }
 function Group({
-  name,
+  name: name2,
   value: value2,
   t,
   locale,
   expanded = false
 }) {
-  const [open, setOpen] = useState39(expanded);
+  const [open, setOpen] = useState42(expanded);
   return h24(
     "details",
     {
@@ -20000,7 +20774,7 @@ function Group({
     h24(
       "summary",
       null,
-      title(name, t),
+      title(name2, t),
       Array.isArray(value2) ? h24("span", { className: "pt-receipt-count" }, t("{count} \u6761\u8BB0\u5F55", { count: value2.length })) : null
     ),
     open ? h24(ReceiptObject, { value: value2, t, locale }) : null
@@ -20045,16 +20819,16 @@ function ReceiptObject({
       "dl",
       { className: "pt-receipt-facts" },
       ...scalars.map(
-        ([name, v]) => h24(
+        ([name2, v]) => h24(
           "div",
-          { key: name },
-          h24("dt", null, title(name, t)),
-          h24("dd", null, h24(ReceiptValue, { name, value: v, t, locale }))
+          { key: name2 },
+          h24("dt", null, title(name2, t)),
+          h24("dd", null, h24(ReceiptValue, { name: name2, value: v, t, locale }))
         )
       )
     ) : null,
     ...groups.map(
-      ([name, v]) => h24(Group, { key: name, name, value: v, t, locale, expanded: name === "trainingOptions" })
+      ([name2, v]) => h24(Group, { key: name2, name: name2, value: v, t, locale, expanded: name2 === "trainingOptions" })
     )
   ) : h24("p", { className: "pt-observation-note" }, t("\u6682\u65E0\u8BB0\u5F55"));
 }
@@ -20098,7 +20872,7 @@ function TrainingReceipt({
 }
 
 // src/ui/phase-stream.ts
-import { createElement as h25, useEffect as useEffect31, useRef as useRef26, useState as useState40 } from "react";
+import { createElement as h25, useEffect as useEffect33, useRef as useRef26, useState as useState43 } from "react";
 function PhaseStream({
   active,
   percent,
@@ -20110,8 +20884,8 @@ function PhaseStream({
 }) {
   const canvas = useRef26(null), value2 = useRef26(percent);
   value2.current = percent;
-  const [moving, setMoving] = useState40(false);
-  useEffect31(() => {
+  const [moving, setMoving] = useState43(false);
+  useEffect33(() => {
     value2.current = percent;
     const el = canvas.current;
     if (!el) return;
@@ -20132,9 +20906,9 @@ function PhaseStream({
       }
       c.setTransform(dpr, 0, 0, dpr, 0, 0);
       c.clearRect(0, 0, width, height);
-      const color2 = getComputedStyle(el).getPropertyValue("--pt-accent").trim() || (theme === "dark" ? "#5ccbbd" : "#167b70"), extent = value2.current === null ? width : width * Math.max(0, Math.min(100, value2.current)) / 100;
+      const color3 = getComputedStyle(el).getPropertyValue("--pt-accent").trim() || (theme === "dark" ? "#5ccbbd" : "#167b70"), extent = value2.current === null ? width : width * Math.max(0, Math.min(100, value2.current)) / 100;
       const baseline = 66, rail = 66, cycle = Math.max(150, width / 3);
-      c.strokeStyle = color2;
+      c.strokeStyle = color3;
       c.lineWidth = 0.5;
       c.globalAlpha = 0.08;
       c.beginPath();
@@ -20147,7 +20921,7 @@ function PhaseStream({
         c.lineTo(width, y);
       }
       c.stroke();
-      c.strokeStyle = color2;
+      c.strokeStyle = color3;
       c.globalAlpha = 0.28;
       c.lineWidth = 3;
       c.lineCap = "butt";
@@ -20156,7 +20930,7 @@ function PhaseStream({
       c.lineTo(width, rail);
       c.stroke();
       c.globalAlpha = 0.8;
-      c.shadowColor = color2;
+      c.shadowColor = color3;
       c.shadowBlur = 4;
       c.lineWidth = 4;
       c.beginPath();
@@ -20175,14 +20949,14 @@ function PhaseStream({
         for (let i = 0; i < 16; i++) {
           const x = (time2 * 0.025 + i * 47) % Math.max(1, extent), y = rail + Math.sin(time2 * 9e-4 + i * 1.7) * (i % 3 + 2);
           c.globalAlpha = 0.2 + i % 4 * 0.13;
-          c.fillStyle = color2;
+          c.fillStyle = color3;
           c.beginPath();
           c.arc(x, y, i % 3 === 0 ? 1.6 : 1, 0, Math.PI * 2);
           c.fill();
         }
       if (value2.current !== null) {
         c.globalAlpha = 0.9;
-        c.fillStyle = color2;
+        c.fillStyle = color3;
         c.beginPath();
         c.arc(extent, rail, 3, 0, Math.PI * 2);
         c.fill();
@@ -20214,20 +20988,20 @@ function PhaseStream({
         c.lineCap = "round";
         c.lineJoin = "round";
         c.lineWidth = 2;
-        c.strokeStyle = color2;
+        c.strokeStyle = color3;
         if (running()) {
           const head = time2 * cycle / 1100 % width, trail = Math.min(width * 0.55, cycle * 0.8);
           const sweep = (from, to, shift = 0) => {
             const gradient = c.createLinearGradient(head - trail + shift, 0, head + shift, 0);
             gradient.addColorStop(0, "transparent");
-            gradient.addColorStop(1, color2);
+            gradient.addColorStop(1, color3);
             c.save();
             c.beginPath();
             c.rect(from, 0, to - from, height);
             c.clip();
             c.globalAlpha = 1;
             c.strokeStyle = gradient;
-            c.shadowColor = color2;
+            c.shadowColor = color3;
             c.shadowBlur = 9;
             c.lineWidth = 2.7;
             c.stroke(trace);
@@ -20237,8 +21011,8 @@ function PhaseStream({
           if (head < trail) sweep(width + head - trail, width, width);
           const phase = head % cycle / cycle, index = beat.findIndex(([x]) => x >= phase), right = beat[Math.max(1, index)], left = beat[Math.max(0, index - 1)], y = baseline + left[1] + (right[1] - left[1]) * (phase - left[0]) / (right[0] - left[0] || 1);
           c.globalAlpha = 1;
-          c.fillStyle = color2;
-          c.shadowColor = color2;
+          c.fillStyle = color3;
+          c.shadowColor = color3;
           c.shadowBlur = 9;
           c.beginPath();
           c.arc(head, y, 3, 0, Math.PI * 2);
@@ -20337,7 +21111,7 @@ function archivePending(raw) {
 var clock3 = {
   now: Date.now,
   visible: () => !document.hidden,
-  later: (fn, ms) => setTimeout(fn, ms),
+  later: (fn, ms2) => setTimeout(fn, ms2),
   cancel: (handle) => clearTimeout(handle)
 };
 var gpuHasSamples = (v) => !!v?.devices?.some((d) => Object.values(d.metrics ?? {}).some((p) => Array.isArray(p) && p.length));
@@ -20353,8 +21127,8 @@ function monitorTrainingGpu({
   let live = true, timer, value2 = initial2;
   if (terminal) budget.deadline ??= c.now() + 3e5;
   const exhausted = () => terminal && (budget.reads >= 20 || c.now() >= (budget.deadline ?? Infinity));
-  const later = (ms) => {
-    timer = c.later(() => void load(), ms);
+  const later = (ms2) => {
+    timer = c.later(() => void load(), ms2);
   };
   const load = async () => {
     if (!live) return;
@@ -20593,8 +21367,8 @@ function createTaskReads(source, valid3) {
   const recent = /* @__PURE__ */ new Map();
   let until = 0;
   let terminal;
-  return shareReads(async (name, args) => {
-    const key = JSON.stringify([name, args]);
+  return shareReads(async (name2, args) => {
+    const key = JSON.stringify([name2, args]);
     if (Date.now() >= until) {
       terminal = void 0;
       recent.clear();
@@ -20602,17 +21376,17 @@ function createTaskReads(source, valid3) {
     if (terminal?.key === key) return terminal.sample;
     const hit = recent.get(key);
     if (hit) return hit;
-    const value2 = await source(name, args);
+    const value2 = await source(name2, args);
     const sample = { value: value2, receivedAt: (/* @__PURE__ */ new Date()).toISOString() };
     if (!valid3()) return sample;
-    if (name === "read_workload_observation") {
+    if (name2 === "read_workload_observation") {
       recent.clear();
       const finished = ended.has(value2.state ?? "") && !pendingEvidence(value2) && value2.terminal !== false;
       terminal = finished ? { key, sample } : void 0;
       until = finished ? Date.now() + 3e4 : 0;
       return sample;
     }
-    if (Date.now() < until && !pendingEvidence(value2) && !value2.unavailable && (name !== "read_evaluation" && name !== "read_deployment" || ended.has(value2.state ?? ""))) {
+    if (Date.now() < until && !pendingEvidence(value2) && !value2.unavailable && (name2 !== "read_evaluation" && name2 !== "read_deployment" || ended.has(value2.state ?? ""))) {
       if (recent.size >= 8) {
         const oldest = recent.keys().next().value;
         if (oldest) recent.delete(oldest);
@@ -20624,12 +21398,12 @@ function createTaskReads(source, valid3) {
 }
 
 // src/ui/use-task-observation.tsx
-import { useEffect as useEffect33, useMemo as useMemo5, useRef as useRef28, useState as useState42 } from "react";
+import { useEffect as useEffect35, useMemo as useMemo7, useRef as useRef28, useState as useState45 } from "react";
 
 // src/ui/training-streams.ts
-import { useEffect as useEffect32, useRef as useRef27, useState as useState41 } from "react";
+import { useEffect as useEffect34, useRef as useRef27, useState as useState44 } from "react";
 function traceState() {
-  return { stream: {}, replay: [], live: /* @__PURE__ */ new Map(), totals: /* @__PURE__ */ new Map(), states: /* @__PURE__ */ new Map() };
+  return { stream: {}, replay: [], live: /* @__PURE__ */ new Map(), modes: /* @__PURE__ */ new Map(), totals: /* @__PURE__ */ new Map(), states: /* @__PURE__ */ new Map() };
 }
 function foldEvents(previous, page) {
   const value2 = {
@@ -20639,6 +21413,7 @@ function foldEvents(previous, page) {
     pipeline: page.pipeline_version,
     live: new Map(previous.live),
     totals: new Map(previous.totals),
+    modes: new Map(previous.modes),
     states: new Map(previous.states)
   };
   if (page.coverage === "unavailable") {
@@ -20677,8 +21452,11 @@ function foldEvents(previous, page) {
       }
       value2.members = [...members.values()].sort((a, b) => a.index - b.index);
     }
-    if (e.duration_ms != null && e.state === "completed")
+    if (e.duration_ms != null && e.state === "completed") {
+      const old = value2.modes.get(e.phase);
+      value2.modes.set(e.phase, value2.totals.has(e.phase) && old !== e.timing_mode ? null : e.timing_mode);
       value2.totals.set(e.phase, (value2.totals.get(e.phase) ?? 0) + e.duration_ms);
+    }
   }
   return value2;
 }
@@ -20701,18 +21479,18 @@ function useTrainingStreams(read, target, terminal, delay, enabled, refresh, vis
   const scope = useReadScope(JSON.stringify([key, refresh, enabled, visual]));
   const wait2 = useLatestEvent(() => Math.min(6e4, Math.max(3e3, delay * 1e3 || 5e3)));
   const resume = useRef27();
-  const [current, set] = useState41();
-  useEffect32(() => {
+  const [current, set] = useState44();
+  useEffect34(() => {
     if (!enabled || !key) return;
     const args = JSON.parse(key);
     let stopped = false;
     const alive = () => scope.active && !stopped;
     const timers = /* @__PURE__ */ new Set();
-    const later = (fn, ms) => {
+    const later = (fn, ms2) => {
       const timer = setTimeout(() => {
         timers.delete(timer);
         if (alive()) fn();
-      }, ms);
+      }, ms2);
       timers.add(timer);
     };
     const publish = (patch, trace2, snapshot) => {
@@ -20867,15 +21645,15 @@ function useTaskObservation({
   stepSeconds,
   metricFilter
 }) {
-  const [trainerRead, setTrainerRead] = useState42();
-  const [probe, setProbe] = useState42();
-  const [pendingDetail, setPendingDetail] = useState42(true);
-  const [overviewReady, setOverviewReady] = useState42(false);
+  const [trainerRead, setTrainerRead] = useState45();
+  const [probe, setProbe] = useState45();
+  const [pendingDetail, setPendingDetail] = useState45(true);
+  const [overviewReady, setOverviewReady] = useState45(false);
   const localDetail = useRef28();
-  const [evidence, setEvidence] = useState42(), [extra, setExtra] = useState42(), [failed, setFailed] = useState42(false);
+  const [evidence, setEvidence] = useState45(), [extra, setExtra] = useState45(), [failed, setFailed] = useState45(false);
   const read = useLatestEvent(readQuery);
   const history = useRef28(/* @__PURE__ */ new Map()), lastObservation = useRef28();
-  const gpuCache = useRef28(/* @__PURE__ */ new Map()), [gpuSnapshot, setGpuSnapshot] = useState42(), [gpuReload, setGpuReload] = useState42(0);
+  const gpuCache = useRef28(/* @__PURE__ */ new Map()), [gpuSnapshot, setGpuSnapshot] = useState45(), [gpuReload, setGpuReload] = useState45(0);
   const snapshotRow = useLatestEvent(() => row);
   const snapshotDetail = useLatestEvent(() => evidence);
   const scope = useReadScope(
@@ -20899,8 +21677,8 @@ function useTaskObservation({
       row.model_name
     ])
   );
-  const taskRead = useMemo5(() => createTaskReads(read, () => scope.active), [read, scope]);
-  useEffect33(() => {
+  const taskRead = useMemo7(() => createTaskReads(read, () => scope.active), [read, scope]);
+  useEffect35(() => {
     const row2 = snapshotRow();
     if (row2.remoteId && (row2.operation === "evaluation" || row2.operation === "deployment"))
       setPendingDetail(true);
@@ -21106,7 +21884,7 @@ function useTaskObservation({
       let metricsRevision = 0;
       const sources3 = [
         "aggregate",
-        ...tab === "overview" ? ["detail"] : [],
+        ...tab === "overview" || tab === "cases" ? ["detail"] : [],
         ...tab === "logs" ? ["logs"] : [],
         ...tab === "monitor" && kind === "deployment" ? ["metrics"] : [],
         ...tab === "cases" ? ["cases"] : []
@@ -21361,7 +22139,7 @@ function useTaskObservation({
   const currentSnapshot = matching ? base.compute_snapshot : void 0;
   const snapshot = streams?.snapshot && streams.snapshot.coverage !== "unavailable" && (!currentSnapshot || currentSnapshot.coverage === "unavailable" || String(streams.snapshot.updated_at) > String(currentSnapshot.updated_at)) ? streams.snapshot : currentSnapshot;
   const gpuScope = useReadScope(JSON.stringify([gpuKey, gpuReload]));
-  useEffect33(() => {
+  useEffect35(() => {
     if (!gpuEnabled) return;
     let entry = gpuCache.current.get(gpuKey);
     if (!entry) {
@@ -21445,8 +22223,8 @@ function TaskDetail({
   recordName,
   generation
 }) {
-  const [windowMinutes, setWindowMinutes] = useState43(60), [stepSeconds, setStepSeconds] = useState43(60), [metricFilter, setMetricFilter] = useState43("");
-  const [tab, setTab] = useState43("overview"), [offset, setOffset] = useState43(0), [caseFilter, setCaseFilter] = useState43("all"), [round, setRound] = useState43(""), [attempt, setAttempt] = useState43(""), [reload, setReload] = useState43(0);
+  const [windowMinutes, setWindowMinutes] = useState46(60), [stepSeconds, setStepSeconds] = useState46(60), [metricFilter, setMetricFilter] = useState46("");
+  const [tab, setTab] = useState46("overview"), [offset, setOffset] = useState46(0), [caseFilter, setCaseFilter] = useState46("all"), [round, setRound] = useState46(""), [attempt, setAttempt] = useState46(""), [reload, setReload] = useState46(0);
   const {
     probe,
     overviewReady,
@@ -21500,9 +22278,9 @@ function TaskDetail({
     },
     t(text3)
   );
-  const field = (name, value2) => h26(
+  const field = (name2, value2) => h26(
     "div",
-    { key: name },
+    { key: name2 },
     h26(
       "dt",
       null,
@@ -21511,6 +22289,13 @@ function TaskDetail({
           modelVersionId: "\u6A21\u578B\u7248\u672C",
           benchmarkVersionId: "\u9898\u96C6\u7248\u672C",
           deploymentId: "\u670D\u52A1 ID",
+          maxTokens: "\u56DE\u7B54 Token \u4E0A\u9650",
+          disableThinking: "\u5173\u95ED\u6DF1\u5EA6\u601D\u8003",
+          enableThinking: "\u6DF1\u5EA6\u601D\u8003",
+          seed: "\u968F\u673A\u79CD\u5B50",
+          stop: "\u505C\u6B62\u5E8F\u5217",
+          presencePenalty: "\u5B58\u5728\u60E9\u7F5A",
+          frequencyPenalty: "\u9891\u7387\u60E9\u7F5A",
           targetId: "\u670D\u52A1\u76EE\u6807",
           gpuModel: "GPU \u5361\u578B",
           gpuCount: "GPU \u5361\u6570",
@@ -21530,14 +22315,14 @@ function TaskDetail({
           caseLimit: "\u8BC4\u6D4B\u8303\u56F4",
           size: "\u6587\u4EF6\u5B57\u8282\u6570",
           format: "\u6570\u636E\u683C\u5F0F"
-        }[name] ?? name
+        }[name2] ?? name2
       )
     ),
     h26(
       "dd",
       null,
-      typeof value2 === "string" && ["\u4EA7\u7269\u72B6\u6001", "\u8D44\u6E90\u6536\u5C3E"].includes(name) ? t(
-        value2 === "pending" && name === "\u4EA7\u7269\u72B6\u6001" ? "\u7B49\u5F85\u6A21\u578B\u767B\u8BB0" : value2 === "platform-managed-unconfirmed" ? "\u5E73\u53F0\u6258\u7BA1\uFF0C\u56DE\u6536\u5F85\u786E\u8BA4" : statusLabel(value2)
+      typeof value2 === "string" && ["\u4EA7\u7269\u72B6\u6001", "\u8D44\u6E90\u6536\u5C3E"].includes(name2) ? t(
+        value2 === "pending" && name2 === "\u4EA7\u7269\u72B6\u6001" ? "\u7B49\u5F85\u6A21\u578B\u767B\u8BB0" : value2 === "platform-managed-unconfirmed" ? "\u5E73\u53F0\u6258\u7BA1\uFF0C\u56DE\u6536\u5F85\u786E\u8BA4" : statusLabel(value2)
       ) : displayValue(value2)
     )
   );
@@ -21597,7 +22382,7 @@ function TaskDetail({
     entry
   );
   const body = h26(
-    Fragment20,
+    Fragment23,
     null,
     tab === "overview" ? h26(
       "div",
@@ -21771,6 +22556,7 @@ function TaskDetail({
         busy,
         t
       }) : null,
+      row.operation === "chat" ? h26(ChatNotice, { observation, t }) : null,
       h26(ReceiptReveal, {
         key: observation.receiptRef ?? "none",
         ctx,
@@ -21787,7 +22573,7 @@ function TaskDetail({
         locale: ctx.locale.getSnapshot()
       }) : h26(
         "details",
-        null,
+        { open: row.operation === "chat" ? true : void 0 },
         h26("summary", null, t("\u5B8C\u6574\u914D\u7F6E\u4E0E\u7ED3\u679C\u56DE\u6267")),
         h26(Facts, {
           value: { configuration: detail.configuration, result: detail.result, observation },
@@ -21797,7 +22583,7 @@ function TaskDetail({
       detail.lastError && !queueError ? h26(
         "p",
         { role: "status", className: "pt-task-notice is-warning" },
-        [
+        detail.lastError === "thinking_stop_sequence_conflict" ? t(thinkingConflictHint) : [
           t("\u672C\u5730\u4EFB\u52A1\u8BB0\u5F55\u66F4\u65B0\u5931\u8D25"),
           detail.observedAt && new Date(detail.observedAt).toLocaleString(locale),
           detail.lastError
@@ -21837,6 +22623,8 @@ function TaskDetail({
       failed: phase === "failed"
     }) : h26(TaskCases, {
       extra,
+      caseResults: observation.caseResults,
+      partial: observation.caseResultsPartial,
       failed,
       terminal,
       phase,
@@ -21954,6 +22742,15 @@ function TaskDetail({
         )
       )
     ),
+    row.kind === "training" && phase === "succeeded" && resultVersion && (detail.projectId ?? row.projectId) ? detail.result?.qualityWarnings?.length ? h26(PlatformNotices, { training: true, t, warnings: detail.result.qualityWarnings }) : h26(ModelResult, {
+      key: [row.projectId, resultVersion, reload].join(":"),
+      projectId: String(detail.projectId ?? row.projectId),
+      modelVersionId: resultVersion,
+      query: readQuery,
+      t,
+      warningsOnly: true
+    }) : null,
+    row.operation === "evaluation" && tab === "overview" ? h26(EvaluationDiagnostics, { value: observation.thinkingDiagnostics, t }) : null,
     queueError ? h26("p", { role: "alert", className: "pt-task-notice is-warning" }, queueError) : null,
     !visual && queueMessage ? h26("p", { role: "status", className: "pt-observation-note" }, queueMessage) : null,
     !visual && !queueMessage && tab === "overview" && phase !== "prepared" && phase !== "invalid" && !(row.operation === "evaluation" && terminal) && !(row.operation === "deployment" && pendingDetail && progress2.percent === null) && showProgress(phase, terminal, progress2) ? h26(PhaseStream, {
@@ -21997,6 +22794,12 @@ function TaskDetail({
       t,
       job: {
         ...visual,
+        scope: {
+          projectId: detail.projectId ?? row.projectId,
+          jobId: detail.remoteId ?? row.remoteId,
+          ...round || observation.round_id ? { round_id: round || observation.round_id } : {},
+          ...attempt ? { attempt_id: attempt } : (!round || round === observation.round_id) && observation.attempt_id ? { attempt_id: observation.attempt_id } : {}
+        },
         trace,
         snapshot,
         readQuery,
@@ -22028,7 +22831,7 @@ function metric(label2, value2) {
 }
 
 // src/ui/training-split.tsx
-import * as React28 from "react";
+import * as React32 from "react";
 function lossSamples(trainer) {
   return (trainer.trend ?? []).flatMap(
     ({ step, loss }) => typeof step === "number" && Number.isFinite(step) && typeof loss === "number" && Number.isFinite(loss) ? [{ x: step, y: loss }] : []
@@ -22055,7 +22858,7 @@ function TrainingTableMetrics({ row }) {
   const first = samples.at(0), last = samples.at(-1);
   const values2 = samples.map((p) => p.y);
   const low = Math.min(...values2), high = Math.max(...values2);
-  return /* @__PURE__ */ React28.createElement(React28.Fragment, null, /* @__PURE__ */ React28.createElement("td", null, percent == null ? "\u2014" : /* @__PURE__ */ React28.createElement("div", { className: "pt-snapshot" }, /* @__PURE__ */ React28.createElement("span", { className: "pt-progress-track" }, /* @__PURE__ */ React28.createElement("span", { style: { width: percent + "%" } })), displayValue(percent), "%")), /* @__PURE__ */ React28.createElement("td", null, /* @__PURE__ */ React28.createElement("div", { className: "pt-snapshot" }, first && last && last.x > first.x && /* @__PURE__ */ React28.createElement("svg", { viewBox: "0 0 80 26", "aria-hidden": "true", width: "80", height: "26" }, /* @__PURE__ */ React28.createElement(
+  return /* @__PURE__ */ React32.createElement(React32.Fragment, null, /* @__PURE__ */ React32.createElement("td", null, percent == null ? "\u2014" : /* @__PURE__ */ React32.createElement("div", { className: "pt-snapshot" }, /* @__PURE__ */ React32.createElement("span", { className: "pt-progress-track" }, /* @__PURE__ */ React32.createElement("span", { style: { width: percent + "%" } })), displayValue(percent), "%")), /* @__PURE__ */ React32.createElement("td", null, /* @__PURE__ */ React32.createElement("div", { className: "pt-snapshot" }, first && last && last.x > first.x && /* @__PURE__ */ React32.createElement("svg", { viewBox: "0 0 80 26", "aria-hidden": "true", width: "80", height: "26" }, /* @__PURE__ */ React32.createElement(
     "polyline",
     {
       fill: "none",
@@ -22108,7 +22911,7 @@ function TrainingPreview({
     stepSeconds: 60,
     metricFilter: ""
   });
-  const points2 = React28.useMemo(() => lossSamples(trainer), [trainer]);
+  const points2 = React32.useMemo(() => lossSamples(trainer), [trainer]);
   const loss = lastLoss(trainer, points2);
   const start = Date.parse(aggregate.createdAt ?? observation.createdAt ?? row.createdAt ?? "");
   const end = Date.parse(
@@ -22116,7 +22919,7 @@ function TrainingPreview({
   );
   const steps = progress2.completed ?? trainer.global_step ?? points2.at(-1)?.x;
   const unavailable = failed || trainerSamples === "\u8BFB\u53D6\u5931\u8D25";
-  return /* @__PURE__ */ React28.createElement("section", { className: "pt-training-preview", "aria-label": t("\u5B9E\u65F6\u76D1\u63A7") }, /* @__PURE__ */ React28.createElement("header", null, /* @__PURE__ */ React28.createElement("div", null, /* @__PURE__ */ React28.createElement("h3", null, recordName(row)), /* @__PURE__ */ React28.createElement("small", null, row.modelName ?? row.model_name ?? row.datasetName)), /* @__PURE__ */ React28.createElement("span", { className: "pt-task-status is-" + phase }, t(statusLabel(phase)))), unavailable || stale ? /* @__PURE__ */ React28.createElement("p", { className: "pt-task-notice", role: "status" }, t(unavailable ? "\u8BFB\u53D6\u5931\u8D25" : "\u76D1\u63A7\u6570\u636E\u53EF\u80FD\u5DF2\u8FC7\u671F\uFF0C\u8BF7\u5237\u65B0\u6570\u636E\u3002")) : null, !row.remoteId ? /* @__PURE__ */ React28.createElement("p", null, t("\u4EFB\u52A1\u63D0\u4EA4\u5230\u5E73\u53F0\u540E\u53EF\u67E5\u770B\u76D1\u63A7\u3002")) : pendingDetail && !failed ? /* @__PURE__ */ React28.createElement(Loading, { t, label: t("\u6B63\u5728\u8BFB\u53D6\u4EFB\u52A1\u8BE6\u60C5\u2026") }) : /* @__PURE__ */ React28.createElement(React28.Fragment, null, /* @__PURE__ */ React28.createElement(
+  return /* @__PURE__ */ React32.createElement("section", { className: "pt-training-preview", "aria-label": t("\u5B9E\u65F6\u76D1\u63A7") }, /* @__PURE__ */ React32.createElement("header", null, /* @__PURE__ */ React32.createElement("div", null, /* @__PURE__ */ React32.createElement("h3", null, recordName(row)), /* @__PURE__ */ React32.createElement("small", null, row.modelName ?? row.model_name ?? row.datasetName)), /* @__PURE__ */ React32.createElement("span", { className: "pt-task-status is-" + phase }, t(statusLabel(phase)))), unavailable || stale ? /* @__PURE__ */ React32.createElement("p", { className: "pt-task-notice", role: "status" }, t(unavailable ? "\u8BFB\u53D6\u5931\u8D25" : "\u76D1\u63A7\u6570\u636E\u53EF\u80FD\u5DF2\u8FC7\u671F\uFF0C\u8BF7\u5237\u65B0\u6570\u636E\u3002")) : null, !row.remoteId ? /* @__PURE__ */ React32.createElement("p", null, t("\u4EFB\u52A1\u63D0\u4EA4\u5230\u5E73\u53F0\u540E\u53EF\u67E5\u770B\u76D1\u63A7\u3002")) : pendingDetail && !failed ? /* @__PURE__ */ React32.createElement(Loading, { t, label: t("\u6B63\u5728\u8BFB\u53D6\u4EFB\u52A1\u8BE6\u60C5\u2026") }) : /* @__PURE__ */ React32.createElement(React32.Fragment, null, /* @__PURE__ */ React32.createElement(
     Stats,
     {
       t,
@@ -22130,7 +22933,7 @@ function TrainingPreview({
         ["\u4EFB\u52A1\u8017\u65F6", end >= start ? duration3(Math.floor((end - start) / 1e3), t) : "\u2014"]
       ]
     }
-  ), /* @__PURE__ */ React28.createElement(
+  ), /* @__PURE__ */ React32.createElement(
     SampleChart,
     {
       t,
@@ -22141,7 +22944,7 @@ function TrainingPreview({
       complete: terminal,
       emptyCopy: unavailable ? void 0 : t("\u7B49\u5F85\u5E73\u53F0\u4E0A\u62A5\u65B0\u7684\u8BAD\u7EC3\u6B65\u6570\u548C Loss \u91C7\u6837\u3002")
     }
-  )), /* @__PURE__ */ React28.createElement("footer", null, /* @__PURE__ */ React28.createElement("button", { type: "button", className: "pt-task-btn is-primary", onClick: () => openDetail(row) }, t("\u67E5\u770B\u8BE6\u60C5"))));
+  )), /* @__PURE__ */ React32.createElement("footer", null, /* @__PURE__ */ React32.createElement("button", { type: "button", className: "pt-task-btn is-primary", onClick: () => openDetail(row) }, t("\u67E5\u770B\u8BE6\u60C5"))));
 }
 function TrainingSplit({
   rows,
@@ -22151,10 +22954,10 @@ function TrainingSplit({
 }) {
   const current = rows.find((row) => row.key === previewKey) ?? rows[0];
   if (!current) return null;
-  return /* @__PURE__ */ React28.createElement("div", { className: "pt-training-split" }, /* @__PURE__ */ React28.createElement("fieldset", { className: "pt-training-picker", "aria-label": props.t("\u8BAD\u7EC3\u4EFB\u52A1") }, rows.map((row) => /* @__PURE__ */ React28.createElement("button", { type: "button", key: row.key, "aria-pressed": current === row, onClick: () => select(row.key) }, /* @__PURE__ */ React28.createElement("span", null, /* @__PURE__ */ React28.createElement("strong", null, props.recordName(row)), /* @__PURE__ */ React28.createElement("small", null, [
+  return /* @__PURE__ */ React32.createElement("div", { className: "pt-training-split" }, /* @__PURE__ */ React32.createElement("fieldset", { className: "pt-training-picker", "aria-label": props.t("\u8BAD\u7EC3\u4EFB\u52A1") }, rows.map((row) => /* @__PURE__ */ React32.createElement("button", { type: "button", key: row.key, "aria-pressed": current === row, onClick: () => select(row.key) }, /* @__PURE__ */ React32.createElement("span", null, /* @__PURE__ */ React32.createElement("strong", null, props.recordName(row)), /* @__PURE__ */ React32.createElement("small", null, [
     row.modelName ?? row.model_name ?? row.datasetName,
     String(row.remoteId ?? row.id ?? "").slice(0, 8)
-  ].filter(Boolean).join(" \xB7 "))), /* @__PURE__ */ React28.createElement("span", { className: "pt-task-status is-" + row.phase }, props.t(statusLabel(row.phase ?? "unknown")))))), /* @__PURE__ */ React28.createElement(
+  ].filter(Boolean).join(" \xB7 "))), /* @__PURE__ */ React32.createElement("span", { className: "pt-task-status is-" + row.phase }, props.t(statusLabel(row.phase ?? "unknown")))))), /* @__PURE__ */ React32.createElement(
     TrainingPreview,
     {
       ...props,
@@ -22178,19 +22981,19 @@ function TaskCenter({
 }) {
   const t = useCopy(ctx), theme = useSyncExternalStore3(ctx.theme.subscribe, ctx.theme.getSnapshot);
   const w = useVisualWorkspace({ ctx, state, onSelect, refresh, workspaceId }), read = useLatestEvent(w.readQuery);
-  const [area, setArea] = useState44(
+  const [area, setArea] = useState47(
     target?.kind === "deployment" ? "models" : target?.kind ?? "training"
-  ), [canvasMode, setCanvasMode] = useState44(false), [canvasList, setCanvasList] = useState44(false), [canvasSection, setCanvasSection] = useState44(), [draftRevision, setDraftRevision] = useState44(0), [project, setProject] = useState44(""), [projects, setProjects] = useState44([]), [remote, setRemote] = useState44({}), [catalogs, setCatalogs] = useState44([]), [selected, setSelected] = useState44(target === void 0 ? void 0 : "navigation"), [monitor, setMonitor] = useState44(false), [previewKey, setPreviewKey] = useState44(), [filter, setFilter] = useState44("all"), [search, setSearch] = useState44(""), [sort, setSort] = useState44("default"), [kind, setKind] = useState44("all"), [workflow, setWorkflow] = useState44(), [blocks, setBlocks] = useState44({}), [paging, setPaging] = useState44(), [error, setError] = useState44(""), [generation, setGeneration] = useState44(0);
-  const [linkedRow, setLinkedRow] = useState44(), [linkError, setLinkError] = useState44("");
+  ), [canvasMode, setCanvasMode] = useState47(false), [canvasList, setCanvasList] = useState47(false), [canvasSection, setCanvasSection] = useState47(), [draftRevision, setDraftRevision] = useState47(0), [project, setProject] = useState47(""), [projects, setProjects] = useState47([]), [remote, setRemote] = useState47({}), [catalogs, setCatalogs] = useState47([]), [selected, setSelected] = useState47(target === void 0 ? void 0 : "navigation"), [monitor, setMonitor] = useState47(false), [previewKey, setPreviewKey] = useState47(), [filter, setFilter] = useState47("all"), [search, setSearch] = useState47(""), [sort, setSort] = useState47("default"), [kind, setKind] = useState47("all"), [workflow, setWorkflow] = useState47(), [blocks, setBlocks] = useState47({}), [paging, setPaging] = useState47(), [error, setError] = useState47(""), [generation, setGeneration] = useState47(0);
+  const [linkedRow, setLinkedRow] = useState47(), [linkError, setLinkError] = useState47("");
   const linked = selected === "navigation" ? target : void 0;
   const linkedView = useRef29(null);
-  const [displayPage, setDisplayPage] = useState44({ scope: "", index: 1 }), [pageSize, setPageSize] = useState44(10), tableScroll = useRef29(null), pageRead = useRef29(), navigation = useRef29(0);
-  const [outputRequests, setOutputRequests] = useState44({}), [outputRefresh, setOutputRefresh] = useState44(0);
-  const [scaleInfo, setScaleInfo] = useState44();
-  const [evaluationOptions2, setEvaluationOptions] = useState44({});
-  const optionCache = useMemo7(() => createOptionCache(), []);
+  const [displayPage, setDisplayPage] = useState47({ scope: "", index: 1 }), [pageSize, setPageSize] = useState47(10), tableScroll = useRef29(null), pageRead = useRef29(), navigation = useRef29(0);
+  const [outputRequests, setOutputRequests] = useState47({}), [outputRefresh, setOutputRefresh] = useState47(0);
+  const [scaleInfo, setScaleInfo] = useState47();
+  const [evaluationOptions2, setEvaluationOptions] = useState47({});
+  const optionCache = useMemo9(() => createOptionCache(), []);
   const optionScope = { loginEpoch: w.loginEpoch, workspaceId, projectId: project, generation };
-  useEffect34(() => {
+  useEffect36(() => {
     if (w.lastResult || w.connectionFailed) optionCache.clear();
   }, [w.lastResult, w.connectionFailed, optionCache]);
   const loading = Object.values(blocks).includes("loading") || !!paging;
@@ -22200,8 +23003,8 @@ function TaskCenter({
   const optionRequests = useRef29({}), catalogRef = useRef29(catalogs);
   catalogRef.current = catalogs;
   const live = useRef29(true), epoch = useRef29(0), formMemo = useRef29({}), ready = w.catalogStatus === "ready";
-  const [directoryBusy, setDirectoryBusy] = useState44(true);
-  const initialReading = !project && directoryBusy && w.catalogStatus !== "unavailable" || ready && !!project && directorySources(area, kind).some((name) => !remote[name] && blocks[name] !== "unavailable");
+  const [directoryBusy, setDirectoryBusy] = useState47(true);
+  const initialReading = !project && directoryBusy && w.catalogStatus !== "unavailable" || ready && !!project && directorySources(area, kind).some((name2) => !remote[name2] && blocks[name2] !== "unavailable");
   const activeProject = useRef29(project);
   activeProject.current = project;
   const preference = useRef29(state.lastProjectId);
@@ -22224,7 +23027,7 @@ function TaskCenter({
       if (live.current && preference.current === id) setError("\u672A\u80FD\u4FDD\u5B58\u9879\u76EE\u9009\u62E9\uFF0C\u8BF7\u91CD\u65B0\u9009\u62E9\u3002");
     });
   }
-  const [folded, setFolded] = useState44([]);
+  const [folded, setFolded] = useState47([]);
   const scopeKey = JSON.stringify([
     w.loginEpoch,
     workspaceId,
@@ -22239,7 +23042,7 @@ function TaskCenter({
     epoch.current++;
     pageRead.current = void 0;
   }
-  useEffect34(() => {
+  useEffect36(() => {
     live.current = true;
     const sheet = new CSSStyleSheet();
     sheet.replaceSync(
@@ -22255,11 +23058,11 @@ function TaskCenter({
   const remember = useLatestEvent(rememberProject);
   const translate = useLatestEvent(t);
   const directory = useReadScope(JSON.stringify([workspaceId, generation]));
-  const [verifiedDirectory, setVerifiedDirectory] = useState44();
+  const [verifiedDirectory, setVerifiedDirectory] = useState47();
   const checkingAccess = !!linked && verifiedDirectory !== directory;
   const sourceScope = useReadScope(scopeKey);
   const loadSource = useLatestEvent(query);
-  useEffect34(() => {
+  useEffect36(() => {
     const result = w.lastResult?.structured ?? w.lastResult;
     if (result?.operation === "project-create" && result.phase === "succeeded") {
       let current2 = true;
@@ -22278,16 +23081,16 @@ function TaskCenter({
       };
     }
   }, [w.lastResult, selectProject, read]);
-  function sharedRead(name, args, fetch) {
+  function sharedRead(name2, args, fetch) {
     const identity = epoch.current;
     if (shared2.current?.epoch !== identity) {
       const valid3 = () => live.current && identity === epoch.current;
       shared2.current = { epoch: identity, read: shareReads(read, valid3) };
     }
-    return shared2.current.read(name, args, fetch);
+    return shared2.current.read(name2, args, fetch);
   }
   const linkedRead = useRef29();
-  const cardRead = useMemo7(() => {
+  const cardRead = useMemo9(() => {
     if (!linked || linked.kind === "training" || !initialDirectory) return;
     let pending2;
     const consumed = /* @__PURE__ */ new Set();
@@ -22298,12 +23101,12 @@ function TaskCenter({
     })();
     return {
       load,
-      take(name, args) {
-        if (args.projectId !== linked.projectId || consumed.has(name)) return;
-        const aggregate = name === "read_workload_observation" && args.kind === linked.kind && args.workloadId === linked.taskId;
-        const detail = linked.kind === "deployment" ? name === "read_deployment" && args.deploymentId === linked.taskId : name === "read_evaluation" && args.cloudJobId === linked.taskId;
+      take(name2, args) {
+        if (args.projectId !== linked.projectId || consumed.has(name2)) return;
+        const aggregate = name2 === "read_workload_observation" && args.kind === linked.kind && args.workloadId === linked.taskId;
+        const detail = linked.kind === "deployment" ? name2 === "read_deployment" && args.deploymentId === linked.taskId : name2 === "read_evaluation" && args.cloudJobId === linked.taskId;
         if (!aggregate && !detail) return;
-        consumed.add(name);
+        consumed.add(name2);
         return load().then((result) => {
           if (!directory.active || !result.items?.some((p) => p.projectId === linked.projectId))
             throw Error("PROJECT_ACCESS_UNAVAILABLE");
@@ -22323,30 +23126,30 @@ function TaskCenter({
     linkedRead.current = { scope: directory, consumer, value: value2 };
     return value2;
   });
-  async function query(name, args) {
+  async function query(name2, args) {
     const identity = epoch.current;
     const shared3 = ["list_project_models", "list_datasets", "list_deployments", "list_project_benchmarks"].includes(
-      name
+      name2
     ) && args.projectId === project && Object.keys(args).length === 1;
     const first = { projectId: project, page: 1 };
     const value2 = shared3 ? await optionCache.read(
       optionScope,
-      name,
+      name2,
       first,
-      () => sharedRead(name, first),
-      name === "list_project_models" ? "background" : true
-    ) : await sharedRead(name, args);
-    if (live.current && identity === epoch.current && (name.startsWith("list_") || Object.values(prerequisites).some((names2) => names2.includes(name))))
+      () => sharedRead(name2, first),
+      name2 === "list_project_models" ? "background" : true
+    ) : await sharedRead(name2, args);
+    if (live.current && identity === epoch.current && (name2.startsWith("list_") || Object.values(prerequisites).some((names2) => names2.includes(name2))))
       setCatalogs(
         (old) => [
-          { query: name, args, value: value2, observedAt: (/* @__PURE__ */ new Date()).toISOString() },
-          ...old.filter((r) => r.query !== name || JSON.stringify(r.args) !== JSON.stringify(args))
+          { query: name2, args, value: value2, observedAt: (/* @__PURE__ */ new Date()).toISOString() },
+          ...old.filter((r) => r.query !== name2 || JSON.stringify(r.args) !== JSON.stringify(args))
         ].slice(0, 40)
       );
     return value2;
   }
   const directoryReady = ready || !!(linked && initialDirectory);
-  useEffect34(() => {
+  useEffect36(() => {
     if (!directoryReady) return;
     let current2 = true;
     const valid3 = () => current2 && directory.active && live.current;
@@ -22440,7 +23243,7 @@ function TaskCenter({
     initialDirectory,
     generation
   ]);
-  useEffect34(() => {
+  useEffect36(() => {
     const id = epoch.current;
     setError("");
     setBlocks({});
@@ -22449,42 +23252,42 @@ function TaskCenter({
     let current2 = true;
     const sources3 = directorySources(area, kind);
     const timers = /* @__PURE__ */ new Map(), pending2 = /* @__PURE__ */ new Set(), valid3 = () => current2 && sourceScope.active && id === epoch.current && live.current;
-    const load = async (name) => {
-      clearTimeout(timers.get(name));
-      if (!valid3() || pending2.has(name)) return;
+    const load = async (name2) => {
+      clearTimeout(timers.get(name2));
+      if (!valid3() || pending2.has(name2)) return;
       if (document.hidden || paused.current) {
         timers.set(
-          name,
-          setTimeout(() => void load(name), 15e3)
+          name2,
+          setTimeout(() => void load(name2), 15e3)
         );
         return;
       }
-      pending2.add(name);
-      setBlocks((old) => ({ ...old, [name]: "loading" }));
+      pending2.add(name2);
+      setBlocks((old) => ({ ...old, [name2]: "loading" }));
       try {
-        const value2 = await loadSource(name, { projectId: project });
+        const value2 = await loadSource(name2, { projectId: project });
         if (valid3()) {
-          setRemote((old) => ({ ...old, [name]: refreshDirectory(old[name], value2) }));
-          setBlocks((old) => ({ ...old, [name]: "ready" }));
+          setRemote((old) => ({ ...old, [name2]: refreshDirectory(old[name2], value2) }));
+          setBlocks((old) => ({ ...old, [name2]: "ready" }));
         }
       } catch {
         if (valid3()) {
-          setBlocks((old) => ({ ...old, [name]: "unavailable" }));
-          if (name === "list_project_models")
-            setEvaluationOptions((old) => ({ ...old, [name]: "unavailable" }));
+          setBlocks((old) => ({ ...old, [name2]: "unavailable" }));
+          if (name2 === "list_project_models")
+            setEvaluationOptions((old) => ({ ...old, [name2]: "unavailable" }));
         }
       } finally {
-        pending2.delete(name);
+        pending2.delete(name2);
         if (valid3())
           timers.set(
-            name,
-            setTimeout(() => void load(name), 15e3)
+            name2,
+            setTimeout(() => void load(name2), 15e3)
           );
       }
     };
-    const refreshBlock = (name) => {
+    const refreshBlock = (name2) => {
       if (!document.hidden && !paused.current) {
-        for (const source of name ? [name] : sources3) if (sources3.includes(source)) void load(source);
+        for (const source of name2 ? [name2] : sources3) if (sources3.includes(source)) void load(source);
       }
     };
     const wake = () => refreshBlock();
@@ -22499,7 +23302,7 @@ function TaskCenter({
       document.removeEventListener("visibilitychange", wake);
     };
   }, [project, area, kind, ready, sourceScope, loadSource]);
-  useEffect34(() => {
+  useEffect36(() => {
     if (!selected && !workflow) listRefresh.current();
   }, [selected, workflow]);
   const receipt = w.lastResult?.structured;
@@ -22508,17 +23311,14 @@ function TaskCenter({
   );
   const released = !w.lastResult?.isError && receipt?.operation === "model-release" && receipt.phase === "retired" && receipt.projectId === project && receipt.remoteId === receipt.review?.modelVersionId ? receipt.remoteId : void 0;
   if (released) retired.add(released);
-  useEffect34(() => {
-    if (!released || workflow !== "model-release" || w.args.request?.modelVersionId !== released || w.args.request?.projectId !== project)
-      return;
-    setWorkflow(void 0);
-    setSelected(void 0);
-  }, [released, workflow, project, w.args]);
+  useEffect36(() => {
+    if (released && selected === "remote:" + project + ":model::" + released) setSelected(void 0);
+  }, [released, selected, project]);
   const baseRows = taskRows(
     state,
     project,
     area,
-    linkedRow && linked ? [linkedRow] : Object.entries(remote).flatMap(([name, value2]) => remoteRows(name, value2, project)),
+    linkedRow && linked ? [linkedRow] : Object.entries(remote).flatMap(([name2, value2]) => remoteRows(name2, value2, project)),
     w.importReceipts
   ).filter((r) => r.kind !== "model" || !retired.has(r.id)).filter(
     (r) => kind === "all" || category(area, r) === kind || area === "data" && kind === "benchmark" && category(area, r) === "cloud"
@@ -22570,7 +23370,7 @@ function TaskCenter({
     visible.sort((a, b) => collator.compare(recordName(a), recordName(b)));
   }
   const pageScope = JSON.stringify([workspaceId, project, area, kind, filter, search, sort]), page = listPage(visible, displayPage.scope === pageScope ? displayPage.index : 1, pageSize);
-  useEffect34(() => {
+  useEffect36(() => {
     setDisplayPage(
       (old) => old.scope === pageScope && old.index === page.index ? old : { scope: pageScope, index: page.index }
     );
@@ -22581,7 +23381,7 @@ function TaskCenter({
     tableScroll.current?.scrollTo({ top: 0 });
   };
   const moreSources = directorySources(area, kind).filter(
-    (name) => remote[name]?.next_page != null || remote[name]?.nextOffset != null
+    (name2) => remote[name2]?.next_page != null || remote[name2]?.nextOffset != null
   );
   const detailAction = (flow, args, scale) => {
     setScaleInfo(scale);
@@ -22593,49 +23393,48 @@ function TaskCenter({
   const refreshInputs = useLatestEvent(() => {
     void loadEvaluationOptions("read_training_inputs", false, "training");
   });
-  useEffect34(() => {
+  useEffect36(() => {
     if (editingTraining && recipeRequest.current !== selectedRecipe) refreshInputs();
   }, [editingTraining, selectedRecipe, refreshInputs]);
   const formState = {
     ...identityState,
     workspaceId,
     evaluationOptions: evaluationOptions2,
-    retirementName: workflow === "model-release" ? rows.find((r) => r.kind === "model" && r.id === w.args.request?.modelVersionId)?.name : void 0,
     scaleInfo
   };
-  async function loadEvaluationOptions(name, append = false, flow = workflow, force = false, load = sharedRead, recipeId = selectedRecipe) {
-    if (!project && name !== "list_base_models") return;
-    const identity = epoch.current, request = (optionRequests.current[name] ?? 0) + 1;
-    optionRequests.current[name] = request;
-    const previous = name === "list_base_models" ? catalogRef.current.find(
-      (c) => c.query === name && c.args?.availability === (flow === "training" ? "prepared" : "deployable")
-    )?.value : cached({ catalogs: catalogRef.current }, name, project), page2 = append ? previous?.next_page : 1;
+  async function loadEvaluationOptions(name2, append = false, flow = workflow, force = false, load = sharedRead, recipeId = selectedRecipe) {
+    if (!project && name2 !== "list_base_models") return;
+    const identity = epoch.current, request = (optionRequests.current[name2] ?? 0) + 1;
+    optionRequests.current[name2] = request;
+    const previous = name2 === "list_base_models" ? catalogRef.current.find(
+      (c) => c.query === name2 && c.args?.availability === (flow === "training" ? "prepared" : "deployable")
+    )?.value : cached({ catalogs: catalogRef.current }, name2, project), page2 = append ? previous?.next_page : 1;
     if (page2 == null) return;
     try {
-      const args = optionArgs(name, project, flow, page2);
-      if (name === "read_training_inputs") {
+      const args = optionArgs(name2, project, flow, page2);
+      if (name2 === "read_training_inputs") {
         recipeRequest.current = recipeId;
         if (recipeId) args.recipeId = recipeId;
       }
-      const result = optionCache.read(optionScope, name, args, () => load(name, args), force || append);
-      if (result instanceof Promise) setEvaluationOptions((old) => ({ ...old, [name]: "loading" }));
+      const result = optionCache.read(optionScope, name2, args, () => load(name2, args), force || append);
+      if (result instanceof Promise) setEvaluationOptions((old) => ({ ...old, [name2]: "loading" }));
       const value2 = result instanceof Promise ? await result : result;
-      if (!live.current || identity !== epoch.current || optionRequests.current[name] !== request) return;
+      if (!live.current || identity !== epoch.current || optionRequests.current[name2] !== request) return;
       setCatalogs((old) => {
-        const latest = name === "list_base_models" ? old.find((c) => c.query === name && c.args?.availability === args.availability)?.value : cached({ catalogs: old }, name, project), items = append ? [...latest?.items ?? [], ...value2.items ?? []] : value2.items ?? [];
+        const latest = name2 === "list_base_models" ? old.find((c) => c.query === name2 && c.args?.availability === args.availability)?.value : cached({ catalogs: old }, name2, project), items = append ? [...latest?.items ?? [], ...value2.items ?? []] : value2.items ?? [];
         return [
-          { query: name, args, value: { ...value2, items }, observedAt: (/* @__PURE__ */ new Date()).toISOString() },
+          { query: name2, args, value: { ...value2, items }, observedAt: (/* @__PURE__ */ new Date()).toISOString() },
           ...old.filter(
-            (c) => c.query !== name || (name === "list_base_models" ? c.args?.availability !== args.availability : c.args?.projectId !== project)
+            (c) => c.query !== name2 || (name2 === "list_base_models" ? c.args?.availability !== args.availability : c.args?.projectId !== project)
           )
         ];
       });
-      setEvaluationOptions((old) => ({ ...old, [name]: "ready" }));
+      setEvaluationOptions((old) => ({ ...old, [name2]: "ready" }));
     } catch (error2) {
-      if (live.current && identity === epoch.current && optionRequests.current[name] === request)
+      if (live.current && identity === epoch.current && optionRequests.current[name2] === request)
         setEvaluationOptions((old) => ({
           ...old,
-          [name]: name === "list_training_recipes" && error2 instanceof Error && error2.message === "TRAINING_RECIPE_PENDING" ? "cold" : "unavailable"
+          [name2]: name2 === "list_training_recipes" && error2 instanceof Error && error2.message === "TRAINING_RECIPE_PENDING" ? "cold" : "unavailable"
         }));
     }
   }
@@ -22675,11 +23474,25 @@ function TaskCenter({
       source
     );
   }
-  const [dataSource, setDataSource] = useState44();
+  const [dataSource, setDataSource] = useState47();
   async function open(flow, initial2, source) {
     if (w.busy) return;
     const view = ++navigation.current, identity = epoch.current;
     setError("");
+    if (flow === "model-release") {
+      const request = initial2?.request;
+      if (!project || request?.projectId !== project || !request.modelVersionId || !rows.some(
+        (r) => r.kind === "model" && r.projectId === project && r.id === request.modelVersionId && r.phase !== "retired"
+      )) {
+        setError("\u64CD\u4F5C\u6682\u4E0D\u53EF\u7528\u3002");
+        return;
+      }
+      const result = await w.retireVersion(project, request.modelVersionId);
+      const value2 = result?.structured ?? result;
+      if (live.current && identity === epoch.current && view === navigation.current && (value2?.phase === "retired" || value2?.lastError === "not_found"))
+        listRefresh.current("list_project_models");
+      return;
+    }
     const spec = workflows[flow];
     if (!spec) {
       setError("\u64CD\u4F5C\u6682\u4E0D\u53EF\u7528\u3002");
@@ -22725,10 +23538,10 @@ function TaskCenter({
     }
     if (flow === "evaluation" && args.request?.leaseId) sources3.push("list_benchmark_leases");
     const load = formReader(flow, project, sharedRead);
-    for (const name of sources3) {
-      const filtered = name === "read_training_inputs" && flow === "training" && args.recipeId;
+    for (const name2 of sources3) {
+      const filtered = name2 === "read_training_inputs" && flow === "training" && args.recipeId;
       void loadEvaluationOptions(
-        name,
+        name2,
         false,
         flow,
         false,
@@ -22765,6 +23578,8 @@ function TaskCenter({
       );
   }
   const requestLabel = (id) => {
+    if (id === w.selected && w.args.request?.operation === "model-release")
+      return t("\u9000\u5F79\u6A21\u578B") + " \xB7 " + String(w.args.request.modelVersionId).slice(0, 8);
     const task = (state.tasks ?? []).find((row) => row.id === id);
     return `${t(task?.title ?? "\u64CD\u4F5C\u8BB0\u5F55")} \xB7 ${String(task?.run?.remoteId ?? (w.selected === id ? (w.lastResult?.structured ?? w.lastResult)?.remoteId : null) ?? task?.run?.runId ?? id).slice(0, 8)}`;
   };
@@ -22792,18 +23607,18 @@ function TaskCenter({
     setPaging(moreSources[0]);
     try {
       const results = await Promise.allSettled(
-        moreSources.map(async (name) => {
-          const previous = remote[name], next = previous.next_page ?? previous.nextOffset;
+        moreSources.map(async (name2) => {
+          const previous = remote[name2], next = previous.next_page ?? previous.nextOffset;
           if (next == null) return false;
-          const value2 = await query(name, {
+          const value2 = await query(name2, {
             projectId: project,
-            ...name === "list_evaluations" ? { offset: next } : { page: next }
+            ...name2 === "list_evaluations" ? { offset: next } : { page: next }
           });
           if (!valid3()) return false;
           const following = value2.next_page ?? value2.nextOffset;
           if (following != null && (!Number.isSafeInteger(following) || following <= next))
             throw Error("PAGINATION_INVALID");
-          setRemote((old) => ({ ...old, [name]: appendDirectory(old[name] ?? previous, value2) }));
+          setRemote((old) => ({ ...old, [name2]: appendDirectory(old[name2] ?? previous, value2) }));
           return true;
         })
       );
@@ -22819,7 +23634,7 @@ function TaskCenter({
     }
   }
   const resetPage = useLatestEvent(() => goToPage(1));
-  useEffect34(() => {
+  useEffect36(() => {
     if (!["training", "trainRequest"].includes(workflow ?? "") || w.trainingSubmission?.outcome !== "accepted")
       return;
     delete formMemo.current.training;
@@ -22834,7 +23649,7 @@ function TaskCenter({
     setGeneration((n) => n + 1);
   }, [workflow, w.trainingSubmission?.outcome, w.trainingSubmission?.runId, resetPage, canvasMode]);
   const followed = useRef29();
-  useEffect34(() => {
+  useEffect36(() => {
     const receipt2 = w.recoveredTraining;
     if (!receipt2 || followed.current === receipt2) return;
     if (!canvasMode || area !== "training" || selected || workflow || formMemo.current.training) {
@@ -22954,7 +23769,7 @@ function TaskCenter({
   const refreshProjectList = () => {
     goToPage(1);
     setRemote(
-      (old) => Object.fromEntries(Object.entries(old).map(([name, value2]) => [name, { ...value2, expanded: false }]))
+      (old) => Object.fromEntries(Object.entries(old).map(([name2, value2]) => [name2, { ...value2, expanded: false }]))
     );
     setGeneration((n) => n + 1);
     refresh();
@@ -22973,7 +23788,7 @@ function TaskCenter({
     workflow,
     dataSource,
     onSource: chooseSource,
-    onOptions: (name, append = false, ensure = false) => void loadEvaluationOptions(name, append, workflow, !ensure),
+    onOptions: (name2, append = false, ensure = false) => void loadEvaluationOptions(name2, append, workflow, !ensure),
     onClose: close,
     onViewRun: (id) => {
       const found = requestedRun(state, project, id);
@@ -23063,6 +23878,7 @@ function TaskCenter({
           Notice,
           {
             key: JSON.stringify([w.messageTaskId, w.message]),
+            warning: receipt?.operation === "model-release" && ["rejected", "failed", "unknown"].includes(receipt.phase ?? ""),
             closeLabel,
             transient: !w.assistSession && !w.busy && !w.connectionFailed
           },
@@ -23088,13 +23904,13 @@ function TaskCenter({
           "div",
           { className: "pt-task-load-status" },
           ...Object.entries(blocks).filter(([, status]) => status === "unavailable").map(
-            ([name]) => h27(
+            ([name2]) => h27(
               Notice,
-              { key: name, closeLabel, warning: true },
-              t(blockLabels[name]),
+              { key: name2, closeLabel, warning: true },
+              t(blockLabels[name2]),
               " \xB7 ",
               t("\u8BFB\u53D6\u5931\u8D25\uFF1B\u5DF2\u6709\u6570\u636E\u4FDD\u7559\u3002"),
-              action("\u91CD\u8BD5", () => listRefresh.current(name))
+              action("\u91CD\u8BD5", () => listRefresh.current(name2))
             )
           )
         ),
@@ -23256,16 +24072,16 @@ function TaskCenter({
         row: linked && current.local && state.detail?.runId === current.runId && state.detail?.projectId === linked.projectId && state.detail?.operation === linked.kind && state.detail?.remoteId === linked.taskId ? { ...current, localSnapshot: state.detail } : current,
         retryAssistance: w.retryAssistance,
         workspaceId,
-        readQuery: async (name, args) => {
-          const seeded = cardRead?.take(name, args);
+        readQuery: async (name2, args) => {
+          const seeded = cardRead?.take(name2, args);
           if (seeded) {
             const result = await seeded;
             if (result) return result;
           }
-          return linked && name === "read_workload_observation" && args.projectId === linked.projectId && args.workloadId === linked.taskId && args.kind === linked.kind ? observeLink("detail", args) : current.operation === "deployment" || current.operation === "evaluation" ? (
+          return linked && name2 === "read_workload_observation" && args.projectId === linked.projectId && args.workloadId === linked.taskId && args.kind === linked.kind ? observeLink("detail", args) : current.operation === "deployment" || current.operation === "evaluation" ? (
             // These reads already share a refresh-scoped request in the detail view.
-            read(name, args)
-          ) : query(name, args);
+            read(name2, args)
+          ) : query(name2, args);
         },
         theme,
         t,
@@ -23302,7 +24118,7 @@ function TaskCenter({
             );
         },
         onAction: detailAction,
-        onRecordAction: (name, input) => current.runId && void w.recordAction(name, input, current.runId),
+        onRecordAction: (name2, input) => current.runId && void w.recordAction(name2, input, current.runId),
         busy: w.busy || checkingAccess,
         checkingAccess,
         recordName
@@ -23745,9 +24561,9 @@ function TaskCenter({
             loading: !!paging,
             onNext: () => void nextPage(),
             onPage: goToPage,
-            onSize: (size) => {
-              if ([10, 20, 50].includes(size)) {
-                setPageSize(size);
+            onSize: (size2) => {
+              if ([10, 20, 50].includes(size2)) {
+                setPageSize(size2);
                 goToPage(1);
               }
             },
@@ -24073,7 +24889,7 @@ function View({
   const display = useRef30({ theme, locale });
   const initialView = useRef30(view);
   const mount = useRef30(null), controller = useRef30();
-  useEffect35(() => {
+  useEffect37(() => {
     if (!mount.current) return;
     controller.current = mountNativeWorkbench(mount.current, initialView.current, {
       readTheme: () => display.current.theme,
@@ -24084,7 +24900,7 @@ function View({
       controller.current = void 0;
     };
   }, []);
-  useEffect35(() => {
+  useEffect37(() => {
     display.current = { theme, locale };
     controller.current?.update(view);
   }, [view, theme, locale]);
@@ -24102,8 +24918,8 @@ function ProgressContent({ ctx }) {
   const theme = useSyncExternalStore4(ctx.theme.subscribe, ctx.theme.getSnapshot);
   const language = useSyncExternalStore4(ctx.locale.subscribe, ctx.locale.getSnapshot);
   const locale = language === "zh-CN" ? "zh-CN" : "en", zh = locale === "zh-CN";
-  const [result, setResult] = useState45();
-  useEffect35(() => {
+  const [result, setResult] = useState48();
+  useEffect37(() => {
     const follower = followWorkbench(
       {
         session: ctx.session,
@@ -24170,16 +24986,16 @@ function ConsoleContent({
   const binding = useBinding(ctx);
   const theme = useSyncExternalStore4(ctx.theme.subscribe, ctx.theme.getSnapshot), language = useSyncExternalStore4(ctx.locale.subscribe, ctx.locale.getSnapshot);
   const mounted = useRef30(true);
-  useEffect35(() => {
+  useEffect37(() => {
     mounted.current = true;
     return () => {
       mounted.current = false;
     };
   }, []);
-  const [spaceId, setSpaceId] = useState45(""), [message, setMessage] = useState45(""), [attempt, setAttempt] = useState45(0), [received, setReceived] = useState45();
+  const [spaceId, setSpaceId] = useState48(""), [message, setMessage] = useState48(""), [attempt, setAttempt] = useState48(0), [received, setReceived] = useState48();
   const selected = useRef30(), follower = useRef30(), operation2 = useRef30(crypto.randomUUID());
   const snapshot = received?.id === spaceId && received.binding === binding && received.target === target ? received.value : void 0;
-  const initialProjects = useMemo8(() => {
+  const initialProjects = useMemo10(() => {
     if (!spaceId || !loginEpoch || target === null || target?.kind === "training" || binding?.availability !== "active")
       return;
     let value2;
@@ -24207,7 +25023,7 @@ function ConsoleContent({
       }
     };
   }, [ctx, spaceId, loginEpoch, target, binding]);
-  useEffect35(() => {
+  useEffect37(() => {
     let live = true;
     initialProjects?.start(
       () => live && mounted.current && sameBinding(binding, ctx.availability.getSnapshot())
@@ -24218,7 +25034,7 @@ function ConsoleContent({
   }, [initialProjects, ctx, binding]);
   const initialSpace = useRef30({ id: defaultWorkspaceId, binding });
   const opening = useReadScope(JSON.stringify([loginEpoch, attempt]));
-  useEffect35(() => {
+  useEffect37(() => {
     const operationId = operation2.current;
     let live = true;
     setMessage("");
@@ -24253,7 +25069,7 @@ function ConsoleContent({
       live = false;
     };
   }, [ctx, binding, opening, attempt]);
-  useEffect35(() => {
+  useEffect37(() => {
     selected.current = void 0;
     setReceived(void 0);
     if (!spaceId) return;
@@ -24348,7 +25164,7 @@ function ConsoleContent({
 }
 function HeadingTide() {
   const ref = useRef30(null);
-  useEffect35(() => {
+  useEffect37(() => {
     const canvas = ref.current;
     const context = canvas?.getContext("2d");
     if (canvas && context) drawTide(context, canvas.width, canvas.height, 0);
@@ -24356,7 +25172,7 @@ function HeadingTide() {
   return h28("canvas", { ref, width: 2200, height: 640, className: "pt-heading-tide", "aria-hidden": true });
 }
 function ConsolePage({ ctx, selection }) {
-  const target = useMemo8(
+  const target = useMemo10(
     () => selection && typeof selection === "object" && ("taskId" in selection || "kind" in selection) ? parseTaskTarget(selection) ?? null : void 0,
     [selection]
   );

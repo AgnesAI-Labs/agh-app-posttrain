@@ -4,7 +4,7 @@
 
 ## 准备 SDK
 
-使用与持续集成一致的 AGH 提交 `a979fa5f5cedcd36704e79ec55a8ea857031d62e`。在单独的源码副本中准备依赖和声明，已有完整构建时可跳过。Node v24.20.0、pnpm 10.34.5，按 AGH 安装指南准备构建原生模块的工具。以下命令以 macOS 的 shell 为例。把各路径替换成绝对路径，保留引号。
+使用与持续集成一致的 AGH 提交 `f5c7893c127d65cd5acf09d768ee8b6725a4e2c7`。在单独的源码副本中准备依赖和声明，已有完整构建时可跳过。Node v24.20.0、pnpm 10.34.5，按 AGH 安装指南准备构建原生模块的工具。以下命令以 macOS 的 shell 为例。把各路径替换成绝对路径，保留引号。
 
 ```sh
 SDK="/path/to/agh-sdk"
@@ -29,7 +29,7 @@ node tools/toolchain/run.mjs --dir "$PLUGIN" run sdk:check
 ```
 
 - 官方链接器在插件的 `.sdk/` 下准备声明和开发链接。pnpm-workspace.yaml 仅在开发时覆盖预览包和共用的 React 实例。其余依赖由插件自己的 pnpm-lock.yaml 固定。不要提交 .sdk、node_modules 或本机路径。
-- 构建固定使用 Extension API 5.32.0。链接器会拒绝版本不匹配的 SDK。升级同路径的 SDK 后应重新构建声明、重新链接并检查。若报告混用了 SDK，回到干净目录重新安装。
+- 构建固定使用 Extension API 5.35.0。链接器会拒绝版本不匹配的 SDK。升级同路径的 SDK 后应重新构建声明、重新链接并检查。若报告混用了 SDK，回到干净目录重新安装。
 - 运行时由 AGH 提供的模块按 agnes.hostProvidedExternals 匹配。部分版本为 0.0.0，与扩展 API 的版本号独立。打包检查使用 Host 的公开接口验证版本范围，并检查私有配置、开发链接和锁文件未进入安装包。
 
 ## 构建与回归
@@ -45,7 +45,8 @@ node tools/toolchain/run.mjs --dir "$PLUGIN" run sdk:check
 | Extension API | AGH 提交 | 检查目的 |
 | --- | --- | --- |
 | 5.31.0 | `c8df1320add19a13773bc4d712a27604340d00d2` | 最低版本，支持任务交接、共享工具和原生导航卡 |
-| 5.32.0 | `a979fa5f5cedcd36704e79ec55a8ea857031d62e` | 当前编译版本，支持自定义卡片 |
+| 5.32.0 | `a979fa5f5cedcd36704e79ec55a8ea857031d62e` | 支持自定义卡片 |
+| 5.35.0 | `f5c7893c127d65cd5acf09d768ee8b6725a4e2c7` | 当前编译版本 |
 
 ```sh
 ARCHIVE="/path/to/posttrain.tgz"

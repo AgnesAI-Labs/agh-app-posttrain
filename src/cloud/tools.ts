@@ -138,6 +138,11 @@ export function cloudTools(
                 }
               : undefined
           const wake = await context.wake?.bind()
+          const retirementReview =
+            surface === 'workbench' &&
+            input.operation === 'model-release' &&
+            context.origin === 'visual' &&
+            !context.session
           const record = await engine.prepare(
             scope,
             input as CloudInput,
@@ -146,7 +151,10 @@ export function cloudTools(
             newAttempt,
             localSource,
             locale,
+            retirementReview,
           )
+          // The console hides retirement preparations. Do not rebuild every history card before review.
+          if (retirementReview) return cloudResult(record)
           return cloudResult(record, await show(context, record))
         } catch (error) {
           context.signal.throwIfAborted()

@@ -184,7 +184,23 @@ export function drawStack(
     const y = height(i),
       a = (end ? 119 : 141 + hot * 23) * (0.54 + 0.46 * level),
       b = end ? 73 : 86 + hot * 10
-    const color = end ? (i === 0 ? inputColor : outputColor) : lit ? (dark ? '#87ffff' : '#006ca4') : blue
+    const frozen = profile.frozenLayers.has(i),
+      trained = profile.trainableLayers.has(i)
+    const color = trained
+      ? outputColor
+      : frozen
+        ? dark
+          ? '#8196af'
+          : '#758aa2'
+        : end
+          ? i === 0
+            ? inputColor
+            : outputColor
+          : lit
+            ? dark
+              ? '#87ffff'
+              : '#006ca4'
+            : blue
     const plate = (x: number, d: number, dy = 0) => P(x * a, y + dy, d * b)
     const corners = [
       [-1, -1],
@@ -205,6 +221,10 @@ export function drawStack(
       g.addColorStop(0, edge)
       g.addColorStop(0.48, dark ? '#1a384f' : '#f6ffff')
       g.addColorStop(1, edge)
+    } else if (trained || frozen) {
+      g.addColorStop(0, color)
+      g.addColorStop(0.48, trained ? (dark ? '#126c67' : '#b7fff4') : dark ? '#192a40' : '#eff4fa')
+      g.addColorStop(1, color)
     } else if (!dark) {
       g.addColorStop(0, lit ? '#46cadd' : '#9fcfff')
       g.addColorStop(0.48, lit ? '#7ee6ef' : '#f5fbff')
@@ -230,7 +250,7 @@ export function drawStack(
       const down = (p: Point): Point => [p[0], p[1] + thick]
       poly(
         [A, B, down(B), down(A)],
-        end ? color : lit ? '#34cfee' : !dark ? '#5d93ce' : '#153368',
+        end || frozen || trained ? color : lit ? '#34cfee' : !dark ? '#5d93ce' : '#153368',
         color,
         lit ? 0.98 : 0.68,
         lit ? 1.6 : 0.82,

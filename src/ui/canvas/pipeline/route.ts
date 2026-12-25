@@ -203,8 +203,7 @@ export function playback(input: Input, queue: Frame[] = []) {
   const book = recipe(input)
   const ids = Object.hasOwn(stages, objective) ? stages[objective] : {}
   const estimated = new Set<number>()
-  for (const key of ['forward', 'loss', 'backward', 'accumulate', 'optimizer_step'])
-    if (Object.hasOwn(ids, key)) estimated.add(ids[key])
+  const measured = new Set<number>()
   const latest = trace?.coverage === 'unavailable' ? undefined : trace?.latest
   const newer = !!latest && (!snapshot?.updated_at || Date.parse(latest.at) > Date.parse(snapshot.updated_at))
   const coverage = newer
@@ -234,7 +233,14 @@ export function playback(input: Input, queue: Frame[] = []) {
     for (const [key, v] of trace?.states ?? []) if (Object.hasOwn(ids, key)) states.set(ids[key], v)
     for (const [key, v] of Object.entries(snapshot?.phase_totals_ms ?? {}))
       totals.set(key, Math.max(totals.get(key) ?? 0, v))
-    for (const [key, v] of totals) if (Object.hasOwn(ids, key)) times[ids[key]] = v / 1000
+    for (const [key, v] of totals)
+      if (Object.hasOwn(ids, key)) {
+        times[ids[key]] = v / 1000
+        const mode = snapshot?.phase_totals_ms?.[key] === v ? snapshot.timing_mode : trace?.modes?.get(key)
+        if (['load_data', 'tokenize', 'batch'].includes(key)) continue
+        if (mode === 'estimated') estimated.add(ids[key])
+        if (mode === 'measured') measured.add(ids[key])
+      }
   }
   // Only the highlight follows the replay clock. Counts, time and metrics stay live.
   const replay =
@@ -256,6 +262,7 @@ export function playback(input: Input, queue: Frame[] = []) {
     book,
     replay,
     estimated,
+    measured,
     index,
     active,
     times,

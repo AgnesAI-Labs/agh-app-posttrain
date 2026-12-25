@@ -76,12 +76,24 @@ const scalars = (value: unknown, keys: string[]) => {
         return [
           key,
           typeof value === 'string'
-            ? redact(value).slice(0, key === 'responseText' ? 16000 : 2048)
+            ? redact(value).slice(0, ['responseText', 'scoredResponseText'].includes(key) ? 16000 : 2048)
             : safeObject({ value }, ['value']).value,
         ]
       }),
   )
 }
+const caseFields = [
+  'caseId',
+  'responseText',
+  'scoredResponseText',
+  'thinkingChars',
+  'thinkingStripped',
+  'thinkingIncomplete',
+  'thinkingTruncatedByStop',
+  'score',
+  'verdict',
+  'finish_reason',
+]
 function identity(data: Record<string, unknown>, key: string, expected: unknown) {
   if (data[key] !== expected) throw Error('UPSTREAM_JOB_MISMATCH')
 }
@@ -156,6 +168,22 @@ export async function workloadQuery(name: string, input: unknown, get: GetJson, 
     }
   const key = args.cloudJobId ? 'cloudJobId' : 'deploymentId'
   identity(data, key, args[key])
+  if (name === 'read_evaluation' && Array.isArray(data.caseResults)) {
+    const caseResults = []
+    let remaining = 64000
+    for (const row of data.caseResults.slice(0, 200)) {
+      if (typeof row?.caseId !== 'string' || !row.caseId) continue
+      const item = scalars(row, caseFields)
+      remaining -= Buffer.byteLength(JSON.stringify(item))
+      if (remaining < 0) break
+      caseResults.push(item)
+    }
+    return {
+      ...projection(data),
+      caseResults,
+      caseResultsPartial: caseResults.length < data.caseResults.length,
+    }
+  }
   if (name === 'read_evaluation' || name === 'read_evaluation_observations') return projection(data)
   if (name === 'read_deployment_metrics') {
     if (!Array.isArray(data.series) || data.series.length > 128) throw Error('UPSTREAM_METRICS_INVALID')
@@ -219,14 +247,10 @@ export async function workloadQuery(name: string, input: unknown, get: GetJson, 
           row,
           name === 'read_evaluation_cases'
             ? [
-                'caseId',
-                'responseText',
+                ...caseFields,
                 'reason',
-                'score',
-                'verdict',
                 'shardId',
                 'observedModel',
-                'finish_reason',
                 'latencyMs',
                 'responseId',
                 'traceRef',

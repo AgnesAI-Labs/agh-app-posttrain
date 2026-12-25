@@ -10,3 +10,9 @@
 Use the same benchmark version and scope for both models before [comparing results](experiments.en.md).
 
 Check the estimated wait for the evaluation pool before submitting. Track the queue in the evaluation details.
+
+## Deep thinking and scoring
+
+For supported services, open **More settings → Deep thinking** to use the model default or turn thinking on or off. You can disable thinking on a frozen benchmark. Explicitly enabling it conflicts with a newline stop sequence. Disable thinking or freeze a new version with an empty stop list.
+
+The overview shows platform diagnostics for removed reasoning, incomplete reasoning and truncation. Case results show the text used for scoring. Expand the original response to compare. An empty scored response is labeled explicitly. Older results may contain only the original answer.

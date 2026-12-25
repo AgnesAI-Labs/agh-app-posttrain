@@ -7,6 +7,8 @@ import type { Copy } from './messages.js'
 
 type Props = {
   extra?: Row
+  caseResults?: Row[]
+  partial?: boolean
   failed: boolean
   terminal: boolean
   phase: string
@@ -20,6 +22,8 @@ type Props = {
 }
 export function TaskCases({
   extra,
+  caseResults,
+  partial,
   failed,
   terminal,
   phase,
@@ -31,12 +35,18 @@ export function TaskCases({
   t,
   button,
 }: Props) {
-  const selectedCases = (extra?.items ?? []).filter(
-    (r: Row) => caseFilter === 'all' || r.verdict === caseFilter,
-  )
+  const byId = new Map(caseResults?.map((r) => [r.caseId, r]))
+  const fallback = offset === 0 && !!caseResults?.length && !extra?.items?.length
+  const items: Row[] = fallback
+    ? caseResults
+    : (extra?.items ?? []).map((r: Row) => ({ ...byId.get(r.caseId), ...r }))
+  const selectedCases = items.filter((r: Row) => caseFilter === 'all' || r.verdict === caseFilter)
   return h(
     'section',
     { className: 'pt-task-card' },
+    partial && (fallback || items.some((r) => !byId.has(r.caseId) && r.scoredResponseText === undefined))
+      ? h('p', null, t('仅展示平台返回的部分逐题结果。'))
+      : null,
     scorer ? h('p', null, t('评分器'), ' · ', scorer) : null,
     h('p', { className: 'pt-observation-note' }, t('评分未通过不等于执行失败。')),
     h('p', { className: 'pt-observation-note' }, t('此视图不展示题干和参考答案，请按用例 ID 对照原题集。')),
@@ -107,7 +117,26 @@ export function TaskCases({
                 r.score != null ? h('small', null, t('得分'), ' ', displayValue(r.score)) : null,
                 typeof r.reason === 'string' && r.reason ? h('small', null, r.reason) : null,
               ),
-              h('td', { className: 'pt-task-answer' }, r.responseText || '—'),
+              h(
+                'td',
+                { className: 'pt-task-answer' },
+                typeof r.scoredResponseText === 'string'
+                  ? h(
+                      'div',
+                      null,
+                      h('strong', null, t(r.scoredResponseText ? '评分文本' : '评分文本为空')),
+                      h('div', null, r.scoredResponseText),
+                    )
+                  : null,
+                r.thinkingStripped === true ? h('small', null, t('已剥离思考')) : null,
+                r.thinkingIncomplete === true ? h('small', null, t('思考未完成')) : null,
+                r.thinkingTruncatedByStop === true ? h('small', null, t('停止符截断')) : null,
+                typeof r.scoredResponseText !== 'string'
+                  ? r.responseText || '—'
+                  : typeof r.responseText === 'string'
+                    ? h('details', null, h('summary', null, t('原始回答')), h('div', null, r.responseText))
+                    : null,
+              ),
               h('td', null, displayValue(r.latencyMs)),
               h(
                 'td',
@@ -123,6 +152,7 @@ export function TaskCases({
                       score: r.score,
                       observedModel: r.observedModel,
                       finish_reason: r.finish_reason,
+                      thinkingChars: r.thinkingChars,
                       usage: r.usage,
                       responseId: r.responseId,
                       traceRef: r.traceRef,

@@ -2271,6 +2271,21 @@ test('task center uses only measured progress and scoped asset identities', asyn
   assert.equal(scoreValue('exact_match', 8 / 12), '66.67%')
   assert.equal(scoreValue('accuracy', 0), '0%')
   assert.equal(scoreValue('loss', 0.25), 0.25)
+  const version = { kind: 'model', projectId: 'p', id: 'selected', phase: 'ready' }
+  const releases = ['prepared', 'rejected', 'failed', 'retired'].map((phase) => ({
+    projectId: 'p',
+    runId: 'action-' + phase,
+    operation: 'model-release',
+    phase,
+  }))
+  assert.deepEqual(taskRows({ refs: { cloud: releases } }, 'p', 'models', [version]), [version])
+  const rejection = { operation: 'model-release', phase: 'rejected', lastError: 'not_found' }
+  assert.match(operationMessage('posttrain_cloud_execute', { structured: rejection }), /未找到/)
+  assert.match(
+    operationMessage('posttrain_cloud_execute', { ...rejection, lastError: 'model_in_use' }),
+    /占用/,
+  )
+  assert.match(operationMessage('posttrain_cloud_execute', { ...rejection, phase: 'unknown' }), /待核对/)
   const historical = taskRows(
     {
       refs: {
@@ -3238,6 +3253,55 @@ test('terminal GPU checks recover delayed data, preserve history, stop at a fini
   await flush()
   assert.equal(states.length, 1)
   assert.equal(states[0].value, undefined, 'A disposed request cannot publish into another task or panel')
+})
+
+test('trial chat distinguishes a length stop from local clipping even for old receipts', async () => {
+  const { ChatNotice, Facts } = await import('../src/ui/facts.ts')
+  const { consoleRecord } = await import('../src/ui/records.ts')
+  const { renderToStaticMarkup } = createRequire(hostPath('packages/web/package.json'))('react-dom/server')
+  const t = (text) => text
+  const { observation } = consoleRecord({
+    input: { operation: 'chat' },
+    observation: {
+      replyTruncated: false,
+      finish_reason: 'length',
+      reply: '<think>',
+      effectiveMaxTokens: 128,
+    },
+  })
+  const facts = renderToStaticMarkup(React.createElement(Facts, { value: observation, t }))
+  assert.match(facts, /回答已截断.*>是</)
+  assert.match(facts, /&lt;think&gt;/)
+  assert.match(facts, /实际输出上限.*128/)
+  const notice = (record) => renderToStaticMarkup(React.createElement(ChatNotice, { observation: record, t }))
+  assert.match(notice(observation), /关闭深度思考/)
+  assert.match(notice({ replyTruncated: true, finish_reason: 'stop' }), /8,192/)
+  assert.equal(notice({ replyTruncated: false, finish_reason: 'stop' }), '')
+})
+
+test('evaluation cases keep empty scored text distinct from missing text and fold raw answers', async () => {
+  const { TaskCases } = await import('../src/ui/task-cases.tsx')
+  const { renderToStaticMarkup } = createRequire(hostPath('packages/web/package.json'))('react-dom/server')
+  const render = (extra) =>
+    renderToStaticMarkup(
+      React.createElement(TaskCases, { extra, caseFilter: 'all', t: (x) => x, button: () => null }),
+    )
+  const markup = render({
+    items: [
+      {
+        caseId: 'one',
+        responseText: '<think>unfinished',
+        scoredResponseText: '',
+        thinkingIncomplete: true,
+        thinkingTruncatedByStop: true,
+      },
+      { caseId: 'two', responseText: '<think>ok</think>B', scoredResponseText: 'B', thinkingStripped: true },
+      { caseId: 'old', responseText: 'legacy' },
+    ],
+  })
+  assert.match(markup, /评分文本为空.*思考未完成.*停止符截断.*<details>.*原始回答.*&lt;think&gt;unfinished/)
+  assert.match(markup, /评分文本.*B.*已剥离思考.*&lt;think&gt;ok/)
+  assert.match(markup, /legacy/)
 })
 
 test('training receipt groups readable configuration and results without nesting definition lists', async () => {

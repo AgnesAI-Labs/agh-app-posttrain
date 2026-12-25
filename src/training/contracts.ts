@@ -1,3 +1,5 @@
+import { historySummary } from '../queries/visual-training.js'
+import { platformWarnings } from '../contracts/diagnostics.js'
 import { queueFacts } from '../contracts/queue.js'
 import { computeSnapshot } from '../queries/visual-training.js'
 import { placementEvidence } from '../contracts/placement-evidence.js'
@@ -204,6 +206,7 @@ export function jobObservation(value: unknown) {
   const method = data.update_method ?? config?.update_method
   return {
     ...(Object.hasOwn(data, 'queue') ? { queue: queueFacts(data.queue) } : {}),
+    ...historySummary(data),
     ...(snapshot ? { compute_snapshot: snapshot } : {}),
     ...(typeof version === 'string' && UUID.test(version) && data.state === 'succeeded'
       ? { outputModelId: version }
@@ -311,13 +314,16 @@ export function artifactPage(value: unknown) {
 /** Manifest receipts and exported training results are distinct public responses. */
 export function trainingResult(value: unknown) {
   const data = object(value)
+  const warnings = platformWarnings(data.qualityWarnings)
+  const quality: { qualityWarnings?: typeof warnings } = warnings ? { qualityWarnings: warnings } : {}
   if (
     typeof data.version_id === 'string' &&
     typeof data.manifest_sha256 === 'string' &&
     /^[a-f0-9]{64}$/.test(data.manifest_sha256)
   )
     return {
-      kind: 'manifest-receipt',
+      kind: 'manifest-receipt' as const,
+      ...quality,
       versionId: uuid(data.version_id),
       manifestSha256: data.manifest_sha256,
       manifestVersion: String(data.manifest_version ?? '').slice(0, 128),
@@ -326,7 +332,8 @@ export function trainingResult(value: unknown) {
   if (data.schema === 'agh-eval.training-result/v1' && data.status === 'succeeded') {
     const platform = data.platform && typeof data.platform === 'object' ? object(data.platform) : {}
     return {
-      kind: 'training-result',
+      kind: 'training-result' as const,
+      ...quality,
       schema: data.schema,
       jobId: uuid(data.jobId),
       method: String(data.method ?? '').slice(0, 128),

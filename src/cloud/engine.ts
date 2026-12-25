@@ -211,6 +211,18 @@ export class CloudEngine {
       throw new Error('CLOUD_DEPENDENCY_NOT_READY')
     return row
   }
+  // One console directory per login-owned engine, only for preparing a review.
+  // Execution always calls membership() again against the platform.
+  private directory?: { scope: string; expires: number; roles: Map<string, string> }
+  rememberDirectory(scope: string, value: unknown) {
+    const items = (value as { items?: unknown })?.items
+    const roles = new Map<string, string>()
+    if (Array.isArray(items))
+      for (const item of items)
+        if (typeof item?.projectId === 'string' && ['admin', 'owner'].includes(item.role))
+          roles.set(item.projectId, item.role)
+    this.directory = { scope, roles, expires: Date.now() + 60_000 }
+  }
   async membership(projectId: string, signal: AbortSignal, readOnly = false) {
     const page = object(await this.client.projects.list({}, signal))
     const member = Array.isArray(page.items)
@@ -222,6 +234,8 @@ export class CloudEngine {
               ['owner', 'admin', 'editor', ...(readOnly ? ['viewer'] : [])].includes(String(row.role)),
           )
       : undefined
+    if (!member || member.role !== this.directory?.roles.get(projectId))
+      this.directory?.roles.delete(projectId)
     if (!member) throw new Error('PROJECT_EDIT_PERMISSION_REQUIRED')
     return String(member.role)
   }
@@ -248,17 +262,27 @@ export class CloudEngine {
     newAttempt = false,
     localSource?: { scope: string; runId: string; snapshot: Snapshot },
     locale?: AssistLocale,
+    consoleReview = false,
   ) {
     if (isRetiredCloudOperation(input?.operation)) throw new Error('CLOUD_OPERATION_RETIRED')
     if (!Value.Check(CloudInput, input)) throw new Error('CLOUD_INPUT_INVALID')
     const projectId = input.operation === 'project-create' ? undefined : uuid(input.projectId)
+    const recentRole =
+      consoleReview &&
+      input.operation === 'model-release' &&
+      projectId &&
+      this.directory?.scope === scope &&
+      this.directory.expires > Date.now()
+        ? this.directory.roles.get(projectId)
+        : undefined
     const role = ['project-create', 'invitation-answer'].includes(input.operation)
       ? 'personal'
-      : await this.membership(
+      : (recentRole ??
+        (await this.membership(
           required(projectId, 'PROJECTID_REQUIRED'),
           signal,
           ['artifact-download', 'artifact-sign'].includes(input.operation),
-        )
+        )))
     if (administration.has(input.operation) && !['owner', 'admin'].includes(role))
       throw Error('PROJECT_ADMIN_PERMISSION_REQUIRED')
     if (input.operation === 'invitation-answer') {
@@ -575,8 +599,18 @@ export class CloudEngine {
             const current = object(await this.client.deployments.get(deploymentKey, signal))
             if (current.expiresAt != null && !(Date.parse(String(current.expiresAt)) > Date.now()))
               throw Error('DEPLOYMENT_NOT_READY')
-            if (Number(input.maxTokens ?? 128) > Number(current.maxCompletionTokens ?? 512))
+            if (
+              input.maxTokens !== undefined &&
+              current.maxCompletionTokens != null &&
+              input.maxTokens > Number(current.maxCompletionTokens)
+            )
               throw Error('DEPLOYMENT_OUTPUT_LIMIT_EXCEEDED')
+            if (input.disableThinking && input.enableThinking === true) throw Error('THINKING_CONFLICT')
+            if (
+              (input.disableThinking || input.enableThinking !== undefined) &&
+              current.thinkingControlSupported === false
+            )
+              throw Error('THINKING_UNSUPPORTED')
             if (Boolean(input.prompt) === Boolean(input.messages)) throw Error('ONE_CHAT_SOURCE_REQUIRED')
             if (String(current.state ?? current.status) !== 'ready') throw new Error('DEPLOYMENT_NOT_READY')
             if (
@@ -592,7 +626,16 @@ export class CloudEngine {
                   messages: input.messages ?? [
                     { role: 'user', content: required(input.prompt, 'ONE_CHAT_SOURCE_REQUIRED') },
                   ],
-                  max_tokens: input.maxTokens ?? 128,
+                  ...(input.maxTokens !== undefined ? { max_tokens: input.maxTokens } : {}),
+                  ...(input.disableThinking || input.enableThinking !== undefined
+                    ? { enable_thinking: input.enableThinking ?? false }
+                    : {}),
+                  ...(input.stop !== undefined ? { stop: input.stop } : {}),
+                  ...(input.seed !== undefined ? { seed: input.seed } : {}),
+                  ...(input.presencePenalty !== undefined ? { presence_penalty: input.presencePenalty } : {}),
+                  ...(input.frequencyPenalty !== undefined
+                    ? { frequency_penalty: input.frequencyPenalty }
+                    : {}),
                   stream: false,
                   ...(input.temperature !== undefined ? { temperature: input.temperature } : {}),
                   ...(input.topP !== undefined ? { top_p: input.topP } : {}),
@@ -799,15 +842,18 @@ export class CloudEngine {
         }
         if (record.input.operation === 'chat') {
           const choices = Array.isArray(raw.choices) ? raw.choices : []
-          const message = choices[0] ? object(object(choices[0]).message) : {}
+          const choice = choices[0] ? object(choices[0]) : {}
+          const message = choices[0] ? object(choice.message) : {}
+          const reply = typeof message.content === 'string' ? message.content : ''
           record.observation = {
-            replyTruncated: typeof message.content === 'string' && message.content.length > 8192,
-            reply: typeof message.content === 'string' ? message.content.slice(0, 8192) : '',
+            replyTruncated: choice.finish_reason === 'length' || reply.length > 8192,
+            reply: reply.slice(0, 8192),
             ...projection(raw),
             usage: publicEvidence(raw.usage),
             responseId: raw.id ?? null,
             model: raw.model ?? null,
-            finish_reason: choices[0] ? (object(choices[0]).finish_reason ?? null) : null,
+            finish_reason: choice.finish_reason ?? null,
+            ...(raw.effectiveMaxTokens !== undefined ? { effectiveMaxTokens: raw.effectiveMaxTokens } : {}),
             requestTrace: publicEvidence(raw.requestTrace),
           }
           record.phase = 'succeeded'

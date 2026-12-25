@@ -7509,6 +7509,28 @@ init_define_POSTTRAIN_REPLY_SECTIONS();
 init_define_POSTTRAIN_SKILLS();
 init_define_POSTTRAIN_WATCH_GUIDES();
 
+// src/queries/visual-training.ts
+init_define_POSTTRAIN_REPLY_SECTIONS();
+init_define_POSTTRAIN_SKILLS();
+init_define_POSTTRAIN_WATCH_GUIDES();
+
+// src/api/history-routes.ts
+init_define_POSTTRAIN_REPLY_SECTIONS();
+init_define_POSTTRAIN_SKILLS();
+init_define_POSTTRAIN_WATCH_GUIDES();
+var historyRoutes = [
+  {
+    operation: "read_training_checkpoints",
+    path: "/v1/projects/{projectId}/training-jobs/{jobId}/checkpoints"
+  },
+  {
+    operation: "read_training_upload_progress",
+    path: "/v1/projects/{projectId}/training-jobs/{jobId}/upload-progress"
+  }
+].map(
+  (route2) => ({ ...route2, method: "GET", key: false, query: { round_id: "string", attempt_id: "string" } })
+);
+
 // src/contracts/queue.ts
 init_define_POSTTRAIN_REPLY_SECTIONS();
 init_define_POSTTRAIN_SKILLS();
@@ -7578,11 +7600,6 @@ function queueRejection(v) {
     result4.domain = v.domain;
   return result4;
 }
-
-// src/queries/visual-training.ts
-init_define_POSTTRAIN_REPLY_SECTIONS();
-init_define_POSTTRAIN_SKILLS();
-init_define_POSTTRAIN_WATCH_GUIDES();
 
 // src/queries/weights.ts
 init_define_POSTTRAIN_REPLY_SECTIONS();
@@ -12078,7 +12095,7 @@ function cosAuthorization(value) {
   ];
   return [...fields7.keys()].length === names2.length && names2.every((name2) => fields7.getAll(name2).length === 1) && fields7.get("q-sign-algorithm") === "sha1" && /^[a-zA-Z0-9_-]{1,256}$/.test(fields7.get("q-ak") ?? "") && ["q-sign-time", "q-key-time"].every((name2) => /^\d{1,16};\d{1,16}$/.test(fields7.get(name2) ?? "")) && ["q-header-list", "q-url-param-list"].every((name2) => /^[a-z0-9_.~%;-]*$/.test(fields7.get(name2) ?? "")) && /^[a-f0-9]{40}$/i.test(fields7.get("q-signature") ?? "");
 }
-async function putPart(link, bytes2, signal, fetcher = fetch) {
+async function putPart(link, bytes3, signal, fetcher = fetch) {
   let url2;
   try {
     url2 = new URL(link.url);
@@ -12091,7 +12108,7 @@ async function putPart(link, bytes2, signal, fetcher = fetch) {
   const seen = /* @__PURE__ */ new Set();
   for (const [key5, value] of Object.entries(link.headers)) {
     const name2 = key5.toLowerCase();
-    const allowed2 = /^(content-type|content-md5|x-cos-[a-z0-9-]+)$/.test(name2) || name2 === "authorization" && cosAuthorization(value) || name2 === "content-length" && /^(0|[1-9]\d*)$/.test(value) && Number(value) === bytes2.byteLength;
+    const allowed2 = /^(content-type|content-md5|x-cos-[a-z0-9-]+)$/.test(name2) || name2 === "authorization" && cosAuthorization(value) || name2 === "content-length" && /^(0|[1-9]\d*)$/.test(value) && Number(value) === bytes3.byteLength;
     if (!allowed2 || seen.has(name2) || hasControl(value)) throw new IntegrationError("UPLOAD_HEADERS_REFUSED");
     seen.add(name2);
     headers[key5] = value;
@@ -12099,7 +12116,7 @@ async function putPart(link, bytes2, signal, fetcher = fetch) {
   try {
     const response2 = await fetcher(url2.href, {
       method: "PUT",
-      body: Buffer.from(bytes2),
+      body: Buffer.from(bytes3),
       headers,
       redirect: "error",
       signal: AbortSignal.any([signal, AbortSignal.timeout(12e4)])
@@ -12165,14 +12182,22 @@ var structureFields = {
       values: T.Optional(T.Boolean())
     })
   ),
-  training: opt(T.Object({ ...counts2, update_method: opt(tag) })),
+  training: opt(
+    T.Object({
+      ...counts2,
+      update_method: opt(tag),
+      trainable_ratio: opt(T.Number({ minimum: 0, maximum: 1 }))
+    })
+  ),
   artifact: opt(T.Object(counts2))
 };
 var adapterFields = {
   scale: opt(T.Number()),
   binding_source: opt(tag),
   binding_coverage: opt(tag),
-  bound_module_count: opt(count)
+  bound_module_count: opt(count),
+  trainable_layer_indices: opt(T.Array(layer, { maxItems: 1024 })),
+  frozen_layer_indices: opt(T.Array(layer, { maxItems: 1024 }))
 };
 var stats = T.Object({
   changed_count: opt(count),
@@ -12409,7 +12434,15 @@ var mcpRoutes = [
     path: "/v1/projects/{projectId}/training-jobs/{jobId}/compute-events",
     operation: "read_training_compute_events",
     key: false,
-    query: { round_id: "string", attempt_id: "string", after: "string", limit: "integer" }
+    query: {
+      round_id: "string",
+      attempt_id: "string",
+      after: "string",
+      limit: "integer",
+      trace_id: "string",
+      graph_id: "string",
+      node_id: "string"
+    }
   },
   {
     method: "GET",
@@ -13029,12 +13062,18 @@ var mcpRoutes = [
 ];
 
 // src/adapters/public-route.ts
+var chatTimeoutMs = 18e4;
+var chatOperation = "createProjectDeploymentChatCompletion";
+function chatBudget(value) {
+  const n = typeof value === "string" && /^[1-9]\d{0,5}$/.test(value) ? Number(value) : value;
+  return typeof n === "number" && Number.isInteger(n) && n > 0 && n <= 262144 ? n : void 0;
+}
 function publicRoute(path, init = {}, rest = false) {
   const [pathname, search = ""] = path.split("?");
   if (path.split("?").length > 2 || path.includes("..") || pathname.split("/").includes(".") || hasControl(path, false) || /[#\\ ]/.test(path))
     throw new RequestError("INVALID_ROUTE", "rejected");
   const method = init.method ?? "GET";
-  for (const route2 of rest ? [...mcpRoutes, estimateRoute, ...weightRoutes] : mcpRoutes) {
+  for (const route2 of rest ? [...mcpRoutes, estimateRoute, ...weightRoutes, ...historyRoutes] : mcpRoutes) {
     if (route2.method !== method) continue;
     const keys2 = [...route2.path.matchAll(/\{(\w+)\}/g)].map((match2) => match2[1]);
     const expression = route2.path.replace(/[.*+?^$()|[\]\\]/g, "\\$&").replace(/\{\w+\}/g, "([a-zA-Z0-9_.-]+)");
@@ -13438,7 +13477,17 @@ var coverage = T2.Union([
   T2.Literal("aggregated"),
   T2.Literal("unavailable")
 ]);
+var timing = T2.Union([T2.Literal("measured"), T2.Literal("estimated")]);
+var operator = T2.Object({
+  node_id: tag2,
+  op_type: tag2,
+  direction: T2.Union([T2.Literal("forward"), T2.Literal("backward")]),
+  layer_sample: count2,
+  duration_ms: duration,
+  timing_mode: timing
+});
 var snapshot2 = T2.Object({
+  timing_mode: maybe(timing),
   phase: maybe(tag2),
   current_phase: maybe(tag2),
   coverage: T2.Optional(coverage),
@@ -13469,6 +13518,12 @@ var events = T2.Object({
       state: T2.Union(["started", "completed", "skipped", "failed"].map((v) => T2.Literal(v))),
       at: time,
       duration_ms: maybe(duration),
+      timing_mode: maybe(timing),
+      trace_id: maybe(tag2),
+      graph_id: maybe(tag2),
+      graph_stage: maybe(tag2),
+      node_ids: maybe(T2.Array(tag2, { maxItems: 32 })),
+      operator_spans: maybe(T2.Array(operator, { maxItems: 32 })),
       group_id: maybe(tag2),
       group_size: maybe(T2.Integer({ minimum: 1, maximum: 32 })),
       members: T2.Optional(T2.Array(T2.Object(group), { maxItems: 32 }))
@@ -13476,6 +13531,69 @@ var events = T2.Object({
     { maxItems: 200 }
   )
 });
+var checkpointFields = {
+  checkpoint_id: tag2,
+  step: positive,
+  epoch: maybe(duration),
+  created_at: maybe(time),
+  storage_status: tag2,
+  resumable: T2.Boolean()
+};
+var bytes = {
+  total_bytes: count2,
+  uploaded_bytes: count2,
+  progress_pct: T2.Number({ minimum: 0, maximum: 100 })
+};
+var uploadFields = {
+  ...bytes,
+  status: T2.Union(["pending", "uploading", "completed", "failed", "unavailable"].map((v) => T2.Literal(v))),
+  avg_speed_mbps: maybe(duration),
+  started_at: maybe(time),
+  completed_at: maybe(time),
+  duration_seconds: maybe(duration)
+};
+var checkpoints = T2.Object({
+  job_id: Id,
+  ...scope,
+  total_count: count2,
+  latest_checkpoint_id: maybe(tag2),
+  items: T2.Array(
+    T2.Object({
+      ...checkpointFields,
+      size_bytes: count2,
+      metrics: T2.Object({
+        train_loss: maybe(T2.Number()),
+        eval_loss: maybe(T2.Number()),
+        loss: maybe(T2.Number())
+      })
+    }),
+    { maxItems: 1e4 }
+  )
+});
+var upload = T2.Object({
+  job_id: Id,
+  ...scope,
+  ...uploadFields,
+  points: T2.Array(T2.Object({ ...bytes, at: time, phase: tag2, speed_mbps: maybe(duration) }), {
+    maxItems: 200
+  })
+});
+var summaries = T2.Object({
+  checkpoint_count: T2.Optional(count2),
+  checkpoints_summary: T2.Optional(T2.Array(T2.Object(checkpointFields), { maxItems: 1e4 })),
+  upload_summary: T2.Optional(T2.Object({ ...uploadFields, point_count: T2.Optional(count2) }))
+});
+function historySummary(raw) {
+  try {
+    return decode2(summaries, {
+      ...raw.checkpoint_count !== void 0 ? { checkpoint_count: raw.checkpoint_count } : {},
+      ...raw.checkpoints_summary !== void 0 ? { checkpoints_summary: raw.checkpoints_summary } : {},
+      ...raw.upload_summary !== void 0 ? { upload_summary: raw.upload_summary } : {}
+    });
+  } catch {
+    return {};
+  }
+}
 var series = T2.Object({
   ...page3,
   kind: tag2,
@@ -13518,21 +13636,24 @@ var structure = T2.Object({
       rank: maybe(positive),
       alpha: maybe(T2.Number()),
       dropout: maybe(T2.Number()),
-      merge_state: T2.Optional(tag2),
-      trainable_params: T2.Optional(count2),
-      total_params: T2.Optional(count2),
-      trainable_ratio: T2.Optional(duration),
+      merge_state: maybe(tag2),
+      trainable_params: maybe(count2),
+      total_params: maybe(count2),
+      trainable_ratio: maybe(duration),
       target_modules: T2.Optional(T2.Array(tag2, { maxItems: 256 })),
       bindings: T2.Optional(
         T2.Array(
           T2.Object({
             module: tag2,
             group: tag2,
-            shape: shape2,
-            lora_a_shape: shape2,
-            lora_b_shape: shape2,
-            params_per_layer: count2,
-            total_module_params: count2
+            shape: maybe(shape2),
+            layer_indices: maybe(T2.Array(count2, { maxItems: 1024 })),
+            attached_during_training: maybe(T2.Boolean()),
+            was_trainable: maybe(T2.Boolean()),
+            lora_a_shape: maybe(shape2),
+            lora_b_shape: maybe(shape2),
+            params_per_layer: maybe(count2),
+            total_module_params: maybe(count2)
           }),
           { maxItems: 256 }
         )
@@ -13566,7 +13687,18 @@ var strict2 = { additionalProperties: false };
 var jobs = { projectId: Id, jobId: Id, round_id: T2.Optional(Id), attempt_id: T2.Optional(Id) };
 var inputs = {
   ...weightInputs,
-  read_training_compute_events: T2.Object({ ...jobs, after: T2.Optional(cursor) }, strict2),
+  read_training_checkpoints: T2.Object(jobs, strict2),
+  read_training_upload_progress: T2.Object(jobs, strict2),
+  read_training_compute_events: T2.Object(
+    {
+      ...jobs,
+      after: T2.Optional(cursor),
+      trace_id: T2.Optional(tag2),
+      graph_id: T2.Optional(tag2),
+      node_id: T2.Optional(tag2)
+    },
+    strict2
+  ),
   read_training_series: T2.Object(
     { ...jobs, kind: T2.Union([T2.Literal("train"), T2.Literal("evaluation")]), cursor: T2.Optional(cursor) },
     strict2
@@ -13621,7 +13753,17 @@ async function visualQuery(rest, name2, input2, signal) {
   }
   const params = validate(inputs[name2], input2);
   try {
-    const result4 = name2 === "read_training_series" ? decode2(series, await client.training.series({ ...params, limit: 200 }, signal)) : decode2(events, await client.training.events({ ...params, limit: 200 }, signal));
+    const history = historyRoutes.find((r) => r.operation === name2);
+    const loadHistory = async () => {
+      if (!history) throw Error("INVALID_ROUTE");
+      const search = new URLSearchParams();
+      if (params.round_id) search.set("round_id", params.round_id);
+      if (params.attempt_id) search.set("attempt_id", params.attempt_id);
+      const path = history.path.replace("{projectId}", params.projectId).replace("{jobId}", params.jobId);
+      const raw = await rest(path + (search.size ? "?" + search : ""), { signal });
+      return name2 === "read_training_checkpoints" ? decode2(checkpoints, raw) : decode2(upload, raw);
+    };
+    const result4 = history ? await loadHistory() : name2 === "read_training_series" ? decode2(series, await client.training.series({ ...params, limit: 200 }, signal)) : decode2(events, await client.training.events({ ...params, limit: 200 }, signal));
     if (result4.job_id !== params.jobId || params.round_id && result4.round_id !== params.round_id || params.attempt_id && result4.attempt_id !== params.attempt_id || "kind" in result4 && "kind" in params && result4.kind !== params.kind)
       throw Error("UPSTREAM_JOB_MISMATCH");
     if ("retention_window" in result4 && result4.retention_window)
@@ -13632,6 +13774,38 @@ async function visualQuery(rest, name2, input2, signal) {
       return { expired: true };
     throw e;
   }
+}
+
+// src/contracts/diagnostics.ts
+init_define_POSTTRAIN_REPLY_SECTIONS();
+init_define_POSTTRAIN_SKILLS();
+init_define_POSTTRAIN_WATCH_GUIDES();
+function platformWarnings(value) {
+  if (!Array.isArray(value)) return void 0;
+  return value.slice(0, 16).flatMap((w) => {
+    if (!w || typeof w.code !== "string" || !/^[a-zA-Z0-9_-]{1,80}$/.test(w.code) || typeof w.message !== "string")
+      return [];
+    const metrics3 = Object.fromEntries(
+      ["steps", "finalLoss"].filter((k) => Number.isFinite(w.metrics?.[k])).map((k) => [k, w.metrics[k]])
+    );
+    return [
+      {
+        code: w.code,
+        message: redact(w.message).slice(0, 1024),
+        ...["info", "warning", "error"].includes(w.severity) ? { severity: w.severity } : {},
+        ...Object.keys(metrics3).length ? { metrics: metrics3 } : {}
+      }
+    ];
+  });
+}
+function thinkingDiagnostics(value) {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return {};
+  const d = value;
+  const counts3 = Object.fromEntries(
+    ["thinkingStrippedCases", "incompleteThinkingCases", "stopTruncatedThinkingCases", "lengthLimitedCases"].filter((k) => Number.isSafeInteger(d[k]) && Number(d[k]) >= 0).map((k) => [k, d[k]])
+  );
+  const warnings = platformWarnings(d.warnings);
+  return { thinkingDiagnostics: { ...counts3, ...warnings ? { warnings } : {} } };
 }
 
 // src/contracts/placement-evidence.ts
@@ -13982,6 +14156,7 @@ function jobObservation(value) {
   const method = data.update_method ?? config2?.update_method;
   return {
     ...Object.hasOwn(data, "queue") ? { queue: queueFacts(data.queue) } : {},
+    ...historySummary(data),
     ...snapshot3 ? { compute_snapshot: snapshot3 } : {},
     ...typeof version2 === "string" && UUID.test(version2) && data.state === "succeeded" ? { outputModelId: version2 } : {},
     ...checkpoint && Number.isSafeInteger(checkpoint.step) ? { checkpointStep: checkpoint.step } : {},
@@ -14063,9 +14238,12 @@ function artifactPage(value) {
 }
 function trainingResult(value) {
   const data = object(value);
+  const warnings = platformWarnings(data.qualityWarnings);
+  const quality = warnings ? { qualityWarnings: warnings } : {};
   if (typeof data.version_id === "string" && typeof data.manifest_sha256 === "string" && /^[a-f0-9]{64}$/.test(data.manifest_sha256))
     return {
       kind: "manifest-receipt",
+      ...quality,
       versionId: uuid(data.version_id),
       manifestSha256: data.manifest_sha256,
       manifestVersion: String(data.manifest_version ?? "").slice(0, 128),
@@ -14075,6 +14253,7 @@ function trainingResult(value) {
     const platform = data.platform && typeof data.platform === "object" ? object(data.platform) : {};
     return {
       kind: "training-result",
+      ...quality,
       schema: data.schema,
       jobId: uuid(data.jobId),
       method: String(data.method ?? "").slice(0, 128),
@@ -14228,6 +14407,7 @@ var CloudInput = Type3.Union([
     ttlSec: Type3.Optional(Type3.Integer({ minimum: 60, maximum: 86400 }))
   }),
   operation("evaluation", {
+    enableThinking: Type3.Optional(Type3.Boolean()),
     deploymentRunId: Type3.Optional(Id),
     benchmarkRunId: Type3.Optional(Id),
     deploymentId: Type3.Optional(Id),
@@ -14275,7 +14455,22 @@ var CloudInput = Type3.Union([
     messages: Type3.Optional(Messages),
     temperature: Type3.Optional(Type3.Number({ minimum: 0, maximum: 2 })),
     topP: Type3.Optional(Type3.Number({ minimum: 0, maximum: 1 })),
-    maxTokens: Type3.Optional(Type3.Integer({ minimum: 1, maximum: 262144 }))
+    maxTokens: Type3.Optional(Type3.Integer({ minimum: 1, maximum: 262144 })),
+    disableThinking: Type3.Optional(Type3.Boolean()),
+    enableThinking: Type3.Optional(Type3.Boolean()),
+    stop: Type3.Optional(
+      Type3.Union([
+        Type3.String({ minLength: 1, maxLength: 64 }),
+        Type3.Array(Type3.String({ minLength: 1, maxLength: 64 }), {
+          minItems: 1,
+          maxItems: 4,
+          uniqueItems: true
+        })
+      ])
+    ),
+    seed: Type3.Optional(Type3.Integer({ minimum: 0, maximum: 2147483647 })),
+    presencePenalty: Type3.Optional(Type3.Number({ minimum: -2, maximum: 2 })),
+    frequencyPenalty: Type3.Optional(Type3.Number({ minimum: -2, maximum: 2 }))
   })
 ]);
 var needsConsoleReceipt = (name2) => ["project-create", "artifact-sign", "artifact-download"].includes(name2);
@@ -14620,6 +14815,9 @@ function projection(value) {
   for (const key5 of [
     "modelContextLimit",
     "inferenceReadTimeoutSeconds",
+    "thinkingControlSupported",
+    "defaultThinkingEnabled",
+    "enableThinking",
     "resourceProfile",
     "gpuCount",
     "site",
@@ -14651,7 +14849,7 @@ function projection(value) {
     "blockers"
   ])
     if (data[key5] !== void 0) result4[key5] = publicEvidence(data[key5]);
-  return { ...result4, ...placementEvidence(data) };
+  return { ...result4, ...thinkingDiagnostics(data.thinkingDiagnostics), ...placementEvidence(data) };
 }
 
 // src/task-target.ts
@@ -15752,7 +15950,7 @@ function chartId(scope2, ...parts) {
   return "chart-" + createHash4("sha256").update(JSON.stringify([scope2, ...parts])).digest("hex").slice(0, 24);
 }
 function replyMetrics(series2, scope2, totalSteps) {
-  const summaries = [];
+  const summaries2 = [];
   const charts = [];
   let remaining = chartByteBudget;
   for (const row of series2.slice(0, 16)) {
@@ -15776,36 +15974,36 @@ function replyMetrics(series2, scope2, totalSteps) {
       ...points.length >= 5 ? { lastFive: windowStats(points.slice(-5)) } : {},
       markdownRow: `| **${metric2}** | **${display2(stats2.latest.value)}** (step ${lastStep})${range2} |`
     };
-    summaries.push(summary2);
+    summaries2.push(summary2);
     if (row.summaryOnly || (row.shortWindow ? points.length < 8 : !enoughCoverage(points.length, lastStep - firstStep + 1, totalSteps)))
       continue;
     const interval = points[1].step - firstStep;
     if (!Number.isSafeInteger(interval) || points.some((p, i) => i > 0 && p.step - points[i - 1].step !== interval))
       continue;
     const mermaid = lineChart(metric2, "step", firstStep, lastStep, [{ values: values2 }]);
-    const bytes2 = Buffer.byteLength(mermaid);
-    if (bytes2 > remaining) continue;
-    remaining -= bytes2;
+    const bytes3 = Buffer.byteLength(mermaid);
+    if (bytes3 > remaining) continue;
+    remaining -= bytes3;
     summary2.chartId = chartId(scope2, row.name, firstStep, interval, values2);
     charts.push({ id: summary2.chartId, metric: metric2, sampleCount: points.length, firstStep, lastStep, mermaid });
   }
-  return { summaries, charts };
+  return { summaries: summaries2, charts };
 }
 
 // src/metric-replies.ts
-function appendMetrics(target, summaries, charts) {
+function appendMetrics(target, summaries2, charts) {
   const output2 = target.replyCharts ?? [];
   let remaining = chartByteBudget - output2.reduce((n, c) => n + Buffer.byteLength(c.mermaid), 0);
   const ids = new Set(output2.map((c) => c.id));
   for (const chart of charts) {
-    const bytes2 = Buffer.byteLength(chart.mermaid);
-    if (ids.has(chart.id) || bytes2 > remaining) continue;
+    const bytes3 = Buffer.byteLength(chart.mermaid);
+    if (ids.has(chart.id) || bytes3 > remaining) continue;
     output2.push(chart);
     ids.add(chart.id);
-    remaining -= bytes2;
+    remaining -= bytes3;
   }
   if (output2.length) target.replyCharts = output2;
-  for (const summary2 of summaries) {
+  for (const summary2 of summaries2) {
     if (summary2.chartId && !ids.has(summary2.chartId)) delete summary2.chartId;
     if ("comparisonChartId" in summary2 && summary2.comparisonChartId && !ids.has(summary2.comparisonChartId))
       delete summary2.comparisonChartId;
@@ -15825,7 +16023,7 @@ function addTrainerMetrics(target, job, project) {
     (p) => typeof p.learning_rate === "number" && Number.isFinite(p.learning_rate) && p.learning_rate >= 0
   );
   const completeRates = rates.length === trend.length;
-  const { summaries, charts } = replyMetrics(
+  const { summaries: summaries2, charts } = replyMetrics(
     [
       ...target.metricSummaries?.some((m) => m.metric === "Loss") ? [] : [{ name: "Loss", points: trend.map(loss) }],
       {
@@ -15839,7 +16037,7 @@ function addTrainerMetrics(target, job, project) {
     scope2,
     job.progress?.total_steps
   );
-  const evalSummary = summaries.find((s) => s.metric === "Eval Loss");
+  const evalSummary = summaries2.find((s) => s.metric === "Eval Loss");
   if (evalSummary?.chartId && trend.every(
     (p, i) => Number.isSafeInteger(p.step) && Number.isFinite(p.loss) && (!i || p.step > trend[i - 1].step)
   )) {
@@ -15856,13 +16054,13 @@ function addTrainerMetrics(target, job, project) {
       charts.unshift({ id: id5, metric: metric2, sampleCount, firstStep, lastStep, mermaid });
     }
   }
-  appendMetrics(target, summaries, charts);
+  appendMetrics(target, summaries2, charts);
 }
 function gpuMetrics(target, scope2, streams, stepSeconds) {
-  const summaries = [], charts = [];
+  const summaries2 = [], charts = [];
   for (const stream of streams) {
     const { deviceRef, metric: metric2, unit, samples, source: source3, quality, count: count5 } = stream;
-    if (summaries.length >= 16) break;
+    if (summaries2.length >= 16) break;
     if (typeof deviceRef !== "string" || typeof unit !== "string" || !samples.length || count5 === 0 || !/^[a-zA-Z%]{1,12}$/.test(unit))
       continue;
     const times = samples.map((p) => Date.parse(p.at));
@@ -15885,7 +16083,7 @@ function gpuMetrics(target, scope2, streams, stepSeconds) {
       range: stats2.range,
       markdownRow: `| **${metric2}** \xB7 ${label2} | **${display2(latest.value)} ${unit}** \xB7 ${stats2.range} ${unit} \xB7 ${firstAt} \u2013 ${lastAt} (n=${samples.length}) |`
     };
-    summaries.push(summary2);
+    summaries2.push(summary2);
     const span2 = required(times.at(-1), "EMPTY_SEQUENCE") - times[0];
     const interval = stepSeconds == null ? times[1] - times[0] : stepSeconds * 1e3;
     if (samples.length < 8 || span2 < 6e4 || span2 % 1e3 !== 0 || interval <= 0 || times.some((t, i) => t !== times[0] + i * interval))
@@ -15903,7 +16101,7 @@ function gpuMetrics(target, scope2, streams, stepSeconds) {
     summary2.chartId = id5;
     charts.push({ ...base, id: id5, mermaid });
   }
-  appendMetrics(target, summaries, charts);
+  appendMetrics(target, summaries2, charts);
 }
 function addTrainingGpu(target, gpu, project) {
   if (!["ok", "partial"].includes(String(gpu.status)) || !["fresh", "historical"].includes(String(gpu.quality)) || gpu.reasonCodes?.includes("gpu_identity_unconfirmed"))
@@ -16437,12 +16635,12 @@ async function workloadObservation(api, project, kind, id5, signal) {
   const series2 = Array.isArray(value.series) ? value.series : [];
   const loss = value.lossSeries;
   const trainer = value.trainer_summary;
-  const { summaries, charts } = replyMetrics(
+  const { summaries: summaries2, charts } = replyMetrics(
     [...series2, ...loss ? [{ name: "Loss", points: loss }] : []],
     `${project}:${kind}:${id5}`,
     trainer?.total_steps
   );
-  if (summaries.length) value.metricSummaries = summaries;
+  if (summaries2.length) value.metricSummaries = summaries2;
   if (charts.length) value.replyCharts = charts;
   value.gpuAvailabilityReason = typeof raw.gpuAvailabilityReason === "string" ? redact(raw.gpuAvailabilityReason).slice(0, 1024) : null;
   return value;
@@ -16510,11 +16708,23 @@ var scalars = (value, keys2) => {
       const value2 = data[key5];
       return [
         key5,
-        typeof value2 === "string" ? redact(value2).slice(0, key5 === "responseText" ? 16e3 : 2048) : safeObject({ value: value2 }, ["value"]).value
+        typeof value2 === "string" ? redact(value2).slice(0, ["responseText", "scoredResponseText"].includes(key5) ? 16e3 : 2048) : safeObject({ value: value2 }, ["value"]).value
       ];
     })
   );
 };
+var caseFields = [
+  "caseId",
+  "responseText",
+  "scoredResponseText",
+  "thinkingChars",
+  "thinkingStripped",
+  "thinkingIncomplete",
+  "thinkingTruncatedByStop",
+  "score",
+  "verdict",
+  "finish_reason"
+];
 function identity2(data, key5, expected) {
   if (data[key5] !== expected) throw Error("UPSTREAM_JOB_MISMATCH");
 }
@@ -16574,6 +16784,22 @@ async function workloadQuery(name2, input2, get2, signal) {
     };
   const key5 = args.cloudJobId ? "cloudJobId" : "deploymentId";
   identity2(data, key5, args[key5]);
+  if (name2 === "read_evaluation" && Array.isArray(data.caseResults)) {
+    const caseResults = [];
+    let remaining = 64e3;
+    for (const row of data.caseResults.slice(0, 200)) {
+      if (typeof row?.caseId !== "string" || !row.caseId) continue;
+      const item = scalars(row, caseFields);
+      remaining -= Buffer.byteLength(JSON.stringify(item));
+      if (remaining < 0) break;
+      caseResults.push(item);
+    }
+    return {
+      ...projection(data),
+      caseResults,
+      caseResultsPartial: caseResults.length < data.caseResults.length
+    };
+  }
   if (name2 === "read_evaluation" || name2 === "read_evaluation_observations") return projection(data);
   if (name2 === "read_deployment_metrics") {
     if (!Array.isArray(data.series) || data.series.length > 128) throw Error("UPSTREAM_METRICS_INVALID");
@@ -16628,14 +16854,10 @@ async function workloadQuery(name2, input2, get2, signal) {
       const row = object(raw2), item = scalars(
         row,
         name2 === "read_evaluation_cases" ? [
-          "caseId",
-          "responseText",
+          ...caseFields,
           "reason",
-          "score",
-          "verdict",
           "shardId",
           "observedModel",
-          "finish_reason",
           "latencyMs",
           "responseId",
           "traceRef",
@@ -16712,7 +16934,7 @@ async function workloadQuery(name2, input2, get2, signal) {
 init_define_POSTTRAIN_REPLY_SECTIONS();
 init_define_POSTTRAIN_SKILLS();
 init_define_POSTTRAIN_WATCH_GUIDES();
-var VERSION = "0.23.34";
+var VERSION = "0.24.0";
 var PUBLIC_API = Object.freeze({
   baseUrl: "https://aicloud.agnes-ai.cn/api/agh-eval",
   contractVersion: "1.4.30",
@@ -17083,6 +17305,8 @@ var listFields = {
   list_model_import_sources: ["sourceRef", "name", "repository", "revision", "license", "bytes"],
   list_model_imports: ["importId", "state", "createdAt", "traceId", "error"],
   list_deployments: [
+    "thinkingControlSupported",
+    "defaultThinkingEnabled",
     "deploymentId",
     "model_version_id",
     "modelVersionId",
@@ -17177,6 +17401,11 @@ async function cloudQuery(name2, input2, get2, signal) {
             ])
           );
         }
+        if (name2 === "list_project_benchmarks" && row.generation && typeof row.generation === "object" && !Array.isArray(row.generation)) {
+          const stops = object(row.generation).stopSequences;
+          if (Array.isArray(stops) && stops.length <= 4 && stops.every((s) => typeof s === "string" && s.length <= 64))
+            result5.generation = { stopSequences: stops };
+        }
         if (name2 === "list_benchmark_catalog" && row.generationPolicy)
           result5.generationPolicy = generationPolicy(row.generationPolicy);
         if (name2 === "read_serving_profiles" && row.startupParameters && typeof row.startupParameters === "object") {
@@ -17204,7 +17433,12 @@ async function cloudQuery(name2, input2, get2, signal) {
       ...data.next_page === null || Number.isSafeInteger(data.next_page) && Number(data.next_page) > 0 ? { next_page: data.next_page } : {}
     };
   }
-  if (name2 === "read_model_training_result") return trainingResult(data);
+  if (name2 === "read_model_training_result") {
+    const receipt = trainingResult(data);
+    const version2 = receipt.kind === "manifest-receipt" ? receipt.versionId : receipt.platform?.model_version_id;
+    if (version2 && version2 !== args.modelVersionId) throw Error("MODEL_MISMATCH");
+    return receipt;
+  }
   if (name2 === "read_training_logs") return trainingLogs(data, args);
   if (name2 === "read_training_gpu_metrics") {
     const gpu = trainingGpu(data, args);
@@ -18647,8 +18881,8 @@ import { isAbsolute as isAbsolute2, relative as relative2, resolve as resolve2, 
 var sha = (s) => createHash7("sha256").update(s).digest("hex");
 var key2 = (scope2, path) => `ui-file:${sha(scope2)}:${sha(path)}`;
 var CHUNK = 24e3;
-function putFile(store, scope2, path, bytes2, exclusive = true) {
-  if (bytes2.length > 2 * 1024 * 1024) throw Error("UI_FILE_TOO_LARGE");
+function putFile(store, scope2, path, bytes3, exclusive = true) {
+  if (bytes3.length > 2 * 1024 * 1024) throw Error("UI_FILE_TOO_LARGE");
   const id5 = key2(scope2, path);
   store.transaction(() => {
     if (exclusive && store.get(id5)) throw Error("UI_FILE_ALREADY_EXISTS");
@@ -18660,26 +18894,26 @@ function putFile(store, scope2, path, bytes2, exclusive = true) {
           used += Number(row.value.size);
       cursor2 = page5.nextCursor;
     } while (cursor2);
-    if (used + bytes2.length > 6 * 1024 * 1024) throw Error("UI_LOCAL_STORAGE_FULL");
-    const count5 = Math.ceil(bytes2.length / CHUNK);
+    if (used + bytes3.length > 6 * 1024 * 1024) throw Error("UI_LOCAL_STORAGE_FULL");
+    const count5 = Math.ceil(bytes3.length / CHUNK);
     for (let n = 0; n < count5; n++)
-      store.set(`${id5}:${n}`, Buffer.from(bytes2.subarray(n * CHUNK, (n + 1) * CHUNK)).toString("base64"));
-    store.set(id5, { size: bytes2.length, count: count5, sha256: createHash7("sha256").update(bytes2).digest("hex") });
+      store.set(`${id5}:${n}`, Buffer.from(bytes3.subarray(n * CHUNK, (n + 1) * CHUNK)).toString("base64"));
+    store.set(id5, { size: bytes3.length, count: count5, sha256: createHash7("sha256").update(bytes3).digest("hex") });
   });
 }
 function fileBytes(store, scope2, path) {
   const id5 = key2(scope2, path), meta2 = store.get(id5);
   if (!meta2) return void 0;
-  const bytes2 = Buffer.concat(
+  const bytes3 = Buffer.concat(
     Array.from({ length: meta2.count }, (_, n) => {
       const value = store.get(`${id5}:${n}`);
       if (typeof value !== "string") throw Error("UI_FILE_INCOMPLETE");
       return Buffer.from(value, "base64");
     })
   );
-  if (bytes2.length !== meta2.size || createHash7("sha256").update(bytes2).digest("hex") !== meta2.sha256)
+  if (bytes3.length !== meta2.size || createHash7("sha256").update(bytes3).digest("hex") !== meta2.sha256)
     throw Error("UI_FILE_CHANGED");
-  return bytes2;
+  return bytes3;
 }
 function benchmarkDirectory(context) {
   return resolve2(
@@ -18694,25 +18928,25 @@ function overlayFiles(context) {
     ...base,
     async stat(path) {
       context.signal.throwIfAborted();
-      const bytes2 = read2(path);
-      return bytes2 ? { kind: "file", size: bytes2.length, mtimeMs: 0 } : base.stat(path);
+      const bytes3 = read2(path);
+      return bytes3 ? { kind: "file", size: bytes3.length, mtimeMs: 0 } : base.stat(path);
     },
     async read(path, options2) {
       context.signal.throwIfAborted();
-      const bytes2 = read2(path);
-      return bytes2 ? bytes2.subarray(options2?.offset ?? 0, (options2?.offset ?? 0) + (options2?.limit ?? bytes2.length)) : base.read(path, options2);
+      const bytes3 = read2(path);
+      return bytes3 ? bytes3.subarray(options2?.offset ?? 0, (options2?.offset ?? 0) + (options2?.limit ?? bytes3.length)) : base.read(path, options2);
     },
-    async create(path, bytes2) {
+    async create(path, bytes3) {
       context.signal.throwIfAborted();
       if (context.origin !== "visual") {
         if (!base.create) throw Error("EXCLUSIVE_FILE_CREATE_REQUIRED");
-        return base.create(path, bytes2);
+        return base.create(path, bytes3);
       }
       const child = relative2(benchmarkDirectory(context), path);
       if (!context.store || !isAbsolute2(path) || !child || isAbsolute2(child) || child === ".." || child.startsWith(".." + sep2))
         throw Error("UI_FILE_PATH_REFUSED");
-      putFile(context.store, scope2, path, bytes2);
-      return { size: bytes2.length, sha256: createHash7("sha256").update(bytes2).digest("hex") };
+      putFile(context.store, scope2, path, bytes3);
+      return { size: bytes3.length, sha256: createHash7("sha256").update(bytes3).digest("hex") };
     }
   };
 }
@@ -20092,14 +20326,14 @@ init_define_POSTTRAIN_WATCH_GUIDES();
 import { AsyncLocalStorage } from "node:async_hooks";
 var readTiming = new AsyncLocalStorage();
 async function timedCall(request, field = "mcpMs") {
-  const timing = readTiming.getStore();
-  if (!timing) return request();
+  const timing2 = readTiming.getStore();
+  if (!timing2) return request();
   const start = performance.now();
   try {
     return await request();
   } finally {
-    timing.calls++;
-    timing[field] = (timing[field] ?? 0) + Math.round(performance.now() - start);
+    timing2.calls++;
+    timing2[field] = (timing2[field] ?? 0) + Math.round(performance.now() - start);
   }
 }
 
@@ -20114,7 +20348,11 @@ function workbenchRest(token, fetcher = fetch) {
     if (route2.key && init.key) headers.set("Idempotency-Key", init.key);
     if (init.body !== void 0) headers.set("Content-Type", "application/json");
     const body = init.form ?? (init.body === void 0 ? void 0 : JSON.stringify(init.body));
-    const signal = AbortSignal.any([AbortSignal.timeout(12e4), ...init.signal ? [init.signal] : []]);
+    const chat = route2.operation === chatOperation;
+    const signal = AbortSignal.any([
+      AbortSignal.timeout(chat ? chatTimeoutMs : 12e4),
+      ...init.signal ? [init.signal] : []
+    ]);
     signal.throwIfAborted();
     return timedCall(async () => {
       let status;
@@ -20160,6 +20398,15 @@ function workbenchRest(token, fetcher = fetch) {
         if (!response2.ok) {
           const code2 = typeof value.code === "string" && /^[a-zA-Z][a-zA-Z0-9_]{0,79}$/.test(value.code) ? value.code : "REST_BUSINESS_ERROR";
           throw new RequestError(code2, outcome, status, publicEvidence({ ...value, requestTrace }));
+        }
+        if (chat) {
+          const finish = response2.headers.get("x-finish-reason");
+          const first = Array.isArray(value.choices) ? value.choices[0] : void 0;
+          if (first && typeof first === "object" && first.finish_reason == null && (finish === "length" || finish === "stop"))
+            first.finish_reason = finish;
+          const limit5 = chatBudget(response2.headers.get("x-effective-max-tokens"));
+          if (limit5 !== void 0) value.effectiveMaxTokens = limit5;
+          else delete value.effectiveMaxTokens;
         }
         return Object.keys(requestTrace).length && !Object.hasOwn(value, "requestTrace") ? { ...value, requestTrace } : value;
       } catch (error2) {
@@ -20905,16 +21152,16 @@ function cleanEnum(obj2) {
 }
 function base64ToUint8Array(base642) {
   const binaryString = atob(base642);
-  const bytes2 = new Uint8Array(binaryString.length);
+  const bytes3 = new Uint8Array(binaryString.length);
   for (let i = 0; i < binaryString.length; i++) {
-    bytes2[i] = binaryString.charCodeAt(i);
+    bytes3[i] = binaryString.charCodeAt(i);
   }
-  return bytes2;
+  return bytes3;
 }
-function uint8ArrayToBase64(bytes2) {
+function uint8ArrayToBase64(bytes3) {
   let binaryString = "";
-  for (let i = 0; i < bytes2.length; i++) {
-    binaryString += String.fromCharCode(bytes2[i]);
+  for (let i = 0; i < bytes3.length; i++) {
+    binaryString += String.fromCharCode(bytes3[i]);
   }
   return btoa(binaryString);
 }
@@ -20923,22 +21170,22 @@ function base64urlToUint8Array(base64url2) {
   const padding = "=".repeat((4 - base642.length % 4) % 4);
   return base64ToUint8Array(base642 + padding);
 }
-function uint8ArrayToBase64url(bytes2) {
-  return uint8ArrayToBase64(bytes2).replace(/\+/g, "-").replace(/\//g, "_").replace(/=/g, "");
+function uint8ArrayToBase64url(bytes3) {
+  return uint8ArrayToBase64(bytes3).replace(/\+/g, "-").replace(/\//g, "_").replace(/=/g, "");
 }
 function hexToUint8Array(hex) {
   const cleanHex = hex.replace(/^0x/, "");
   if (cleanHex.length % 2 !== 0) {
     throw new Error("Invalid hex string length");
   }
-  const bytes2 = new Uint8Array(cleanHex.length / 2);
+  const bytes3 = new Uint8Array(cleanHex.length / 2);
   for (let i = 0; i < cleanHex.length; i += 2) {
-    bytes2[i / 2] = Number.parseInt(cleanHex.slice(i, i + 2), 16);
+    bytes3[i / 2] = Number.parseInt(cleanHex.slice(i, i + 2), 16);
   }
-  return bytes2;
+  return bytes3;
 }
-function uint8ArrayToHex(bytes2) {
-  return Array.from(bytes2).map((b) => b.toString(16).padStart(2, "0")).join("");
+function uint8ArrayToHex(bytes3) {
+  return Array.from(bytes3).map((b) => b.toString(16).padStart(2, "0")).join("");
 }
 var Class = class {
   constructor(..._args) {
@@ -31940,7 +32187,8 @@ function createPublicMcp(credential, signal, fetcher = fetch) {
             signal: AbortSignal.any([
               signal,
               ...options2.signal ? [options2.signal] : [],
-              AbortSignal.timeout(12e4)
+              // Shared transport ceiling. The SDK enforces the shorter per-operation deadlines.
+              AbortSignal.timeout(chatTimeoutMs)
             ])
           });
           if (response2.status === 405 && ["GET", "DELETE"].includes(options2.method ?? "GET")) return response2;
@@ -31953,13 +32201,13 @@ function createPublicMcp(credential, signal, fetcher = fetch) {
             );
           }
           if (!response2.body) return response2;
-          let bytes2 = 0;
+          let bytes3 = 0;
           return new Response(
             response2.body.pipeThrough(
               new TransformStream({
                 transform(chunk, controller) {
-                  bytes2 += chunk.byteLength;
-                  if (bytes2 > 2 * 1024 * 1024) throw new Error("MCP_RESPONSE_TOO_LARGE");
+                  bytes3 += chunk.byteLength;
+                  if (bytes3 > 2 * 1024 * 1024) throw new Error("MCP_RESPONSE_TOO_LARGE");
                   controller.enqueue(chunk);
                 }
               })
@@ -32018,13 +32266,17 @@ function createPublicMcp(credential, signal, fetcher = fetch) {
     const check2 = tools2.get(call.name);
     if (!check2) throw new RequestError("MCP_TOOL_NOT_AVAILABLE", "rejected");
     if (!check2(call.args).valid) throw new RequestError("MCP_ARGUMENTS_INVALID", "rejected");
+    const chat = call.name === `agh.${chatOperation}`;
     let result4;
     try {
       result4 = await timedCall(
         () => required(client, "CLIENT_REQUIRED").request(
           { method: "tools/call", params: { name: call.name, arguments: call.args } },
           CallToolResultSchema,
-          { signal: AbortSignal.any([signal, ...init.signal ? [init.signal] : []]), timeout: 12e4 }
+          {
+            signal: AbortSignal.any([signal, ...init.signal ? [init.signal] : []]),
+            timeout: chat ? chatTimeoutMs : 12e4
+          }
         )
       );
     } catch (error2) {
@@ -32073,6 +32325,7 @@ function createPublicMcp(credential, signal, fetcher = fetch) {
       throw new RequestError("MCP_RESULT_INVALID", call.write ? "unknown" : "rejected", status);
     return {
       ...envelope.data,
+      ...chat ? { effectiveMaxTokens: chatBudget(envelope.effectiveMaxTokens) } : {},
       ...envelope.traceId || envelope.requestId ? { requestTrace: publicEvidence({ traceId: envelope.traceId, requestId: envelope.requestId }) } : {}
     };
   };
@@ -32237,12 +32490,12 @@ var LoginSession = class {
         { key: this.pair.privateKey, padding: constants2.RSA_PKCS1_OAEP_PADDING, oaepHash: "sha256" },
         Buffer.from(sealed.key, "base64")
       );
-      const bytes2 = Buffer.from(sealed.data, "base64"), iv = Buffer.from(sealed.iv, "base64");
-      if (key5.length !== 32 || iv.length !== 12 || bytes2.length < 17 || bytes2.length > 16400) throw Error();
+      const bytes3 = Buffer.from(sealed.data, "base64"), iv = Buffer.from(sealed.iv, "base64");
+      if (key5.length !== 32 || iv.length !== 12 || bytes3.length < 17 || bytes3.length > 16400) throw Error();
       const decipher = createDecipheriv("aes-256-gcm", key5, iv);
       decipher.setAAD(Buffer.from(sealed.challengeId));
-      decipher.setAuthTag(bytes2.subarray(-16));
-      const token = Buffer.concat([decipher.update(bytes2.subarray(0, -16)), decipher.final()]).toString(
+      decipher.setAuthTag(bytes3.subarray(-16));
+      const token = Buffer.concat([decipher.update(bytes3.subarray(0, -16)), decipher.final()]).toString(
         "utf8"
       );
       key5.fill(0);
@@ -33015,7 +33268,7 @@ function rows2(id5, title, dataKey, columns) {
     columns: columns.map(([key5, label2, format]) => ({ key: key5, label: label2, ...format ? { format } : {} }))
   };
 }
-function bytes(value) {
+function bytes2(value) {
   if (value < 1024) return `${value} B`;
   const power = Math.min(4, Math.floor(Math.log(value) / Math.log(1024)));
   return `${Number((value / 1024 ** power).toFixed(1))} ${["B", "KiB", "MiB", "GiB", "TiB"][power]}`;
@@ -33107,7 +33360,7 @@ function uploadSteps(record3) {
       id: "prepared",
       label: "\u68C0\u67E5\u4E0A\u4F20\u6587\u4EF6",
       status: "completed",
-      description: `${record3.spec.name} \xB7 ${bytes(record3.spec.size)}`
+      description: `${record3.spec.name} \xB7 ${bytes2(record3.spec.size)}`
     }
   ];
   if (record3.spec.conversion)
@@ -33122,7 +33375,7 @@ function uploadSteps(record3) {
       id: "upload",
       label: record3.spec.format ? "\u4E0A\u4F20\u8BC4\u6D4B\u6570\u636E" : "\u4E0A\u4F20\u8BAD\u7EC3\u6570\u636E",
       status: record3.phase === "unknown" ? "unknown" : record3.transferredBytes === record3.spec.size ? "completed" : record3.phase === "paused" ? "paused" : "running",
-      description: record3.phase === "unknown" ? "\u4E0A\u4F20\u7ED3\u679C\u5F85\u786E\u8BA4" : `${bytes(record3.transferredBytes)} / ${bytes(record3.spec.size)}`
+      description: record3.phase === "unknown" ? "\u4E0A\u4F20\u7ED3\u679C\u5F85\u786E\u8BA4" : `${bytes2(record3.transferredBytes)} / ${bytes2(record3.spec.size)}`
     });
   if (record3.dataset || ["verifying", "invalid", "expired", "verify_unavailable"].includes(record3.phase))
     entries2.push({
@@ -33150,7 +33403,7 @@ function executionSurface(record3, id5, revision) {
 \u7B97\u529B\uFF1A${JSON.stringify({ site: record3.spec.site, gpuModel: record3.spec.gpuModel, gpuCount: record3.spec.gpuCount, preferredGpuModels: record3.spec.preferredGpuModels })}${record3.spec.recipeId ? `
 \u8BAD\u7EC3\u914D\u65B9\uFF1A${record3.spec.recipeId}` : ""}${Object.keys(record3.spec.trainingOptions ?? {}).length ? `
 \u8BAD\u7EC3\u53C2\u6570\uFF1A${JSON.stringify(record3.spec.trainingOptions)}` : ""}` : `\u6587\u4EF6\uFF1A${record3.spec.name}
-\u5927\u5C0F\uFF1A${bytes(record3.spec.size)}`
+\u5927\u5C0F\uFF1A${bytes2(record3.spec.size)}`
     } : {},
     ...entry.id === "train" && record3.kind === "training" && record3.observedAt ? { checkedAt: record3.observedAt } : {},
     ...entry.id === "artifacts" && record3.kind === "training" ? {
@@ -33199,7 +33452,7 @@ function executionSurface(record3, id5, revision) {
     }
   } else if (record3.strategy && record3.phase !== "prepared") {
     data.bytes = {
-      label: `\u5DF2\u4E0A\u4F20 ${bytes(record3.transferredBytes)} / ${bytes(record3.spec.size)}`,
+      label: `\u5DF2\u4E0A\u4F20 ${bytes2(record3.transferredBytes)} / ${bytes2(record3.spec.size)}`,
       value: record3.transferredBytes,
       total: record3.spec.size
     };
@@ -34748,10 +35001,10 @@ function sampleCheck(alpaca) {
     }
     count5++;
   }
-  function feed(bytes2) {
+  function feed(bytes3) {
     let text2;
     try {
-      text2 = decoder.decode(bytes2, { stream: !!bytes2 });
+      text2 = decoder.decode(bytes3, { stream: !!bytes3 });
     } catch {
       throw new SampleError(line, "utf8");
     }
@@ -34830,10 +35083,10 @@ async function hashSource(source3, signal, validateTraining = false) {
   for (let offset3 = 0; offset3 < source3.size; offset3 += 1024 * 1024) {
     signal.throwIfAborted();
     const size = Math.min(1024 * 1024, source3.size - offset3);
-    const bytes2 = await source3.read(offset3, size);
-    if (bytes2.byteLength !== size) throw new Error("UPLOAD_SOURCE_CHANGED");
-    check2?.feed(bytes2);
-    hash4.update(bytes2);
+    const bytes3 = await source3.read(offset3, size);
+    if (bytes3.byteLength !== size) throw new Error("UPLOAD_SOURCE_CHANGED");
+    check2?.feed(bytes3);
+    hash4.update(bytes3);
   }
   check2?.finish();
   return hash4.digest("hex");
@@ -34874,11 +35127,11 @@ async function executeUpload(engine, scope2, id5, fingerprint, source3, signal, 
       if (strategy === "direct" && record3.spec.format) throw new Error("BENCHMARK_MULTIPART_REQUIRED");
       if (strategy === "direct" && !record3.remoteId) {
         if (source3.size > 512 * 1024) throw new Error("DIRECT_UPLOAD_LIMIT_EXCEEDED");
-        const bytes2 = await source3.read(0, source3.size);
-        if (createHash14("sha256").update(bytes2).digest("hex") !== record3.spec.sha256)
+        const bytes3 = await source3.read(0, source3.size);
+        if (createHash14("sha256").update(bytes3).digest("hex") !== record3.spec.sha256)
           throw new Error("UPLOAD_SOURCE_CHANGED");
         const form = new FormData();
-        form.append("file", new Blob([Buffer.from(bytes2)]), record3.spec.name);
+        form.append("file", new Blob([Buffer.from(bytes3)]), record3.spec.name);
         form.append("format", record3.spec.format ?? "alpaca-sft-v1");
         dispatching = true;
         record3.dataset = dataset(await engine.client.publishDataset({ projectId }, { form, signal }));
@@ -34912,8 +35165,8 @@ async function executeUpload(engine, scope2, id5, fingerprint, source3, signal, 
         engine.save(record3);
       }
       dispatching = false;
-      const upload = { projectId, uploadId: record3.remoteId };
-      const status = object(await engine.client.datasets.upload(upload, signal));
+      const upload2 = { projectId, uploadId: record3.remoteId };
+      const status = object(await engine.client.datasets.upload(upload2, signal));
       checkSession(record3, status);
       if (status.state === "ready") {
         record3.dataset = dataset(status.dataset);
@@ -34941,10 +35194,10 @@ async function executeUpload(engine, scope2, id5, fingerprint, source3, signal, 
         signal.throwIfAborted();
         const offset3 = (number5 - 1) * partBytes;
         const size = Math.min(partBytes, source3.size - offset3);
-        const bytes2 = await source3.read(offset3, size);
-        if (bytes2.length !== size) throw new Error("UPLOAD_SOURCE_CHANGED");
-        hash4.update(bytes2);
-        const part = object(await engine.client.signParts(upload, { body: { parts: [number5] }, signal }));
+        const bytes3 = await source3.read(offset3, size);
+        if (bytes3.length !== size) throw new Error("UPLOAD_SOURCE_CHANGED");
+        hash4.update(bytes3);
+        const part = object(await engine.client.signParts(upload2, { body: { parts: [number5] }, signal }));
         if (uuid(part.upload_id) !== record3.remoteId || !Array.isArray(part.uploaded_parts) || !Array.isArray(part.links))
           throw new Error("UPLOAD_PART_CONTRACT_MISMATCH");
         const already = part.uploaded_parts.includes(number5);
@@ -34955,7 +35208,7 @@ async function executeUpload(engine, scope2, id5, fingerprint, source3, signal, 
           const headers = object(raw.headers);
           if (Object.values(headers).some((value) => typeof value !== "string"))
             throw new Error("UPLOAD_PART_CONTRACT_MISMATCH");
-          await putPart({ url: raw.url, headers }, bytes2, signal, fetcher);
+          await putPart({ url: raw.url, headers }, bytes3, signal, fetcher);
         }
         record3.transferredBytes = offset3 + size;
         record3.phase = "uploading";
@@ -34964,7 +35217,7 @@ async function executeUpload(engine, scope2, id5, fingerprint, source3, signal, 
       }
       if (hash4.digest("hex") !== record3.spec.sha256) throw new Error("UPLOAD_SOURCE_CHANGED");
       dispatching = true;
-      const finished = object(await engine.client.finishUpload(upload, { signal }));
+      const finished = object(await engine.client.finishUpload(upload2, { signal }));
       checkSession(record3, finished);
       if (!["ready", "verifying", "invalid", "verify_unavailable", "expired"].includes(String(finished.state)))
         throw new Error("UPLOAD_STATE_UNKNOWN");
@@ -35660,6 +35913,10 @@ async function evaluationResources(api, ref2, scope2, input2, signal) {
   if (input2.caseLimit && typeof frozen.caseCount === "number" && Number(input2.caseLimit) > frozen.caseCount)
     throw Error("BENCHMARK_CASE_LIMIT_EXCEEDED");
   const generation = frozen.generation && typeof frozen.generation === "object" ? object(frozen.generation) : {};
+  if (input2.enableThinking !== void 0 && deployed.thinkingControlSupported === false)
+    throw Error("THINKING_UNSUPPORTED");
+  if (input2.enableThinking === true && Array.isArray(generation.stopSequences) && generation.stopSequences.includes("\n"))
+    throw Error("thinking_stop_sequence_conflict");
   let budget = deployed.maxCompletionTokens;
   if (!modelVersionId || typeof generation.maxCompletionTokens === "number" && budget == null) {
     const check2 = object(
@@ -35765,6 +36022,7 @@ async function evaluationRequest(api, ref2, scope2, input2, id5, signal) {
       runnerSpec: frozen.runnerSpec,
       target: { targetId: idValue(deployed.targetId), deploymentId },
       ...input2.resourceProfile ?? lease?.request.body?.profile ? { resourceProfile: String(input2.resourceProfile ?? lease?.request.body?.profile) } : {},
+      ...input2.enableThinking !== void 0 ? { enableThinking: input2.enableThinking } : {},
       ...Number(input2.caseLimit) > 0 ? { caseLimit: input2.caseLimit } : {},
       ...lease ? { leaseId: idValue(lease.remoteId) } : input2.leaseId ? { leaseId: input2.leaseId } : {}
     }
@@ -35937,7 +36195,7 @@ function readSnapshot(store, scope2, digest3) {
     const d = store.get(key5);
     if (d?.schema !== 1 || d.snapshotDigest !== digest3 || !Number.isSafeInteger(d.bytes) || d.bytes < 1 || d.bytes > maxBytes || d.chunks !== Math.ceil(d.bytes / chunkBytes))
       return corrupt();
-    const bytes2 = [];
+    const bytes3 = [];
     for (let i = 0; i < d.chunks; i++) {
       const chunk = store.get(`${key5}:${i}`);
       if (typeof chunk !== "string" || !/^[a-zA-Z0-9+/]+={0,2}$/.test(chunk) || chunk.length > chunkBytes / 3 * 4)
@@ -35945,9 +36203,9 @@ function readSnapshot(store, scope2, digest3) {
       const decoded = Buffer.from(chunk, "base64");
       if (decoded.length !== Math.min(chunkBytes, d.bytes - i * chunkBytes) || decoded.toString("base64") !== chunk)
         return corrupt();
-      bytes2.push(decoded);
+      bytes3.push(decoded);
     }
-    const payload2 = Buffer.concat(bytes2);
+    const payload2 = Buffer.concat(bytes3);
     if (payload2.length !== d.bytes || sha2(payload2) !== d.payloadSha256) return corrupt();
     let parsed;
     try {
@@ -36142,11 +36400,26 @@ var CloudEngine = class {
       throw new Error("CLOUD_DEPENDENCY_NOT_READY");
     return row;
   }
+  // One console directory per login-owned engine, only for preparing a review.
+  // Execution always calls membership() again against the platform.
+  directory;
+  rememberDirectory(scope2, value) {
+    const items = value?.items;
+    const roles = /* @__PURE__ */ new Map();
+    if (Array.isArray(items)) {
+      for (const item of items)
+        if (typeof item?.projectId === "string" && ["admin", "owner"].includes(item.role))
+          roles.set(item.projectId, item.role);
+    }
+    this.directory = { scope: scope2, roles, expires: Date.now() + 6e4 };
+  }
   async membership(projectId, signal, readOnly = false) {
     const page5 = object(await this.client.projects.list({}, signal));
     const member = Array.isArray(page5.items) ? page5.items.map(object).find(
       (row) => row.projectId === projectId && ["owner", "admin", "editor", ...readOnly ? ["viewer"] : []].includes(String(row.role))
     ) : void 0;
+    if (!member || member.role !== this.directory?.roles.get(projectId))
+      this.directory?.roles.delete(projectId);
     if (!member) throw new Error("PROJECT_EDIT_PERMISSION_REQUIRED");
     return String(member.role);
   }
@@ -36160,11 +36433,12 @@ var CloudEngine = class {
     const platform = result4.platform ? object(result4.platform) : {};
     return uuid(result4.version_id ?? platform.model_version_id);
   }
-  async prepare(scope2, input2, signal, wakeBinding, newAttempt = false, localSource, locale2) {
+  async prepare(scope2, input2, signal, wakeBinding, newAttempt = false, localSource, locale2, consoleReview = false) {
     if (isRetiredCloudOperation(input2?.operation)) throw new Error("CLOUD_OPERATION_RETIRED");
     if (!value_exports2.Check(CloudInput, input2)) throw new Error("CLOUD_INPUT_INVALID");
     const projectId = input2.operation === "project-create" ? void 0 : uuid(input2.projectId);
-    const role = ["project-create", "invitation-answer"].includes(input2.operation) ? "personal" : await this.membership(
+    const recentRole = consoleReview && input2.operation === "model-release" && projectId && this.directory?.scope === scope2 && this.directory.expires > Date.now() ? this.directory.roles.get(projectId) : void 0;
+    const role = ["project-create", "invitation-answer"].includes(input2.operation) ? "personal" : recentRole ?? await this.membership(
       required(projectId, "PROJECTID_REQUIRED"),
       signal,
       ["artifact-download", "artifact-sign"].includes(input2.operation)
@@ -36343,12 +36617,12 @@ var CloudEngine = class {
               throw Error("EVALUATION_DATASET_NOT_READY");
             source3 = { dataset_version_id: uuid(input2.datasetVersionId) };
           } else {
-            const upload = this.training.get(scope2, uuid(input2.datasetRunId));
-            if (upload.kind !== "upload" || upload.phase !== "ready" || upload.spec.projectId !== projectId || !upload.dataset)
+            const upload2 = this.training.get(scope2, uuid(input2.datasetRunId));
+            if (upload2.kind !== "upload" || upload2.phase !== "ready" || upload2.spec.projectId !== projectId || !upload2.dataset)
               throw new Error("BENCHMARK_DATASET_NOT_READY");
-            if (upload.dataset.format !== "benchmark-cases-v1")
+            if (upload2.dataset.format !== "benchmark-cases-v1")
               throw Error("BENCHMARK_DATASET_FORMAT_REQUIRED");
-            source3 = { dataset_version_id: uuid(upload.dataset.id) };
+            source3 = { dataset_version_id: uuid(upload2.dataset.id) };
           }
           const scorer = input2.scorer ?? (input2.catalogId ? selected?.scorer : void 0);
           if (typeof scorer !== "string" || !scorers.includes(scorer))
@@ -36426,8 +36700,11 @@ var CloudEngine = class {
             const current = object(await this.client.deployments.get(deploymentKey, signal));
             if (current.expiresAt != null && !(Date.parse(String(current.expiresAt)) > Date.now()))
               throw Error("DEPLOYMENT_NOT_READY");
-            if (Number(input2.maxTokens ?? 128) > Number(current.maxCompletionTokens ?? 512))
+            if (input2.maxTokens !== void 0 && current.maxCompletionTokens != null && input2.maxTokens > Number(current.maxCompletionTokens))
               throw Error("DEPLOYMENT_OUTPUT_LIMIT_EXCEEDED");
+            if (input2.disableThinking && input2.enableThinking === true) throw Error("THINKING_CONFLICT");
+            if ((input2.disableThinking || input2.enableThinking !== void 0) && current.thinkingControlSupported === false)
+              throw Error("THINKING_UNSUPPORTED");
             if (Boolean(input2.prompt) === Boolean(input2.messages)) throw Error("ONE_CHAT_SOURCE_REQUIRED");
             if (String(current.state ?? current.status) !== "ready") throw new Error("DEPLOYMENT_NOT_READY");
             if ((current.modelVersionId ?? current.model_version_id) && (current.modelVersionId ?? current.model_version_id) !== modelVersionId)
@@ -36437,7 +36714,12 @@ var CloudEngine = class {
             messages: input2.messages ?? [
               { role: "user", content: required(input2.prompt, "ONE_CHAT_SOURCE_REQUIRED") }
             ],
-            max_tokens: input2.maxTokens ?? 128,
+            ...input2.maxTokens !== void 0 ? { max_tokens: input2.maxTokens } : {},
+            ...input2.disableThinking || input2.enableThinking !== void 0 ? { enable_thinking: input2.enableThinking ?? false } : {},
+            ...input2.stop !== void 0 ? { stop: input2.stop } : {},
+            ...input2.seed !== void 0 ? { seed: input2.seed } : {},
+            ...input2.presencePenalty !== void 0 ? { presence_penalty: input2.presencePenalty } : {},
+            ...input2.frequencyPenalty !== void 0 ? { frequency_penalty: input2.frequencyPenalty } : {},
             stream: false,
             ...input2.temperature !== void 0 ? { temperature: input2.temperature } : {},
             ...input2.topP !== void 0 ? { top_p: input2.topP } : {}
@@ -36601,15 +36883,18 @@ var CloudEngine = class {
         }
         if (record3.input.operation === "chat") {
           const choices = Array.isArray(raw.choices) ? raw.choices : [];
-          const message = choices[0] ? object(object(choices[0]).message) : {};
+          const choice2 = choices[0] ? object(choices[0]) : {};
+          const message = choices[0] ? object(choice2.message) : {};
+          const reply = typeof message.content === "string" ? message.content : "";
           record3.observation = {
-            replyTruncated: typeof message.content === "string" && message.content.length > 8192,
-            reply: typeof message.content === "string" ? message.content.slice(0, 8192) : "",
+            replyTruncated: choice2.finish_reason === "length" || reply.length > 8192,
+            reply: reply.slice(0, 8192),
             ...projection(raw),
             usage: publicEvidence(raw.usage),
             responseId: raw.id ?? null,
             model: raw.model ?? null,
-            finish_reason: choices[0] ? object(choices[0]).finish_reason ?? null : null,
+            finish_reason: choice2.finish_reason ?? null,
+            ...raw.effectiveMaxTokens !== void 0 ? { effectiveMaxTokens: raw.effectiveMaxTokens } : {},
             requestTrace: publicEvidence(raw.requestTrace)
           };
           record3.phase = "succeeded";
@@ -37041,11 +37326,11 @@ async function benchmarkSource(source3, inputFormat, signal, encoding = "project
       encoding === "legacy-nested-v1" ? "BENCHMARK_CONVERSION_LIMIT_32_MIB" : "BENCHMARK_CONVERSION_LIMIT_64_MIB"
     );
   signal.throwIfAborted();
-  const bytes2 = await source3.read(0, source3.size);
-  if (bytes2.byteLength !== source3.size) throw new Error("UPLOAD_SOURCE_CHANGED");
+  const bytes3 = await source3.read(0, source3.size);
+  if (bytes3.byteLength !== source3.size) throw new Error("UPLOAD_SOURCE_CHANGED");
   let rows3;
   try {
-    const text2 = new TextDecoder("utf-8", { fatal: true }).decode(bytes2).replace(/^\uFEFF/, "").trim();
+    const text2 = new TextDecoder("utf-8", { fatal: true }).decode(bytes3).replace(/^\uFEFF/, "").trim();
     rows3 = text2.startsWith("[") ? JSON.parse(text2) : text2.split(/\r?\n/).filter((line) => line.trim()).map((line) => JSON.parse(line));
   } catch {
     return fail();
@@ -37098,7 +37383,7 @@ ${row.input}` : "");
       encoding,
       inputFormat,
       sourceSize: source3.size,
-      sourceSha256: createHash16("sha256").update(bytes2).digest("hex"),
+      sourceSha256: createHash16("sha256").update(bytes3).digest("hex"),
       samples: rows3.length
     }
   };
@@ -37123,6 +37408,9 @@ init_define_POSTTRAIN_SKILLS();
 init_define_POSTTRAIN_WATCH_GUIDES();
 var benchmarkFormat = "\u4EC5\u652F\u6301\u6807\u51C6\u8BC4\u6D4B\u7528\u4F8B\uFF08UTF-8 JSON \u6570\u7EC4\u6216 JSONL\uFF09\u3002\u6BCF\u9898\u987B\u6709\u552F\u4E00\u7684 caseId\u3001\u95EE\u9898 prompt \u548C\u53C2\u8003\u7B54\u6848 answer\uFF0C\u5747\u4E3A\u975E\u7A7A\u6587\u672C\u3002";
 var reasons = {
+  thinking_stop_sequence_conflict: "\u9898\u96C6\u7684\u6362\u884C\u505C\u6B62\u7B26\u4F1A\u622A\u65AD\u601D\u8003\u3002\u8BF7\u5173\u95ED\u6DF1\u5EA6\u601D\u8003\uFF0C\u6216\u91CD\u65B0\u51BB\u7ED3\u505C\u6B62\u5E8F\u5217\u4E3A\u7A7A\u7684\u9898\u96C6\u3002",
+  THINKING_UNSUPPORTED: "\u8BE5\u670D\u52A1\u4E0D\u652F\u6301\u8BBE\u7F6E\u6DF1\u5EA6\u601D\u8003\uFF0C\u8BF7\u5237\u65B0\u5E76\u91CD\u65B0\u9009\u62E9\u670D\u52A1\u3002",
+  THINKING_CONFLICT: "\u6DF1\u5EA6\u601D\u8003\u8BBE\u7F6E\u51B2\u7A81\uFF0C\u8BF7\u4EC5\u4F7F\u7528 enableThinking\u3002",
   MODEL_REPOSITORY_URL_INVALID: "\u8BF7\u586B\u5199 Hugging Face \u6216 ModelScope \u6A21\u578B\u4ED3\u5E93\u7684 HTTPS \u5730\u5740\uFF0C\u53BB\u6389\u53C2\u6570\u548C\u51ED\u636E\u3002",
   MODEL_QUOTA_UNAVAILABLE: "\u9879\u76EE\u53EF\u7528\u6A21\u578B\u989D\u5EA6\u4E0D\u8DB3\uFF0C\u8BF7\u5148\u68C0\u67E5\u6A21\u578B\u914D\u989D\u3002",
   INVALID_DATA_SAMPLE: "\u6587\u4EF6\u5185\u5BB9\u65E0\u6548\uFF0C\u8BF7\u68C0\u67E5\u683C\u5F0F\u3002",
@@ -37622,9 +37910,9 @@ async function preparedSnapshot(context, record3) {
     const path = resolve3(record3.directory, name2);
     const stat = await context.fs.stat(path);
     if (stat.kind !== "file" || stat.size > 32 * 1024 * 1024) throw Error("EVAL_IMPORT_FILES_CHANGED");
-    const bytes2 = await context.fs.read(path, { offset: 0, limit: stat.size + 1 });
-    if (bytes2.length !== stat.size || sha2(bytes2) !== digest3) throw Error("EVAL_IMPORT_FILES_CHANGED");
-    files.push(new TextDecoder("utf-8", { fatal: true }).decode(bytes2));
+    const bytes3 = await context.fs.read(path, { offset: 0, limit: stat.size + 1 });
+    if (bytes3.length !== stat.size || sha2(bytes3) !== digest3) throw Error("EVAL_IMPORT_FILES_CHANGED");
+    files.push(new TextDecoder("utf-8", { fatal: true }).decode(bytes3));
   }
   const value = validateSnapshot({ manifest: JSON.parse(files[0]), casesText: files[1] });
   if (value.versionId !== record3.expectedVersionId || value.snapshotDigest !== record3.snapshotDigest || value.cases.length !== record3.caseCount || value.snapshot.manifest.benchmarkId !== record3.benchmarkId)
@@ -37973,6 +38261,7 @@ function cloudTools(getEngine, present, customCards = false, surface = "workbenc
             ).snapshot
           } : void 0;
           const wake = await context.wake?.bind();
+          const retirementReview = surface === "workbench" && input2.operation === "model-release" && context.origin === "visual" && !context.session;
           const record3 = await engine.prepare(
             scope2,
             input2,
@@ -37980,8 +38269,10 @@ function cloudTools(getEngine, present, customCards = false, surface = "workbenc
             wake?.bindingId ?? null,
             newAttempt,
             localSource,
-            locale2
+            locale2,
+            retirementReview
           );
+          if (retirementReview) return cloudResult(record3);
           return cloudResult(record3, await show(context, record3));
         } catch (error2) {
           context.signal.throwIfAborted();
@@ -38109,9 +38400,9 @@ init_define_POSTTRAIN_WATCH_GUIDES();
 init_define_POSTTRAIN_REPLY_SECTIONS();
 init_define_POSTTRAIN_SKILLS();
 init_define_POSTTRAIN_WATCH_GUIDES();
-function evidence(value, depth = 0) {
+function evidence(value, depth = 0, stringLimit = 2048) {
   if (depth > 8) return null;
-  if (typeof value === "string") return redact(value).slice(0, 2048);
+  if (typeof value === "string") return redact(value).slice(0, stringLimit);
   if (value === null || typeof value === "boolean" || typeof value === "number" && Number.isFinite(value))
     return value;
   if (Array.isArray(value)) return value.slice(-128).map((v) => evidence(v, depth + 1));
@@ -38121,7 +38412,7 @@ function evidence(value, depth = 0) {
         ([k]) => !/^(?:token|secret|password|credential|authorization|api[_-]?key|url|download_url|inferenceUrl|path|directory|cases|prompt|messages)$/i.test(
           k
         )
-      ).slice(0, 64).map(([k, v]) => [k, evidence(v, depth + 1)])
+      ).slice(0, 64).map(([k, v]) => [k, evidence(v, depth + 1, depth === 1 && k === "reply" ? 8192 : 2048)])
     );
   return null;
 }
@@ -38189,6 +38480,12 @@ function consoleRecord(record3) {
         "accept",
         "maxCompletionTokens",
         "maxTokens",
+        "disableThinking",
+        "enableThinking",
+        "stop",
+        "seed",
+        "presencePenalty",
+        "frequencyPenalty",
         "temperature",
         "topP",
         "caseLimit",
@@ -38219,7 +38516,7 @@ function consoleRecord(record3) {
       } : null
     });
   else if (r.input) {
-    out.observation = r.observation;
+    out.observation = r.input.operation === "chat" && r.observation?.finish_reason === "length" ? { ...r.observation, replyTruncated: true } : r.observation;
     const body = r.request?.body;
     if (r.input.operation === "deployment" && body) {
       out.configuration.modelVersionId ??= body.model_version_id;
@@ -38436,6 +38733,8 @@ var transientReads = [
   "read_weight_values",
   "read_training_compute_events",
   "read_training_series",
+  "read_training_checkpoints",
+  "read_training_upload_progress",
   ...Object.values(formLookups).map(({ query: query2 }) => query2),
   ...formLookups.training.sources,
   "list_projects",
@@ -38597,7 +38896,17 @@ function cloudReviewFields(tool2, request, body = {}, assist = false) {
   if (request.operation === "model-release")
     return {
       title: label2("\u9000\u5F79\u6A21\u578B\u7248\u672C", "Retire model version"),
-      reviewFields: [project, field("\u6A21\u578B\u7248\u672C ID", "Model version ID", request.modelVersionId)]
+      reviewFields: [
+        project,
+        field("\u6A21\u578B\u7248\u672C ID", "Model version ID", request.modelVersionId),
+        {
+          label: label2("\u9000\u5F79\u5F71\u54CD", "Impact"),
+          value: label2(
+            "\u9000\u5F79\u540E\u65E0\u6CD5\u518D\u7528\u8BE5\u7248\u672C\u65B0\u5EFA\u8BAD\u7EC3\u6216\u90E8\u7F72\u3002\u8BF7\u6838\u5BF9\u5173\u8054\u670D\u52A1\u548C\u5907\u4EFD\u3002",
+            "This version will be unavailable for new training and deployments. Check dependent services and backups."
+          )
+        }
+      ]
     };
   if (request.operation === "stop-deployment")
     return {
@@ -38642,6 +38951,12 @@ function cloudReviewFields(tool2, request, body = {}, assist = false) {
         field("\u9898\u96C6\u7248\u672C", "Benchmark version", body.benchmarkVersionId ?? request.benchmarkVersionId),
         field("\u8D44\u6E90\u89C4\u683C", "Resource profile", body.resourceProfile ?? request.resourceProfile),
         field("\u8BC4\u5206\u5668", "Scorer", body.runnerSpec?.scorer),
+        ...typeof body.enableThinking === "boolean" ? [
+          {
+            label: label2("\u6DF1\u5EA6\u601D\u8003", "Deep thinking"),
+            value: body.enableThinking ? label2("\u5F00\u542F", "On") : label2("\u5173\u95ED", "Off")
+          }
+        ] : [],
         body.caseLimit || request.caseLimit ? field("\u9898\u6570\u4E0A\u9650", "Case limit", body.caseLimit ?? request.caseLimit) : { label: label2("\u8BC4\u6D4B\u8303\u56F4", "Scope"), value: label2("\u5168\u91CF\u9898\u96C6", "All cases") },
         agent
       ].filter((f) => f.value)
@@ -38893,11 +39208,11 @@ function uiServices(getRuntime, tools2, contextFor) {
       const sharedOwnerKey = `ui-shared-file-owner:${hashValue([t.scope, localPath])}`;
       const shared = fileBytes(required(operation2.store, "STORE_UNAVAILABLE"), t.scope, localPath);
       if (!shared || required(operation2.store, "STORE_UNAVAILABLE").get(sharedOwnerKey) !== t.actor) {
-        const bytes2 = fileBytes(runtime.uiStore, t.scope, localPath);
+        const bytes3 = fileBytes(runtime.uiStore, t.scope, localPath);
         const owner3 = runtime.uiStore.get(`ui-file-owner:${hashValue([t.scope, localPath])}`);
-        if (!bytes2 || (typeof owner3 === "string" ? owner3 : owner3?.actor) !== t.actor)
+        if (!bytes3 || (typeof owner3 === "string" ? owner3 : owner3?.actor) !== t.actor)
           throw Error("UI_FILE_NOT_READY");
-        putFile(required(operation2.store, "STORE_UNAVAILABLE"), t.scope, localPath, bytes2, false);
+        putFile(required(operation2.store, "STORE_UNAVAILABLE"), t.scope, localPath, bytes3, false);
         required(operation2.store, "STORE_UNAVAILABLE").set(sharedOwnerKey, t.actor);
       }
     }
@@ -39092,11 +39407,11 @@ function uiServices(getRuntime, tools2, contextFor) {
           if (stat.kind !== "file" || stat.size < 1 || stat.size > 512 * 1024 * 1024)
             throw Error("UI_FILE_TOO_LARGE");
           if (stat.size <= 2097152) {
-            const bytes2 = await files.read(fileArgs.path, { offset: 0, limit: stat.size + 1 });
-            if (bytes2.length !== stat.size) throw Error("UI_FILE_CHANGED");
+            const bytes3 = await files.read(fileArgs.path, { offset: 0, limit: stat.size + 1 });
+            if (bytes3.length !== stat.size) throw Error("UI_FILE_CHANGED");
             const name2 = required(fileArgs.path.replace(/\\/g, "/").split("/").at(-1), "EMPTY_SEQUENCE"), path = `posttrain-file://${randomUUID15()}/${name2}`;
             const scope2 = bound.scope;
-            putFile(runtime.uiStore, scope2, path, bytes2, false);
+            putFile(runtime.uiStore, scope2, path, bytes3, false);
             runtime.uiStore.set(`ui-file-owner:${hashValue([scope2, path])}`, {
               actor: actorKey(c),
               scope: scope2,
@@ -39160,8 +39475,8 @@ function uiServices(getRuntime, tools2, contextFor) {
         prune(runtime);
         if (input2.name.includes("/") || input2.name.includes(String.fromCharCode(92)) || [...input2.name].some((c2) => c2.charCodeAt(0) < 32))
           throw Error("UI_FILE_NAME_INVALID");
-        const bytes2 = Buffer.from(input2.data, "base64");
-        if (bytes2.toString("base64") !== input2.data || bytes2.length < 1 || bytes2.length > 256 * 1024 || input2.offset + bytes2.length > input2.size)
+        const bytes3 = Buffer.from(input2.data, "base64");
+        if (bytes3.toString("base64") !== input2.data || bytes3.length < 1 || bytes3.length > 256 * 1024 || input2.offset + bytes3.length > input2.size)
           throw Error("UI_CHUNK_INVALID");
         const key5 = ingestKey(scope2, input2.fileId), previous = store.get(key5);
         if (previous && (previous.actor !== actorKey(c) || previous.name !== input2.name || previous.size !== input2.size || previous.sha256 !== input2.sha256))
@@ -39193,9 +39508,9 @@ function uiServices(getRuntime, tools2, contextFor) {
         if (meta2.expiresAt < Date.now() || input2.offset !== meta2.received)
           throw Error("UI_FILE_OFFSET_CONFLICT");
         store.transaction(() => {
-          for (let offset3 = 0; offset3 < bytes2.length; offset3 += 24e3)
-            store.set(`${key5}:${meta2.parts++}`, bytes2.subarray(offset3, offset3 + 24e3).toString("base64"));
-          meta2.received += bytes2.length;
+          for (let offset3 = 0; offset3 < bytes3.length; offset3 += 24e3)
+            store.set(`${key5}:${meta2.parts++}`, bytes3.subarray(offset3, offset3 + 24e3).toString("base64"));
+          meta2.received += bytes3.length;
           store.set(key5, meta2);
         });
         const path = `posttrain-file://${input2.fileId}/${input2.name}`;
@@ -39228,14 +39543,58 @@ function uiServices(getRuntime, tools2, contextFor) {
     local2,
     execute
   ];
+  async function bindRetirement(bind, input2, c) {
+    const { workspaceId, taskId, operationId, tool: tool2, args, action, expectedRevision } = input2;
+    const { scope: scope2 } = requireConsole(c, workspaceId);
+    if (tool2 !== "posttrain_cloud_prepare" || action !== "invoke" || expectedRevision !== 0 || args?.request?.operation !== "model-release" || args.newAttempt !== true || lookup("posttrain_cloud_execute").meta.requiresApproval !== "always")
+      throw Error("UI_INPUT_INVALID");
+    if (Buffer.byteLength(JSON.stringify(args)) > 4e4) throw Error("UI_INPUT_INVALID");
+    if (!c.store || getTask(c.store, scope2, taskId)) throw Error("UI_REVISION_CONFLICT");
+    const result4 = await invokeOperation(lookup(tool2), args, contextFor({ scope: scope2, taskId }, c));
+    if (result4.isError)
+      return clean({
+        result: {
+          isError: true,
+          structured: { ...result4.structured, operation: "model-release" }
+        }
+      });
+    const task = getTask(c.store, scope2, taskId);
+    const run = task?.run;
+    if (!task || task.tool !== tool2 || run?.phase !== "prepared" || run.operation !== "model-release" || task.preparedArgsDigest !== hashValue(args) || hashValue(task.args) !== task.preparedArgsDigest)
+      throw Error("UI_REVISION_CONFLICT");
+    const frozen = (await getRuntime()).cloud?.get(scope2, run.runId);
+    if (!frozen || frozen.digest !== run.specDigest || frozen.phase !== "prepared" || frozen.input.operation !== "model-release" || frozen.input.projectId !== args.request.projectId || frozen.input.modelVersionId !== args.request.modelVersionId)
+      throw Error("UI_SPEC_CHANGED");
+    c.signal.throwIfAborted();
+    const bound = await bind.handler(
+      {
+        workspaceId,
+        taskId,
+        operationId,
+        action,
+        expectedRevision: task.revision,
+        tool: "posttrain_cloud_execute",
+        args: { runId: run.runId, specDigest: run.specDigest }
+      },
+      c
+    );
+    if (!bound || typeof bound !== "object" || Array.isArray(bound) || bound.service !== execute.name)
+      throw Error("UI_EFFECT_REFUSED");
+    return clean({ ...bound, preparedRevision: task.revision, review: frozen.input });
+  }
   const standalone = definitions2.filter((s) => ["posttrain.ui.catalog", "posttrain.ui.bind", "posttrain.ui.ingest"].includes(s.name)).map((service) => ({
     ...service,
     name: service.name.replace("posttrain.ui.", "posttrain.console."),
     scope: "profile",
+    ...service.name === "posttrain.ui.bind" ? { timeoutMs: 3e4 } : {},
     inputSchema: service.kind === "query" ? service.inputSchema : {
       ...service.inputSchema,
       required: [...service.inputSchema.required ?? [], "workspaceId"],
-      properties: { ...service.inputSchema.properties, workspaceId: id4 }
+      properties: {
+        ...service.inputSchema.properties,
+        workspaceId: id4,
+        ...service.name === "posttrain.ui.bind" ? { prepareRetirement: { type: "boolean" } } : {}
+      }
     },
     async handler(input2, c) {
       if (service.kind === "query") {
@@ -39250,6 +39609,8 @@ function uiServices(getRuntime, tools2, contextFor) {
         });
       }
       if (!c.admission) throw Error("CONSOLE_ADMISSION_REQUIRED");
+      if (service.name === "posttrain.ui.bind" && input2?.prepareRetirement === true)
+        return bindRetirement(service, input2, c);
       return service.handler(input2, c);
     }
   }));
@@ -39294,14 +39655,14 @@ function uiServices(getRuntime, tools2, contextFor) {
       } = input2;
       if (!loginEpoch || (await getRuntime()).auth?.require().epoch !== loginEpoch)
         throw Error("POSTTRAIN_LOGIN_CHANGED");
-      requireConsole(c, workspaceId);
+      const workspace = requireConsole(c, workspaceId);
       const tool2 = lookup("posttrain_project_read");
       if (!transientReads.includes(query2) || JSON.stringify(input2).length > 4e4 || !tool2.meta.isReadOnly || tool2.meta.requiresApproval !== "never")
         throw Error("UI_INPUT_INVALID");
       const target = parseTaskTarget(rawTarget);
       if (rawTarget !== void 0 && (!target || target.kind === "training" || query2 !== "list_projects" || !args || typeof args !== "object" || Object.keys(args).length))
         throw Error("UI_INPUT_INVALID");
-      const timing = {
+      const timing2 = {
         calls: 0,
         mcpMs: 0,
         restMs: 0,
@@ -39327,7 +39688,7 @@ function uiServices(getRuntime, tools2, contextFor) {
           }
         );
       };
-      const result4 = await readTiming.run(timing, async () => {
+      const result4 = await readTiming.run(timing2, async () => {
         if (isVisualQuery(query2)) {
           const auth2 = (await getRuntime()).auth;
           if (!auth2 || auth2.require().epoch !== loginEpoch) throw Error("POSTTRAIN_LOGIN_CHANGED");
@@ -39359,6 +39720,11 @@ function uiServices(getRuntime, tools2, contextFor) {
             return { isError: true, structured: { code: "TRAINING_RECIPE_PENDING" } };
           throw error2;
         }) : await read2();
+        if (query2 === "list_projects" && !directory2.isError) {
+          const runtime = await getRuntime();
+          if (runtime.auth?.require().epoch !== loginEpoch) throw Error("POSTTRAIN_LOGIN_CHANGED");
+          runtime.cloud?.rememberDirectory(workspace.scope, directory2.structured);
+        }
         if (!target || directory2.isError) return directory2;
         const { kind, projectId, taskId } = target;
         const data = directory2.structured;
@@ -39383,7 +39749,7 @@ function uiServices(getRuntime, tools2, contextFor) {
       if ((await getRuntime()).auth?.require().epoch !== loginEpoch) throw Error("POSTTRAIN_LOGIN_CHANGED");
       return clean({
         result: { structured: result4.structured, isError: result4.isError },
-        timing: { ...timing, queryMs: Math.round(performance.now() - start) }
+        timing: { ...timing2, queryMs: Math.round(performance.now() - start) }
       });
     }
   };

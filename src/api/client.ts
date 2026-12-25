@@ -26,11 +26,24 @@ type Signed = 'readProjectTrainingArtifact' | 'signArtifactInProject'
 type Read = Exclude<Get, Signed>
 type Write = Exclude<Operation, Get | 'estimateTrainingSteps'>
 export type ApprovedOperation = Write | Signed
-type Body<K extends Operation> = K extends keyof RequestBodies ? [body: RequestBodies[K]] : []
+// Additive OpenAPI 1.4.61–62 fields on top of the generated 1.4.59 contracts.
+type ChatOperation = 'createProjectDeploymentChatCompletion'
+type Payload<K extends keyof RequestBodies> = K extends ChatOperation
+  ? RequestBodies[K] & {
+      enable_thinking?: boolean
+      stop?: string | string[]
+      seed?: number
+      presence_penalty?: number
+      frequency_penalty?: number
+    }
+  : K extends 'submitEvaluationInProject'
+    ? RequestBodies[K] & { enableThinking?: boolean }
+    : RequestBodies[K]
+type Body<K extends Operation> = K extends keyof RequestBodies ? [body: Payload<K>] : []
 // The project recipe catalog can also advertise custom recipe IDs validated by TrainingEngine.
 type Submission = Omit<RequestBodies['submitProjectTrainingJob'], 'recipe_id'> & { recipe_id?: string }
 type Options<K extends Write> = { signal: AbortSignal } & (K extends keyof RequestBodies
-  ? { body: K extends 'submitProjectTrainingJob' ? Submission : RequestBodies[K] }
+  ? { body: K extends 'submitProjectTrainingJob' ? Submission : Payload<K> }
   : K extends 'publishProjectDataset'
     ? { form: FormData }
     : unknown) &

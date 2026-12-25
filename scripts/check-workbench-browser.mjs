@@ -410,6 +410,17 @@ formCatalog.push(
             {
               type: 'object',
               properties: {
+                operation: { const: 'chat' },
+                maxTokens: { type: 'integer', minimum: 1, maximum: 262144 },
+                enableThinking: { type: 'boolean' },
+                seed: { type: 'integer', minimum: 0, maximum: 2147483647 },
+                presencePenalty: { type: 'number', minimum: -2, maximum: 2 },
+                frequencyPenalty: { type: 'number', minimum: -2, maximum: 2 },
+              },
+            },
+            {
+              type: 'object',
+              properties: {
                 operation: { const: 'evaluation' },
                 projectId: { type: 'string' },
                 deploymentId: { type: 'string' },
@@ -472,6 +483,13 @@ const fixtureRead=(name,args)=>{
  if(name==='read_model_structure' && window.structureUnavailable)return {model_version_id:args.modelVersionId,structure_status:'unavailable'}
  if(name==='read_weight_analysis')return {analysis_id:'w1',other_modules:innerWidth===980?[]:['lm_head','embed_tokens'],comparison_mode:innerWidth===980?'single_version':'exported',status:'partial',reason_code:'on_demand_layer_inspection'}
  if(name==='read_weight_tensors')return {analysis_id:'w1',items:[{layer_index:args.layer_index,tensor_id:'v',module_path:'model.layers.'+args.layer_index+'.self_attn.v_proj',shape_source:args.layer_index===0?'config_template':'checkpoint_header',shape:[256,2048],dtype:'bfloat16',numel:524288,role:'weight',available_views:['trained','base','delta'],comparison_status:'compared',stats:{changed_count:innerWidth===1440?524288:0,epsilon:0}}]}
+ if(name==='read_training_checkpoints')return {job_id:args.jobId,total_count:1,items:[{checkpoint_id:'test-save',step:9,resumable:false,size_bytes:2048,storage_status:'available',metrics:{train_loss:0}}]}
+ if(name==='read_training_upload_progress')return {job_id:args.jobId,status:'completed',total_bytes:256,uploaded_bytes:256,progress_pct:100,points:[{at:'2026-01-01T01:02:03Z',phase:'upload',total_bytes:256,uploaded_bytes:24,progress_pct:9.375,speed_mbps:1.25},{at:'2026-01-01T01:02:15Z',phase:'upload',total_bytes:256,uploaded_bytes:256,progress_pct:100,speed_mbps:3.5}]}
+ if(name==='read_structure_graph'&&window.v2Test){
+  const ops=['rms_norm','linear','linear','linear','scaled_dot_product_attention','linear','rms_norm','linear','silu','linear','elementwise_mul','linear']
+  return {graph_id:'test-graph',model_version_id:args.modelVersionId,view:args.view,layer_index:args.layer_index,source:'checkpoint_header',coverage:'complete',nodes:ops.map((op_type,i)=>({op_type,node_id:'op'+i,module_path:['norm','q_proj','k_proj','v_proj','attention','o_proj','post_norm','gate_proj','act','up_proj','mul','down_proj'][i]})),edges:[[0,1],[0,2],[0,3],[1,4],[2,4],[3,4],[4,5],[5,6],[6,7],[7,8],[6,9],[8,10],[9,10],[10,11]].map(([a,b])=>({from_node:'op'+a,to_node:'op'+b,kind:'data'}))}
+ }
+ if(name==='read_training_compute_events'&&args.graph_id)return {job_id:args.jobId,coverage:'sampled',events:[1,2].map(step=>({seq:step,step,phase:'forward',state:'completed',duration_ms:550,timing_mode:'measured',trace_id:'test'+step,graph_id:'test-graph',graph_stage:'training',node_ids:Array.from({length:12},(_,i)=>'op'+i),operator_spans:[0,1,4,8,11].map((i,j)=>({node_id:'op'+i,op_type:['rms_norm','linear','scaled_dot_product_attention','silu','linear'][j],direction:'forward',layer_sample:0,duration_ms:[12,25,40,2,1][j]*step,timing_mode:'measured'}))}))}
  if(name==='read_structure_graph')return {graph_id:'g',model_version_id:args.modelVersionId,view:args.view,layer_index:args.layer_index,source:args.layer_index===0?'config_template':'checkpoint_header',coverage:'complete',nodes:[{op_type:'linear',node_id:'v',tensor_ids:['v']}],edges:[]}
  if(name==='read_weight_tiles'){
  const matrix=fn=>Array.from({length:32},(_,y)=>Array.from({length:64},(_,x)=>fn(y,x)))
@@ -507,9 +525,13 @@ const fixtureRead=(name,args)=>{
   {id:'${modelId}',name:'就绪训练样本',state:'ready',format:'alpaca-sft-v1',can_train:true},
   {id:'dataset-invalid',name:'待修正样本',samples:0,state:'invalid',can_train:false,format:'alpaca-sft-v1'},
   {id:'dataset-eval',name:'评测数据样本',samples:50,state:'ready',can_train:false,format:'benchmark-cases-v1'}]}
- if(window.moduleReview&&name==='list_deployments')return {items:[{deploymentId:'99999999-9999-4999-8999-999999999999',name:'多轮测试服务',state:'ready',modelVersionId:'${modelId}',expiresAt:'2999-01-01T00:00:00Z'}]}
+ if(window.moduleReview&&name==='list_deployments')return {items:[{deploymentId:'99999999-9999-4999-8999-999999999999',name:'多轮测试服务',thinkingControlSupported:true,defaultThinkingEnabled:false,state:'ready',modelVersionId:'${modelId}',expiresAt:'2999-01-01T00:00:00Z'}]}
  if(window.moduleReview&&name==='read_deployment')return {deploymentId:args.deploymentId,state:'ready',modelVersionId:'${modelId}'}
  if(window.moduleReview&&name==='read_workload_observation'&&args.kind==='deployment')return {state:'ready',terminal:true}
+ if(window.thinkingReview&&name==='read_model_training_result')return {kind:'training-result',platform:{model_version_id:args.modelVersionId},qualityWarnings:[{code:'likely_underfit',severity:'warning',message:'合成训练质量提示',metrics:{steps:10,finalLoss:13.69}}]}
+ if(window.thinkingReview&&name==='list_deployments')return {items:[{deploymentId:'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',name:'支持思考',state:'ready',expiresAt:'2999-01-01T00:00:00Z'},{deploymentId:'cccccccc-cccc-4ccc-8ccc-cccccccccccc',name:'普通服务',state:'ready',thinkingControlSupported:false,expiresAt:'2999-01-01T00:00:00Z'}]}
+ if(window.thinkingReview&&name==='read_deployment')return {deploymentId:args.deploymentId,thinkingControlSupported:true,defaultThinkingEnabled:true,state:'ready'}
+ if(window.thinkingReview&&name==='list_project_benchmarks')return {items:[{benchmarkVersionId:'bmv_existing',name:'历史题集',caseCount:10,generation:{stopSequences:[String.fromCharCode(10)]}}]}
  if(window.artifactTest&&name==='read_model_training_result')return {kind:'training-result',platform:{model_version_id:args.modelVersionId},jobId:'dddddddd-dddd-4ddd-8ddd-dddddddddddd'}
  if(window.artifactTest&&name==='list_training_artifacts')return {items:['model.safetensors','config.json','generation_config.json','tokenizer.json','special_tokens_map.json'].map((name,i)=>({name,artifact_id:name,type:i?'model_metadata':'model_weights',digest:{algorithm:'sha256',value:'a17bc934'.repeat(8)}}))}
  if(name==='list_training_resources')return {defaultSite:'synthetic',defaultGpuCount:1,items:[{site:'synthetic',gpuModel:'A100',gpuCount:1,price:{currency:'CNY',perGpuHour:'2.0000',perHour:'2.0000'}},{site:'synthetic',gpuModel:'A100',gpuCount:2,price:{currency:'CNY',perGpuHour:'2.0000',perHour:'4.0000'}}]};
@@ -571,7 +593,7 @@ const fixtureRead=(name,args)=>{
  if(name==='list_evaluations'&&window.loadingTest)return {items:[{cloudJobId:args.offset?'cccccccc-cccc-4ccc-8ccc-cccccccccccc':'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',state:'completed',benchmarkVersionId:'bmv_existing'}],nextOffset:args.offset?null:200};
  if(name==='list_evaluations'&&window.experimentTest)return {items:[{cloudJobId:'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',state:'completed',benchmarkName:'中文数学选择题',totalCases:128,updatedAt:'2026-12-12T10:30:00Z',targetId:'agh-12345678',benchmarkVersionId:'bmv_existing'},{cloudJobId:'cccccccc-cccc-4ccc-8ccc-cccccccccccc',state:'completed',benchmarkName:'中文数学选择题',totalCases:128,updatedAt:'2026-12-14T10:30:00Z',targetId:'agh-87654321',benchmarkVersionId:'bmv_existing'}],nextOffset:null};
  if(name==='list_evaluations')return {items:[{cloudJobId:'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',name:'中文能力验证',state:'running',updatedAt:now}],nextOffset:null};
- if(name==='read_evaluation'&&window.completedReview)return {cloudJobId:args.cloudJobId,leaseId:'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',state:'completed',completedCases:12,totalCases:12,summaryMetrics:{exact_match:8/12}};
+ if(name==='read_evaluation'&&window.completedReview)return {thinkingDiagnostics:{incompleteThinkingCases:1,warnings:[{severity:'warning',message:'合成评测截断提示'}]},caseResults:[{caseId:'fail-02',scoredResponseText:'',thinkingIncomplete:true,responseText:'raw'}],cloudJobId:args.cloudJobId,leaseId:'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',state:'completed',completedCases:12,totalCases:12,summaryMetrics:{exact_match:8/12}};
  if(name==='read_evaluation_cases'&&window.completedReview)return {items:[{caseId:'pass-01',verdict:'pass'},{caseId:'fail-02',verdict:'fail'}],nextOffset:null};
  if(name==='read_evaluation')return {state:'running',completedCases:24,totalCases:80,partialMetrics:{completedCases:24,totalCases:80,summaryMetrics:{accuracy:.75}}};
  if(name==='read_evaluation_cases')return {items:[{caseId:'case-01',verdict:'pass',responseText:'合成模型回答',latencyMs:128,usage:{total_tokens:40}}],nextOffset:args.offset===0?20:null};
@@ -695,6 +717,15 @@ if(name==='posttrain.console.training'){
  const response=await trainingStep({...prepare,action:'invoke'})
  return {state:'completed',output:{task:tasks.get(preparedId),planRevision:plan.revision,...response.output}}
 }
+if(name==='posttrain.console.bind'&&input.prepareRetirement){
+ const {taskId,workspaceId:session,args,tool,operationId}=input
+ if(tool!=='posttrain_cloud_prepare'||args.request.operation!=='model-release'||input.expectedRevision!==0)throw Error('BAD_REVIEW')
+ const run={runId:crypto.randomUUID(),specDigest:'e'.repeat(64),phase:'prepared',kind:'cloud',operation:'model-release'}
+ tasks.set(taskId,{id:taskId,session,tool,revision:7,args,run,canExecute:true,updatedAt:new Date().toISOString()})
+ const ticketId=crypto.randomUUID()
+ tickets.set(ticketId,{...input,session,tool:'posttrain_cloud_execute',expectedRevision:7,args:{runId:run.runId,specDigest:run.specDigest}})
+ return {state:'completed',output:{preparedRevision:7,review:args.request,ticketId,operationId,service:'posttrain.ui.execute'}}
+}
 if(name==='posttrain.console.bind'){const ticketId=crypto.randomUUID();tickets.set(ticketId,{...input,session:input.workspaceId});return {state:'completed',output:{ticketId,operationId:input.operationId,service:input.action==='invoke'&&formCatalog.some(tool=>tool.name===input.tool&&tool.approval)?'posttrain.ui.execute':'posttrain.ui.local'}}}
 const t=tickets.get(input.ticketId);if(!t||!spaces.some(s=>s.id===t.session))throw Error('SCOPE_MISMATCH');
 if(t.action==='invoke'&&(t.tool==='posttrain_training_submit'||t.tool==='posttrain_upload_execute'||(window.artifactTest||t.args.runId===window.freezeRun)&&t.tool==='posttrain_cloud_execute')){
@@ -722,6 +753,12 @@ if(t.action==='invoke'&&(t.tool==='posttrain_training_submit'||t.tool==='posttra
   if(t.args.specDigest!==task.run.specDigest||t.args.runId!==task.run.runId)throw Error('WRONG_ARTIFACT')
   if(review.operation==='model-release'){
    if(t.expectedRevision!==task.revision)throw Error('STALE_REVISION')
+   if(window.rejectRetirement){
+    task.run.phase='rejected';task.canExecute=false
+    const receipt={...t.args,review,operation:review.operation,projectId:review.projectId,phase:'rejected',lastError:'not_found'}
+    refs.cloud.push(receipt)
+    return t.receipt={state:'completed',output:{result:{structured:receipt}}}
+   }
    task.run.phase='retired';task.canExecute=false
    window.retiredVersions.push(review.modelVersionId)
    const receipt={...t.args,review,operation:review.operation,projectId:review.projectId,phase:'retired',remoteId:review.modelVersionId}
@@ -755,12 +792,7 @@ if(t.action==='invoke'&&t.tool==='posttrain_upload_prepare'){
 if(t.action==='invoke'&&t.tool==='posttrain_cloud_prepare'){
  if(window.holdCloudPrepare)await new Promise(resolve=>window.releaseCloudPrepare=resolve)
  const runId=crypto.randomUUID(),digest='e'.repeat(64),operation=t.args.request.operation;
- if(window.artifactTest&&operation==='model-release'){
-  const review=t.args.request
-  const run={runId,specDigest:digest,phase:'prepared',kind:'cloud',operation}
-  tasks.set(t.taskId,{id:t.taskId,session:t.session,tool:t.tool,revision:7,args:t.args,run,canExecute:true,updatedAt:new Date().toISOString()})
-  return {state:'completed',output:{preparedRevision:7,result:{structured:{...run,review}}}}
- }
+ if(window.artifactTest&&operation==='model-release')throw Error('UNEXPECTED_SEPARATE_PREPARATION')
  if(window.artifactTest&&operation.startsWith('artifact-')){
   tasks.set(t.taskId,{id:t.taskId,session:t.session,tool:t.tool,revision:1,args:t.args,run:{runId,specDigest:digest,phase:'prepared',kind:'cloud'},canExecute:true,updatedAt:new Date().toISOString()})
   return {state:'completed',output:{result:{structured:{runId,specDigest:digest,phase:'prepared',operation,review:t.args.request}}}}
@@ -1586,6 +1618,48 @@ async function accountChecks(page, theme, width) {
   assert.equal(await page.evaluate(() => localStorage.length + sessionStorage.length), 0)
 }
 
+async function thinkingChecks(page) {
+  await page.evaluate(() => {
+    window.thinkingReview = true
+    window.completedReview = true
+    window.completedTraining()
+    window.excludeCloudRefs = true
+    window.update()
+  })
+  const click = async (name) => page.getByRole('button', { name, exact: true }).click({ timeout: 6000 })
+  const shown = async (value) => page.getByText(value, { exact: true }).first().waitFor({ timeout: 6000 })
+  await click('模型评测')
+  await click('新建评测')
+  const service = page.getByLabel('模型服务', { exact: true })
+  await service.selectOption('bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb')
+  await page.getByLabel('评测题集', { exact: true }).selectOption('bmv_existing')
+  await page.getByRole('dialog').getByText('更多设置', { exact: true }).click()
+  const control = page.getByLabel('深度思考', { exact: true })
+  await control.selectOption('true', { timeout: 6000 })
+  const prepare = page.getByRole('button', { name: '准备评测请求', exact: true })
+  assert.equal(await prepare.isDisabled(), true)
+  await shown('题集的换行停止符会截断思考。请关闭深度思考，或重新冻结停止序列为空的题集。')
+  await control.selectOption('false')
+  assert.equal(await prepare.isEnabled(), true)
+  await service.selectOption('cccccccc-cccc-4ccc-8ccc-cccccccccccc')
+  await control.waitFor({ state: 'detached', timeout: 6000 })
+  await service.selectOption('bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb')
+  await control.waitFor({ timeout: 6000 })
+  assert.equal(await control.inputValue(), '')
+  await page.keyboard.press('Escape')
+  await click('中文能力验证')
+  await shown('合成评测截断提示')
+  await click('逐题结果')
+  await shown('评分文本为空')
+  await click('我的训练')
+  await click('已完成的历史训练')
+  await shown('训练质量提示')
+  await click('可视化训练')
+  await click('训练任务')
+  await click('已完成的历史训练')
+  await shown('训练质量提示')
+}
+
 async function completionChecks(page, theme, width) {
   const nav = page.getByRole('navigation', { name: '后训练功能分区' })
   const savedCount = () =>
@@ -2050,6 +2124,16 @@ async function completionChecks(page, theme, width) {
     await clickButton('多轮测试服务')
     await clickButton('试聊')
     await page.getByLabel('试聊问题', { exact: true }).fill('保留这条输入')
+    await page.getByRole('dialog').getByText('更多设置', { exact: true }).click()
+    const limit = page.getByLabel('回答 Token 上限', { exact: true })
+    const thinking = page.getByLabel('深度思考', { exact: true })
+    assert.equal(await limit.inputValue(), '')
+    assert.equal(await thinking.inputValue(), '')
+    assert.match(await thinking.innerText(), /默认关闭/)
+    await thinking.selectOption('false')
+    await page.getByLabel('随机种子', { exact: true }).fill('0')
+    await page.getByLabel('停止序列', { exact: true }).fill('END')
+    await limit.fill('2048')
     const mode = page.getByLabel('对话方式', { exact: true })
     await mode.selectOption('messages')
     assert.equal(await page.getByLabel('消息内容 1', { exact: true }).inputValue(), '保留这条输入')
@@ -2059,6 +2143,10 @@ async function completionChecks(page, theme, width) {
     assert.equal(await page.getByLabel('试聊问题', { exact: true }).inputValue(), '保留这条输入')
     await mode.selectOption('messages')
     assert.equal(await page.getByLabel('消息内容 2', { exact: true }).inputValue(), '第二段消息')
+    assert.equal(await thinking.inputValue(), 'false')
+    assert.equal(await limit.inputValue(), '2048')
+    await thinking.selectOption('')
+    await limit.fill('')
     await page.keyboard.press('Escape')
     await nav.getByRole('button', { name: '我的数据', exact: true }).click()
     await clickButton('训练数据')
@@ -2262,6 +2350,7 @@ try {
     for (const [origin, outcome] of [
       ['model', 'retire'],
       ['model', 'decline-retirement'],
+      ['model', 'reject-retirement'],
       ['training', 'resume'],
       ['model', 'resume'],
       ['training', 'approve'],
@@ -2307,26 +2396,58 @@ try {
         } else {
           await button('模型资产').click()
           await button('模型版本').click()
-          if (outcome === 'retire' || outcome === 'decline-retirement') {
+          if (['retire', 'decline-retirement', 'reject-retirement'].includes(outcome)) {
             const rows = page.getByRole('row').filter({ has: button('退役版本') })
             await rows.nth(1).waitFor()
             const target = rows.first()
-            await page.evaluate(() => {
+            const version = (await target.innerText()).match(/[a-f0-9-]{36}/i)?.[0]
+            assert.ok([modelId, '22222222-9999-4999-8999-999999999999'].includes(version))
+            await page.evaluate((reject) => {
+              window.rejectRetirement = reject
               window.retiredVersions = []
-              window.blockQueries = { list_project_models: true }
+              if (!reject) window.blockQueries = { list_project_models: true }
+            }, outcome === 'reject-retirement')
+            // Simulate the desktop host's rounded viewport over a light backing.
+            await page.evaluate(() => {
+              const root = document.getElementById('root')
+              const main = document.createElement('main')
+              main.dataset.homePage = 'posttrain-workbench'
+              const css = new CSSStyleSheet()
+              css.replaceSync(
+                'body{background:white} main[data-home-page]{border-radius:32px;overflow:hidden;height:100%} #root{border:0;width:100%}',
+              )
+              document.adoptedStyleSheets = [css, ...document.adoptedStyleSheets]
+              root.replaceWith(main)
+              main.append(root)
             })
-            const started = Date.now()
+            const filledCorners = () =>
+              page.evaluate(() =>
+                [1, innerWidth - 2].every((x) =>
+                  [1, innerHeight - 2].every(
+                    (y) => !!document.elementFromPoint(x, y)?.closest('.pt-console'),
+                  ),
+                ),
+              )
+            assert.equal(await filledCorners(), true, 'no exposed corners before review')
             if (outcome === 'decline-retirement')
               await target.getByRole('button', { name: '查看详情' }).click()
-            await (outcome === 'retire' ? target : page)
+            await page.evaluate(() => {
+              document.addEventListener(
+                'click',
+                () => {
+                  window.retireStarted = performance.now()
+                },
+                { capture: true, once: true },
+              )
+            })
+            await (outcome === 'decline-retirement' ? page : target)
               .getByRole('button', { name: '退役版本', exact: true })
               .click()
             const review = page.getByRole('dialog').filter({ hasText: '退役模型版本' })
-            await review.getByText('示例中文模型', { exact: true }).waitFor({ timeout: 3000 })
-            const version = await review.locator('code').first().innerText({ timeout: 3000 })
-            assert.ok([modelId, '22222222-9999-4999-8999-999999999999'].includes(version))
-            await review.getByRole('button', { name: '申请退役' }).click()
             await button('允许一次').waitFor({ timeout: 3500 })
+            const prepareMs = await page.evaluate(() => Math.round(performance.now() - window.retireStarted))
+            assert.equal(await filledCorners(), true, 'no exposed corners during review')
+            assert.equal(await review.count(), 0)
             assert.deepEqual(await page.evaluate(() => window.retiredVersions), [])
             assert.equal(
               await page.evaluate(
@@ -2343,17 +2464,24 @@ try {
               false,
             )
             const approval = Date.now()
-            await button(outcome === 'retire' ? '允许一次' : '拒绝').click()
+            await button(outcome === 'decline-retirement' ? '拒绝' : '允许一次').click()
             if (outcome === 'retire') {
               await rows.nth(1).waitFor({ state: 'hidden', timeout: 4000 })
               await rows.first().waitFor({ timeout: 2000 })
               assert.deepEqual(await page.evaluate(() => window.retiredVersions), [version])
             } else {
-              await review.waitFor({ timeout: 4000 })
+              if (outcome === 'reject-retirement') {
+                await page.getByText(/未找到该模型版本/).waitFor({ timeout: 4000 })
+                await button('全部').first().click()
+                await rows.nth(1).waitFor()
+                assert.equal(await page.getByText('请求被拒绝', { exact: true }).count(), 0)
+                assert.equal(await rows.count(), 2)
+              } else await button('允许一次').waitFor({ state: 'hidden' })
+              assert.equal(await review.count(), 0)
               assert.deepEqual(await page.evaluate(() => window.retiredVersions), [])
             }
             assert.deepEqual(errors, [])
-            results.push({ origin, outcome, prepareMs: approval - started, receiptMs: Date.now() - approval })
+            results.push({ origin, outcome, prepareMs, receiptMs: Date.now() - approval })
             continue
           }
           await button('查看详情').first().click()
@@ -5141,6 +5269,31 @@ try {
             window.lateHistory = 'pending'
           })
         await click('已完成的历史训练')
+        if (width === 1440) {
+          await click('训练记录')
+          await canvas.getByText('3.5 MiB/s', { exact: true }).waitFor()
+          await click('传输速度')
+          await canvas.locator('.v2-strip button').first().click()
+          await canvas.getByText('Loss 0', { exact: true }).waitFor()
+          await shot('checkpoints')
+          await click('计算图回放')
+          await canvas.getByText('没有可核验的第 1 层计算图').waitFor()
+          await page.evaluate(() => {
+            window.v2Test = true
+          })
+          await canvas.locator('.v2-empty button').click()
+          await canvas.locator('.v2-value strong').getByText('40 ms').waitFor()
+          await shot('graph')
+          await click('前馈网络')
+          await canvas.locator('.v2-value strong').getByText('2 ms').waitFor()
+          await click('跨步查询')
+          await canvas.locator('.v2-trend button').last().click()
+          await canvas.locator('.v2-value strong').getByText('4 ms').waitFor()
+          await page.evaluate(() => {
+            window.v2Test = false
+          })
+          await canvas.locator('.v2-nav button').first().click()
+        }
         if (width === 1512) {
           await click('训练监控')
           await canvas
@@ -5736,6 +5889,13 @@ try {
       await page.waitForFunction(() => !!window.openConsole)
       await page.evaluate(() => window.openConsole('C'))
       await page.getByLabel('所属项目', { exact: true }).selectOption(projectId)
+      if (!computeOnly && width >= 1280) {
+        await thinkingChecks(page)
+        await page.reload()
+        await page.waitForFunction(() => !!window.openConsole)
+        await page.evaluate(() => window.openConsole('C'))
+        await page.getByLabel('所属项目', { exact: true }).selectOption(projectId)
+      }
       await (computeOnly ? computeChecks : completionChecks)(page, theme, width)
       if (!computeOnly) await accountChecks(page, theme, width)
       assert.deepEqual(errors, [])
@@ -6504,6 +6664,7 @@ try {
     })
     await page.getByRole('button', { name: '概览', exact: true }).click()
     await page.locator('.ptx-summary').getByText('66.67%', { exact: true }).waitFor()
+    await page.getByText('合成评测截断提示', { exact: true }).waitFor()
     assert.equal(await page.getByRole('button', { name: /取消评测|调整并发/ }).count(), 0)
     await page.evaluate(() => {
       window.blockQueries = { read_evaluation: true, read_workload_observation: true }
@@ -6521,6 +6682,7 @@ try {
     })
     await page.getByRole('button', { name: '查看未通过的题目', exact: true }).click()
     await page.getByText('fail-02', { exact: true }).waitFor()
+    await page.getByText('评分文本为空', { exact: true }).waitFor()
     assert.equal(await page.getByText('pass-01', { exact: true }).count(), 0)
     await page.evaluate(() => {
       window.completedReview = false

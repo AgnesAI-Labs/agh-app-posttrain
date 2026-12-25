@@ -1,3 +1,4 @@
+import { History, Replay, v2Css } from './v2/index.js'
 import { queueText } from '../queue.js'
 import * as React from 'react'
 import { statusLabel } from '../visual-model.js'
@@ -8,7 +9,7 @@ import { usePipeline, pipelineCss } from './pipeline/index.js'
 import { artCss } from './art/index.js'
 import { Stage, Glyph } from './stage.js'
 import css from './studio.css'
-export const canvasCss = [css, artCss, pipelineCss, structureCss].join('\n')
+export const canvasCss = [css, artCss, pipelineCss, structureCss, v2Css].join('\n')
 type Props = {
   operation?: React.ReactNode
   dark: boolean
@@ -20,8 +21,9 @@ type Props = {
 export function TrainingCanvas({ operation, dark, english, t, draft, job }: Props) {
   const tx = (cn: string, en: string) => (english ? en : cn)
   const [panel, show] = React.useState(''),
-    [space, enter] = React.useState(false),
+    [view, setView] = React.useState(''),
     [inspect, choose] = React.useState(0)
+  const enter = (on: boolean) => setView(on ? 'model' : '')
   const [confirmReset, confirm] = React.useState(false)
   const drawer = React.useRef<HTMLElement>(null)
   const done = !!job && ['succeeded', 'completed'].includes(job.phase)
@@ -220,24 +222,52 @@ export function TrainingCanvas({ operation, dark, english, t, draft, job }: Prop
   ]
   return (
     <section className="pt-vc" data-palette={dark ? 'dark' : 'light'} aria-label={t('训练画布')}>
-      {space && done && version && job ? (
-        <Structure
-          frozen={method === 'freeze'}
-          model={model ?? job.title}
-          key={JSON.stringify([job.row.projectId, version])}
-          version={version}
-          projectId={job.row.projectId}
-          read={job.readQuery}
-          dark={dark}
-          english={english}
-          onClose={() => enter(false)}
-          onProduct={() => {
-            enter(false)
-            choose(4)
-            open('node')
-          }}
-          onEvaluate={job.onEvaluate}
-        />
+      {view && job ? (
+        <div className="v2-work" key={JSON.stringify([job.scope, version])}>
+          <nav className="v2-nav" aria-label={tx('训练分析', 'Training analysis')}>
+            <button type="button" onClick={() => enter(false)}>
+              ‹ {tx('返回画布', 'Canvas')}
+            </button>
+            {done && version && (
+              <button type="button" aria-pressed={view === 'graph'} onClick={() => setView('graph')}>
+                {tx('计算图回放', 'Graph replay')}
+              </button>
+            )}
+            {done && version && (
+              <button type="button" aria-pressed={view === 'model'} onClick={() => setView('model')}>
+                {tx('模型结构', 'Architecture')}
+              </button>
+            )}
+            <button type="button" aria-pressed={view === 'history'} onClick={() => setView('history')}>
+              {tx('训练记录', 'Training history')}
+            </button>
+          </nav>
+          <div className="v2-frame">
+            {view === 'model' && done && version ? (
+              <Structure
+                frozen={method === 'freeze'}
+                model={model ?? job.title}
+                key={JSON.stringify([job.row.projectId, version])}
+                version={version}
+                projectId={job.row.projectId}
+                read={job.readQuery}
+                dark={dark}
+                english={english}
+                onClose={() => enter(false)}
+                onProduct={() => {
+                  enter(false)
+                  choose(4)
+                  open('node')
+                }}
+                onEvaluate={job.onEvaluate}
+              />
+            ) : view === 'graph' && done && version ? (
+              <Replay job={job} version={version} t={tx} />
+            ) : (
+              <History job={job} t={tx} />
+            )}
+          </div>
+        </div>
       ) : (
         <>
           <div className="vc-work" data-live={running}>
@@ -262,6 +292,14 @@ export function TrainingCanvas({ operation, dark, english, t, draft, job }: Prop
                   done &&
                   version &&
                   primary('box', tx('模型结构', 'Architecture'), () => enter(true), false, !!operation)}
+                {job?.scope.jobId &&
+                  primary(
+                    'tasks',
+                    tx('训练记录', 'Training history'),
+                    () => setView('history'),
+                    false,
+                    !!operation,
+                  )}
                 {job && primary('monitor', t('训练监控'), () => open(panel ? '' : 'loop'), true, !!operation)}
               </div>
             </div>

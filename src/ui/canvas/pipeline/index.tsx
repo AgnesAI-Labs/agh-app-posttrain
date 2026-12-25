@@ -235,8 +235,10 @@ function Pipeline({
                       : '—'
               const hint =
                 phase.estimated.has(id) && times[id] != null
-                  ? line(' · 步内估算分布', ' · Estimated step breakdown')
-                  : ''
+                  ? line('估算', 'Estimated')
+                  : phase.measured.has(id) && times[id] != null
+                    ? line('CUDA 实测', 'CUDA measured')
+                    : ''
               return (
                 <div
                   key={`${x}-${y}`}
@@ -251,9 +253,10 @@ function Pipeline({
                     width: `${width / 4.2}%`,
                     height: `${height / 3.4}%`,
                   }}
-                  title={`${title} · ${state}${hint}`}
+                  title={`${title} · ${state} ${hint}`}
                 >
                   <b>{title}</b>
+                  {hint && <small className="v2-timing">{hint}</small>}
                   <span>
                     {times[id] != null
                       ? times[id] < 0.1

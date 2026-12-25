@@ -955,6 +955,42 @@ test('one training report resolves a unique project, keeps measured charts and i
   }
 })
 
+test('trial chat sends the same thinking override and reads the effective budget on REST and MCP', async () => {
+  const { createPublicMcp } = await import('../src/adapters/public-mcp.ts')
+  const path = '/v1/projects/alpha/deployments/beta/chat/completions'
+  const body = { messages: [{ role: 'user', content: 'One letter' }], enable_thinking: false, stream: false }
+  const data = { choices: [{ message: { content: 'B' }, finish_reason: 'stop' }] }
+  const init = { method: 'POST', body }
+  const rest = workbenchRest('synthetic', async (_, request) => {
+    assert.deepEqual(JSON.parse(request.body), body)
+    const response = json(data)
+    response.headers.set('X-Effective-Max-Tokens', '128')
+    return response
+  })
+  const wire = mcpWire({ payload: { status: 200, effectiveMaxTokens: '128', data } })
+  const name = 'agh.createProjectDeploymentChatCompletion'
+  wire.setTool({ name, inputSchema: { type: 'object' } })
+  const client = createPublicMcp(() => 'synthetic', new AbortController().signal, wire.fetcher)
+  try {
+    const expected = { ...data, effectiveMaxTokens: 128 }
+    assert.deepEqual(await rest(path, init), expected)
+    const fallback = workbenchRest('synthetic', async () =>
+      Response.json(
+        { choices: [{ message: { content: 'partial' } }] },
+        { headers: { 'X-Finish-Reason': 'length' } },
+      ),
+    )
+    assert.equal((await fallback(path, init)).choices[0].finish_reason, 'length')
+    assert.deepEqual(await client.api(path, init), expected)
+    assert.deepEqual(wire.calls[0], {
+      name,
+      arguments: { path: { projectId: 'alpha', deploymentId: 'beta' }, body },
+    })
+  } finally {
+    await client.close()
+  }
+})
+
 test('REST and MCP resolve each supported operation, query and replay key identically', async () => {
   let wire
   const rest = workbenchRest('synthetic', async (url, init) => {
@@ -1135,7 +1171,8 @@ test('typed client refuses a foreign row, project or operation on replay before 
   )
 })
 
-import { visualQuery, computeSnapshot } from '../src/queries/visual-training.ts'
+import { matchingEvents } from '../src/ui/canvas/v2/data.ts'
+import { visualQuery, computeSnapshot, historySummary } from '../src/queries/visual-training.ts'
 import { mergeTrainingObservation } from '../src/training/live-observation.ts'
 import { decoder } from '../src/ui/canvas/structure/profile.ts'
 import { traceState, foldEvents, mergePoints } from '../src/ui/training-streams.ts'
@@ -1336,6 +1373,34 @@ test('Structure counts explicit layer bindings only, independently of camera hit
       ],
     },
   }
+  const manifest = decoder({
+    ...snapshot,
+    adapter: {
+      ...snapshot.adapter,
+      bindings: [
+        { module: 'down_proj', layer_indices: [0, 10, 10, 22], attached_during_training: true },
+        { module: 'q_proj', layer_indices: [0], attached_during_training: false },
+      ],
+    },
+  })
+  assert.deepEqual([...manifest.byLayer.keys()], [1, 11])
+  assert.equal(manifest.boundCount, 2)
+  const freeze = {
+    ...snapshot,
+    adapter: {
+      method: 'freeze',
+      binding_source: 'training_manifest',
+      trainable_layer_indices: [0, 1, 1, 22],
+      frozen_layer_indices: [1, 2],
+    },
+  }
+  assert.deepEqual([...decoder(freeze).trainableLayers], [1])
+  assert.deepEqual([...decoder(freeze).frozenLayers], [3])
+  assert.equal(
+    decoder({ ...freeze, adapter: { ...freeze.adapter, binding_source: 'config_template' } }).trainableLayers
+      .size,
+    0,
+  )
   const profile = decoder(snapshot)
   assert.equal(profile.boundCount, 2)
   assert.equal(
@@ -1385,6 +1450,22 @@ test('Visual reads use fixed project routes, project safe fields, reject mismatc
         state: 'completed',
         duration_ms: 55,
         untrusted: 'hidden',
+        trace_id: 'tr-1',
+        graph_id: 'wg-1',
+        node_ids: ['attn'],
+        timing_mode: 'measured',
+        graph_stage: 'training',
+        operator_spans: [
+          {
+            node_id: 'attn',
+            direction: 'forward',
+            op_type: 'attention',
+            layer_sample: 0,
+            duration_ms: 0,
+            timing_mode: 'measured',
+            extra: 123,
+          },
+        ],
       },
       { seq: 2, span_id: 'b', at, phase: 'backward', state: 'started' },
     ],
@@ -1403,6 +1484,97 @@ test('Visual reads use fixed project routes, project safe fields, reject mismatc
     return json(eventPage)
   })
   assert.equal(page.events[0].untrusted, undefined)
+  const replayGraph = {
+    source: 'checkpoint_header',
+    coverage: 'complete',
+    layer_index: 0,
+    view: 'trained',
+    graph_id: 'wg-1',
+    nodes: [{ node_id: 'attn' }],
+  }
+  assert.equal(matchingEvents(replayGraph, page)[0].spans[0].duration_ms, 0)
+  assert.deepEqual(matchingEvents({ ...replayGraph, graph_id: 'other' }, page), [])
+  assert.deepEqual(matchingEvents({ ...replayGraph, source: 'config_template' }, page), [])
+  assert.deepEqual(historySummary({}), {})
+  assert.deepEqual(historySummary({ checkpoint_count: 0 }), { checkpoint_count: 0 })
+  const historyData = historySummary({
+    checkpoint_count: 1,
+    checkpoints_summary: [
+      { checkpoint_id: 'x', storage_status: 'available', step: 1, resumable: true, location: 'private' },
+    ],
+    upload_summary: {
+      status: 'completed',
+      progress_pct: 100,
+      total_bytes: 10,
+      uploaded_bytes: 10,
+      location: 'private',
+    },
+  })
+  assert.equal(historyData.checkpoints_summary[0].resumable, true)
+  assert.equal(historyData.checkpoints_summary[0].location, undefined)
+  assert.equal(historyData.upload_summary.progress_pct, 100)
+  assert.equal(historyData.upload_summary.location, undefined)
+  assert.equal(page.events[0].timing_mode, 'measured')
+  assert.equal(page.events[0].operator_spans[0].duration_ms, 0)
+  assert.equal(page.events[0].operator_spans[0].extra, undefined)
+  await read(
+    'read_training_compute_events',
+    { jobId, trace_id: 'tr-1', graph_id: 'wg-1', node_id: 'attn' },
+    (url) => {
+      assert.equal(url.searchParams.get('node_id'), 'attn')
+      assert.equal(url.searchParams.get('trace_id'), 'tr-1')
+      assert.equal(url.searchParams.get('graph_id'), 'wg-1')
+      return json(eventPage)
+    },
+  )
+  const history = await read('read_training_checkpoints', { jobId }, (url) => {
+    assert.ok(url.pathname.endsWith('/' + jobId + '/checkpoints'))
+    return json({
+      job_id: jobId,
+      total_count: 1,
+      latest_checkpoint_id: 'test',
+      items: [
+        {
+          checkpoint_id: 'test',
+          step: 2,
+          storage_status: 'available',
+          size_bytes: 100,
+          resumable: false,
+          metrics: { train_loss: 0, private: 5 },
+        },
+      ],
+    })
+  })
+  assert.deepEqual(history.items[0].metrics, { train_loss: 0 })
+  const uploadPage = {
+    job_id: jobId,
+    status: 'uploading',
+    progress_pct: 25,
+    total_bytes: 100,
+    uploaded_bytes: 25,
+    points: [
+      { progress_pct: 25, total_bytes: 100, uploaded_bytes: 25, at, phase: 'upload_cos', speed_mbps: 2 },
+    ],
+  }
+  assert.equal(
+    (
+      await read('read_training_upload_progress', { jobId }, (url) => {
+        assert.ok(url.pathname.endsWith('/' + jobId + '/upload-progress'))
+        return json(uploadPage)
+      })
+    ).points[0].speed_mbps,
+    2,
+  )
+  await assert.rejects(
+    read('read_training_upload_progress', { jobId, attempt_id: projectId }, () => json(uploadPage)),
+    /UPSTREAM_JOB_MISMATCH/,
+  )
+  await assert.rejects(
+    read('read_training_upload_progress', { jobId }, () =>
+      json({ ...uploadPage, points: Array(201).fill(uploadPage.points[0]) }),
+    ),
+    /UPSTREAM_CONTRACT_MISMATCH/,
+  )
   const trace = foldEvents(foldEvents(traceState(), page), page)
   const phase = playback({
     objective: 'sft',

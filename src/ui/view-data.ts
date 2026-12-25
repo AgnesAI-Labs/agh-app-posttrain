@@ -249,7 +249,21 @@ interface ModelFields {
   versionId?: string
 }
 
+export interface PlatformWarning {
+  code: string
+  message: string
+  severity?: string
+  metrics?: Record<string, number>
+}
 interface EvaluationFields {
+  thinkingControlSupported?: boolean
+  defaultThinkingEnabled?: boolean
+  enableThinking?: boolean
+  qualityWarnings?: PlatformWarning[]
+  warnings?: PlatformWarning[]
+  thinkingDiagnostics?: Row
+  caseResults?: Row[]
+  caseResultsPartial?: boolean
   baselineJobId?: string
   benchmark?: Row
   benchmarkImportId?: string
@@ -269,6 +283,11 @@ interface EvaluationFields {
   evaluationOptions?: Record<string, string>
   evaluationState?: string
   responseText?: string
+  scoredResponseText?: string
+  thinkingIncomplete?: boolean
+  thinkingStripped?: boolean
+  thinkingChars?: number
+  thinkingTruncatedByStop?: boolean
   roundIndex?: number
   score?: number
   scorer?: string

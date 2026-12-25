@@ -228,6 +228,14 @@ export async function evaluationResources(
     throw Error('BENCHMARK_CASE_LIMIT_EXCEEDED')
   const generation =
     frozen.generation && typeof frozen.generation === 'object' ? object(frozen.generation) : {}
+  if (input.enableThinking !== undefined && deployed.thinkingControlSupported === false)
+    throw Error('THINKING_UNSUPPORTED')
+  if (
+    input.enableThinking === true &&
+    Array.isArray(generation.stopSequences) &&
+    generation.stopSequences.includes('\n')
+  )
+    throw Error('thinking_stop_sequence_conflict')
   let budget = deployed.maxCompletionTokens
   // A ready service can omit its model version. Only use an authoritative
   // context check tied to this target AND frozen snapshot. Never infer from names.

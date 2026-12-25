@@ -72,6 +72,70 @@ function fixture(route = () => undefined, owned = store(), wakes) {
     calls,
   }
 }
+test('trial chat respects deployment defaults, explicit limits and upstream or local truncation', async () => {
+  const target = { operation: 'chat', projectId: project, deploymentId: deployment }
+  const messages = [{ role: 'user', content: 'Hello' }]
+  let thinkingControlSupported
+  let maxCompletionTokens = 256
+  let answer = 'ok'
+  let finish = 'length'
+  const f = fixture((path) => {
+    if (path.endsWith('/deployments/' + deployment))
+      return {
+        deploymentId: deployment,
+        modelVersionId: model,
+        state: 'ready',
+        maxCompletionTokens,
+        thinkingControlSupported,
+      }
+    if (path.endsWith('/chat/completions'))
+      return { id: 'response', choices: [{ message: { content: answer }, finish_reason: finish }] }
+  })
+  const prepare = (args) => f.engine.prepare('chat', { ...target, ...args }, signal(), null)
+  const run = async (args, expected) => {
+    const draft = await prepare(args)
+    const result = await f.engine.execute('chat', draft.id, draft.digest, signal())
+    assert.equal(result.phase, 'succeeded')
+    assert.deepEqual(f.calls.at(-1).body, { messages, stream: false, ...expected })
+    return consoleRecord(result).observation
+  }
+  const short = await run({ prompt: 'Hello' }, {})
+  const options = { stop: ['\n', 'END'], seed: 0, presencePenalty: -2, frequencyPenalty: 0 }
+  await run(
+    { messages, enableThinking: true, ...options },
+    { enable_thinking: true, stop: options.stop, seed: 0, presence_penalty: -2, frequency_penalty: 0 },
+  )
+  await run({ messages, enableThinking: false, stop: 'END' }, { enable_thinking: false, stop: 'END' })
+  for (const invalid of [
+    { stop: [] },
+    { stop: ['x', 'x'] },
+    { stop: 'a'.repeat(65) },
+    { seed: 2147483648 },
+    { presencePenalty: -3 },
+    { frequencyPenalty: 2.1 },
+    { enableThinking: true, disableThinking: true },
+  ])
+    await assert.rejects(prepare({ messages, ...invalid }))
+  assert.equal(short.finish_reason, 'length')
+  assert.equal(short.replyTruncated, true)
+  await assert.rejects(prepare({ messages, maxTokens: 257 }), /DEPLOYMENT_OUTPUT_LIMIT_EXCEEDED/)
+  finish = 'stop'
+  answer = '字'.repeat(3000) + 'Bearer PRIVATE 结尾'
+  maxCompletionTokens = undefined
+  const normal = await run(
+    { messages, disableThinking: true, maxTokens: 2048, temperature: 0, topP: 1 },
+    { enable_thinking: false, max_tokens: 2048, temperature: 0, top_p: 1 },
+  )
+  assert.equal(normal.replyTruncated, false)
+  assert.equal(normal.reply, '字'.repeat(3000) + 'Bearer [redacted] 结尾')
+  answer = 'a'.repeat(8193)
+  const clipped = await run({ messages, disableThinking: false }, {})
+  assert.equal(clipped.replyTruncated, true)
+  assert.equal(clipped.reply.length, 8192)
+  thinkingControlSupported = false
+  await assert.rejects(prepare({ messages, enableThinking: false }), /THINKING_UNSUPPORTED/)
+  await run({ messages }, {})
+})
 test('model retirement rechecks the admin and accepts only the approved version receipt', async () => {
   let role = 'admin',
     response
@@ -105,12 +169,13 @@ test('model retirement rechecks the admin and accepts only the approved version 
   }
   assert.equal(f.calls.filter((c) => c.method === 'POST').length, 3)
 })
-test('retirement goes from the selected version to native approval without a separate draft save', async () => {
+test('retirement binds the selected version directly and rechecks access after native approval', async () => {
   const { consoleServices } = await import('../src/operations/console.ts')
   const { uiServices } = await import('../src/ui/actions.ts')
+  let role = 'owner'
   const f = fixture((path) =>
     path === '/v1/projects'
-      ? { items: [{ projectId: project, role: 'owner' }] }
+      ? { items: [{ projectId: project, role }] }
       : { modelVersionId: model, state: 'retired' },
   )
   const base = {
@@ -123,13 +188,19 @@ test('retirement goes from the selected version to native approval without a sep
   const { workspace } = await consoleServices()
     .find((s) => s.name === 'posttrain.console.open')
     .handler({}, base)
-  const runtime = { uiStore: store(), cloud: f.engine }
+  const epoch = crypto.randomUUID()
+  const runtime = { uiStore: store(), cloud: f.engine, auth: { require: () => ({ epoch }) } }
+  const { projectReadTool } = await import('../src/project-tools.ts')
+  const reader = projectReadTool(async () => ({ query: () => ({ items: [{ projectId: project, role }] }) }))
   const services = uiServices(
     async () => runtime,
-    cloudTools(
-      async () => f.engine,
-      async () => true,
-    ),
+    [
+      reader,
+      ...cloudTools(
+        async () => f.engine,
+        async () => true,
+      ),
+    ],
     (ticket, c) => ({
       store: c.store,
       operationScope: ticket.scope,
@@ -141,46 +212,81 @@ test('retirement goes from the selected version to native approval without a sep
   )
   const service = (name) => services.find((s) => s.name === name)
   const taskId = crypto.randomUUID()
-  const bind = (tool, args, expectedRevision) =>
-    service('posttrain.console.bind').handler(
-      {
-        workspaceId: workspace.id,
-        operationId: crypto.randomUUID(),
-        taskId,
-        expectedRevision,
-        tool,
-        args,
-        action: 'invoke',
-      },
-      base,
-    )
   const request = { operation: 'model-release', projectId: project, modelVersionId: model }
-  const local = await bind('posttrain_cloud_prepare', { request, newAttempt: true }, 0)
-  assert.equal(local.service, 'posttrain.ui.local')
-  const output = await service(local.service).handler(
-    { ticketId: local.ticketId },
-    { ...base, admission: { operationId: local.operationId } },
+  const bindInput = {
+    workspaceId: workspace.id,
+    operationId: crypto.randomUUID(),
+    taskId,
+    expectedRevision: 0,
+    tool: 'posttrain_cloud_prepare',
+    args: { request, newAttempt: true },
+    action: 'invoke',
+    prepareRetirement: true,
+  }
+  const bind = service('posttrain.console.bind')
+  const directory = await service('posttrain.console.lookup').handler(
+    { workspaceId: workspace.id, loginEpoch: epoch, query: 'list_projects', args: {} },
+    base,
   )
-  assert.equal(output.result.structured.phase, 'prepared')
-  assert.ok(output.preparedRevision > 0)
-  const { runId, specDigest } = output.result.structured
-  const bound = await bind('posttrain_cloud_execute', { runId, specDigest }, output.preparedRevision)
+  assert.equal(directory.result.structured.items[0].role, 'owner')
+  assert.equal(
+    (await bind.handler({ ...bindInput, tool: 'posttrain_cloud_execute' }, base)).error,
+    'UI_INPUT_INVALID',
+  )
+  const bound = await bind.handler(bindInput, base)
+  assert.equal(f.calls.length, 0, 'no extra platform reads or writes before approval with a fresh directory')
+  assert.equal(bound.operationId, bindInput.operationId)
+  assert.deepEqual(bound.review, request)
+  assert.ok(bound.preparedRevision > 0)
+  assert.equal((await bind.handler(bindInput, base)).error, 'UI_REVISION_CONFLICT')
   assert.equal(bound.service, 'posttrain.ui.execute')
   const effect = service(bound.service),
     input = { ticketId: bound.ticketId }
   const prepared = await effect.prepare(input, base)
   assert.deepEqual(
-    prepared.presentation.reviewFields.map((field) => field.value),
+    prepared.presentation.reviewFields
+      .filter((field) => typeof field.value === 'string')
+      .map((field) => field.value),
     [project, model],
   )
+  assert.ok(prepared.presentation.reviewFields.some((field) => field.value?.['zh-CN']?.includes('退役后')))
   await assert.rejects(effect.handler(input, base), /NATIVE_APPROVAL/)
   assert.equal(
     f.calls.some((c) => c.method === 'POST'),
     false,
   )
-  const result = await effect.handler(input, {
+  role = 'editor'
+  await assert.rejects(
+    effect.handler(input, {
+      ...base,
+      admission: { prepared, approval: {}, operationId: bound.operationId },
+    }),
+    /PROJECT_ADMIN_PERMISSION_REQUIRED/,
+  )
+  assert.equal(
+    f.calls.some((c) => c.method === 'POST'),
+    false,
+  )
+  const blocked = await bind.handler(
+    { ...bindInput, taskId: crypto.randomUUID(), operationId: crypto.randomUUID() },
+    base,
+  )
+  assert.equal(blocked.result.structured.code, 'PROJECT_ADMIN_PERMISSION_REQUIRED')
+  assert.equal(blocked.result.structured.operation, 'model-release')
+  assert.equal(blocked.ticketId, undefined)
+  role = 'owner'
+  const next = await bind.handler(
+    { ...bindInput, taskId: crypto.randomUUID(), operationId: crypto.randomUUID() },
+    base,
+  )
+  const nextInput = { ticketId: next.ticketId }
+  const result = await effect.handler(nextInput, {
     ...base,
-    admission: { prepared, approval: {}, operationId: bound.operationId },
+    admission: {
+      prepared: await effect.prepare(nextInput, base),
+      approval: {},
+      operationId: next.operationId,
+    },
   })
   assert.equal(result.result.structured.phase, 'retired')
   assert.equal(result.result.structured.remoteId, model)
@@ -531,6 +637,7 @@ test('retired cloud tools return the saved phase without waiting for a live upda
 })
 
 test('evaluation freezes backend template and exact deployed model; stop acknowledgement is not resource release', async () => {
+  let stops
   let previewBudget = 128,
     requestedLimit = null,
     missingModel = false,
@@ -591,7 +698,7 @@ test('evaluation freezes backend template and exact deployed model; stop acknowl
     )
       return {
         benchmarkId: 'synthetic-benchmark',
-        generation: missingModel ? { maxCompletionTokens: 128 } : {},
+        generation: stops ? { stopSequences: stops } : missingModel ? { maxCompletionTokens: 128 } : {},
         benchmarkVersionId: wrongBenchmark ? 'bmv_other' : 'bmv_synthetic',
         snapshotDigest: `sha256:${'a'.repeat(64)}`,
         runnerSpec: invalidTemplate
@@ -629,6 +736,41 @@ test('evaluation freezes backend template and exact deployed model; stop acknowl
     /MODEL_MISMATCH/,
   )
   wrongModel = false
+  stops = ['\n']
+  const selection = {
+    operation: 'evaluation',
+    projectId: project,
+    deploymentRunId: base.id,
+    benchmarkRunId: dataset,
+  }
+  await assert.rejects(
+    f.engine.prepare('A', { ...selection, enableThinking: true }, signal(), null),
+    /thinking_stop_sequence_conflict/,
+  )
+  const disabled = await f.engine.prepare('A', { ...selection, enableThinking: false }, signal(), null)
+  assert.equal(disabled.request.body.enableThinking, false)
+  stops = []
+  const enabled = await f.engine.prepare('A', { ...selection, enableThinking: true }, signal(), null)
+  assert.equal(enabled.request.body.enableThinking, true)
+  stops = ['\n']
+  await assert.rejects(
+    f.engine.execute('A', enabled.id, enabled.digest, signal()),
+    /thinking_stop_sequence_conflict/,
+  )
+  const { operationMessage } = await import('../src/ui/operation-feedback.ts')
+  const conflict = 'thinking_stop_sequence_conflict'
+  assert.match(
+    operationMessage('posttrain_cloud_execute', {
+      structured: { phase: 'rejected', lastError: conflict },
+      isError: true,
+    }),
+    /关闭深度思考.*重新冻结/,
+  )
+  assert.match(
+    cloudPreparationFailure(new RequestError(conflict, 'rejected', 409)).structured.reason,
+    /关闭深度思考.*409/,
+  )
+  stops = undefined
   const evaluation = await f.engine.prepare(
     'A',
     {
@@ -641,6 +783,7 @@ test('evaluation freezes backend template and exact deployed model; stop acknowl
     signal(),
     null,
   )
+  assert.ok(!('enableThinking' in evaluation.request.body))
   assert.equal(evaluation.request.body.target.deploymentId, deployment)
   assert.equal(evaluation.request.body.benchmarkVersionId, 'bmv_synthetic')
   assert.equal(evaluation.request.body.snapshotDigest, `sha256:${'a'.repeat(64)}`)
@@ -891,12 +1034,45 @@ test('new MCP queries remain read-only and strip signed URLs, credentials and se
   )
   assert.equal(observations.shards[0].podUid, 'synthetic-pod')
   assert.equal(trainingResult({ version_id: model, manifest_sha256: 'a'.repeat(64) }).versionId, model)
+  const warning = {
+    code: 'likely_underfit',
+    severity: 'warning',
+    message: 'Too few steps',
+    metrics: { steps: 10, finalLoss: 13.69 },
+  }
+  assert.deepEqual(
+    trainingResult({
+      schema: 'agh-eval.training-result/v1',
+      status: 'succeeded',
+      jobId: job,
+      qualityWarnings: [{ ...warning, token: 'PRIVATE' }],
+    }).qualityWarnings,
+    [warning],
+  )
+  const diagnostics = {
+    thinkingStrippedCases: 1,
+    incompleteThinkingCases: 0,
+    stopTruncatedThinkingCases: 0,
+    lengthLimitedCases: 0,
+    warnings: [{ code: 'thinking_stripped_for_scoring', severity: 'info', message: 'Stripped' }],
+  }
+  const sample = {
+    caseId: 'case1',
+    thinkingStripped: true,
+    thinkingChars: 12,
+    scoredResponseText: '',
+    responseText: '<think>...',
+    thinkingIncomplete: true,
+    thinkingTruncatedByStop: true,
+  }
   const fullEval = await invoke(
     'research',
     'read_evaluation',
     { projectId: project, cloudJobId: job },
     async () => ({
       cloudJobId: job,
+      thinkingDiagnostics: diagnostics,
+      caseResults: [{ ...sample, token: 'PRIVATE' }],
       lengthLimitedCases: 0,
       cancellationRequested: false,
       telemetryCoverage: { sampleCount: 5, finish_reason: 5, usage: 0 },
@@ -905,6 +1081,20 @@ test('new MCP queries remain read-only and strip signed URLs, credentials and se
     }),
     signal(),
   )
+  assert.deepEqual(fullEval.thinkingDiagnostics, diagnostics)
+  assert.deepEqual(fullEval.caseResults, [sample])
+  const page = await invoke(
+    'research',
+    'read_evaluation_cases',
+    { projectId: project, cloudJobId: job, offset: 0, limit: 20 },
+    async () => ({
+      cloudJobId: job,
+      items: [{ ...sample, responseText: 'Bearer PRIVATE', prompt: 'PRIVATE' }],
+      nextOffset: null,
+    }),
+    signal(),
+  )
+  assert.deepEqual(page.items, [{ ...sample, responseText: 'Bearer [redacted]' }])
   assert.equal(fullEval.lengthLimitedCases, 0)
   assert.equal(fullEval.telemetryCoverage.usage, 0)
   assert.equal(fullEval.shardMetrics.worker_0.latencyMs, 0)
@@ -917,6 +1107,8 @@ test('new MCP queries remain read-only and strip signed URLs, credentials and se
     async () => ({
       deploymentId: deployment,
       modelContextLimit: 8192,
+      thinkingControlSupported: true,
+      defaultThinkingEnabled: false,
       inferenceReadTimeoutSeconds: 165,
       startupParameters: { context_length: 4096 },
       weightPreparation: {
@@ -933,6 +1125,8 @@ test('new MCP queries remain read-only and strip signed URLs, credentials and se
   )
   assert.equal(fullServing.weightPreparation.weightNetworkBytes, 0)
   assert.equal(fullServing.startupParameters.context_length, 4096)
+  assert.equal(fullServing.thinkingControlSupported, true)
+  assert.equal(fullServing.defaultThinkingEnabled, false)
   assert.equal(fullServing.inferenceReadTimeoutSeconds, 165)
 
   const recipes = await invoke('research', 'list_training_recipes', { projectId: project }, async () => ({

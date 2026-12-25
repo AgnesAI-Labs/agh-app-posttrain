@@ -1,3 +1,5 @@
+import { thinkingConflictHint } from './operation-feedback.js'
+import { useLatestEvent } from './effect-scope.js'
 import { queueFull } from './queue.js'
 import { PoolForecast } from './queue-forecast.js'
 import { TrainingEstimate } from './training-estimate.js'
@@ -205,6 +207,11 @@ export function OperationForm({
       }
     }
     const next = changeReference(payload, name, value)
+    if (['deploymentRunId', 'deploymentId'].includes(name) && payload[name] !== value) {
+      delete next.enableThinking
+      delete next.disableThinking
+    }
+    if (name === 'enableThinking') delete next.disableThinking
     if (
       ['site', 'framework', 'startupProfile', 'resourceProfile'].includes(name) &&
       workflow === 'deployment'
@@ -237,9 +244,37 @@ export function OperationForm({
     expires,
     noService,
     evaluationBlocked,
+    service,
+    serviceId,
     serviceField,
     evaluationFields,
   } = evaluationOptions(workflow, payload, state, w.args, t, ctx.locale.getSnapshot())
+  const readService = useLatestEvent(w.readQuery)
+  const [capability, setCapability] = useState<Row>()
+  const needsCapability =
+    !!w.readQuery &&
+    ['chat', 'evaluation'].includes(workflow) &&
+    !!projectId &&
+    !!serviceId &&
+    typeof service?.thinkingControlSupported !== 'boolean'
+  useEffect(() => {
+    setCapability(undefined)
+    if (!needsCapability) return
+    let live = true
+    readService('read_deployment', { projectId, deploymentId: serviceId })
+      .then((data: Row) => {
+        if (live && data.deploymentId === serviceId && (!data.projectId || data.projectId === projectId))
+          setCapability({ ...data, projectId })
+      })
+      .catch(() => {})
+    return () => {
+      live = false
+    }
+  }, [needsCapability, projectId, serviceId, readService])
+  const selectedService =
+    needsCapability && capability?.projectId === projectId && capability?.deploymentId === serviceId
+      ? capability
+      : service
   const profile = (cached(state, 'read_serving_profiles', payload.projectId)?.items ?? []).find((p: Row) =>
     ['site', 'framework', 'startupProfile', 'resourceProfile'].every(
       (k) => !payload[k] || payload[k] === 'auto' || p[k] === payload[k],
@@ -270,6 +305,38 @@ export function OperationForm({
   const chatDraft = useRef<Row>({})
   const field = (name: string) => {
     const values: Row = draftField(name) ? draft : payload
+    if (name === 'enableThinking') {
+      if (selectedService?.thinkingControlSupported !== true) return null
+      const enabled = selectedService.defaultThinkingEnabled
+      return h(
+        'div',
+        { key: name, className: 'pt-studio-field' },
+        h('label', { htmlFor: 'pt-field-enableThinking' }, t('深度思考')),
+        h(
+          'select',
+          {
+            id: 'pt-field-enableThinking',
+            disabled: w.busy,
+            value: String(values.enableThinking ?? (values.disableThinking ? 'false' : '')),
+            onChange: (event: React.ChangeEvent<HTMLSelectElement>) =>
+              change(name, event.target.value === '' ? undefined : event.target.value === 'true'),
+          },
+          h(
+            'option',
+            { value: '' },
+            t(
+              enabled === true
+                ? '跟随模型（默认开启）'
+                : enabled === false
+                  ? '跟随模型（默认关闭）'
+                  : '跟随模型',
+            ),
+          ),
+          h('option', { value: 'false' }, t('关闭深度思考')),
+          h('option', { value: 'true' }, t('开启深度思考')),
+        ),
+      )
+    }
     if (name === 'messages' && workflow === 'chat') {
       const turns: Row[] = Array.isArray(payload.messages) ? payload.messages : []
       const update = (index: number, patch: Row) =>
@@ -403,14 +470,6 @@ export function OperationForm({
         onOptions,
         t,
       })
-    if (workflow === 'model-release' && name === 'modelVersionId') {
-      return h(
-        'div',
-        { key: name, className: 'pm-target' },
-        h('strong', null, String(state.retirementName || t('模型版本'))),
-        h('code', null, payload.modelVersionId),
-      )
-    }
     const query =
         name === 'resourceProfile' && workflow === 'deployment' ? 'read_serving_profiles' : sourceQuery(name),
       directoryStatus = query ? state.evaluationOptions?.[query] : undefined,
@@ -620,6 +679,18 @@ export function OperationForm({
         : ''
   const formHint =
     managementHint ||
+    (workflow === 'evaluation' &&
+    payload.enableThinking === true &&
+    selectedBenchmark?.generation?.stopSequences?.includes('\n')
+      ? thinkingConflictHint
+      : '') ||
+    (workflow === 'chat' &&
+    Array.isArray(payload.stop) &&
+    (payload.stop.length > 4 ||
+      new Set(payload.stop).size !== payload.stop.length ||
+      payload.stop.some((s: string) => !s || Array.from(s).length > 64))
+      ? '最多填写 4 个不同的停止序列，每个 1 至 64 个字符。'
+      : '') ||
     (evaluationFile
       ? benchmarkHint(draft, stopMode === 'custom') ||
         (state.evaluationOptions?.list_benchmark_catalog !== 'ready' ||
@@ -867,19 +938,17 @@ export function OperationForm({
               ? '应用配置后，可在画布中继续编辑。'
               : w.nativeApproval
                 ? '等待原生审批；批准前不会执行。'
-                : workflow === 'model-release'
-                  ? '核对模型版本后申请退役，批准前不会执行。'
-                  : trainingFlow
-                    ? '点击提交后自动校验和准备，仅需一次原生审批。'
-                    : evaluationFile
-                      ? '一次填写题集配置。上传文件和创建题集分别需要审批。'
-                      : workflow === 'freeze' && dataSource === 'uploaded'
-                        ? '文件已上传。创建题集时将使用以下配置，无需再次上传。'
-                        : workflow === 'freeze'
-                          ? '选择题目和评分规则。创建后可在「模型评测」中使用。'
-                          : workflow === 'benchmark'
-                            ? '导入本地题库后，可随时创建云端题集。'
-                            : '检查本次配置，再单独确认操作。',
+                : trainingFlow
+                  ? '点击提交后自动校验和准备，仅需一次原生审批。'
+                  : evaluationFile
+                    ? '一次填写题集配置。上传文件和创建题集分别需要审批。'
+                    : workflow === 'freeze' && dataSource === 'uploaded'
+                      ? '文件已上传。创建题集时将使用以下配置，无需再次上传。'
+                      : workflow === 'freeze'
+                        ? '选择题目和评分规则。创建后可在「模型评测」中使用。'
+                        : workflow === 'benchmark'
+                          ? '导入本地题库后，可随时创建云端题集。'
+                          : '检查本次配置，再单独确认操作。',
           ),
         ),
       ),
@@ -1197,13 +1266,6 @@ export function OperationForm({
         : null,
       !run && !evaluationFile && formHint
         ? h('p', { role: 'status', className: 'pt-observation-note' }, t(formHint))
-        : null,
-      workflow === 'model-release'
-        ? h(
-            'p',
-            { className: 'pt-task-notice is-warning' },
-            t('退役会影响该版本后续使用，请先核对版本 ID、关联服务和所需备份。'),
-          )
         : null,
       workflow === 'resources'
         ? h(
@@ -1672,7 +1734,16 @@ export function OperationForm({
           ? h(
               'div',
               { role: 'alert', className: 'pt-task-notice is-warning' },
-              h('p', null, typeof status.reason === 'string' ? status.reason : status.lastError),
+              h(
+                'p',
+                null,
+                status.lastError === 'thinking_stop_sequence_conflict' ||
+                  status.code === 'thinking_stop_sequence_conflict'
+                  ? t(thinkingConflictHint)
+                  : typeof status.reason === 'string'
+                    ? t(status.reason)
+                    : t(status.lastError ?? ''),
+              ),
               status.errorEvidence
                 ? h(Facts, { value: status.errorEvidence, t })
                 : status.code
@@ -1751,10 +1822,7 @@ export function OperationForm({
                       evaluationFile ? '创建评测题集' : spec.cta,
                       () => void (evaluationFile ? createFromFile() : w.invoke(w.tool, w.args)),
                       true,
-                      !!evaluationBlocked ||
-                        !!fileHint ||
-                        !!formHint ||
-                        (workflow === 'model-release' && (!w.dirty || !payload.modelVersionId)),
+                      !!evaluationBlocked || !!fileHint || !!formHint,
                     )
                   : null,
     ),

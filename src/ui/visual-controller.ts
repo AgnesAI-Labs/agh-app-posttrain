@@ -401,6 +401,7 @@ export function useVisualWorkspace({
     expected = edit.current.revision,
     target?: { taskId: string; revision: number },
     guard: () => boolean = valid,
+    retire = false,
   ) {
     await awaitConnection()
     if (!guard()) throw Error('TRAINING_SUBMISSION_STOPPED')
@@ -412,7 +413,7 @@ export function useVisualWorkspace({
     }
     noticeOwner.current = taskId
     const requiresApproval =
-      action === 'invoke' && catalog.some((item) => item.name === name && item.approval)
+      retire || (action === 'invoke' && catalog.some((item) => item.name === name && item.approval))
     const explicitlyReconciling = Boolean(
       target &&
         (name === 'posttrain_training_reconcile' ||
@@ -449,6 +450,7 @@ export function useVisualWorkspace({
           tool: name,
           args: input,
           action,
+          ...(retire ? { prepareRetirement: true } : {}),
           workspaceFile: workspaceFile.current,
           agentAssist,
           ...(agentAssist && ctx.profile.handoffs ? { nativeHandoff: true } : {}),
@@ -460,6 +462,27 @@ export function useVisualWorkspace({
     if (!valid()) throw Error('CONSOLE_WORKSPACE_CHANGED')
     if (!guard()) throw Error('TRAINING_SUBMISSION_STOPPED')
     if (bound.error) throw Error(bound.error)
+    if (retire) {
+      if (bound.result?.isError) return bound
+      const revision = bound.preparedRevision
+      if (
+        edit.current.selected !== taskId ||
+        bound.operationId !== operationId ||
+        bound.service !== approvalService ||
+        !bound.ticketId ||
+        typeof revision !== 'number' ||
+        !Number.isSafeInteger(revision) ||
+        revision < 1 ||
+        !input.request?.projectId ||
+        !input.request.modelVersionId ||
+        Object.entries(input.request).some(([key, value]) => bound.review?.[key] !== value)
+      )
+        throw Error('请求状态已变化，请重新检查本次配置。')
+      edit.current = { ...edit.current, revision, dirty: false }
+      setRevision(revision)
+      setDirty(false)
+      name = 'posttrain_cloud_execute'
+    }
     if (!bound.service || !bound.ticketId || !bound.operationId) throw Error('UI_RECEIPT_UNAVAILABLE')
     const request = {
       service: bound.service,
@@ -484,10 +507,15 @@ export function useVisualWorkspace({
       form.current?.closest('dialog')?.close()
       setNativeApproval(true)
     }
-    const initial = await ctx.profile.services.effect(request.service, request.input, {
-      operationId: request.operationId,
-    })
-    return await finish(request, initial, recovery, 'submit', recovery ? valid : guard)
+    // Selecting a task refreshes the entire workspace. Let the host open the review first.
+    try {
+      const initial = await ctx.profile.services.effect(request.service, request.input, {
+        operationId: request.operationId,
+      })
+      return await finish(request, initial, recovery, 'submit', recovery ? valid : guard)
+    } finally {
+      if (retire && valid() && edit.current.selected === taskId) onSelect(taskId)
+    }
   }
   async function resume(recovery: Recovery, background = false) {
     if (busyRef.current || !valid() || resolved.current.has(recovery.operationId)) return
@@ -555,7 +583,11 @@ export function useVisualWorkspace({
         if (!output?.assistance)
           setNotice(
             queueFull(value, t) ||
-              (training ? operationMessage('posttrain_training_submit', result) : '原操作已完成。'),
+              (value?.operation === 'model-release'
+                ? operationMessage('posttrain_cloud_execute', result)
+                : training
+                  ? operationMessage('posttrain_training_submit', result)
+                  : '原操作已完成。'),
           )
       }
     } catch (error) {
@@ -851,39 +883,8 @@ export function useVisualWorkspace({
           ...(plan ? { expectedRevision: plan.revision } : {}),
         }
       }
-      const taskId = edit.current.selected
-      let output = await command('invoke', name, input, edit.current.revision, undefined, current)
-      if (retire && current() && !output.result?.isError) {
-        const frozen = output.result?.structured,
-          revision = output.preparedRevision
-        if (
-          edit.current.selected !== taskId ||
-          typeof revision !== 'number' ||
-          !Number.isSafeInteger(revision) ||
-          revision < 1 ||
-          frozen?.phase !== 'prepared' ||
-          !frozen.runId ||
-          !frozen.specDigest ||
-          frozen.operation !== 'model-release' ||
-          !input.request?.projectId ||
-          !input.request.modelVersionId ||
-          Object.entries(input.request).some(([key, value]) => frozen.review?.[key] !== value)
-        )
-          throw Error('请求状态已变化，请重新检查本次配置。')
-        edit.current = { ...edit.current, revision, dirty: false }
-        setRevision(revision)
-        setDirty(false)
-        onSelect(taskId)
-        name = 'posttrain_cloud_execute'
-        output = await command(
-          'invoke',
-          name,
-          { runId: frozen.runId, specDigest: frozen.specDigest },
-          revision,
-          { taskId, revision },
-          current,
-        )
-      }
+      const output = await command('invoke', name, input, edit.current.revision, undefined, current, retire)
+      if (retire && !output.result?.isError) name = 'posttrain_cloud_execute'
       if (current()) {
         if (fileFlow && output.result?.isError) {
           setNotice('')
@@ -982,6 +983,19 @@ export function useVisualWorkspace({
     }
     setDownloads((rows) => [...rows.filter((row) => row.id !== entry.id), entry])
     setNotice('')
+  }
+  function retireVersion(projectId: string, modelVersionId: string) {
+    const tool = 'posttrain_cloud_prepare'
+    const request = { operation: 'model-release', projectId, modelVersionId }
+    const args = { request, newAttempt: true }
+    if (!valid() || busyRef.current) return
+    if (conflict || !catalog.some((item) => item.name === tool)) {
+      setNotice('操作暂不可用。')
+      return
+    }
+    if (!choose(tool, request.operation, args)) return
+    noticeOwner.current = edit.current.selected
+    return invoke(tool, args)
   }
   function downloadArtifact(request: Row) {
     const tool = 'posttrain_cloud_prepare',
@@ -1605,6 +1619,7 @@ export function useVisualWorkspace({
       if (!busyRef.current) setNotice('')
     },
     retryAssistance,
+    retireVersion,
     downloadArtifact,
     downloads,
     dismissDownload,

@@ -92,6 +92,7 @@ export async function evaluationRequest(
       ...((input.resourceProfile ?? lease?.request.body?.profile)
         ? { resourceProfile: String(input.resourceProfile ?? lease?.request.body?.profile) }
         : {}),
+      ...(input.enableThinking !== undefined ? { enableThinking: input.enableThinking } : {}),
       ...(Number(input.caseLimit) > 0 ? { caseLimit: input.caseLimit } : {}),
       ...(lease ? { leaseId: idValue(lease.remoteId) } : input.leaseId ? { leaseId: input.leaseId } : {}),
     },
