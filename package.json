@@ -1,6 +1,6 @@
 {
   "name": "@agh/posttrain-plugin",
-  "version": "0.23.34",
+  "version": "0.24.0",
   "private": true,
   "type": "module",
   "license": "Apache-2.0",
@@ -77,7 +77,7 @@
     "@types/react": "18.3.12",
     "react": "18.3.1",
     "@modelcontextprotocol/sdk": "1.25.2",
-    "@agnes/extension-api": "5.32.0",
+    "@agnes/extension-api": "5.35.0",
     "@agnes/web-ui": "0.0.0",
     "@agnes/cordis": "0.0.0",
     "@biomejs/biome": "2.5.12"

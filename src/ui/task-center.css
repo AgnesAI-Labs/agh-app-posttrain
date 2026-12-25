@@ -440,6 +440,10 @@
 .pt-task-logs article:last-child {
   border: 0;
 }
+:where(.pt-task-answer) div {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
 .pt-task-answer {
   min-width: 220px;
   max-width: 480px;

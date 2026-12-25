@@ -19,7 +19,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: AgnesAI-Labs/agnes-harness
-          ref: a979fa5f5cedcd36704e79ec55a8ea857031d62e
+          ref: f5c7893c127d65cd5acf09d768ee8b6725a4e2c7
           path: sdk
           persist-credentials: false
       - uses: pnpm/action-setup@v4

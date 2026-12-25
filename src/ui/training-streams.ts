@@ -3,9 +3,11 @@ import type { Responses } from '../api/wire.js'
 import { useLatestEvent, useReadScope } from './effect-scope.js'
 import type { Row } from './view-data.js'
 
-type Events = Responses['read_training_compute_events']
+type Events = import('../queries/visual-training.js').ComputePage
 type Event = Events['events'][number]
-export type Snapshot = NonNullable<Responses['readProjectTrainingObservations']['compute_snapshot']>
+export type Snapshot = NonNullable<Responses['readProjectTrainingObservations']['compute_snapshot']> & {
+  timing_mode?: Event['timing_mode']
+}
 type Series = Responses['read_training_series']
 type Read = (name: string, args: Row) => Promise<Row>
 export type ReplayEvent = Pick<Event, 'phase' | 'step' | 'micro_step' | 'group_id' | 'duration_ms'>
@@ -16,6 +18,7 @@ export type Trace = {
   latest?: Event
   pipeline?: string
   live: Map<string, string>
+  modes: Map<string, Event['timing_mode']>
   totals: Map<string, number>
   states: Map<string, string>
   groupId?: string
@@ -23,7 +26,7 @@ export type Trace = {
   members?: Event['members']
 }
 export function traceState(): Trace {
-  return { stream: {}, replay: [], live: new Map(), totals: new Map(), states: new Map() }
+  return { stream: {}, replay: [], live: new Map(), modes: new Map(), totals: new Map(), states: new Map() }
 }
 export function foldEvents(previous: Trace, page: Events) {
   const value: Trace = {
@@ -33,6 +36,7 @@ export function foldEvents(previous: Trace, page: Events) {
     pipeline: page.pipeline_version,
     live: new Map(previous.live),
     totals: new Map(previous.totals),
+    modes: new Map(previous.modes),
     states: new Map(previous.states),
   }
   if (page.coverage === 'unavailable') {
@@ -72,8 +76,11 @@ export function foldEvents(previous: Trace, page: Events) {
       }
       value.members = [...members.values()].sort((a, b) => a.index - b.index)
     }
-    if (e.duration_ms != null && e.state === 'completed')
+    if (e.duration_ms != null && e.state === 'completed') {
+      const old = value.modes.get(e.phase)
+      value.modes.set(e.phase, value.totals.has(e.phase) && old !== e.timing_mode ? null : e.timing_mode)
       value.totals.set(e.phase, (value.totals.get(e.phase) ?? 0) + e.duration_ms)
+    }
   }
   return value
 }

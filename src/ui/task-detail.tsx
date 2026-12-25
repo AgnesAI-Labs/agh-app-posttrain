@@ -1,3 +1,4 @@
+import { thinkingConflictHint } from './operation-feedback.js'
 import { queueText, queueFull, activeQueue } from './queue.js'
 import { TrainingCanvas } from './canvas/index.js'
 import { Fragment } from 'react'
@@ -15,9 +16,9 @@ import { SampleChart } from './sample-chart.js'
 import { TrainingOverview } from './training-panels.js'
 import { createElement as h, useState } from 'react'
 import { Icon } from '@agnes/web-ui'
-import { ModelResult } from './model-result.js'
+import { ModelResult, EvaluationDiagnostics, PlatformNotices } from './model-result.js'
 import { Artifacts } from './artifacts.js'
-import { Facts, Diagnostics, ReleaseEvidence, ReceiptReveal } from './facts.js'
+import { ChatNotice, Facts, Diagnostics, ReleaseEvidence, ReceiptReveal } from './facts.js'
 import { TrainingReceipt } from './receipt-details.js'
 import { PhaseStream } from './phase-stream.js'
 import { WorkloadSnapshot } from './compute-panel.js'
@@ -178,6 +179,13 @@ export function TaskDetail({
               modelVersionId: '模型版本',
               benchmarkVersionId: '题集版本',
               deploymentId: '服务 ID',
+              maxTokens: '回答 Token 上限',
+              disableThinking: '关闭深度思考',
+              enableThinking: '深度思考',
+              seed: '随机种子',
+              stop: '停止序列',
+              presencePenalty: '存在惩罚',
+              frequencyPenalty: '频率惩罚',
               targetId: '服务目标',
               gpuModel: 'GPU 卡型',
               gpuCount: 'GPU 卡数',
@@ -558,6 +566,7 @@ export function TaskDetail({
                 t,
               })
             : null,
+          row.operation === 'chat' ? h(ChatNotice, { observation, t }) : null,
           h(ReceiptReveal, {
             key: observation.receiptRef ?? 'none',
             ctx,
@@ -578,7 +587,7 @@ export function TaskDetail({
               })
             : h(
                 'details',
-                null,
+                { open: row.operation === 'chat' ? true : undefined },
                 h('summary', null, t('完整配置与结果回执')),
                 h(Facts, {
                   value: { configuration: detail.configuration, result: detail.result, observation },
@@ -589,13 +598,15 @@ export function TaskDetail({
             ? h(
                 'p',
                 { role: 'status', className: 'pt-task-notice is-warning' },
-                [
-                  t('本地任务记录更新失败'),
-                  detail.observedAt && new Date(detail.observedAt).toLocaleString(locale),
-                  detail.lastError,
-                ]
-                  .filter(Boolean)
-                  .join(' · '),
+                detail.lastError === 'thinking_stop_sequence_conflict'
+                  ? t(thinkingConflictHint)
+                  : [
+                      t('本地任务记录更新失败'),
+                      detail.observedAt && new Date(detail.observedAt).toLocaleString(locale),
+                      detail.lastError,
+                    ]
+                      .filter(Boolean)
+                      .join(' · '),
               )
             : null,
         )
@@ -637,6 +648,8 @@ export function TaskDetail({
             })
           : h(TaskCases, {
               extra,
+              caseResults: observation.caseResults,
+              partial: observation.caseResultsPartial,
               failed,
               terminal,
               phase,
@@ -777,6 +790,21 @@ export function TaskDetail({
             ),
           ),
         ),
+    row.kind === 'training' && phase === 'succeeded' && resultVersion && (detail.projectId ?? row.projectId)
+      ? detail.result?.qualityWarnings?.length
+        ? h(PlatformNotices, { training: true, t, warnings: detail.result.qualityWarnings })
+        : h(ModelResult, {
+            key: [row.projectId, resultVersion, reload].join(':'),
+            projectId: String(detail.projectId ?? row.projectId),
+            modelVersionId: resultVersion,
+            query: readQuery,
+            t,
+            warningsOnly: true,
+          })
+      : null,
+    row.operation === 'evaluation' && tab === 'overview'
+      ? h(EvaluationDiagnostics, { value: observation.thinkingDiagnostics, t })
+      : null,
     queueError ? h('p', { role: 'alert', className: 'pt-task-notice is-warning' }, queueError) : null,
     !visual && queueMessage
       ? h('p', { role: 'status', className: 'pt-observation-note' }, queueMessage)
@@ -854,6 +882,16 @@ export function TaskDetail({
           t,
           job: {
             ...visual,
+            scope: {
+              projectId: detail.projectId ?? row.projectId,
+              jobId: detail.remoteId ?? row.remoteId,
+              ...(round || observation.round_id ? { round_id: round || observation.round_id } : {}),
+              ...(attempt
+                ? { attempt_id: attempt }
+                : (!round || round === observation.round_id) && observation.attempt_id
+                  ? { attempt_id: observation.attempt_id }
+                  : {}),
+            },
             trace,
             snapshot,
             readQuery,

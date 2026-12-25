@@ -93,7 +93,15 @@ export function Field({
         )
   const actual = schema.anyOf?.find((s: Row) => s.type !== 'null') ?? schema,
     id = `pt-field-${name}`,
-    multi = ['goal', 'successCriteria', 'constraints', 'prompt', 'stopSequences', 'messages'].includes(name)
+    multi = [
+      'goal',
+      'successCriteria',
+      'constraints',
+      'prompt',
+      'stopSequences',
+      'stop',
+      'messages',
+    ].includes(name)
   let control: React.ReactNode
   if (name === 'modelVersionId' && args.request?.operation === 'deployment')
     control = h(ModelPicker, {
@@ -166,9 +174,16 @@ export function Field({
       rows: multi ? 2 : undefined,
       min: actual.minimum,
       max: actual.maximum,
-      maxLength: actual.maxLength,
+      maxLength: name === 'stop' ? undefined : actual.maxLength,
       step: actual.type === 'integer' ? 1 : 'any',
-      value: name === 'messages' ? jsonText : Array.isArray(value) ? value.join('\n') : (value ?? ''),
+      value:
+        name === 'messages'
+          ? jsonText
+          : name === 'stop' && Array.isArray(value)
+            ? value.map((s) => (s === '\n' ? '\\n' : s)).join('\n')
+            : Array.isArray(value)
+              ? value.join('\n')
+              : (value ?? ''),
       disabled,
       placeholder:
         name === 'path'
@@ -177,7 +192,9 @@ export function Field({
             ? 'https://…'
             : name === 'benchmarkId'
               ? t('选择文件后自动生成')
-              : undefined,
+              : name === 'maxTokens'
+                ? t('留空使用服务可用上限')
+                : undefined,
       'data-field': `args.${name}`,
       onChange: (e: React.ChangeEvent<HTMLInputElement>) => {
         if (name === 'messages') {
@@ -199,11 +216,13 @@ export function Field({
         onChange(
           !e.target.value
             ? undefined
-            : name === 'stopSequences'
-              ? e.target.value.split('\n').filter(Boolean)
-              : number
-                ? Number(e.target.value)
-                : e.target.value,
+            : name === 'stop'
+              ? e.target.value.split('\n').map((s) => (s === '\\n' ? '\n' : s))
+              : name === 'stopSequences'
+                ? e.target.value.split('\n').filter(Boolean)
+                : number
+                  ? Number(e.target.value)
+                  : e.target.value,
         )
       },
     })
@@ -227,6 +246,7 @@ export function Field({
             : t('查看不可选服务（{count}）', { count: options.filter((o) => o.disabled).length }),
         )
       : null,
+    name === 'stop' ? h('small', null, t('每行一个，最多 4 个。用 \\n 表示换行符。')) : null,
     freeEvaluationProfile
       ? h('small', null, t('可选，仅填写平台已确认的评测规格；留空时使用所选租约规格或由平台选择。'))
       : null,

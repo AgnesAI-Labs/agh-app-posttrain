@@ -86,6 +86,17 @@ const labels: Record<string, string> = {
   score: '得分',
   observedModel: '实际模型',
   finish_reason: '结束原因',
+  reply: '模型回答',
+  effectiveMaxTokens: '实际输出上限（Token）',
+  replyTruncated: '回答已截断',
+  thinkingChars: '思考字符数',
+  maxTokens: '回答 Token 上限',
+  disableThinking: '关闭深度思考',
+  enableThinking: '深度思考',
+  seed: '随机种子',
+  stop: '停止序列',
+  presencePenalty: '存在惩罚',
+  frequencyPenalty: '频率惩罚',
   responseId: '响应 ID',
   traceRef: '用例 Trace',
   prompt_tokens: '输入 Token',
@@ -100,6 +111,16 @@ const labels: Record<string, string> = {
   modelVersionId: '模型版本',
   snapshotDigest: '题集摘要',
   benchmarkVersionId: '题集版本',
+}
+export function ChatNotice({ observation, t }: { observation: Row; t: import('./messages.js').Copy }) {
+  if (!observation.replyTruncated) return null
+  return h(
+    'p',
+    { role: 'status', className: 'pt-task-notice is-warning' },
+    observation.finish_reason === 'length'
+      ? t('回答达到长度限制。请在更多设置中留空或调高回答 Token 上限，也可以关闭深度思考后重试。')
+      : t('回答超过本地显示上限，仅保留前 8,192 个字符。'),
+  )
 }
 export function Facts({
   value,

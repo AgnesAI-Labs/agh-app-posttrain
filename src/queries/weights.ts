@@ -56,7 +56,13 @@ export const structureFields = {
       values: T.Optional(T.Boolean()),
     }),
   ),
-  training: opt(T.Object({ ...counts, update_method: opt(tag) })),
+  training: opt(
+    T.Object({
+      ...counts,
+      update_method: opt(tag),
+      trainable_ratio: opt(T.Number({ minimum: 0, maximum: 1 })),
+    }),
+  ),
   artifact: opt(T.Object(counts)),
 }
 export const adapterFields = {
@@ -64,6 +70,8 @@ export const adapterFields = {
   binding_source: opt(tag),
   binding_coverage: opt(tag),
   bound_module_count: opt(count),
+  trainable_layer_indices: opt(T.Array(layer, { maxItems: 1024 })),
+  frozen_layer_indices: opt(T.Array(layer, { maxItems: 1024 })),
 }
 const stats = T.Object({
   changed_count: opt(count),

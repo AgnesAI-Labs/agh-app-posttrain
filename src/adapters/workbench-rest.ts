@@ -1,7 +1,7 @@
 import { publicEvidence } from '../contracts/evidence.js'
 import { PUBLIC_API } from '../providers.js'
 import { RequestError, isRequestError, type RequestApi } from '../training/http.js'
-import { publicRoute } from './public-route.js'
+import { chatBudget, chatOperation, chatTimeoutMs, publicRoute } from './public-route.js'
 import { timedCall } from './read-timing.js'
 
 // The same profile-owned, fixed origin as the public MCP client. No URL or headers from the UI.
@@ -23,7 +23,11 @@ export function workbenchRest(token: string, fetcher: typeof fetch = fetch): Req
     if (route.key && init.key) headers.set('Idempotency-Key', init.key)
     if (init.body !== undefined) headers.set('Content-Type', 'application/json')
     const body = init.form ?? (init.body === undefined ? undefined : JSON.stringify(init.body))
-    const signal = AbortSignal.any([AbortSignal.timeout(120000), ...(init.signal ? [init.signal] : [])])
+    const chat = route.operation === chatOperation
+    const signal = AbortSignal.any([
+      AbortSignal.timeout(chat ? chatTimeoutMs : 120_000),
+      ...(init.signal ? [init.signal] : []),
+    ])
     signal.throwIfAborted()
     return timedCall(async () => {
       let status: number | undefined
@@ -72,6 +76,20 @@ export function workbenchRest(token: string, fetcher: typeof fetch = fetch): Req
               ? value.code
               : 'REST_BUSINESS_ERROR'
           throw new RequestError(code, outcome, status, publicEvidence({ ...value, requestTrace }))
+        }
+        if (chat) {
+          const finish = response.headers.get('x-finish-reason')
+          const first = Array.isArray(value.choices) ? value.choices[0] : undefined
+          if (
+            first &&
+            typeof first === 'object' &&
+            first.finish_reason == null &&
+            (finish === 'length' || finish === 'stop')
+          )
+            first.finish_reason = finish
+          const limit = chatBudget(response.headers.get('x-effective-max-tokens'))
+          if (limit !== undefined) value.effectiveMaxTokens = limit
+          else delete value.effectiveMaxTokens
         }
         return Object.keys(requestTrace).length && !Object.hasOwn(value, 'requestTrace')
           ? { ...value, requestTrace }

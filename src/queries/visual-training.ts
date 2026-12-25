@@ -1,3 +1,4 @@
+import { historyRoutes } from '../api/history-routes.js'
 import { queueForecast } from '../contracts/queue.js'
 import { adapterFields, structureFields, isWeightRead, weightInputs, weightRead } from './weights.js'
 import { Type as T, type TSchema, type Static } from '@sinclair/typebox'
@@ -36,7 +37,17 @@ const coverage = T.Union([
   T.Literal('aggregated'),
   T.Literal('unavailable'),
 ])
+const timing = T.Union([T.Literal('measured'), T.Literal('estimated')])
+const operator = T.Object({
+  node_id: tag,
+  op_type: tag,
+  direction: T.Union([T.Literal('forward'), T.Literal('backward')]),
+  layer_sample: count,
+  duration_ms: duration,
+  timing_mode: timing,
+})
 const snapshot = T.Object({
+  timing_mode: maybe(timing),
   phase: maybe(tag),
   current_phase: maybe(tag),
   coverage: T.Optional(coverage),
@@ -67,6 +78,12 @@ const events = T.Object({
       state: T.Union(['started', 'completed', 'skipped', 'failed'].map((v) => T.Literal(v))),
       at: time,
       duration_ms: maybe(duration),
+      timing_mode: maybe(timing),
+      trace_id: maybe(tag),
+      graph_id: maybe(tag),
+      graph_stage: maybe(tag),
+      node_ids: maybe(T.Array(tag, { maxItems: 32 })),
+      operator_spans: maybe(T.Array(operator, { maxItems: 32 })),
       group_id: maybe(tag),
       group_size: maybe(T.Integer({ minimum: 1, maximum: 32 })),
       members: T.Optional(T.Array(T.Object(group), { maxItems: 32 })),
@@ -74,6 +91,73 @@ const events = T.Object({
     { maxItems: 200 },
   ),
 })
+export type ComputePage = Static<typeof events>
+const checkpointFields = {
+  checkpoint_id: tag,
+  step: positive,
+  epoch: maybe(duration),
+  created_at: maybe(time),
+  storage_status: tag,
+  resumable: T.Boolean(),
+}
+const bytes = {
+  total_bytes: count,
+  uploaded_bytes: count,
+  progress_pct: T.Number({ minimum: 0, maximum: 100 }),
+}
+const uploadFields = {
+  ...bytes,
+  status: T.Union(['pending', 'uploading', 'completed', 'failed', 'unavailable'].map((v) => T.Literal(v))),
+  avg_speed_mbps: maybe(duration),
+  started_at: maybe(time),
+  completed_at: maybe(time),
+  duration_seconds: maybe(duration),
+}
+const checkpoints = T.Object({
+  job_id: Id,
+  ...scope,
+  total_count: count,
+  latest_checkpoint_id: maybe(tag),
+  items: T.Array(
+    T.Object({
+      ...checkpointFields,
+      size_bytes: count,
+      metrics: T.Object({
+        train_loss: maybe(T.Number()),
+        eval_loss: maybe(T.Number()),
+        loss: maybe(T.Number()),
+      }),
+    }),
+    { maxItems: 10000 },
+  ),
+})
+const upload = T.Object({
+  job_id: Id,
+  ...scope,
+  ...uploadFields,
+  points: T.Array(T.Object({ ...bytes, at: time, phase: tag, speed_mbps: maybe(duration) }), {
+    maxItems: 200,
+  }),
+})
+export type Checkpoints = Static<typeof checkpoints>
+export type Upload = Static<typeof upload>
+const summaries = T.Object({
+  checkpoint_count: T.Optional(count),
+  checkpoints_summary: T.Optional(T.Array(T.Object(checkpointFields), { maxItems: 10000 })),
+  upload_summary: T.Optional(T.Object({ ...uploadFields, point_count: T.Optional(count) })),
+})
+export type Summaries = Static<typeof summaries>
+export function historySummary(raw: Record<string, unknown>) {
+  try {
+    return decode(summaries, {
+      ...(raw.checkpoint_count !== undefined ? { checkpoint_count: raw.checkpoint_count } : {}),
+      ...(raw.checkpoints_summary !== undefined ? { checkpoints_summary: raw.checkpoints_summary } : {}),
+      ...(raw.upload_summary !== undefined ? { upload_summary: raw.upload_summary } : {}),
+    })
+  } catch {
+    return {}
+  }
+}
 const series = T.Object({
   ...page,
   kind: tag,
@@ -116,21 +200,24 @@ const structure = T.Object({
       rank: maybe(positive),
       alpha: maybe(T.Number()),
       dropout: maybe(T.Number()),
-      merge_state: T.Optional(tag),
-      trainable_params: T.Optional(count),
-      total_params: T.Optional(count),
-      trainable_ratio: T.Optional(duration),
+      merge_state: maybe(tag),
+      trainable_params: maybe(count),
+      total_params: maybe(count),
+      trainable_ratio: maybe(duration),
       target_modules: T.Optional(T.Array(tag, { maxItems: 256 })),
       bindings: T.Optional(
         T.Array(
           T.Object({
             module: tag,
             group: tag,
-            shape,
-            lora_a_shape: shape,
-            lora_b_shape: shape,
-            params_per_layer: count,
-            total_module_params: count,
+            shape: maybe(shape),
+            layer_indices: maybe(T.Array(count, { maxItems: 1024 })),
+            attached_during_training: maybe(T.Boolean()),
+            was_trainable: maybe(T.Boolean()),
+            lora_a_shape: maybe(shape),
+            lora_b_shape: maybe(shape),
+            params_per_layer: maybe(count),
+            total_module_params: maybe(count),
           }),
           { maxItems: 256 },
         ),
@@ -138,6 +225,7 @@ const structure = T.Object({
     }),
   ),
 })
+export type StructureSnapshot = Static<typeof structure>
 const estimate = T.Object({
   estimated_total_steps: maybe(positive),
   unavailable_reason: maybe(T.String()),
@@ -165,7 +253,18 @@ const strict = { additionalProperties: false }
 const jobs = { projectId: Id, jobId: Id, round_id: T.Optional(Id), attempt_id: T.Optional(Id) }
 const inputs = {
   ...weightInputs,
-  read_training_compute_events: T.Object({ ...jobs, after: T.Optional(cursor) }, strict),
+  read_training_checkpoints: T.Object(jobs, strict),
+  read_training_upload_progress: T.Object(jobs, strict),
+  read_training_compute_events: T.Object(
+    {
+      ...jobs,
+      after: T.Optional(cursor),
+      trace_id: T.Optional(tag),
+      graph_id: T.Optional(tag),
+      node_id: T.Optional(tag),
+    },
+    strict,
+  ),
   read_training_series: T.Object(
     { ...jobs, kind: T.Union([T.Literal('train'), T.Literal('evaluation')]), cursor: T.Optional(cursor) },
     strict,
@@ -225,8 +324,19 @@ export async function visualQuery(
   }
   const params = validate(inputs[name], input)
   try {
-    const result =
-      name === 'read_training_series'
+    const history = historyRoutes.find((r) => r.operation === name)
+    const loadHistory = async () => {
+      if (!history) throw Error('INVALID_ROUTE')
+      const search = new URLSearchParams()
+      if (params.round_id) search.set('round_id', params.round_id)
+      if (params.attempt_id) search.set('attempt_id', params.attempt_id)
+      const path = history.path.replace('{projectId}', params.projectId).replace('{jobId}', params.jobId)
+      const raw = await rest(path + (search.size ? '?' + search : ''), { signal })
+      return name === 'read_training_checkpoints' ? decode(checkpoints, raw) : decode(upload, raw)
+    }
+    const result = history
+      ? await loadHistory()
+      : name === 'read_training_series'
         ? decode(series, await client.training.series({ ...params, limit: 200 }, signal))
         : decode(events, await client.training.events({ ...params, limit: 200 }, signal))
     if (

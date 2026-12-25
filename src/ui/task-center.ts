@@ -507,16 +507,8 @@ export function TaskCenter({
       : undefined
   if (released) retired.add(released)
   useEffect(() => {
-    if (
-      !released ||
-      workflow !== 'model-release' ||
-      w.args.request?.modelVersionId !== released ||
-      w.args.request?.projectId !== project
-    )
-      return
-    setWorkflow(undefined)
-    setSelected(undefined)
-  }, [released, workflow, project, w.args])
+    if (released && selected === 'remote:' + project + ':model::' + released) setSelected(undefined)
+  }, [released, selected, project])
   const baseRows = taskRows(
     state,
     project,
@@ -684,10 +676,6 @@ export function TaskCenter({
     ...identityState,
     workspaceId,
     evaluationOptions,
-    retirementName:
-      workflow === 'model-release'
-        ? rows.find((r) => r.kind === 'model' && r.id === w.args.request?.modelVersionId)?.name
-        : undefined,
     scaleInfo,
   }
   async function loadEvaluationOptions(
@@ -799,6 +787,34 @@ export function TaskCenter({
     const view = ++navigation.current,
       identity = epoch.current
     setError('')
+    if (flow === 'model-release') {
+      const request = initial?.request
+      if (
+        !project ||
+        request?.projectId !== project ||
+        !request.modelVersionId ||
+        !rows.some(
+          (r) =>
+            r.kind === 'model' &&
+            r.projectId === project &&
+            r.id === request.modelVersionId &&
+            r.phase !== 'retired',
+        )
+      ) {
+        setError('操作暂不可用。')
+        return
+      }
+      const result = await w.retireVersion(project, request.modelVersionId)
+      const value = result?.structured ?? result
+      if (
+        live.current &&
+        identity === epoch.current &&
+        view === navigation.current &&
+        (value?.phase === 'retired' || value?.lastError === 'not_found')
+      )
+        listRefresh.current('list_project_models')
+      return
+    }
     const spec = workflows[flow]
     if (!spec) {
       setError('操作暂不可用。')
@@ -904,6 +920,8 @@ export function TaskCenter({
       )
   }
   const requestLabel = (id: string) => {
+    if (id === w.selected && w.args.request?.operation === 'model-release')
+      return t('退役模型') + ' · ' + String(w.args.request.modelVersionId).slice(0, 8)
     const task = (state.tasks ?? []).find((row: Row) => row.id === id)
     return `${t(task?.title ?? '操作记录')} · ${String(task?.run?.remoteId ?? (w.selected === id ? (w.lastResult?.structured ?? w.lastResult)?.remoteId : null) ?? task?.run?.runId ?? id).slice(0, 8)}`
   }
@@ -1252,6 +1270,9 @@ export function TaskCenter({
                 Notice,
                 {
                   key: JSON.stringify([w.messageTaskId, w.message]),
+                  warning:
+                    receipt?.operation === 'model-release' &&
+                    ['rejected', 'failed', 'unknown'].includes(receipt.phase ?? ''),
                   closeLabel,
                   transient: !w.assistSession && !w.busy && !w.connectionFailed,
                 },

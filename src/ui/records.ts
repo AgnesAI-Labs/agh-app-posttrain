@@ -5,9 +5,9 @@ import type { EvalBenchmarkRecord } from '../eval-benchmark.js'
 import { redact } from '../queries/failures.js'
 
 /** Only already-validated domain facts; never source paths, request bytes or signed links. */
-function evidence(value: unknown, depth = 0): unknown {
+function evidence(value: unknown, depth = 0, stringLimit = 2048): unknown {
   if (depth > 8) return null
-  if (typeof value === 'string') return redact(value).slice(0, 2048)
+  if (typeof value === 'string') return redact(value).slice(0, stringLimit)
   if (value === null || typeof value === 'boolean' || (typeof value === 'number' && Number.isFinite(value)))
     return value
   if (Array.isArray(value)) return value.slice(-128).map((v) => evidence(v, depth + 1))
@@ -21,7 +21,7 @@ function evidence(value: unknown, depth = 0): unknown {
             ),
         )
         .slice(0, 64)
-        .map(([k, v]) => [k, evidence(v, depth + 1)]),
+        .map(([k, v]) => [k, evidence(v, depth + 1, depth === 1 && k === 'reply' ? 8192 : 2048)]),
     )
   return null
 }
@@ -106,6 +106,12 @@ export function consoleRecord(record: RunRecord | CloudRecord | EvalBenchmarkRec
         'accept',
         'maxCompletionTokens',
         'maxTokens',
+        'disableThinking',
+        'enableThinking',
+        'stop',
+        'seed',
+        'presencePenalty',
+        'frequencyPenalty',
         'temperature',
         'topP',
         'caseLimit',
@@ -140,7 +146,10 @@ export function consoleRecord(record: RunRecord | CloudRecord | EvalBenchmarkRec
         : null,
     })
   else if (r.input) {
-    out.observation = r.observation
+    out.observation =
+      r.input.operation === 'chat' && r.observation?.finish_reason === 'length'
+        ? { ...r.observation, replyTruncated: true }
+        : r.observation
     // Include resolved platform identities when the form used a local run reference.
     const body = r.request?.body as Record<string, unknown> & {
       target?: { deploymentId?: string }

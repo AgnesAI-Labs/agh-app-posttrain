@@ -516,8 +516,16 @@ export const messages: Record<string, string> = {
   '请输入 Hugging Face 或 ModelScope 的 HTTPS 模型仓库地址，不含参数。':
     'Enter an HTTPS model repository URL on Hugging Face or ModelScope without parameters.',
   '请填写消息内容。': 'Enter text for each message.',
-  '退役会影响该版本后续使用，请先核对版本 ID、关联服务和所需备份。':
-    'Retiring this version affects future use. Verify the version ID, associated services and backups.',
+  '退役失败，当前项目未找到该模型版本。请刷新列表并核对所属项目。':
+    'Retirement failed. This version was not found in the project. Refresh the list and check the project.',
+  '退役失败，该版本仍被占用。请先检查关联服务和任务。':
+    'This version is in use. Check dependent services and jobs before retiring it.',
+  '退役失败，平台不允许退役该版本。': 'The platform does not allow this version to be retired.',
+  '退役失败，请核对项目管理员权限和令牌的写入范围。':
+    'Retirement failed. Check project admin permissions and token write access.',
+  '退役失败，平台未确认退役。请刷新模型列表后重试。':
+    'Retirement failed. Refresh the model list and try again.',
+  '退役结果待核对，请勿重复提交。': 'Retirement is unconfirmed. Do not resubmit.',
   服务目标: 'Service target',
   '服务 ID': 'Service ID',
   '待确认，尚未提交。': 'Awaiting confirmation. Not submitted.',
@@ -1217,9 +1225,6 @@ export const messages: Record<string, string> = {
   准备下载: 'Prepare download',
   准备调整: 'Prepare scaling',
   准备取消: 'Prepare cancellation',
-  申请退役: 'Request retirement',
-  '核对模型版本后申请退役，批准前不会执行。':
-    'Check the model version before requesting retirement. Nothing runs until you approve.',
   学习率采样: 'Learning rate samples',
   利用率历史采样: 'Utilization samples',
   '采样超出百分比范围，暂不绘制仪表。':
@@ -1853,6 +1858,42 @@ export const messages: Record<string, string> = {
   '评测资源（可选）': 'Evaluation resources (optional)',
   试聊问题: 'Chat prompt',
   '回答 Token 上限': 'Maximum response tokens',
+  关闭深度思考: 'Disable deep thinking',
+  深度思考: 'Deep thinking',
+  开启深度思考: 'Enable deep thinking',
+  跟随模型: 'Model default',
+  '跟随模型（默认开启）': 'Model default (on)',
+  '跟随模型（默认关闭）': 'Model default (off)',
+  随机种子: 'Seed',
+  停止序列: 'Stop sequences',
+  存在惩罚: 'Presence penalty',
+  频率惩罚: 'Frequency penalty',
+  '每行一个，最多 4 个。用 \\n 表示换行符。': 'One per line, up to 4. Use \\n for a newline.',
+  '最多填写 4 个不同的停止序列，每个 1 至 64 个字符。':
+    'Enter up to four unique sequences of 1–64 characters each.',
+  '题集的换行停止符会截断思考。请关闭深度思考，或重新冻结停止序列为空的题集。':
+    'The benchmark stops at a newline. Disable deep thinking or freeze a new version with no stop sequences.',
+  '该服务不支持设置深度思考，请刷新并重新选择服务。':
+    'This service does not support thinking controls. Refresh and select another service.',
+  '深度思考设置冲突，请仅使用 enableThinking。': 'Conflicting thinking options. Use only enableThinking.',
+  评分文本: 'Scored response',
+  评分文本为空: 'Empty scored response',
+  原始回答: 'Original response',
+  思考未完成: 'Incomplete thinking',
+  停止符截断: 'Truncated by stop sequence',
+  已剥离思考: 'Thinking removed for scoring',
+  思考字符数: 'Thinking characters',
+  训练质量提示: 'Training quality',
+  思考与评分诊断: 'Thinking and scoring',
+  长度受限: 'Length limited',
+  '仅展示平台返回的部分逐题结果。': 'Showing partial per-case results from the platform.',
+  留空使用服务可用上限: 'Leave blank to use the available service limit',
+  回答已截断: 'Response truncated',
+  '实际输出上限（Token）': 'Effective output limit (tokens)',
+  '回答达到长度限制。请在更多设置中留空或调高回答 Token 上限，也可以关闭深度思考后重试。':
+    'Response reached the length limit. In More settings, clear or raise the token limit, or disable deep thinking and try again.',
+  '回答超过本地显示上限，仅保留前 8,192 个字符。':
+    'The response exceeds the local display limit. Only the first 8,192 characters are retained.',
   评测资源规格: 'Evaluation resource profile',
   学习率: 'Learning rate',
   '训练 Epoch': 'Training epochs',

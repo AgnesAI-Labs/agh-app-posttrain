@@ -84,7 +84,17 @@ export function cloudReviewFields(
   if (request.operation === 'model-release')
     return {
       title: label('退役模型版本', 'Retire model version'),
-      reviewFields: [project, field('模型版本 ID', 'Model version ID', request.modelVersionId)],
+      reviewFields: [
+        project,
+        field('模型版本 ID', 'Model version ID', request.modelVersionId),
+        {
+          label: label('退役影响', 'Impact'),
+          value: label(
+            '退役后无法再用该版本新建训练或部署。请核对关联服务和备份。',
+            'This version will be unavailable for new training and deployments. Check dependent services and backups.',
+          ),
+        },
+      ],
     }
   if (request.operation === 'stop-deployment')
     return {
@@ -129,6 +139,14 @@ export function cloudReviewFields(
         field('题集版本', 'Benchmark version', body.benchmarkVersionId ?? request.benchmarkVersionId),
         field('资源规格', 'Resource profile', body.resourceProfile ?? request.resourceProfile),
         field('评分器', 'Scorer', (body.runnerSpec as { scorer?: string })?.scorer),
+        ...(typeof body.enableThinking === 'boolean'
+          ? [
+              {
+                label: label('深度思考', 'Deep thinking'),
+                value: body.enableThinking ? label('开启', 'On') : label('关闭', 'Off'),
+              },
+            ]
+          : []),
         body.caseLimit || request.caseLimit
           ? field('题数上限', 'Case limit', body.caseLimit ?? request.caseLimit)
           : { label: label('评测范围', 'Scope'), value: label('全量题集', 'All cases') },

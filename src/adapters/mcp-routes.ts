@@ -5,7 +5,15 @@ export const mcpRoutes = [
     path: '/v1/projects/{projectId}/training-jobs/{jobId}/compute-events',
     operation: 'read_training_compute_events',
     key: false,
-    query: { round_id: 'string', attempt_id: 'string', after: 'string', limit: 'integer' },
+    query: {
+      round_id: 'string',
+      attempt_id: 'string',
+      after: 'string',
+      limit: 'integer',
+      trace_id: 'string',
+      graph_id: 'string',
+      node_id: 'string',
+    },
   },
   {
     method: 'GET',

@@ -25,7 +25,7 @@ export type UiRuntime = {
   auth?: Pick<LoginSession, 'require' | 'request'>
   uiStore: OwnedStore
   training?: Pick<import('../training/engine.js').TrainingEngine, 'get'>
-  cloud?: Pick<import('../cloud/engine.js').CloudEngine, 'get'>
+  cloud?: Pick<import('../cloud/engine.js').CloudEngine, 'get' | 'rememberDirectory'>
 }
 type Ticket = {
   retryingRecipe?: boolean
@@ -798,19 +798,98 @@ export function uiServices(
     local,
     execute,
   ] as ServiceDef[]
+  // One journaled console operation freezes the exact version and binds the approval ticket.
+  // Only posttrain.ui.execute can redeem it. No cloud writes are permitted during binding.
+  async function bindRetirement(
+    bind: ServiceDef,
+    input: Parameters<ServiceDef['handler']>[0],
+    c: ServiceContext,
+  ) {
+    const { workspaceId, taskId, operationId, tool, args, action, expectedRevision } = input as {
+      workspaceId: string
+      taskId: string
+      operationId: string
+      tool: string
+      args: Ticket['args'] & { request?: { modelVersionId?: string } }
+      action: string
+      expectedRevision: number
+    }
+    const { scope } = requireConsole(c, workspaceId)
+    if (
+      tool !== 'posttrain_cloud_prepare' ||
+      action !== 'invoke' ||
+      expectedRevision !== 0 ||
+      args?.request?.operation !== 'model-release' ||
+      args.newAttempt !== true ||
+      lookup('posttrain_cloud_execute').meta.requiresApproval !== 'always'
+    )
+      throw Error('UI_INPUT_INVALID')
+    if (Buffer.byteLength(JSON.stringify(args)) > 40000) throw Error('UI_INPUT_INVALID')
+    if (!c.store || getTask(c.store, scope, taskId)) throw Error('UI_REVISION_CONFLICT')
+    const result = await invokeOperation(lookup(tool), args, contextFor({ scope, taskId }, c))
+    if (result.isError)
+      return clean({
+        result: {
+          isError: true,
+          structured: { ...(result.structured as object), operation: 'model-release' },
+        },
+      })
+    const task = getTask(c.store, scope, taskId)
+    const run = task?.run
+    if (
+      !task ||
+      task.tool !== tool ||
+      run?.phase !== 'prepared' ||
+      run.operation !== 'model-release' ||
+      task.preparedArgsDigest !== hashValue(args) ||
+      hashValue(task.args) !== task.preparedArgsDigest
+    )
+      throw Error('UI_REVISION_CONFLICT')
+    const frozen = (await getRuntime()).cloud?.get(scope, run.runId)
+    if (
+      !frozen ||
+      frozen.digest !== run.specDigest ||
+      frozen.phase !== 'prepared' ||
+      frozen.input.operation !== 'model-release' ||
+      frozen.input.projectId !== args.request.projectId ||
+      frozen.input.modelVersionId !== args.request.modelVersionId
+    )
+      throw Error('UI_SPEC_CHANGED')
+    c.signal.throwIfAborted()
+    const bound = await bind.handler(
+      {
+        workspaceId,
+        taskId,
+        operationId,
+        action,
+        expectedRevision: task.revision,
+        tool: 'posttrain_cloud_execute',
+        args: { runId: run.runId, specDigest: run.specDigest },
+      },
+      c,
+    )
+    if (!bound || typeof bound !== 'object' || Array.isArray(bound) || bound.service !== execute.name)
+      throw Error('UI_EFFECT_REFUSED')
+    return clean({ ...bound, preparedRevision: task.revision, review: frozen.input })
+  }
   const standalone = definitions
     .filter((s) => ['posttrain.ui.catalog', 'posttrain.ui.bind', 'posttrain.ui.ingest'].includes(s.name))
     .map((service) => ({
       ...service,
       name: service.name.replace('posttrain.ui.', 'posttrain.console.'),
       scope: 'profile' as const,
+      ...(service.name === 'posttrain.ui.bind' ? { timeoutMs: 30000 } : {}),
       inputSchema:
         service.kind === 'query'
           ? service.inputSchema
           : {
               ...service.inputSchema,
               required: [...(service.inputSchema.required ?? []), 'workspaceId'],
-              properties: { ...service.inputSchema.properties, workspaceId: id },
+              properties: {
+                ...service.inputSchema.properties,
+                workspaceId: id,
+                ...(service.name === 'posttrain.ui.bind' ? { prepareRetirement: { type: 'boolean' } } : {}),
+              },
             },
       async handler(input: Parameters<ServiceDef['handler']>[0], c: ServiceContext) {
         if (service.kind === 'query') {
@@ -825,6 +904,11 @@ export function uiServices(
           })
         }
         if (!c.admission) throw Error('CONSOLE_ADMISSION_REQUIRED')
+        if (
+          service.name === 'posttrain.ui.bind' &&
+          (input as { prepareRetirement?: boolean })?.prepareRetirement === true
+        )
+          return bindRetirement(service, input, c)
         return service.handler(input, c)
       },
     })) as ServiceDef[]
@@ -877,7 +961,7 @@ export function uiServices(
       }
       if (!loginEpoch || (await getRuntime()).auth?.require().epoch !== loginEpoch)
         throw Error('POSTTRAIN_LOGIN_CHANGED')
-      requireConsole(c, workspaceId)
+      const workspace = requireConsole(c, workspaceId)
       const tool = lookup('posttrain_project_read')
       if (
         !transientReads.includes(query) ||
@@ -969,6 +1053,11 @@ export function uiServices(
                   throw error
                 })
             : await read()
+        if (query === 'list_projects' && !directory.isError) {
+          const runtime = await getRuntime()
+          if (runtime.auth?.require().epoch !== loginEpoch) throw Error('POSTTRAIN_LOGIN_CHANGED')
+          runtime.cloud?.rememberDirectory(workspace.scope, directory.structured)
+        }
         if (!target || directory.isError) return directory
         const { kind, projectId, taskId } = target
         const data = directory.structured as { items?: { projectId?: string }[] }

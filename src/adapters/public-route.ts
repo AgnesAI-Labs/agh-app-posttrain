@@ -1,8 +1,18 @@
+import { historyRoutes } from '../api/history-routes.js'
 import { weightRoutes } from '../api/weight-routes.js'
 import { hasControl } from '../contracts/control-characters.js'
 import { RequestError, type RequestApi } from '../training/http.js'
 import { estimateRoute } from '../api/estimate-route.js'
 import { mcpRoutes } from './mcp-routes.js'
+
+// Allow for the deployment read timeout (up to 165 s) plus transport overhead.
+export const chatTimeoutMs = 180_000
+export const chatOperation = 'createProjectDeploymentChatCompletion'
+
+export function chatBudget(value: unknown) {
+  const n = typeof value === 'string' && /^[1-9]\d{0,5}$/.test(value) ? Number(value) : value
+  return typeof n === 'number' && Number.isInteger(n) && n > 0 && n <= 262144 ? n : undefined
+}
 
 /** One fixed operation, argument and idempotency contract for REST and MCP. */
 export function publicRoute(path: string, init: Parameters<RequestApi>[1] = {}, rest = false) {
@@ -16,7 +26,7 @@ export function publicRoute(path: string, init: Parameters<RequestApi>[1] = {}, 
   )
     throw new RequestError('INVALID_ROUTE', 'rejected')
   const method = init.method ?? 'GET'
-  for (const route of rest ? [...mcpRoutes, estimateRoute, ...weightRoutes] : mcpRoutes) {
+  for (const route of rest ? [...mcpRoutes, estimateRoute, ...weightRoutes, ...historyRoutes] : mcpRoutes) {
     if (route.method !== method) continue
     const keys = [...route.path.matchAll(/\{(\w+)\}/g)].map((match) => match[1])
     const expression = route.path

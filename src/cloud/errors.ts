@@ -3,6 +3,10 @@ import { SampleError, sampleMessage } from '../contracts/file-check.js'
 const benchmarkFormat =
   '仅支持标准评测用例（UTF-8 JSON 数组或 JSONL）。每题须有唯一的 caseId、问题 prompt 和参考答案 answer，均为非空文本。'
 const reasons: Record<string, string> = {
+  thinking_stop_sequence_conflict:
+    '题集的换行停止符会截断思考。请关闭深度思考，或重新冻结停止序列为空的题集。',
+  THINKING_UNSUPPORTED: '该服务不支持设置深度思考，请刷新并重新选择服务。',
+  THINKING_CONFLICT: '深度思考设置冲突，请仅使用 enableThinking。',
   MODEL_REPOSITORY_URL_INVALID: '请填写 Hugging Face 或 ModelScope 模型仓库的 HTTPS 地址，去掉参数和凭据。',
   MODEL_QUOTA_UNAVAILABLE: '项目可用模型额度不足，请先检查模型配额。',
   INVALID_DATA_SAMPLE: '文件内容无效，请检查格式。',

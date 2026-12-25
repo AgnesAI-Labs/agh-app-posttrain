@@ -78,6 +78,8 @@ const listFields: Record<string, string[]> = {
   list_model_import_sources: ['sourceRef', 'name', 'repository', 'revision', 'license', 'bytes'],
   list_model_imports: ['importId', 'state', 'createdAt', 'traceId', 'error'],
   list_deployments: [
+    'thinkingControlSupported',
+    'defaultThinkingEnabled',
     'deploymentId',
     'model_version_id',
     'modelVersionId',
@@ -183,6 +185,20 @@ export async function cloudQuery(name: string, input: unknown, get: GetJson, sig
               ]),
           )
         }
+        if (
+          name === 'list_project_benchmarks' &&
+          row.generation &&
+          typeof row.generation === 'object' &&
+          !Array.isArray(row.generation)
+        ) {
+          const stops = object(row.generation).stopSequences
+          if (
+            Array.isArray(stops) &&
+            stops.length <= 4 &&
+            stops.every((s) => typeof s === 'string' && s.length <= 64)
+          )
+            result.generation = { stopSequences: stops }
+        }
         if (name === 'list_benchmark_catalog' && row.generationPolicy)
           result.generationPolicy = generationPolicy(row.generationPolicy)
         if (
@@ -223,7 +239,13 @@ export async function cloudQuery(name: string, input: unknown, get: GetJson, sig
         : {}),
     }
   }
-  if (name === 'read_model_training_result') return trainingResult(data)
+  if (name === 'read_model_training_result') {
+    const receipt = trainingResult(data)
+    const version =
+      receipt.kind === 'manifest-receipt' ? receipt.versionId : receipt.platform?.model_version_id
+    if (version && version !== args.modelVersionId) throw Error('MODEL_MISMATCH')
+    return receipt
+  }
   if (name === 'read_training_logs') return trainingLogs(data, args)
   if (name === 'read_training_gpu_metrics') {
     const gpu = trainingGpu(data, args)

@@ -3,15 +3,73 @@ import { Loading } from './loading.js'
 import { createElement as h, useEffect, useState } from 'react'
 import type { Row } from './visual-model.js'
 import type { Copy } from './messages.js'
+import type { PlatformWarning } from './view-data.js'
 import { Facts } from './facts.js'
+export function PlatformNotices({
+  warnings,
+  t,
+  training = false,
+}: {
+  warnings?: PlatformWarning[]
+  t: Copy
+  training?: boolean
+}) {
+  if (!warnings?.length) return null
+  return h(
+    'div',
+    {
+      role: 'status',
+      className: 'pt-task-notice' + (warnings.some((w) => w.severity !== 'info') ? ' is-warning' : ''),
+    },
+    training ? h('strong', null, t('训练质量提示')) : null,
+    ...warnings.map((w, i) =>
+      h(
+        'div',
+        { key: i },
+        w.message,
+        w.metrics
+          ? h(
+              'small',
+              null,
+              ...[
+                ['steps', '训练步数'],
+                ['finalLoss', '最终 Loss'],
+              ].map(([key, label]) =>
+                w.metrics?.[key] != null ? ' · ' + t(label) + ' ' + w.metrics[key] : null,
+              ),
+            )
+          : null,
+      ),
+    ),
+  )
+}
+export function EvaluationDiagnostics({ value, t }: { value?: Row; t: Copy }) {
+  if (!value) return null
+  const counts = [
+    ['thinkingStrippedCases', '已剥离思考'],
+    ['incompleteThinkingCases', '思考未完成'],
+    ['stopTruncatedThinkingCases', '停止符截断'],
+    ['lengthLimitedCases', '长度受限'],
+  ].filter(([k]) => Number.isSafeInteger(value[k]))
+  if (!counts.length && !value.warnings?.length) return null
+  return h(
+    'section',
+    { className: 'pt-task-card' },
+    h('h3', null, t('思考与评分诊断')),
+    counts.length ? h('p', null, counts.map(([k, label]) => t(label) + ' ' + value[k]).join(' · ')) : null,
+    h(PlatformNotices, { warnings: value.warnings, t }),
+  )
+}
 export function ModelResult({
   projectId,
   modelVersionId,
+  warningsOnly = false,
   query,
   t,
 }: {
   projectId: string
   modelVersionId: string
+  warningsOnly?: boolean
   query: (name: string, args: Row) => Promise<Row>
   t: Copy
 }) {
@@ -33,10 +91,13 @@ export function ModelResult({
       live = false
     }
   }, [projectId, modelVersionId, read])
+  const notices = h(PlatformNotices, { warnings: value?.qualityWarnings, t, training: true })
+  if (warningsOnly) return notices
   return h(
     'section',
     { className: 'pt-task-card' },
     h('h3', null, t('模型训练结果')),
+    notices,
     value
       ? h(
           'div',

@@ -11,6 +11,7 @@ export type Draft = {
   reset: () => void
 }
 export type Job = {
+  scope: Row
   trace?: import('../training-streams.js').Trace
   snapshot?: import('../training-streams.js').Snapshot
   readQuery: (name: string, args: Row) => Promise<Row>

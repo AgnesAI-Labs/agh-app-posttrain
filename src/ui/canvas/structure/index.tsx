@@ -33,7 +33,7 @@ export function Structure(props: Props) {
             value:
               result.model_version_id === version
                 ? decoder(
-                    result as import('../../../api/wire.js').Responses['read_model_structure'],
+                    result as import('../../../queries/visual-training.js').StructureSnapshot,
                     props.frozen,
                   )
                 : undefined,
@@ -48,9 +48,6 @@ export function Structure(props: Props) {
   return (
     <section className="pt-ms" data-dark={props.dark}>
       <div className="ms-nav">
-        <button type="button" onClick={props.onClose}>
-          ‹ {english ? 'Canvas' : '返回画布'}
-        </button>
         <h2 role="status">
           {data
             ? english
@@ -142,6 +139,11 @@ function Explorer({
         row.comparison_status === 'compared' &&
         row.layer_index < m.layers,
     ) ?? []
+  const bindings = [...(m.details.get(layer)?.entries() ?? [])]
+  const complete =
+    m.meta?.binding_source === 'training_manifest' &&
+    m.meta.binding_coverage === 'complete' &&
+    m.meta.bound_module_count === m.boundCount
   const summary = m.adapter
     ? [
         m.targets.length ? t('目标类型 ', 'Targets ') + m.targets.join(' · ') : '',
@@ -168,9 +170,11 @@ function Explorer({
       }}
     >
       <div className="ms-nav">
-        <button type="button" ref={exit} onClick={back}>
-          ‹ {detail ? t('模型全景', 'Overview') : t('返回画布', 'Canvas')}
-        </button>
+        {detail && (
+          <button type="button" ref={exit} onClick={back}>
+            ‹ {t('模型全景', 'Overview')}
+          </button>
+        )}
         <h2>{detail ? name(layer) : t('模型结构', 'Model structure')}</h2>
         <div>
           <button type="button" onClick={onProduct}>
@@ -234,6 +238,82 @@ function Explorer({
                 <p>{t('已定位 ' + m.boundCount + ' 个模块', m.boundCount + ' modules located')}</p>
               )}
               {summary && <p>{summary}</p>}
+              {m.adapter && m.meta?.binding_coverage && (
+                <p>
+                  {complete
+                    ? t('训练清单 · 完整绑定', 'Training manifest · complete')
+                    : m.meta.binding_coverage === 'template_only'
+                      ? t('仅配置模板', 'Template only')
+                      : t('绑定覆盖未确认完整', 'Full coverage not verified')}
+                </p>
+              )}
+              {m.method === 'freeze' && (m.trainableLayers.size > 0 || m.frozenLayers.size > 0) && (
+                <div className="ms-box">
+                  <div className="ms-row">
+                    {t('解冻层 / 冻结层', 'Trainable / frozen')}
+                    <b>
+                      {m.meta?.trainable_layer_indices ? m.trainableLayers.size : '—'} /{' '}
+                      {m.meta?.frozen_layer_indices ? m.frozenLayers.size : '—'}
+                    </b>
+                  </div>
+                  <div className="ms-row">
+                    {name(layer)}
+                    <b>
+                      {m.trainableLayers.has(layer)
+                        ? t('解冻训练', 'Trainable')
+                        : m.frozenLayers.has(layer)
+                          ? t('冻结', 'Frozen')
+                          : '—'}
+                    </b>
+                  </div>
+                </div>
+              )}
+              {bindings.length > 0 && (
+                <details className="wi-summary" open={bindings.length === 1}>
+                  <summary>
+                    {name(layer)} · {methodName} × {bindings.length}
+                  </summary>
+                  {bindings.map(([key, b]) => (
+                    <div className="ms-box" key={key}>
+                      <strong>{key}</strong>
+                      {b.lora_a_shape && (
+                        <div className="ms-row">
+                          A<b>{b.lora_a_shape.join(' × ')}</b>
+                        </div>
+                      )}
+                      {b.lora_b_shape && (
+                        <div className="ms-row">
+                          B<b>{b.lora_b_shape.join(' × ')}</b>
+                        </div>
+                      )}
+                      {b.params_per_layer != null && (
+                        <div className="ms-row">
+                          {t('本层模块参数', 'Parameters in layer')}
+                          <b>{fmt(b.params_per_layer)}</b>
+                        </div>
+                      )}
+                      {b.was_trainable != null && (
+                        <div className="ms-row">
+                          {t('原始权重', 'Original weights')}
+                          <b>{b.was_trainable ? t('可训练', 'Trainable') : t('冻结', 'Frozen')}</b>
+                        </div>
+                      )}
+                    </div>
+                  ))}
+                </details>
+              )}
+              {training?.trainable_ratio != null && (
+                <div className="ms-row">
+                  {t('训练期可训练比例', 'Trainable during training')}
+                  <b>{fmt(training.trainable_ratio * 100)}%</b>
+                </div>
+              )}
+              {artifact?.trainable_params != null && (
+                <div className="ms-row">
+                  {t('导出后可训练参数', 'Trainable after export')}
+                  <b>{fmt(artifact.trainable_params)}</b>
+                </div>
+              )}
               {training?.trainable_params != null && (
                 <div className="ms-box">
                   <div className="ms-row">
@@ -280,6 +360,9 @@ function Explorer({
                     aria-label={name(n)}
                     aria-current={layer === n}
                     data-bound={m.byLayer.has(n)}
+                    data-freeze={
+                      m.trainableLayers.has(n) ? 'train' : m.frozenLayers.has(n) ? 'frozen' : undefined
+                    }
                     title={m.byLayer.has(n) ? t('已定位适配器模块', 'Adapter binding reported') : undefined}
                     onPointerEnter={() => {
                       hover.current = n
@@ -287,7 +370,11 @@ function Explorer({
                     onPointerLeave={() => {
                       hover.current = 0
                     }}
-                    onClick={() => drill(n)}
+                    onClick={() =>
+                      m.meta?.bindings?.some((b) => b.layer_indices?.length) || m.method === 'freeze'
+                        ? setLayer(n)
+                        : drill(n)
+                    }
                   >
                     {layerNo(n)}
                   </button>

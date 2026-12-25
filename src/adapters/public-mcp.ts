@@ -7,7 +7,7 @@ import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/
 import { AjvJsonSchemaValidator } from '@modelcontextprotocol/sdk/validation/ajv'
 import { PUBLIC_API, VERSION } from '../providers.js'
 import { RequestError, isRequestError, type RequestApi } from '../training/http.js'
-import { publicRoute } from './public-route.js'
+import { chatBudget, chatOperation, chatTimeoutMs, publicRoute } from './public-route.js'
 
 export async function mcpArguments(path: string, init: Parameters<RequestApi>[1] = {}) {
   const { route, args } = publicRoute(path, init)
@@ -74,7 +74,8 @@ export function createPublicMcp(
             signal: AbortSignal.any([
               signal,
               ...(options.signal ? [options.signal] : []),
-              AbortSignal.timeout(120_000),
+              // Shared transport ceiling. The SDK enforces the shorter per-operation deadlines.
+              AbortSignal.timeout(chatTimeoutMs),
             ]),
           })
           if (response.status === 405 && ['GET', 'DELETE'].includes(options.method ?? 'GET')) return response
@@ -152,13 +153,17 @@ export function createPublicMcp(
     const check = tools.get(call.name)
     if (!check) throw new RequestError('MCP_TOOL_NOT_AVAILABLE', 'rejected')
     if (!check(call.args).valid) throw new RequestError('MCP_ARGUMENTS_INVALID', 'rejected')
+    const chat = call.name === `agh.${chatOperation}`
     let result: CallToolResult
     try {
       result = await timedCall(() =>
         required(client, 'CLIENT_REQUIRED').request(
           { method: 'tools/call', params: { name: call.name, arguments: call.args } },
           CallToolResultSchema,
-          { signal: AbortSignal.any([signal, ...(init.signal ? [init.signal] : [])]), timeout: 120_000 },
+          {
+            signal: AbortSignal.any([signal, ...(init.signal ? [init.signal] : [])]),
+            timeout: chat ? chatTimeoutMs : 120_000,
+          },
         ),
       )
     } catch (error) {
@@ -214,6 +219,7 @@ export function createPublicMcp(
       throw new RequestError('MCP_RESULT_INVALID', call.write ? 'unknown' : 'rejected', status)
     return {
       ...envelope.data,
+      ...(chat ? { effectiveMaxTokens: chatBudget(envelope.effectiveMaxTokens) } : {}),
       ...(envelope.traceId || envelope.requestId
         ? { requestTrace: publicEvidence({ traceId: envelope.traceId, requestId: envelope.requestId }) }
         : {}),

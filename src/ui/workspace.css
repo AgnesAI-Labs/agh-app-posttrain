@@ -1,4 +1,10 @@
 /* Signed-in workbench only. The host and sign-in screen retain their own tokens. */
+/* Fill the desktop sheet so the backing canvas cannot flash through its corners. */
+@media (min-width: 901px) {
+  main[data-home-page="posttrain-workbench"]:has(.pt-console.pt-workbench[data-theme="dark"]) {
+    border-radius: 0;
+  }
+}
 .pt-console.pt-workbench {
   --pt-canvas: color-mix(in srgb, var(--pt-card) 55%, #e7eff8);
   --pt-line: color-mix(in srgb, var(--pt-card) 85%, #255d96);

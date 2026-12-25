@@ -55,6 +55,8 @@ export const transientReads = [
   'read_weight_values',
   'read_training_compute_events',
   'read_training_series',
+  'read_training_checkpoints',
+  'read_training_upload_progress',
   ...Object.values(formLookups).map(({ query }) => query),
   ...formLookups.training.sources,
   'list_projects',

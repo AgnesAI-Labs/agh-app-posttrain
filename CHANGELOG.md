@@ -1,5 +1,24 @@
 # 更新记录与 Release notes
 
+## 0.24.0
+
+- 可视化训练支持计算图回放、算子跨步对比、检查点和权重上传记录。模型结构按训练清单展示 LoRA 绑定和冻结状态。
+- 试聊和评测可按服务能力控制深度思考。试聊默认使用服务提供的输出额度，显示回答截断和结束原因。
+- 退役版本直接进入原生审批。工作台可复用最近查询的项目管理权限，批准后重新校验。暗色工作台修复了桌面四角露白的问题。
+- Visual training adds graph replay, operator timing comparisons across steps, checkpoints and weight upload history. The model view shows reported LoRA bindings and frozen layers.
+- Chat and evaluation support thinking controls where available. Chat uses the service output limit by default and reports truncation and the finish reason.
+- Model retirement opens native approval directly, reuses recent project role checks during preparation and rechecks permissions after approval. The dark desktop workbench now fills all four corners.
+
+## 0.23.36
+
+- 列表和详情中的退役操作直接进入原生审批。退役失败时用气泡提示原因，模型资产列表不再展示失败回执。
+- Model retirement now opens native approval directly. Failed attempts appear in a notification and no longer create model rows.
+
+## 0.23.35
+
+- 可视化训练接入 OpenAPI 1.4.63，按实际计算图和训练事件回放算子耗时。新增检查点历史和上传曲线，支持训练清单中的逐层 LoRA 绑定及冻结层状态。
+- Visual training now links measured operators to verified graphs and shows reported checkpoints, upload samples, adapter bindings and frozen layers.
+
 ## 0.23.34
 
 - 训练、评测和部署展示平台返回的排队预估与实时队列位置。队列已满时提示重试时间，部署排队期间暂停保留时间倒计时。

@@ -69,6 +69,8 @@ export function evaluationOptions(
     expires,
     noService,
     evaluationBlocked,
+    serviceId,
+    service,
     serviceField,
     evaluationFields,
   }
