@@ -16934,7 +16934,7 @@ async function workloadQuery(name2, input2, get2, signal) {
 init_define_POSTTRAIN_REPLY_SECTIONS();
 init_define_POSTTRAIN_SKILLS();
 init_define_POSTTRAIN_WATCH_GUIDES();
-var VERSION = "0.24.0";
+var VERSION = "0.24.1";
 var PUBLIC_API = Object.freeze({
   baseUrl: "https://aicloud.agnes-ai.cn/api/agh-eval",
   contractVersion: "1.4.30",

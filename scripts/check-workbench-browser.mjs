@@ -1512,6 +1512,20 @@ async function computeChecks(page, theme, width) {
   await field('资源目录').selectOption('list_benchmark_leases')
   await panel.getByText('没有匹配的记录', { exact: true }).waitFor()
 }
+async function checkKeyAlignment(page) {
+  const link = page.getByRole('link', { name: 'Get a key', exact: true })
+  await link.waitFor()
+  const aligned = await link.evaluate((el) => {
+    const button = el.getBoundingClientRect()
+    const row = el.parentElement.getBoundingClientRect()
+    return (
+      Math.abs(button.right - row.right) <= 1 &&
+      Math.abs(button.top + button.bottom - row.top - row.bottom) <= 2
+    )
+  })
+  assert.ok(aligned, 'Get a key should stay to the right of the sign-in instructions')
+}
+
 async function accountChecks(page, theme, width) {
   await page.evaluate(() => {
     window.multiProject = true
@@ -1594,6 +1608,23 @@ async function accountChecks(page, theme, width) {
   assert.equal(request.sealed, undefined)
   await button('退出登录').click()
   await page.getByRole('heading', { name: '登录后训练工作台' }).waitFor()
+  await page.getByRole('link', { name: '前往开通 Key', exact: true }).waitFor()
+  await page.screenshot({
+    animations: 'disabled',
+    path: join(output, `${theme}-${width}-history-login.png`),
+  })
+  if (width >= 1280) {
+    const original = page.viewportSize()
+    await page.setViewportSize({ width: 1224, height: 792 })
+    await page.evaluate(() => window.setLocale('en'))
+    await checkKeyAlignment(page)
+    await page.screenshot({
+      animations: 'disabled',
+      path: join(output, `${theme}-1224-history-login-en.png`),
+    })
+    await page.evaluate(() => window.setLocale('zh-CN'))
+    await page.setViewportSize(original)
+  }
   await row('Alpha').click()
   assert.equal(await page.getByLabel('访问 Token', { exact: true }).inputValue(), '')
   assert.equal(await page.getByText('可快速切换').count(), 0)
@@ -6013,9 +6044,25 @@ try {
     await page.getByLabel('访问 Token', { exact: true }).fill('synthetic-browser-token')
     await page.getByLabel('显示 Token', { exact: true }).click()
     assert.equal(await page.locator('#posttrain-login-token').getAttribute('type'), 'text')
+    const keyLink = page.getByRole('link', { name: '前往开通 Key', exact: true })
+    const platform = 'https://platform.agnes-ai.cn/'
+    assert.equal(await keyLink.getAttribute('href'), platform)
+    assert.match(
+      await page.locator('.pt-login-intro').innerText(),
+      /注册账号后，在「开发者服务」中开通后训服务 Key。/,
+    )
+    await page.context().route(platform, (route) => route.fulfill({ contentType: 'text/html', body: 'OK' }))
+    const [popup] = await Promise.all([page.waitForEvent('popup'), keyLink.click()])
+    await popup.waitForLoadState()
+    assert.equal(popup.url(), platform)
+    assert.equal(await popup.evaluate(() => window.opener === null && !document.referrer), true)
+    await popup.close()
     const beforeLanguage = await page.evaluate(() => window.effectCalls.length)
+    assert.equal(beforeLanguage, 0)
     await page.evaluate(() => window.setLocale('en'))
     await page.getByRole('heading', { name: 'Sign in to your workbench', exact: true }).waitFor()
+    if (width >= 480) await checkKeyAlignment(page)
+    else await page.getByRole('link', { name: 'Get a key', exact: true }).waitFor()
     if (width === 1280) {
       await page.getByRole('heading', { name: 'Take your model one step further.', exact: true }).waitFor()
       // Tight tracking can put the arm of the final r outside its gradient paint box.

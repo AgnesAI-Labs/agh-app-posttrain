@@ -1,5 +1,10 @@
 # 更新记录与 Release notes
 
+## 0.24.1
+
+- 登录页新增「前往开通 Key」入口。在新标签页打开 Agnes 平台后，注册账号并进入「开发者服务」开通后训服务 Key。调整了英文登录说明、按钮和功能图标的对齐方式。
+- The sign-in page now links to the Agnes platform in a new tab. Select **Get a key**, register, then open Developer Services to get a post-training key. The English layout keeps the link beside the sign-in instructions when space allows and aligns the feature icons with their headings.
+
 ## 0.24.0
 
 - 可视化训练支持计算图回放、算子跨步对比、检查点和权重上传记录。模型结构按训练清单展示 LoRA 绑定和冻结状态。
