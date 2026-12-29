@@ -1,3 +1,4 @@
+import { isThinkingPolicy, thinkingPolicyLabels } from '../../contracts/thinking-policy.js'
 import type { Copy } from '../messages.js'
 import { assetOptions, cached, trainingInputs, trainingSelection, type Row } from '../visual-model.js'
 import { recipeDefaults } from '../training-recipe.js'
@@ -82,7 +83,9 @@ export function describe(draft: Draft | undefined, job: Job | undefined, t: Copy
     axes.find((x) => ['lora', 'qlora', 'full', 'freeze'].includes(x)) ||
     ''
   ).toLowerCase()
+  const policy = draft ? cfg.thinkingPolicy : observed?.thinkingPolicy
   const parameters = {
+    ...(isThinkingPolicy(policy) ? { [t('思考策略')]: t(thinkingPolicyLabels[policy]) } : {}),
     ...recipeDefaults(selection.recipe),
     ...cfg.trainingOptions,
     ...(observed?.observedOptions as Row | undefined),

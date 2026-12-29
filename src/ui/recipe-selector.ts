@@ -1,3 +1,4 @@
+import { isCptRecipe, thinkingPolicies, thinkingPolicyLabels } from '../contracts/thinking-policy.js'
 import { PendingSelect } from './loading.js'
 import { createElement as h } from 'react'
 import { trainingSelection } from './visual-model.js'
@@ -9,6 +10,7 @@ export function RecipeSelector({
   busy,
   onSelect,
   onAxis,
+  onPolicy,
   onExecution,
   onRefresh,
   t,
@@ -17,6 +19,7 @@ export function RecipeSelector({
   args: Row
   busy: boolean
   onSelect: (id?: string) => void
+  onPolicy: (policy: string) => void
   onAxis: (key: string, value?: string) => void
   onExecution: (recipe?: Row) => void
   onRefresh: () => void
@@ -165,6 +168,25 @@ export function RecipeSelector({
         ),
       ]),
     ),
+    recipe && !isCptRecipe(recipe.recipeId, objective)
+      ? h(
+          'div',
+          { className: 'pt-studio-field' },
+          h('label', { htmlFor: 'pt-thinking-policy' }, t('思考策略')),
+          h(
+            'select',
+            {
+              id: 'pt-thinking-policy',
+              value: args.thinkingPolicy ?? 'inherit',
+              disabled: busy,
+              onChange: (event: React.ChangeEvent<HTMLSelectElement>) => onPolicy(event.target.value),
+            },
+            ...thinkingPolicies.map((policy) =>
+              h('option', { key: policy, value: policy }, t(thinkingPolicyLabels[policy])),
+            ),
+          ),
+        )
+      : null,
     matches.length > 1
       ? h(
           'div',

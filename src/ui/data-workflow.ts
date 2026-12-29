@@ -200,6 +200,10 @@ export function nextDataAction(row: Row, projectId: string) {
   const id = row.kind === 'upload' ? row.datasetId : row.id
   if (!id) return
   if (row.format === 'benchmark-cases-v1') return freeze({ datasetVersionId: id })
-  if (row.purpose !== 'evaluation' && row.can_train === true && row.format === 'alpaca-sft-v1')
+  if (
+    row.purpose !== 'evaluation' &&
+    row.can_train === true &&
+    ['alpaca-sft-v1', 'alpaca-pairwise-v1'].includes(row.format ?? '')
+  )
     return { label: '发起训练', flow: 'training', args: { action: 'start', projectId, datasetId: id } }
 }

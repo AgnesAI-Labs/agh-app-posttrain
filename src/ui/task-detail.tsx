@@ -16,6 +16,7 @@ import { SampleChart } from './sample-chart.js'
 import { TrainingOverview } from './training-panels.js'
 import { createElement as h, useState } from 'react'
 import { Icon } from '@agnes/web-ui'
+import { statsFields } from './thinking-summary.js'
 import { ModelResult, EvaluationDiagnostics, PlatformNotices } from './model-result.js'
 import { Artifacts } from './artifacts.js'
 import { ChatNotice, Facts, Diagnostics, ReleaseEvidence, ReceiptReveal } from './facts.js'
@@ -182,6 +183,7 @@ export function TaskDetail({
               maxTokens: '回答 Token 上限',
               disableThinking: '关闭深度思考',
               enableThinking: '深度思考',
+              preserveThinking: '保留历史思考',
               seed: '随机种子',
               stop: '停止序列',
               presencePenalty: '存在惩罚',
@@ -498,7 +500,16 @@ export function TaskDetail({
                   h(
                     'dl',
                     null,
-                    field('数据格式', row.format ?? detail.dataset?.format ?? detail.configuration?.format),
+                    field(
+                      '数据格式',
+                      row.format ??
+                        detail.dataset?.format ??
+                        detail.configuration?.format ??
+                        detail.configuration?.trainingFormat,
+                    ),
+                    ...statsFields(
+                      row.thinking_stats ?? detail.dataset?.thinking_stats ?? row.dataset?.thinking_stats,
+                    ).map(([name, value]) => field(name, value)),
                     field(
                       '数据条数',
                       row.samples ??

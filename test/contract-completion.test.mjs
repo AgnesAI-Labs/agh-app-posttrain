@@ -976,3 +976,90 @@ test('large same-question results resume across bounded reads and never claim in
   assert.equal(none.filteredCount, 0)
   assert.deepEqual(none.rows, [])
 })
+
+test('multiturn training files preserve assistant reasoning and reject malformed rows', async () => {
+  const { sampleCheck } = await import('../src/contracts/file-check.ts')
+  const user = { role: 'user', content: '问' }
+  const assistant = { role: 'assistant', content: '答', reasoning_content: '理由' }
+  const inline = { role: 'assistant', content: '<think>分析</think>回答' }
+  const check = (messages, training = true) => {
+    const parser = sampleCheck(training)
+    for (const byte of Buffer.from(JSON.stringify({ messages }) + '\n')) parser.feed(Uint8Array.of(byte))
+    return parser.finish()
+  }
+  assert.equal(check([user, assistant, user, inline]), 1)
+  assert.throws(() => check([user, assistant], false), /INVALID_DATA_SAMPLE/)
+  for (const invalid of [
+    [],
+    [null],
+    [user],
+    [user, { ...assistant, reasoning_content: 1 }],
+    [{ ...user, reasoning_content: 'no' }, assistant],
+    [user, { ...assistant, content: 3 }],
+  ]) {
+    assert.throws(() => check(invalid), /INVALID_DATA_SAMPLE/)
+  }
+})
+
+test('training upload binds the selected pairwise format to the approved bytes on both paths', async () => {
+  const bytes = Buffer.from(
+    JSON.stringify({
+      messages: [
+        { role: 'user', content: 'Q' },
+        { role: 'assistant', content: 'A', reasoning_content: 'private reasoning' },
+      ],
+    }) + '\n',
+  )
+  const trainingFormat = 'alpaca-pairwise-v1'
+  for (const strategy of ['direct', 'multipart']) {
+    const engine = new TrainingEngine(store(), async () => assert.fail(), signal())
+    const context = {
+      operationScope: 'training-pairwise',
+      signal: signal(),
+      fs: { stat: async () => ({ kind: 'file', size: bytes.length }), read: async () => bytes },
+    }
+    const tools = trainingTools(
+      async () => engine,
+      async () => false,
+    )
+    const prepare = tools.find((t) => t.name === 'posttrain_upload_prepare')
+    const execute = tools.find((t) => t.name === 'posttrain_upload_execute')
+    const input = { projectId: P, path: 'train.jsonl' }
+    const legacy = (await prepare.execute(input, context)).structured
+    const prepared = (await prepare.execute({ ...input, trainingFormat }, context)).structured
+    assert.notEqual(prepared.digest, legacy.digest)
+    assert.equal(prepared.spec.trainingFormat, trainingFormat)
+    assert.doesNotMatch(JSON.stringify(prepared), /private reasoning/)
+    const dataset = {
+      id: D,
+      format: trainingFormat,
+      state: 'ready',
+      thinking_stats: { thinking_samples: 0, unexpected: 'PRIVATE' },
+    }
+    let sent
+    engine.client = {
+      projects: { list: async () => ({ items: [{ projectId: P, role: 'editor' }] }) },
+      publishDataset: async (_, { form }) => {
+        sent = form.get('format')
+        assert.equal(await form.get('file').text(), bytes.toString())
+        return dataset
+      },
+      startUpload: async (_, { body }) => {
+        sent = body.format
+        return { upload_id: J }
+      },
+      datasets: {
+        upload: async () => ({ upload_id: J, name: input.path, size: bytes.length, state: 'ready', dataset }),
+      },
+    }
+    const result = (
+      await execute.execute(
+        { runId: prepared.id, specDigest: prepared.digest, strategy },
+        { ...context, approval: true },
+      )
+    ).structured
+    assert.equal(sent, trainingFormat)
+    assert.equal(result.phase, 'ready')
+    assert.deepEqual(result.dataset.thinking_stats, { thinking_samples: 0 })
+  }
+})

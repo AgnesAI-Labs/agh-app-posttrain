@@ -1,4 +1,6 @@
 import * as React from 'react'
+import { ThinkingSummary } from '../../thinking-summary.js'
+import { copy } from '../../messages.js'
 import { Layer } from './block.js'
 import { failure, useInspection, sameVersion, canCompare } from './inspection.js'
 import type { Analysis } from '../../../queries/weights.js'
@@ -228,6 +230,7 @@ function Explorer({
                   <b>{m.heads ?? '—'}</b>
                 </div>
               </div>
+              <ThinkingSummary snapshot={m.snapshot} t={(source) => copy(en ? 'en' : 'zh-CN', source)} />
               {m.adapter && m.rank != null && (
                 <div className="ms-row">
                   <strong>{methodName}</strong>

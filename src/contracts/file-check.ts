@@ -1,5 +1,7 @@
 import { required } from './required.js'
 import { hasControl } from './control-characters.js'
+export const LOCAL_FILE_MAX_BYTES = 4 * 1024 * 1024
+
 // Check the exact UTF-8 bytes being hashed. Keep only one sample in memory.
 export class SampleError extends Error {
   constructor(
@@ -24,7 +26,33 @@ export function validCaseFields(caseId: unknown, prompt: unknown, answer: unknow
     (legacy || answer.length <= 4000)
   )
 }
-export function sampleCheck(alpaca: boolean) {
+function trainingSample(row: Record<string, unknown>) {
+  if (!('messages' in row))
+    return (
+      typeof row.instruction === 'string' &&
+      !!row.instruction.trim() &&
+      typeof row.output === 'string' &&
+      !!row.output.trim() &&
+      (row.input === undefined || typeof row.input === 'string')
+    )
+  const messages = row.messages
+  return (
+    Array.isArray(messages) &&
+    messages.every(
+      (m) =>
+        m &&
+        typeof m === 'object' &&
+        ['system', 'user', 'assistant', 'tool'].includes(m.role) &&
+        typeof m.content === 'string' &&
+        !!m.content.trim() &&
+        (m.reasoning_content === undefined ||
+          (m.role === 'assistant' && typeof m.reasoning_content === 'string')),
+    ) &&
+    messages.some((m) => m.role === 'user') &&
+    messages.some((m) => m.role === 'assistant')
+  )
+}
+export function sampleCheck(training: boolean) {
   const decoder = new TextDecoder('utf-8', { fatal: true })
   let line = 1,
     count = 0,
@@ -44,19 +72,9 @@ export function sampleCheck(alpaca: boolean) {
     } catch {
       throw new SampleError(index, 'json', array)
     }
-    if (
-      !row ||
-      typeof row !== 'object' ||
-      Array.isArray(row) ||
-      (alpaca &&
-        (typeof row.instruction !== 'string' ||
-          !row.instruction.trim() ||
-          typeof row.output !== 'string' ||
-          !row.output.trim() ||
-          (row.input !== undefined && typeof row.input !== 'string')))
-    )
-      throw new SampleError(index, alpaca ? 'shape' : 'case', array)
-    if (!alpaca) {
+    if (!row || typeof row !== 'object' || Array.isArray(row) || (training && !trainingSample(row)))
+      throw new SampleError(index, training ? 'shape' : 'case', array)
+    if (!training) {
       if (typeof row.caseId !== 'string' || !validCaseFields(row.caseId, row.prompt, row.answer))
         throw new SampleError(index, 'case', array)
       if (ids.has(row.caseId)) throw new SampleError(index, 'duplicate', array)
@@ -141,7 +159,7 @@ export function sampleMessage(
           ? 'JSON 语法错误'
           : error.issue === 'size'
             ? '单条数据过大，请拆分'
-            : '请核对 instruction、output 和可选的 input 文本字段'
+            : '请核对 instruction、output 或多轮 messages。每条消息需有角色和正文，仅 assistant 可带 reasoning_content'
   if (t)
     return t(error.inArray ? '第 {index} 个数组项，{issue}。' : '第 {index} 行，{issue}。', {
       index: error.index,

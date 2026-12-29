@@ -7,7 +7,8 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { CloudEngine } from '../src/cloud/engine.ts'
 import { cloudPreparationFailure } from '../src/cloud/errors.ts'
-import { cloudTools } from '../src/cloud/tools.ts'
+import { cloudReviewFields } from '../src/ui/approval-fields.ts'
+import { cloudResult, cloudTools } from '../src/cloud/tools.ts'
 import { cloudSurface } from '../src/cloud/workbench.ts'
 import { projection } from '../src/cloud/contracts.ts'
 import { TrainingEngine } from '../src/training/engine.ts'
@@ -75,7 +76,7 @@ function fixture(route = () => undefined, owned = store(), wakes) {
 test('trial chat respects deployment defaults, explicit limits and upstream or local truncation', async () => {
   const target = { operation: 'chat', projectId: project, deploymentId: deployment }
   const messages = [{ role: 'user', content: 'Hello' }]
-  let thinkingControlSupported
+  let thinkingControlSupported, preserveThinkingSupported, defaultThinkingEnabled, reasoning
   let maxCompletionTokens = 256
   let answer = 'ok'
   let finish = 'length'
@@ -87,9 +88,14 @@ test('trial chat respects deployment defaults, explicit limits and upstream or l
         state: 'ready',
         maxCompletionTokens,
         thinkingControlSupported,
+        preserveThinkingSupported,
+        defaultThinkingEnabled,
       }
     if (path.endsWith('/chat/completions'))
-      return { id: 'response', choices: [{ message: { content: answer }, finish_reason: finish }] }
+      return {
+        id: 'response',
+        choices: [{ message: { content: answer, reasoning_content: reasoning }, finish_reason: finish }],
+      }
   })
   const prepare = (args) => f.engine.prepare('chat', { ...target, ...args }, signal(), null)
   const run = async (args, expected) => {
@@ -132,6 +138,54 @@ test('trial chat respects deployment defaults, explicit limits and upstream or l
   const clipped = await run({ messages, disableThinking: false }, {})
   assert.equal(clipped.replyTruncated, true)
   assert.equal(clipped.reply.length, 8192)
+  await assert.rejects(prepare({ messages, preserveThinking: true }), /PRESERVE_THINKING_UNSUPPORTED/)
+  thinkingControlSupported = true
+  preserveThinkingSupported = true
+  defaultThinkingEnabled = true
+  const history = [...messages, { role: 'assistant', content: '', reasoning_content: 'earlier' }, ...messages]
+  answer = '<think>long</think>\n\nactual'
+  reasoning = 'long'
+  const result = await run(
+    { messages: history, preserveThinking: false, chat_template_kwargs: { enable_thinking: true } },
+    { messages: history, preserve_thinking: false, enable_thinking: true },
+  )
+  assert.equal(result.reply, 'actual')
+  assert.equal(result.reasoning_content, 'long')
+  const prepared = await prepare({ messages: history, enableThinking: true, preserveThinking: false })
+  const approved = cloudReviewFields('posttrain_cloud_execute', prepared.input, prepared.request.body)
+  assert.equal(approved.reviewFields.find((field) => field.label['zh-CN'] === '保留历史思考').value.en, 'Off')
+  assert.doesNotMatch(JSON.stringify([approved, cloudResult(prepared).structured.review]), /earlier|Hello/)
+  assert.doesNotMatch(JSON.stringify(consoleRecord(prepared).configuration), /earlier|Hello/)
+  reasoning = '字'.repeat(10000)
+  answer = '<think>' + reasoning + '</think>answer'
+  const lengthy = await run({ messages, preserveThinking: true }, { preserve_thinking: true })
+  assert.equal(lengthy.reply, 'answer')
+  assert.equal(lengthy.reasoning_content, reasoning)
+  assert.equal(lengthy.replyTruncated, false)
+  reasoning = undefined
+  answer = '<think>inline</think>answer'
+  const inline = await run(
+    { messages, seed: 42, chat_template_kwargs: { preserve_thinking: true } },
+    { preserve_thinking: true, seed: 42 },
+  )
+  assert.equal(inline.reply, 'answer')
+  assert.equal(inline.reasoning_content, 'inline')
+  for (const invalid of [
+    { messages: [{ role: 'user', content: 'X', reasoning_content: 'bad' }] },
+    { messages: [{ role: 'system', content: 'X', reasoning_content: 'bad' }] },
+    { messages: [{ role: 'assistant', content: 'X', reasoning_content: 'x'.repeat(32001) }] },
+    { chat_template_kwargs: { add_generation_prompt: true } },
+    { chat_template_kwargs: { enable_thinking: 'yes' } },
+    { enableThinking: true, chat_template_kwargs: { enable_thinking: false } },
+    { preserveThinking: false, chat_template_kwargs: { preserve_thinking: true } },
+    { preserveThinking: true, enableThinking: false },
+  ])
+    await assert.rejects(prepare({ messages, ...invalid }))
+  defaultThinkingEnabled = false
+  await assert.rejects(
+    prepare({ messages, seed: 4, preserveThinking: true }),
+    /PRESERVE_THINKING_UNSUPPORTED/,
+  )
   thinkingControlSupported = false
   await assert.rejects(prepare({ messages, enableThinking: false }), /THINKING_UNSUPPORTED/)
   await run({ messages }, {})
@@ -685,6 +739,9 @@ test('evaluation freezes backend template and exact deployed model; stop acknowl
       }
       return {
         deploymentId: wrongIdentity ? revision : deployment,
+        thinkingControlSupported: true,
+        preserveThinkingSupported: true,
+        defaultThinkingEnabled: false,
         ...(wrongProject ? { projectId: revision } : {}),
         ...(expired ? { expiresAt: '2000-01-01T00:00:00Z' } : {}),
         state: deleted ? 'deleted' : 'ready',
@@ -752,6 +809,26 @@ test('evaluation freezes backend template and exact deployed model; stop acknowl
   stops = []
   const enabled = await f.engine.prepare('A', { ...selection, enableThinking: true }, signal(), null)
   assert.equal(enabled.request.body.enableThinking, true)
+  assert.ok(!('preserveThinking' in enabled.request.body))
+  await assert.rejects(
+    f.engine.prepare('A', { ...selection, preserveThinking: true }, signal(), null),
+    /PRESERVE_THINKING_UNSUPPORTED/,
+  )
+  for (const preserveThinking of [true, false]) {
+    const draft = await f.engine.prepare(
+      'A',
+      { ...selection, enableThinking: true, preserveThinking },
+      signal(),
+      null,
+    )
+    assert.equal(draft.request.body.preserveThinking, preserveThinking)
+    assert.equal(consoleRecord(draft).configuration.preserveThinking, preserveThinking)
+    const approved = cloudReviewFields('posttrain_cloud_execute', draft.input, draft.request.body)
+    assert.equal(
+      approved.reviewFields.find((field) => field.label['zh-CN'] === '保留历史思考').value.en,
+      preserveThinking ? 'On' : 'Off',
+    )
+  }
   stops = ['\n']
   await assert.rejects(
     f.engine.execute('A', enabled.id, enabled.digest, signal()),
@@ -957,7 +1034,6 @@ test('evaluation freezes backend template and exact deployed model; stop acknowl
   failDelete = false
   const accepted = await f.engine.execute('A', stop.id, stop.digest, signal(), true)
   assert.equal(accepted.phase, 'deleting')
-  const { cloudReviewFields } = await import('../src/ui/approval-fields.ts')
   const approval = cloudReviewFields('posttrain_cloud_execute', { ...stop.input, deploymentId: deployment })
   assert.equal(approval.title.en, 'Stop model service')
   assert.ok(approval.reviewFields.some((field) => field.value === deployment))
@@ -1072,6 +1148,7 @@ test('new MCP queries remain read-only and strip signed URLs, credentials and se
     async () => ({
       cloudJobId: job,
       thinkingDiagnostics: diagnostics,
+      preserveThinking: false,
       caseResults: [{ ...sample, token: 'PRIVATE' }],
       lengthLimitedCases: 0,
       cancellationRequested: false,
@@ -1082,6 +1159,7 @@ test('new MCP queries remain read-only and strip signed URLs, credentials and se
     signal(),
   )
   assert.deepEqual(fullEval.thinkingDiagnostics, diagnostics)
+  assert.equal(fullEval.preserveThinking, false)
   assert.deepEqual(fullEval.caseResults, [sample])
   const page = await invoke(
     'research',
@@ -1109,6 +1187,8 @@ test('new MCP queries remain read-only and strip signed URLs, credentials and se
       modelContextLimit: 8192,
       thinkingControlSupported: true,
       defaultThinkingEnabled: false,
+      preserveThinkingSupported: true,
+      defaultPreserveThinking: false,
       inferenceReadTimeoutSeconds: 165,
       startupParameters: { context_length: 4096 },
       weightPreparation: {
@@ -1127,6 +1207,9 @@ test('new MCP queries remain read-only and strip signed URLs, credentials and se
   assert.equal(fullServing.startupParameters.context_length, 4096)
   assert.equal(fullServing.thinkingControlSupported, true)
   assert.equal(fullServing.defaultThinkingEnabled, false)
+  assert.equal(fullServing.preserveThinkingSupported, true)
+  assert.equal(fullServing.defaultPreserveThinking, false)
+  assert.ok(!('preserveThinkingSupported' in projection({ preserveThinkingSupported: 'false' })))
   assert.equal(fullServing.inferenceReadTimeoutSeconds, 165)
 
   const recipes = await invoke('research', 'list_training_recipes', { projectId: project }, async () => ({

@@ -141,6 +141,30 @@ export function ServiceOverview({
             t={t}
             items={[
               ['模型名称', d.endpoint?.modelName],
+              [
+                '支持深度思考控制',
+                typeof d.thinkingControlSupported === 'boolean'
+                  ? t(d.thinkingControlSupported ? '是' : '否')
+                  : undefined,
+              ],
+              [
+                '默认开启思考',
+                typeof d.defaultThinkingEnabled === 'boolean'
+                  ? t(d.defaultThinkingEnabled ? '是' : '否')
+                  : undefined,
+              ],
+              [
+                '支持保留历史思考',
+                typeof d.preserveThinkingSupported === 'boolean'
+                  ? t(d.preserveThinkingSupported ? '是' : '否')
+                  : undefined,
+              ],
+              [
+                '默认保留历史思考',
+                typeof d.defaultPreserveThinking === 'boolean'
+                  ? t(d.defaultPreserveThinking ? '是' : '否')
+                  : undefined,
+              ],
               ['调用协议', d.endpoint?.protocol === 'openai_chat' ? 'OpenAI Chat' : d.endpoint?.protocol],
               ['调用地址', managed ? undefined : url],
               ['访问范围', managed ? t('托管评测') : d.accessScope],
@@ -244,6 +268,14 @@ export function EvaluationOverview({
             ['评分器', scorer],
             ['资源规格', d.resourceProfile ?? c.resourceProfile],
             ['最大输出 Token', d.generation?.maxCompletionTokens],
+            [
+              '深度思考',
+              typeof d.enableThinking === 'boolean' ? t(d.enableThinking ? '是' : '否') : undefined,
+            ],
+            [
+              '保留历史思考',
+              typeof d.preserveThinking === 'boolean' ? t(d.preserveThinking ? '是' : '否') : undefined,
+            ],
             ['已分配分片', d.shards?.allocatedShards ?? d.allocatedShards],
             ['目标分片并发', d.shards?.desiredShards ?? d.desiredShards ?? c.desiredShards],
             ['并发上限', d.shards?.maxShards ?? d.maxShards],

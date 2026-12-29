@@ -13,6 +13,8 @@ description: 单独上传训练或评测数据、校验标准用例、建本地�
 
 只需项目和本地文件或附件，用 `posttrain_upload_prepare` 准备，无需模型或训练草案。训练默认 purpose=training。评测明确设 purpose=evaluation，本地文件和附件仅用 inputFormat=benchmark-cases-v1。支持 UTF-8 JSON 数组或 JSONL，每题包含唯一的 caseId、问题 prompt 和参考答案 answer，均为非空文本。格式不符时指出错误和支持的格式，给出标准示例后停止，不转换、不建议或询问是否转换。须全量校验，最多 64 MiB、50000 条，不删坏行、不截断。会话工作区文件和附件读取上限分别为 512 MiB、32 MiB，仍受用途限制，不套用浏览器上限。
 
+训练上传默认使用 SFT。DPO 需要指定 trainingFormat=alpaca-pairwise-v1。训练上传支持多轮 JSONL 的 messages。assistant 轮可携带 reasoning_content 或在 content 内使用 <think> 标签。数据思考占比只引用平台回传的统计，不能从预览样本外推。
+
 用原 runId 和 specDigest 经 `posttrain_upload_execute` 原生审批上传。通过 `posttrain_execution_status` 核对用途和 ready 版本，`list_datasets` 可查项目数据。暂停的 multipart 沿原会话审批恢复，轮询不能恢复传输。已有数据准备任务用 `read_harness_data_job` 按 projectId、jobId 查阶段，progress.unit=stages 不能换算成训练步。
 
 ## 选择登记方式

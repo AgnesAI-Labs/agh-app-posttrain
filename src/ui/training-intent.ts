@@ -23,6 +23,7 @@ export function assertPreparedTraining(result: Row, input: Row, planId: string) 
   const spec = result.spec
   if (
     spec.planId !== planId ||
+    spec.thinkingPolicy !== input.thinkingPolicy ||
     ['projectId', 'modelId', 'datasetId'].some(
       (key) => String(spec[key]).toLowerCase() !== String(input[key]).toLowerCase(),
     ) ||
@@ -51,6 +52,7 @@ export function assertTrainingDraft(
   const args = plan.args
   if (!plan.id || !Number.isSafeInteger(plan.revision) || !args) throw Error('TRAINING_CONFIGURATION_CHANGED')
   if (
+    args.thinkingPolicy !== input.thinkingPolicy ||
     ['projectId', 'modelId', 'datasetId'].some(
       (key) => String(args[key] ?? '').toLowerCase() !== String(input[key] ?? '').toLowerCase(),
     ) ||

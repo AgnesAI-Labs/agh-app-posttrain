@@ -690,10 +690,12 @@ test('visual confirmation reuses only recent unchanged backend validation; indep
     trainingObjective: 'sft',
     updateMethod: 'lora',
     method: '',
+    thinkingPolicy: 'last_turn_only',
     trainingOptions: { max_steps: 3, lora_rank: 8 },
   }
   try {
     const checked = await f.apply({ action: 'start', ...configuration })
+    assert.equal(checked.thinkingPolicy, 'last_turn_only')
     options.apiFailure = true
     const confirmed = await f.apply({
       action: 'confirm',
@@ -889,6 +891,25 @@ test('training objective and update method must match a current project recipe a
     assert.ok(current.blockers.some((v) => v.includes('数据格式')))
   } finally {
     await badFormat.dispose()
+  }
+
+  const cpt = await fixture({
+    visual: true,
+    recipes: [{ recipeId: 'cpt-lora-v1', trainingObjective: 'cpt', updateMethod: 'lora' }],
+  })
+  try {
+    const blocked = await cpt.apply({
+      action: 'start',
+      ...complete,
+      recipeId: 'cpt-lora-v1',
+      thinkingPolicy: 'disabled',
+    })
+    assert.equal(blocked.phase, 'blocked')
+    assert.match(blocked.blockers.join(), /思考/)
+    const inherited = await cpt.apply({ action: 'update', thinkingPolicy: 'inherit' })
+    assert.equal(inherited.phase, 'draft-ready')
+  } finally {
+    await cpt.dispose()
   }
 
   for (const options of [{ noInputs: true }, { recipes: [] }, {}]) {

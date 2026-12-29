@@ -106,6 +106,7 @@ export function workspaceState(context: StateContext) {
             .map((k) => [k, (plan as typeof plan & Record<string, unknown>)[k]]),
         ),
         ...(plan.recipeId ? { recipeId: plan.recipeId } : {}),
+        ...(plan.thinkingPolicy ? { thinkingPolicy: plan.thinkingPolicy } : {}),
         ...(plan.recipeSourceId !== undefined ? { recipeSourceId: plan.recipeSourceId } : {}),
         ...(plan.trainingOptions ? { trainingOptions: plan.trainingOptions } : {}),
       },
@@ -206,7 +207,7 @@ export function saveDraft(
               : ['modelPage', 'datasetPage'].includes(field)
                 ? 1
                 : null
-        for (const k of ['site', 'gpuModel', 'gpuCount', 'preferredGpuModels']) {
+        for (const k of ['site', 'gpuModel', 'gpuCount', 'preferredGpuModels', 'thinkingPolicy']) {
           delete (plan as typeof plan & Record<string, unknown>)[k]
           if (input.args[k] !== undefined)
             (plan as typeof plan & Record<string, unknown>)[k] = clone(input.args[k])
@@ -335,6 +336,7 @@ export function observeOperation(
               .map((k) => [k, (plan as typeof plan & Record<string, unknown>)[k]]),
           ),
           ...(plan.recipeId ? { recipeId: plan.recipeId } : {}),
+          ...(plan.thinkingPolicy ? { thinkingPolicy: plan.thinkingPolicy } : {}),
           ...(plan.recipeSourceId !== undefined ? { recipeSourceId: plan.recipeSourceId } : {}),
           ...(plan.trainingOptions ? { trainingOptions: plan.trainingOptions } : {}),
         }

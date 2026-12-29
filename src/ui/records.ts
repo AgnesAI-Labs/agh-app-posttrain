@@ -21,7 +21,14 @@ function evidence(value: unknown, depth = 0, stringLimit = 2048): unknown {
             ),
         )
         .slice(0, 64)
-        .map(([k, v]) => [k, evidence(v, depth + 1, depth === 1 && k === 'reply' ? 8192 : 2048)]),
+        .map(([k, v]) => [
+          k,
+          evidence(
+            v,
+            depth + 1,
+            depth === 1 && k === 'reply' ? 8192 : depth === 1 && k === 'reasoning_content' ? 32000 : 2048,
+          ),
+        ]),
     )
   return null
 }
@@ -108,6 +115,7 @@ export function consoleRecord(record: RunRecord | CloudRecord | EvalBenchmarkRec
         'maxTokens',
         'disableThinking',
         'enableThinking',
+        'preserveThinking',
         'stop',
         'seed',
         'presencePenalty',
@@ -118,6 +126,7 @@ export function consoleRecord(record: RunRecord | CloudRecord | EvalBenchmarkRec
         'scorer',
         'split',
         'format',
+        'trainingFormat',
         'size',
       ]
         .filter((k) => spec[k] !== undefined)
@@ -175,9 +184,20 @@ export function consoleRecord(record: RunRecord | CloudRecord | EvalBenchmarkRec
     })
   const safe = evidence(out) as Record<string, unknown> & {
     observation?: {
+      reasoning_content?: string
+      reasoningTruncated?: boolean
       aggregate?: unknown
       progress?: unknown
       trainer_summary?: { global_step?: unknown; last_loss?: unknown } | null
+    }
+  }
+  if (r.input?.operation === 'chat' && safe.observation?.reasoning_content) {
+    while (safe.observation.reasoning_content && Buffer.byteLength(JSON.stringify(safe)) > 60000) {
+      safe.observation.reasoning_content = safe.observation.reasoning_content.slice(
+        0,
+        Math.floor(safe.observation.reasoning_content.length / 2),
+      )
+      safe.observation.reasoningTruncated = true
     }
   }
   if (Buffer.byteLength(JSON.stringify(safe)) > 60000) {

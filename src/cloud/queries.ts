@@ -1,3 +1,4 @@
+import { deploymentThinking } from './thinking.js'
 import { recipeCatalog } from '../contracts/recipe-catalog.js'
 import { projectQuery } from '../api/query.js'
 import { readClient } from '../api/client.js'
@@ -78,8 +79,6 @@ const listFields: Record<string, string[]> = {
   list_model_import_sources: ['sourceRef', 'name', 'repository', 'revision', 'license', 'bytes'],
   list_model_imports: ['importId', 'state', 'createdAt', 'traceId', 'error'],
   list_deployments: [
-    'thinkingControlSupported',
-    'defaultThinkingEnabled',
     'deploymentId',
     'model_version_id',
     'modelVersionId',
@@ -165,6 +164,7 @@ export async function cloudQuery(name: string, input: unknown, get: GetJson, sig
         const row = object(raw)
         const result: Record<string, unknown> = {
           ...safeObject(row, listFields[name]),
+          ...(name === 'list_deployments' && deploymentThinking(row)),
           ...placementEvidence(row),
         }
         if (name === 'list_training_recipes' && row.options && typeof row.options === 'object') {

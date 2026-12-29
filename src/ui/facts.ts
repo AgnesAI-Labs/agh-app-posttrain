@@ -59,6 +59,7 @@ const labels: Record<string, string> = {
   trainingJobId: '训练任务 ID',
   datasetVersionId: '数据版本',
   recipeId: '训练配方',
+  thinkingPolicy: '思考策略',
   baselineJobId: '基线评测 ID',
   candidateJobId: '候选评测 ID',
   code: '错误码',
@@ -93,6 +94,13 @@ const labels: Record<string, string> = {
   maxTokens: '回答 Token 上限',
   disableThinking: '关闭深度思考',
   enableThinking: '深度思考',
+  preserveThinking: '保留历史思考',
+  thinkingControlSupported: '支持深度思考控制',
+  defaultThinkingEnabled: '默认开启思考',
+  preserveThinkingSupported: '支持保留历史思考',
+  defaultPreserveThinking: '默认保留历史思考',
+  reasoning_content: '思考过程',
+  reasoningTruncated: '思考内容已截断',
   seed: '随机种子',
   stop: '停止序列',
   presencePenalty: '存在惩罚',
@@ -153,7 +161,18 @@ export function Facts({
           'div',
           { key: k },
           h('dt', null, t(labels[k] ?? k)),
-          h('dd', null, h(Facts, { value: v, t, depth: depth + 1 })),
+          h(
+            'dd',
+            null,
+            k === 'reasoning_content' && typeof v === 'string'
+              ? h(
+                  'details',
+                  null,
+                  h('summary', null, t('思考过程')),
+                  h('pre', { className: 'pt-local-preview' }, v),
+                )
+              : h(Facts, { value: v, t, depth: depth + 1 }),
+          ),
         ),
       ),
   )

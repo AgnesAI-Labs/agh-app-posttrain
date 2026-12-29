@@ -14,6 +14,8 @@ In **Try chat → More settings**, leave **Maximum response tokens** blank to us
 
 The **Effective output limit (tokens)** appears when the service reports it. Longer prompts may reduce this limit. If reasoning consumes most of the budget, select **Disable deep thinking** and retry. The Deep thinking selector appears only for services that report support. Changing services restores the model default.
 
+When a service supports retaining past reasoning and thinking is enabled, **More settings** lets you choose whether to preserve reasoning across turns. Keep the model default to let the service decide. Only assistant messages may include earlier reasoning. Review the history before sending it. The response includes a collapsible reasoning section when the service provides that content.
+
 More settings also accepts a seed (0 to 2147483647), presence and frequency penalties (−2 to 2), and up to four distinct stop sequences (one per line, 1–64 characters each). Use \n on its own line for a newline. Leave this blank to avoid cutting off reasoning.
 
 When **Response truncated** shows **Yes**, check **Finish reason**. A value of `length` means generation reached a length limit. The plugin also flags replies that exceed its local retention limit of 8,192 characters.

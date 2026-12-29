@@ -1,3 +1,4 @@
+import { deploymentThinking } from './thinking.js'
 import { thinkingDiagnostics } from '../contracts/diagnostics.js'
 import { queueFacts } from '../contracts/queue.js'
 import { diagnosticEvidence } from '../queries/failures.js'
@@ -17,13 +18,23 @@ const operation = <T extends string, P extends TProperties>(value: T, fields: P)
 const Subject = Type.String({ pattern: '^[a-f0-9]{64}$' }),
   Role = Type.Union((['admin', 'editor', 'viewer'] as const).map((v) => Type.Literal(v)))
 const Messages = Type.Array(
-  Type.Object(
-    {
-      role: Type.Union((['system', 'user', 'assistant'] as const).map((v) => Type.Literal(v))),
-      content: Type.String({ minLength: 1, maxLength: 16000 }),
-    },
-    { additionalProperties: false },
-  ),
+  Type.Union([
+    Type.Object(
+      {
+        role: Type.Union([Type.Literal('system'), Type.Literal('user')]),
+        content: Type.String({ minLength: 1, maxLength: 16000 }),
+      },
+      { additionalProperties: false },
+    ),
+    Type.Object(
+      {
+        role: Type.Literal('assistant'),
+        content: Type.String({ maxLength: 16000 }),
+        reasoning_content: Type.Optional(Type.String({ maxLength: 32000 })),
+      },
+      { additionalProperties: false },
+    ),
+  ]),
   { minItems: 1, maxItems: 32 },
 )
 export const CloudInput = Type.Union([
@@ -99,6 +110,7 @@ export const CloudInput = Type.Union([
     ttlSec: Type.Optional(Type.Integer({ minimum: 60, maximum: 86400 })),
   }),
   operation('evaluation', {
+    preserveThinking: Type.Optional(Type.Boolean()),
     enableThinking: Type.Optional(Type.Boolean()),
     deploymentRunId: Type.Optional(Id),
     benchmarkRunId: Type.Optional(Id),
@@ -141,6 +153,16 @@ export const CloudInput = Type.Union([
   }),
   operation('stop-deployment', { deploymentRunId: Type.Optional(Id), deploymentId: Type.Optional(Id) }),
   operation('chat', {
+    preserveThinking: Type.Optional(Type.Boolean()),
+    chat_template_kwargs: Type.Optional(
+      Type.Object(
+        {
+          enable_thinking: Type.Optional(Type.Boolean()),
+          preserve_thinking: Type.Optional(Type.Boolean()),
+        },
+        { additionalProperties: false },
+      ),
+    ),
     deploymentRunId: Type.Optional(Id),
     deploymentId: Type.Optional(Id),
     prompt: Type.Optional(Type.String({ minLength: 1, maxLength: 16000 })),
@@ -188,6 +210,12 @@ type HistoricalCloudInput = { operation: (typeof retiredOperations)[number]; pro
   string,
   unknown
 >
+// Presentation and tool receipts must never copy the raw conversation.
+export function cloudReviewInput(input: CloudRecord['input']) {
+  return input.operation === 'chat'
+    ? Object.fromEntries(Object.entries(input).filter(([key]) => key !== 'prompt' && key !== 'messages'))
+    : input
+}
 export interface CloudRecord {
   id: string
   scope: string
@@ -560,13 +588,13 @@ export function projection(value: unknown): Record<string, unknown> {
     )
       result.inferenceUrl = url.href
   }
+  Object.assign(result, deploymentThinking(data))
+  for (const key of ['enableThinking', 'preserveThinking'])
+    if (typeof data[key] === 'boolean') result[key] = data[key]
   if (data.shardMetrics) result.shardMetrics = metricEvidence(data.shardMetrics)
   for (const key of [
     'modelContextLimit',
     'inferenceReadTimeoutSeconds',
-    'thinkingControlSupported',
-    'defaultThinkingEnabled',
-    'enableThinking',
     'resourceProfile',
     'gpuCount',
     'site',

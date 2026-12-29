@@ -1,3 +1,4 @@
+import { isThinkingPolicy, incompatiblePolicy } from '../contracts/thinking-policy.js'
 import { apiClient, type PosttrainClient } from '../api/client.js'
 import { recipeCatalog } from '../contracts/recipe-catalog.js'
 import { assistLocale, type AssistLocale } from '../assist/locale.js'
@@ -171,6 +172,10 @@ export class TrainingEngine {
       throw new Error('PROJECT_EDIT_PERMISSION_REQUIRED')
   }
   async validate(spec: TrainingSpec, signal: AbortSignal, progress?: RecipeProgress) {
+    if (spec.thinkingPolicy !== undefined && !isThinkingPolicy(spec.thinkingPolicy))
+      throw Error('INVALID_THINKING_POLICY')
+    if (incompatiblePolicy(spec.thinkingPolicy, spec.recipeId, spec.trainingObjective))
+      throw Error('THINKING_POLICY_UNSUPPORTED_FOR_RECIPE')
     await this.membership(spec.projectId, signal)
     if (hasPlacement(spec)) {
       const catalog = object(await this.client.compute.resources({ projectId: spec.projectId }, signal))
@@ -238,6 +243,8 @@ export class TrainingEngine {
         (row) => row.available && row.recipeId === spec.recipeId,
       )
       if (!recipe) throw Error('TRAINING_RECIPE_NOT_AVAILABLE')
+      if (incompatiblePolicy(spec.thinkingPolicy, spec.recipeId, recipe.trainingObjective))
+        throw Error('THINKING_POLICY_UNSUPPORTED_FOR_RECIPE')
       if (!recipeMatchesAxes(recipe, spec)) throw Error('TRAINING_RECIPE_AXES_MISMATCH')
       if (recipe.datasetFormat && dataset.format !== recipe.datasetFormat)
         throw Error('TRAINING_DATASET_FORMAT_MISMATCH')
@@ -301,6 +308,9 @@ export class TrainingEngine {
                 dataset_version_id: record.spec.datasetId,
                 model_version_id: record.spec.modelId,
                 ...(record.spec.recipeId ? { recipe_id: record.spec.recipeId } : {}),
+                ...(record.spec.thinkingPolicy && record.spec.thinkingPolicy !== 'inherit'
+                  ? { thinkingPolicy: record.spec.thinkingPolicy }
+                  : {}),
                 ...(record.spec.trainingOptions && Object.keys(record.spec.trainingOptions).length
                   ? { training_options: record.spec.trainingOptions }
                   : {}),

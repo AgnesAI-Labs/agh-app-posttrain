@@ -1,3 +1,4 @@
+import { chatReply, normalizeChat, checkThinking } from './thinking.js'
 import { apiClient, type PosttrainClient, type ApprovedOperation, prepare, pathFor } from '../api/client.js'
 import { required } from '../contracts/required.js'
 import { assistLocale, type AssistLocale } from '../assist/locale.js'
@@ -266,6 +267,7 @@ export class CloudEngine {
   ) {
     if (isRetiredCloudOperation(input?.operation)) throw new Error('CLOUD_OPERATION_RETIRED')
     if (!Value.Check(CloudInput, input)) throw new Error('CLOUD_INPUT_INVALID')
+    if (input.operation === 'chat') input = normalizeChat(input)
     const projectId = input.operation === 'project-create' ? undefined : uuid(input.projectId)
     const recentRole =
       consoleReview &&
@@ -596,7 +598,7 @@ export class CloudEngine {
           if (!deployment?.modelVersionId && !liveVersion) throw Error('DEPLOYMENT_MODEL_UNCONFIRMED')
           modelVersionId = deployment?.modelVersionId ?? uuid(liveVersion)
           if (input.operation === 'chat') {
-            const current = object(await this.client.deployments.get(deploymentKey, signal))
+            const current = live
             if (current.expiresAt != null && !(Date.parse(String(current.expiresAt)) > Date.now()))
               throw Error('DEPLOYMENT_NOT_READY')
             if (
@@ -605,12 +607,7 @@ export class CloudEngine {
               input.maxTokens > Number(current.maxCompletionTokens)
             )
               throw Error('DEPLOYMENT_OUTPUT_LIMIT_EXCEEDED')
-            if (input.disableThinking && input.enableThinking === true) throw Error('THINKING_CONFLICT')
-            if (
-              (input.disableThinking || input.enableThinking !== undefined) &&
-              current.thinkingControlSupported === false
-            )
-              throw Error('THINKING_UNSUPPORTED')
+            checkThinking(input, current)
             if (Boolean(input.prompt) === Boolean(input.messages)) throw Error('ONE_CHAT_SOURCE_REQUIRED')
             if (String(current.state ?? current.status) !== 'ready') throw new Error('DEPLOYMENT_NOT_READY')
             if (
@@ -629,6 +626,9 @@ export class CloudEngine {
                   ...(input.maxTokens !== undefined ? { max_tokens: input.maxTokens } : {}),
                   ...(input.disableThinking || input.enableThinking !== undefined
                     ? { enable_thinking: input.enableThinking ?? false }
+                    : {}),
+                  ...(input.preserveThinking !== undefined
+                    ? { preserve_thinking: input.preserveThinking }
                     : {}),
                   ...(input.stop !== undefined ? { stop: input.stop } : {}),
                   ...(input.seed !== undefined ? { seed: input.seed } : {}),
@@ -844,10 +844,8 @@ export class CloudEngine {
           const choices = Array.isArray(raw.choices) ? raw.choices : []
           const choice = choices[0] ? object(choices[0]) : {}
           const message = choices[0] ? object(choice.message) : {}
-          const reply = typeof message.content === 'string' ? message.content : ''
           record.observation = {
-            replyTruncated: choice.finish_reason === 'length' || reply.length > 8192,
-            reply: reply.slice(0, 8192),
+            ...chatReply(message, choice.finish_reason),
             ...projection(raw),
             usage: publicEvidence(raw.usage),
             responseId: raw.id ?? null,

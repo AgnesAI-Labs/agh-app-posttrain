@@ -6,7 +6,8 @@ const reasons: Record<string, string> = {
   thinking_stop_sequence_conflict:
     '题集的换行停止符会截断思考。请关闭深度思考，或重新冻结停止序列为空的题集。',
   THINKING_UNSUPPORTED: '该服务不支持设置深度思考，请刷新并重新选择服务。',
-  THINKING_CONFLICT: '深度思考设置冲突，请仅使用 enableThinking。',
+  THINKING_CONFLICT: '思考参数冲突，请核对顶层参数和模板设置。',
+  PRESERVE_THINKING_UNSUPPORTED: '请在支持保留历史思考的服务上开启深度思考。',
   MODEL_REPOSITORY_URL_INVALID: '请填写 Hugging Face 或 ModelScope 模型仓库的 HTTPS 地址，去掉参数和凭据。',
   MODEL_QUOTA_UNAVAILABLE: '项目可用模型额度不足，请先检查模型配额。',
   INVALID_DATA_SAMPLE: '文件内容无效，请检查格式。',

@@ -2,12 +2,15 @@ import { createHash } from 'node:crypto'
 import { isAbsolute, relative, resolve, sep } from 'node:path'
 import type { OwnedStore } from '@agnes/extension-api'
 import type { OperationContext } from './context.js'
+import { LOCAL_FILE_MAX_BYTES } from '../contracts/file-check.js'
 import { keyFor } from '../planning/state.js'
 const sha = (s: string) => createHash('sha256').update(s).digest('hex')
 const key = (scope: string, path: string) => `ui-file:${sha(scope)}:${sha(path)}`
 const CHUNK = 24000
 export function putFile(store: OwnedStore, scope: string, path: string, bytes: Uint8Array, exclusive = true) {
-  if (bytes.length > 2 * 1024 * 1024) throw Error('UI_FILE_TOO_LARGE')
+  // Internal benchmark snapshots add per-case fields to the original upload.
+  const limit = path.startsWith('posttrain-file://') ? LOCAL_FILE_MAX_BYTES : 2 * LOCAL_FILE_MAX_BYTES
+  if (bytes.length > limit) throw Error('UI_FILE_TOO_LARGE')
   const id = key(scope, path)
   store.transaction(() => {
     if (exclusive && store.get(id)) throw Error('UI_FILE_ALREADY_EXISTS')
@@ -20,7 +23,7 @@ export function putFile(store: OwnedStore, scope: string, path: string, bytes: U
           used += Number(row.value.size)
       cursor = page.nextCursor
     } while (cursor)
-    if (used + bytes.length > 6 * 1024 * 1024) throw Error('UI_LOCAL_STORAGE_FULL')
+    if (used + bytes.length > 3 * LOCAL_FILE_MAX_BYTES) throw Error('UI_LOCAL_STORAGE_FULL')
     const count = Math.ceil(bytes.length / CHUNK)
     for (let n = 0; n < count; n++)
       store.set(`${id}:${n}`, Buffer.from(bytes.subarray(n * CHUNK, (n + 1) * CHUNK)).toString('base64'))

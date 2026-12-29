@@ -1,3 +1,4 @@
+import { isThinkingPolicy, thinkingPolicyLabels } from '../contracts/thinking-policy.js'
 import { createElement as h, useState } from 'react'
 import { statusLabel } from './visual-model.js'
 import type { Copy } from './messages.js'
@@ -23,6 +24,7 @@ const labels: Record<string, string> = {
   goal: '业务目标',
   successCriteria: '验收条件',
   recipeId: '训练配方',
+  thinkingPolicy: '思考策略',
   trainingObjective: '训练目标',
   updateMethod: '参数更新方式',
   trainingOptions: '训练参数',
@@ -158,6 +160,7 @@ function text(key: string, value: unknown, t: Copy, locale: string) {
     Number.isFinite(Date.parse(value))
   )
     return new Date(value).toLocaleString(locale)
+  if (key === 'thinkingPolicy' && isThinkingPolicy(value)) return t(thinkingPolicyLabels[value])
   if (typeof value === 'string' && key === 'trainingObjective')
     return t(
       (
@@ -272,6 +275,7 @@ function ReceiptObject({
     'modelName',
     'datasetName',
     'recipeId',
+    'thinkingPolicy',
     'trainingObjective',
     'updateMethod',
     'goal',

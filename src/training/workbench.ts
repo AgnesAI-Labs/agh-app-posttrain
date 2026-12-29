@@ -173,7 +173,7 @@ export function executionSurface(record: RunRecord, id: string, revision: number
           checkedAt: record.createdAt,
           details:
             record.kind === 'training'
-              ? `项目：${record.spec.projectName}\n模型：${record.spec.modelName}\n训练数据：${record.spec.datasetName}\n目标：${record.spec.goal}\n算力：${JSON.stringify({ site: record.spec.site, gpuModel: record.spec.gpuModel, gpuCount: record.spec.gpuCount, preferredGpuModels: record.spec.preferredGpuModels })}${record.spec.recipeId ? `\n训练配方：${record.spec.recipeId}` : ''}${Object.keys(record.spec.trainingOptions ?? {}).length ? `\n训练参数：${JSON.stringify(record.spec.trainingOptions)}` : ''}`
+              ? `项目：${record.spec.projectName}\n模型：${record.spec.modelName}\n训练数据：${record.spec.datasetName}\n目标：${record.spec.goal}\n算力：${JSON.stringify({ site: record.spec.site, gpuModel: record.spec.gpuModel, gpuCount: record.spec.gpuCount, preferredGpuModels: record.spec.preferredGpuModels })}${record.spec.recipeId ? `\n训练配方：${record.spec.recipeId}` : ''}${record.spec.thinkingPolicy ? `\n思考策略：${record.spec.thinkingPolicy}` : ''}${Object.keys(record.spec.trainingOptions ?? {}).length ? `\n训练参数：${JSON.stringify(record.spec.trainingOptions)}` : ''}`
               : `文件：${record.spec.name}\n大小：${bytes(record.spec.size)}`,
         }
       : {}),

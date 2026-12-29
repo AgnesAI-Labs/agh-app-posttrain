@@ -1,3 +1,4 @@
+import { isThinkingPolicy, thinkingPolicyLabels } from '../contracts/thinking-policy.js'
 import { Loading } from './loading.js'
 import { TrainerBoard } from './observation-board.js'
 import { Stats } from './insights.js'
@@ -193,6 +194,8 @@ export function TrainingOverview({
     'step_seconds_p50',
     'estimated_finish_at',
   ].map((k) => [k, p[k] ?? (k === 'epoch' ? trainer.epoch : undefined)] as [string, unknown])
+  if (isThinkingPolicy(o.thinkingPolicy))
+    counters.unshift(['思考策略', t(thinkingPolicyLabels[o.thinkingPolicy])])
   return h(
     'div',
     { className: 'pt-training-observation' },

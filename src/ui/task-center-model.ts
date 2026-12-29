@@ -69,7 +69,7 @@ export function recordArea(r: Row): Area {
 }
 export function workloadPhase(operation: string | undefined, ...states: (string | undefined)[]) {
   const terminal =
-    operation === 'evaluation'
+    operation === 'evaluation' || operation === 'training'
       ? ['completed', 'succeeded', 'failed', 'cancelled', 'canceled']
       : ['deleted', 'expired', 'stopped', 'released']
   return (
@@ -153,6 +153,42 @@ export function evaluationTitle(r: Row, t: import('./messages.js').Copy) {
     .filter(Boolean)
     .join(' · ')
 }
+// A late page may lag behind a completed detail read. Keep only jobs still on that page.
+export function retainTrainingResults(previous: Row | undefined, page: Row): Row {
+  if (!previous?.items || !page.items) return page
+  const finished = new Map(
+    previous.items.filter((r) => r.id && ended.has(r.state ?? '')).map((r) => [r.id, r]),
+  )
+  return {
+    ...page,
+    items: page.items.map((job) => {
+      const prior = finished.get(job.id)
+      if (!prior) return job
+      if (!ended.has(job.state ?? '')) return prior
+      if (job.state === prior.state && !job.outputModelId && prior.outputModelId)
+        return { ...job, outputModelId: prior.outputModelId }
+      return job
+    }),
+  }
+}
+
+function trainingFields(local: Row, platform: Row) {
+  const phase = workloadPhase('training', platform.phase, local.phase)
+  // A local final receipt can be ahead of the directory during a refresh.
+  if (phase !== platform.phase) return { phase, state: phase, outputModelId: local.outputModelId }
+  return {
+    phase,
+    state: phase,
+    outputModelId: platform.outputModelId ?? (phase === local.phase ? local.outputModelId : undefined),
+    observedAt: firstTimestamp(
+      platform.updated_at,
+      platform.observed_at,
+      platform.observedAt,
+      local.observedAt,
+    ),
+  }
+}
+
 export function taskRows(state: Row, project: string, area: Area, remote: Row[], imports: Row[] = []) {
   const local = [
     ...(state.refs?.training ?? []),
@@ -203,6 +239,7 @@ export function taskRows(state: Row, project: string, area: Area, remote: Row[],
           format: match.format ?? r.format,
           caseCount: match.caseCount ?? r.caseCount,
           cloudPhase: match.phase,
+          ...(r.kind === 'training' ? trainingFields(r, match) : {}),
           ...(['evaluation', 'deployment'].includes(r.operation ?? '')
             ? {
                 phase: workloadPhase(r.operation, match.phase, r.phase),

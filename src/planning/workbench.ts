@@ -70,7 +70,7 @@ export function surfaceFor(plan: Plan, id: string, revision: number): UiSurface 
           : check.id === 'validate'
             ? selection.join('\n')
             : check.id === 'requirements'
-              ? `目标：${plan.request.goal}\n验收条件：${plan.request.successCriteria}${plan.recipeId ? `\n训练配方：${plan.recipeId}` : ''}${Object.keys(plan.trainingOptions ?? {}).length ? `\n训练参数：${JSON.stringify(plan.trainingOptions)}` : ''}`
+              ? `目标：${plan.request.goal}\n验收条件：${plan.request.successCriteria}${plan.recipeId ? `\n训练配方：${plan.recipeId}` : ''}${plan.thinkingPolicy ? `\n思考策略：${plan.thinkingPolicy}` : ''}${Object.keys(plan.trainingOptions ?? {}).length ? `\n训练参数：${JSON.stringify(plan.trainingOptions)}` : ''}`
               : check.id === 'confirm'
                 ? (plan.confirmation?.text ?? '')
                 : ''

@@ -1,3 +1,4 @@
+import { isThinkingPolicy, type ThinkingPolicy } from '../contracts/thinking-policy.js'
 import { historySummary } from '../queries/visual-training.js'
 import { platformWarnings } from '../contracts/diagnostics.js'
 import { queueFacts } from '../contracts/queue.js'
@@ -30,6 +31,7 @@ export interface TrainingSpec extends Placement {
   successCriteria: string
   planId: string
   recipeId?: string
+  thinkingPolicy?: ThinkingPolicy
   trainingObjective?: string
   updateMethod?: string
   trainingOptions?: Record<string, string | number | boolean>
@@ -44,6 +46,7 @@ export interface UploadSpec {
   requestEncoding?: 'project-v1'
   purpose?: 'evaluation'
   format?: 'benchmark-cases-v1'
+  trainingFormat?: 'alpaca-pairwise-v1'
   conversion?: {
     encoding?: 'project-cases-v1' | 'legacy-nested-v1'
     inputFormat: 'alpaca-sft-v1' | 'benchmark-cases-v1'
@@ -207,6 +210,7 @@ export function jobObservation(value: unknown) {
   return {
     ...(Object.hasOwn(data, 'queue') ? { queue: queueFacts(data.queue) } : {}),
     ...historySummary(data),
+    ...(isThinkingPolicy(data.thinkingPolicy) ? { thinkingPolicy: data.thinkingPolicy } : {}),
     ...(snapshot ? { compute_snapshot: snapshot } : {}),
     ...(typeof version === 'string' && UUID.test(version) && data.state === 'succeeded'
       ? { outputModelId: version }

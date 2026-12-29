@@ -1,5 +1,44 @@
 /** Plugin-owned presentation catalog. Business values are passed separately as variables. */
 export const messages: Record<string, string> = {
+  '请核对 instruction、output 或多轮 messages。每条消息需有角色和正文，仅 assistant 可带 reasoning_content':
+    'check instruction and output or multi-turn messages. Each message needs a role and content. Only assistant messages can include reasoning_content',
+  '支持 Alpaca JSON / JSONL 或多轮 messages JSONL。助手思考可写在 reasoning_content 或正文的 <think> 标签中。':
+    'Use Alpaca JSON / JSONL or multi-turn messages in JSONL. Assistant reasoning can use reasoning_content or inline <think> tags.',
+  '思考样本偏少。建议补充含 reasoning_content 或 <think> 的样本。需要支持直答时，可混入 10%–20% 的直答样本。':
+    'Few reasoning examples. Add examples with reasoning_content or <think> tags. For direct answers, consider including 10%–20% direct responses.',
+  训练文件格式: 'Training file format',
+  思考样本数: 'Samples with reasoning',
+  思考样本占比: 'Share with reasoning',
+  思考能力来源: 'Thinking origin',
+  基座原生: 'Native',
+  训练注入: 'Injected during training',
+  '模板 SHA-256': 'Template SHA-256',
+  思考起始标签: 'Thinking start tag',
+  思考结束标签: 'Thinking end tag',
+  思考模式契约: 'Thinking contract',
+  训练数据思考统计: 'Training data reasoning statistics',
+  保留历史思考: 'Preserve past reasoning',
+  开启保留: 'Preserve',
+  关闭保留: 'Discard',
+  思考过程: 'Reasoning',
+  支持深度思考控制: 'Supports thinking controls',
+  默认开启思考: 'Thinking enabled by default',
+  支持保留历史思考: 'Supports preserving past reasoning',
+  默认保留历史思考: 'Preserves past reasoning by default',
+  思考内容已截断: 'Reasoning truncated',
+  继续试聊: 'Continue chat',
+  '助手思考内容 {n}': 'Assistant reasoning {n}',
+  '思考参数冲突，请核对顶层参数和模板设置。':
+    'Conflicting thinking settings. Check the request and template options.',
+  '请在支持保留历史思考的服务上开启深度思考。':
+    'Enable thinking on a service that supports preserving past reasoning.',
+  思考策略: 'Thinking policy',
+  继承基座模型: 'Inherit from base model',
+  '关闭思考（直答模式）': 'Disable thinking (direct answers)',
+  仅保留当前轮思考: 'Keep thinking for the current turn only',
+  保留所有轮次的思考: 'Keep thinking for all turns',
+  'CPT 配方仅允许继承基座模型的思考策略。':
+    'CPT recipes can only inherit the thinking policy from the base model.',
   '应用配置后，可在画布中继续编辑。': 'You can continue editing these settings on the canvas.',
   确认训练: 'Review training',
   可视化训练: 'Visual training',
@@ -406,6 +445,16 @@ export const messages: Record<string, string> = {
   '请核对唯一的 caseId 和非空的 prompt、answer 字段':
     'check that caseId is unique and prompt and answer are non-empty strings',
   'JSON 语法错误': 'invalid JSON syntax',
+  '文件名无效，请使用不超过 180 个字符的文件名。': 'Invalid file name. Use at most 180 characters.',
+  '本地文件不完整或已变更，请重新选择文件。': 'The local file is incomplete or has changed. Select it again.',
+  '本地暂存空间已满，请等待临时文件过期后重试。':
+    'Local storage is full. Retry after temporary files expire.',
+  '本地文件分片被拒绝，请检查插件与 AGH 的版本兼容性。':
+    'A local file chunk was rejected. Check plugin and AGH version compatibility.',
+  '本地文件传输中断，尚未上传平台。请重试。':
+    'Local file transfer was interrupted. Nothing was uploaded to the platform. Retry the transfer.',
+  '上传准备未完成，请检查项目和文件设置后重试。':
+    'Upload preparation failed. Check the project and file settings, then retry.',
   '单条数据过大，请拆分': 'record too large, please split it',
   '请重新选择标准评测用例文件。': 'Select a standard evaluation file.',
   '正在校验评测文件…': 'Checking evaluation file…',
@@ -541,11 +590,8 @@ export const messages: Record<string, string> = {
   '文件没有有效的数据记录。': 'The file contains no valid records.',
   '文件编码无效，请另存为 UTF-8。': 'Invalid file encoding. Save the file as UTF-8.',
   '请先选择本地文件。': 'Select a local file first.',
-  '请填写工作区文件路径。': 'Enter a workspace file path.',
   '请选择 JSON 或 JSONL 文件。': 'Select a JSON or JSONL file.',
   '请核对文件及必填项后重试。': 'Check your file and required fields, then retry.',
-  '文件检查未完成，请核对路径、格式和读取权限。':
-    'File check failed. Check the path, format, and read permissions.',
   '仍在等待平台校验数据，完成后会自动准备请求，无需再次提交。':
     'Still waiting for validation data. Your request will be prepared automatically. No need to submit again.',
   请填写业务目标和验收条件: 'Enter your goal and acceptance criteria',
@@ -977,8 +1023,6 @@ export const messages: Record<string, string> = {
   当前项目尚无可用模型: 'No available models in this project',
   '可停止排队中、启动中或已就绪的服务。': 'Queued, starting and ready services can be stopped.',
   '仅可使用已就绪且未到期的模型服务。': 'Only ready, unexpired model services can be used.',
-  '训练数据使用 Alpaca JSON / JSONL，至少包含 instruction 与 output。':
-    'Use Alpaca JSON / JSONL with instruction and output fields.',
   '排队期间不消耗服务保留时间，获得资源后开始计时。权重准备完成后仍需等待服务就绪。':
     'Service lifetime starts when resources are assigned. Wait for readiness after the weights finish loading.',
   '使用原本地服务记录；本次只操作此服务。':
@@ -1167,9 +1211,6 @@ export const messages: Record<string, string> = {
   成员身份摘要: 'Member subject digest',
   项目角色: 'Project role',
   处理邀请: 'Respond to invitation',
-  文件来源: 'File source',
-  选择本地小文件: 'Choose a small local file',
-  输入当前工作区内的文件路径: 'Enter a file path in the current workspace',
   题集来源: 'Benchmark source',
   本地已导入题集: 'Imported local benchmark',
   平台公共题集: 'Platform benchmark catalog',
@@ -1201,8 +1242,6 @@ export const messages: Record<string, string> = {
     'Project creation, membership and credentials require the corresponding administrative identity. Platform permissions and native approvals remain enforced.',
   '逐轮关联训练输入与产物。基线和候选分别提交、分别审批；同题集与完整逐题结果核验通过后才能记录接受决策。':
     'Link training inputs and outputs by round. Submit and approve baseline and candidate separately. Record acceptance only after verifying the same benchmark and complete case results.',
-  '大文件通过工作区读取并分片上传，支持最大 512 MiB；云端评测快照按平台 64 MiB / 50000 题限制。':
-    'Large files are read from the workspace and uploaded in parts (up to 512 MiB). Cloud benchmark snapshots follow the platform limit of 64 MiB / 50,000 cases.',
   '读取失败；请核对当前身份和项目权限后重试。':
     'Read failed. Check your identity and project permissions, then retry.',
   '一次性回执已过期、已读取或无法验证，请核对原记录。':
@@ -1673,7 +1712,7 @@ export const messages: Record<string, string> = {
   选择本地文件: 'Choose a local file',
   更换文件: 'Change file',
   '文件已选定；检查后再申请导入或上传': 'File selected. Check it before requesting import or upload.',
-  'JSON / JSONL · 最多 2 MiB': 'JSON / JSONL · Up to 2 MiB',
+  'JSON / JSONL · 最多 4 MiB': 'JSON / JSONL · Up to 4 MiB',
   选择本地数据文件: 'Choose a local data file',
   上传数据: 'Upload data',
   '选择已就绪的训练集，或上传本地 JSON / JSONL 数据文件。':
@@ -1839,7 +1878,6 @@ export const messages: Record<string, string> = {
   资源要求: 'Resource requirements',
   预算意向: 'Budget preference',
   其他要求: 'Other requirements',
-  工作区文件路径: 'Workspace file path',
   题集名称: 'Benchmark name',
   数据格式: 'Data format',
   题集标识: 'Benchmark identifier',
@@ -1926,7 +1964,7 @@ export const messages: Record<string, string> = {
   '选项已刷新。': 'Options refreshed.',
   '未完成，请查看原因。': 'Not completed. See the reason.',
   '记录已更新。': 'Record updated.',
-  '请选择不超过 2 MiB 的非空文件。': 'Choose a non-empty file up to 2 MiB.',
+  '请选择不超过 4 MiB 的非空文件。': 'Choose a non-empty file up to 4 MiB.',
   '已选 · {value}': 'Selected · {value}',
   '固定请求 · {phase}': 'Fixed request · {phase}',
   '后台更新了「{title}」': 'Updated in background: {title}',
