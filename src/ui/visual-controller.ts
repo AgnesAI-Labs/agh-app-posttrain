@@ -1,6 +1,7 @@
 import { queueFull } from './queue.js'
 import { transientReads } from './lookup.js'
-import { ingestFile } from './file-ingest.js'
+import { LOCAL_FILE_MAX_BYTES } from '../contracts/file-check.js'
+import { fileFailure, ingestFile } from './file-ingest.js'
 import { required } from '../contracts/required.js'
 import { serviceReply, type DraftTask } from './view-data.js'
 
@@ -85,7 +86,6 @@ export function useVisualWorkspace({
       setTrainingSubmission({ phase, active: true })
     }
   }
-  const workspaceFile = useRef(false)
   const fileGeneration = useRef(0),
     filePreparing = useRef(false),
     [fileError, setFileError] = useState('')
@@ -451,7 +451,6 @@ export function useVisualWorkspace({
           args: input,
           action,
           ...(retire ? { prepareRetirement: true } : {}),
-          workspaceFile: workspaceFile.current,
           agentAssist,
           ...(agentAssist && ctx.profile.handoffs ? { nativeHandoff: true } : {}),
         },
@@ -725,6 +724,11 @@ export function useVisualWorkspace({
         'datasetId',
         'recipeId',
         'recipeSourceId',
+        'thinkingPolicy',
+        'enableThinking',
+        'disableThinking',
+        'preserveThinking',
+        'chat_template_kwargs',
         'deploymentRunId',
         'benchmarkRunId',
         'deploymentId',
@@ -760,7 +764,6 @@ export function useVisualWorkspace({
         initial ??
         (operation ? { request: { operation } } : name === 'posttrain_plan' ? { action: 'start' } : {})
     setFileError('')
-    workspaceFile.current = false
     assistRef.current = false
     setAgentAssist(false)
     edit.current = { selected: id, tool: name, args: next, revision: 0, dirty: true }
@@ -828,12 +831,8 @@ export function useVisualWorkspace({
         setFileError('请重新选择标准评测用例文件。')
         return
       }
-      if (
-        workspaceFile.current
-          ? !input.path?.trim() || input.path.startsWith('posttrain-file://')
-          : !pickedFile
-      ) {
-        setFileError(workspaceFile.current ? '请填写工作区文件路径。' : '请先选择本地文件。')
+      if (!pickedFile) {
+        setFileError('请先选择本地文件。')
         return
       }
       filePreparing.current = true
@@ -897,7 +896,7 @@ export function useVisualWorkspace({
                   EVAL_CASE_COUNT_MISMATCH: '题目数量与预期不符，请核对预期题数。',
                 } as Record<string, string>
               )[output.result.error ?? ''] ||
-              '文件检查未完成，请核对路径、格式和读取权限。',
+              fileFailure(output.result.error, 'prepare'),
           )
           return
         }
@@ -919,11 +918,7 @@ export function useVisualWorkspace({
     } catch (error) {
       if (current() && fileFlow) {
         setNotice('')
-        setFileError(
-          error instanceof Error && error.message === 'UI_INPUT_INVALID'
-            ? '请核对文件及必填项后重试。'
-            : '文件检查未完成，请核对路径、格式和读取权限。',
-        )
+        setFileError(fileFailure(error, 'prepare'))
       } else if (current()) report(error)
     } finally {
       if (pending && preparation.current === pending) preparation.current = undefined
@@ -1422,8 +1417,8 @@ export function useVisualWorkspace({
     if (lastResult?.isError) setLastResult(undefined)
     const { path: oldPath, ...rest } = edit.current.args
     if (oldPath) change(rest)
-    if (!file.size || file.size > 2 * 1024 * 1024) {
-      setFileError('请选择不超过 2 MiB 的非空文件。')
+    if (!file.size || file.size > LOCAL_FILE_MAX_BYTES) {
+      setFileError('请选择不超过 4 MiB 的非空文件。')
       return
     }
     if (!/\.jsonl?$/i.test(file.name)) {
@@ -1484,11 +1479,7 @@ export function useVisualWorkspace({
     } catch (error) {
       if (isCurrent()) {
         setNotice('')
-        setFileError(
-          error instanceof SampleError
-            ? sampleMessage(error)
-            : '文件检查未完成，请核对路径、格式和读取权限。',
-        )
+        setFileError(error instanceof SampleError ? sampleMessage(error, t) : fileFailure(error, 'ingest'))
       }
     } finally {
       if (isCurrent()) {
@@ -1667,12 +1658,8 @@ export function useVisualWorkspace({
     refreshOptions,
     recordAction,
     fileSelected,
-    clearFile,
     fileError,
     closeFileForm,
-    setWorkspaceFileMode: (value: boolean) => {
-      workspaceFile.current = value
-    },
     resume,
     recover: () => void recheck.current?.(),
     resolveConflict,

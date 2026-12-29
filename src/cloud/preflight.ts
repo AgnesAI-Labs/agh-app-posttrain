@@ -1,3 +1,4 @@
+import { checkThinking } from './thinking.js'
 import { apiClient } from '../api/client.js'
 import { required } from '../contracts/required.js'
 import { object } from '../contracts/queries.js'
@@ -228,8 +229,7 @@ export async function evaluationResources(
     throw Error('BENCHMARK_CASE_LIMIT_EXCEEDED')
   const generation =
     frozen.generation && typeof frozen.generation === 'object' ? object(frozen.generation) : {}
-  if (input.enableThinking !== undefined && deployed.thinkingControlSupported === false)
-    throw Error('THINKING_UNSUPPORTED')
+  checkThinking(input, deployed)
   if (
     input.enableThinking === true &&
     Array.isArray(generation.stopSequences) &&

@@ -234,6 +234,7 @@ interface ModelFields {
   readyTime?: number | null
   ready_at?: string | null
   recipeId?: string | null
+  thinkingPolicy?: import('../contracts/thinking-policy.js').ThinkingPolicy
   recipeSourceId?: string | null
   recipe_id?: string
   refs?: { training?: Row[]; cloud?: Row[]; benchmarks?: Row[] }
@@ -251,13 +252,19 @@ interface ModelFields {
 
 export interface PlatformWarning {
   code: string
-  message: string
+  message?: string
   severity?: string
   metrics?: Record<string, number>
 }
 interface EvaluationFields {
   thinkingControlSupported?: boolean
   defaultThinkingEnabled?: boolean
+  preserveThinkingSupported?: boolean
+  defaultPreserveThinking?: boolean
+  preserveThinking?: boolean
+  reasoning_content?: string
+  reasoningTruncated?: boolean
+  reply?: string
   enableThinking?: boolean
   qualityWarnings?: PlatformWarning[]
   warnings?: PlatformWarning[]
@@ -312,6 +319,7 @@ interface TransferFields {
   format?: string
   importId?: string
   inputFormat?: string
+  trainingFormat?: string
   path?: string
   requestExpiresAt?: string
   size?: number

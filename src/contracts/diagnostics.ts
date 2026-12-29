@@ -7,7 +7,7 @@ export function platformWarnings(value: unknown) {
       !w ||
       typeof w.code !== 'string' ||
       !/^[a-zA-Z0-9_-]{1,80}$/.test(w.code) ||
-      typeof w.message !== 'string'
+      (typeof w.message !== 'string' && w.code !== 'legacy_model_thinking_data_sparse')
     )
       return []
     const metrics = Object.fromEntries(
@@ -16,7 +16,7 @@ export function platformWarnings(value: unknown) {
     return [
       {
         code: w.code,
-        message: redact(w.message).slice(0, 1024),
+        ...(typeof w.message === 'string' ? { message: redact(w.message).slice(0, 1024) } : {}),
         ...(['info', 'warning', 'error'].includes(w.severity) ? { severity: w.severity } : {}),
         ...(Object.keys(metrics).length ? { metrics } : {}),
       },

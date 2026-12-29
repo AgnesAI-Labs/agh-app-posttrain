@@ -958,8 +958,19 @@ test('one training report resolves a unique project, keeps measured charts and i
 test('trial chat sends the same thinking override and reads the effective budget on REST and MCP', async () => {
   const { createPublicMcp } = await import('../src/adapters/public-mcp.ts')
   const path = '/v1/projects/alpha/deployments/beta/chat/completions'
-  const body = { messages: [{ role: 'user', content: 'One letter' }], enable_thinking: false, stream: false }
-  const data = { choices: [{ message: { content: 'B' }, finish_reason: 'stop' }] }
+  const body = {
+    messages: [
+      { role: 'user', content: 'First' },
+      { role: 'assistant', content: 'A', reasoning_content: 'synthetic trace' },
+      { role: 'user', content: 'One letter' },
+    ],
+    enable_thinking: true,
+    preserve_thinking: false,
+    stream: false,
+  }
+  const data = {
+    choices: [{ message: { content: 'B', reasoning_content: 'synthetic' }, finish_reason: 'stop' }],
+  }
   const init = { method: 'POST', body }
   const rest = workbenchRest('synthetic', async (_, request) => {
     assert.deepEqual(JSON.parse(request.body), body)
@@ -1002,8 +1013,17 @@ test('REST and MCP resolve each supported operation, query and replay key identi
     const path = pathFor(row.operation, params)
     assert.equal(path, row.path.replace(/\{\w+\}/g, 'example'))
     const init = { method: row.method, ...(row.key ? { key: 'retry-123' } : {}) }
+    const controls = {
+      submitProjectTrainingJob: { thinkingPolicy: 'preserve_all_turns' },
+      submitEvaluationInProject: { enableThinking: true, preserveThinking: false },
+    }[row.operation]
+    if (controls) init.body = controls
     const { name, args } = await mcpArguments(path, init)
     await rest(path, init)
+    if (controls) {
+      assert.deepEqual(args.body, controls)
+      assert.deepEqual(JSON.parse(wire.body), controls)
+    }
     assert.equal(name, 'agh.' + row.operation)
     assert.equal(wire.url, PUBLIC_API.baseUrl + path)
     assert.equal(wire.method, row.method)
@@ -1701,9 +1721,37 @@ test('Visual reads use fixed project routes, project safe fields, reject mismatc
   )
   const model = { modelVersionId: jobId }
   const capabilities = { tensor_inventory: true, weight_diff: true, graph: true, tiles: true, values: false }
+  const contract = {
+    policy: 'last_turn_only',
+    model_thinking_origin: 'injected',
+    enable_thinking_default: true,
+    preserve_thinking_default: false,
+    think_open_tag: '<think>',
+    think_close_tag: '</think>',
+    template_sha256: 'a'.repeat(64),
+  }
   const info = await read('read_model_structure', model, () =>
-    json({ ...structure, model_version_id: jobId, capabilities, training: { trainable_params: 0 } }),
+    json({
+      ...structure,
+      model_version_id: jobId,
+      capabilities,
+      training: { trainable_params: 0 },
+      thinking_contract: { ...contract, secret: 'PRIVATE' },
+      thinking_data_stats: { thinking_ratio: 0.15, secret: 'PRIVATE' },
+    }),
   )
+  assert.deepEqual(info.thinking_contract, contract)
+  assert.deepEqual(info.thinking_data_stats, { thinking_ratio: 0.15 })
+  const legacy = await read('read_model_structure', model, () =>
+    json({
+      ...structure,
+      model_version_id: jobId,
+      thinking_contract: { policy: 'unknown', template_sha256: 'garbage' },
+      thinking_data_stats: null,
+    }),
+  )
+  assert.equal(legacy.thinking_contract, undefined)
+  assert.equal(legacy.thinking_data_stats, undefined)
   assert.deepEqual(info.capabilities, capabilities)
   assert.equal(info.training.trainable_params, 0)
   const analysis = await read('read_weight_analysis', model, (url) => {

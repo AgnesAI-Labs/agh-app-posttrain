@@ -39,6 +39,8 @@ import {
   rowSummary,
   taskRows,
   remoteRows,
+  retainTrainingResults,
+  ended,
   listPage,
   activeStates,
   evaluationTitle,
@@ -314,6 +316,47 @@ export function TaskCenter({
     if (
       live.current &&
       identity === epoch.current &&
+      area === 'training' &&
+      args.projectId === project &&
+      name === 'read_training_observations' &&
+      !args.round_id &&
+      value.id &&
+      value.id === args.jobId &&
+      ended.has(value.state ?? '')
+    ) {
+      // Reflect a final job observation before returning from detail, without another request.
+      setRemote((old) => {
+        const jobs = old.list_training_jobs
+        const match = jobs?.items?.find((job) => job.id === value.id)
+        if (
+          !match ||
+          (match.state === value.state &&
+            (!value.outputModelId || match.outputModelId === value.outputModelId))
+        )
+          return old
+        return {
+          ...old,
+          list_training_jobs: {
+            ...jobs,
+            items: jobs.items?.map((job) =>
+              job !== match
+                ? job
+                : {
+                    ...job,
+                    state: value.state,
+                    phase: value.phase,
+                    updated_at: value.updated_at ?? value.observed_at ?? job.updated_at,
+                    outputModelId:
+                      value.outputModelId ?? (job.state === value.state ? job.outputModelId : undefined),
+                  },
+            ),
+          },
+        }
+      })
+    }
+    if (
+      live.current &&
+      identity === epoch.current &&
       (name.startsWith('list_') || Object.values(prerequisites).some((names) => names.includes(name)))
     )
       setCatalogs((old) =>
@@ -455,7 +498,13 @@ export function TaskCenter({
       try {
         const value = await loadSource(name, { projectId: project })
         if (valid()) {
-          setRemote((old) => ({ ...old, [name]: refreshDirectory(old[name], value) }))
+          setRemote((old) => ({
+            ...old,
+            [name]: refreshDirectory(
+              old[name],
+              name === 'list_training_jobs' ? retainTrainingResults(old[name], value) : value,
+            ),
+          }))
           setBlocks((old) => ({ ...old, [name]: 'ready' }))
         }
       } catch {
@@ -562,7 +611,11 @@ export function TaskCenter({
       ? { ...r, outputModelId: output.outputModelId, outputState: output.outputState }
       : r
   })
-  const identityState = { ...state, trainingOutputs, catalogs: [...catalogs, ...(state.catalogs ?? [])] }
+  const identityState = {
+    ...state,
+    trainingOutputs: [...trainingOutputs, ...baseRows.filter((r) => r.local && trainingOutputId(r))],
+    catalogs: [...catalogs, ...(state.catalogs ?? [])],
+  }
   const hidden = rows.filter((r) => r.phase === 'prepared' && folded.includes(r.key ?? ''))
   const linkedLocal =
     linked &&
@@ -965,7 +1018,13 @@ export function TaskCenter({
           const following = value.next_page ?? value.nextOffset
           if (following != null && (!Number.isSafeInteger(following) || following <= next))
             throw Error('PAGINATION_INVALID')
-          setRemote((old) => ({ ...old, [name]: appendDirectory(old[name] ?? previous, value) }))
+          setRemote((old) => ({
+            ...old,
+            [name]: appendDirectory(
+              old[name] ?? previous,
+              name === 'list_training_jobs' ? retainTrainingResults(old[name], value) : value,
+            ),
+          }))
           return true
         }),
       )

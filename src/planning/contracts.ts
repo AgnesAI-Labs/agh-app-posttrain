@@ -1,3 +1,4 @@
+import { thinkingPolicies, type ThinkingPolicy } from '../contracts/thinking-policy.js'
 import { Type, type Static } from '@sinclair/typebox'
 import { PlacementFields, type Placement } from '../contracts/placement.js'
 import { TrainingOptions } from '../contracts/training-options.js'
@@ -37,6 +38,7 @@ export const PlanInput = Type.Object(
         Type.Null(),
       ]),
     ),
+    thinkingPolicy: Type.Optional(Type.Union(thinkingPolicies.map((policy) => Type.Literal(policy)))),
     trainingOptions: Type.Optional(TrainingOptions),
   },
   { additionalProperties: false },
@@ -103,6 +105,7 @@ export interface Plan extends Placement {
   executionAuthorized: false
   executionReady: boolean
   resources: 'not-requested'
+  thinkingPolicy?: ThinkingPolicy
   recipeId?: string | null
   recipeSourceId?: string | null
   trainingOptions?: Record<string, string | number | boolean>

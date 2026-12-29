@@ -360,19 +360,29 @@ test('visual benchmark snapshots stay under the normalized workspace or scoped v
         signal: new AbortController().signal,
         ...(root ? { session: { key: 'qa', lane: 'main', workspaceRoot: root } } : {}),
       }
-      const path = 'local.' + ext
-      const source = ext === 'json' ? JSON.stringify(cases) : cases.map((c) => JSON.stringify(c)).join('\n')
+      const path = 'posttrain-file://' + crypto.randomUUID() + '/local.' + ext
+      // A full-size JSONL upload expands when the local library nests prompt and answer.
+      const atLimit = !root && ext === 'jsonl'
+      const rows = atLimit
+        ? Array.from({ length: 1024 }, (_, i) => {
+            const item = { caseId: String(i), prompt: '', answer: 'A' }
+            return { ...item, prompt: 'Q'.repeat(4095 - JSON.stringify(item).length) }
+          })
+        : cases
+      const source =
+        ext === 'json' ? JSON.stringify(rows) : rows.map((c) => JSON.stringify(c)).join('\n') + '\n'
+      if (atLimit) assert.equal(Buffer.byteLength(source), 4 * 1024 * 1024)
       putFile(context.store, keyFor(context), path, Buffer.from(source))
       const input = {
         path,
         inputFormat: 'benchmark-cases-v1',
         name: 'Synthetic',
         benchmarkId: 'test',
-        expectedCases: 12,
+        expectedCases: rows.length,
       }
       const { structured } = await invokeOperation(prepare, input, context)
       assert.equal(structured.phase, 'prepared')
-      assert.equal(structured.caseCount, 12)
+      assert.equal(structured.caseCount, rows.length)
       assert.equal((await invokeOperation(prepare, input, context)).structured.runId, structured.runId)
       if (root) {
         for (const name of ['tmp/posttrain-eval/../escape', 'tmp/posttrain-eval-other/escape'])
@@ -1270,7 +1280,7 @@ test('independent console owns tasks without sessions, ignores legacy links and 
       requiresApproval: 'never',
     },
     async execute(input, context) {
-      assert.equal((await context.fs.stat(input.path)).size, 3)
+      assert.equal((await context.fs.stat(input.path)).size, file.size)
       return {
         content: [],
         structured: {
@@ -1316,21 +1326,38 @@ test('independent console owns tasks without sessions, ignores legacy links and 
     }),
   )
   const ui = (name) => defs.find((s) => s.name === name)
-  const fileId = crypto.randomUUID(),
-    taskId = crypto.randomUUID()
-  const picked = await ui('posttrain.console.ingest').handler(
-    {
-      workspaceId: workspace.id,
-      fileId,
-      name: 'data.jsonl',
-      size: 3,
-      sha256: 'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad',
-      offset: 0,
-      data: 'YWJj',
-    },
-    base,
+  const taskId = crypto.randomUUID()
+  const { ingestFile } = await import('../src/ui/file-ingest.ts')
+  const { inspectJsonData } = await import('@agnes/protocol')
+  const { fileBytes } = await import('../src/operations/files.ts')
+  const limit = 4 * 1024 * 1024
+  const sample = Buffer.from(
+    JSON.stringify({ instruction: '示例', input: '问'.repeat(120), output: '答' }) + '\n',
   )
-  assert.equal(picked.localOnly, true)
+  const bytes = Buffer.alloc(limit, ' ')
+  bytes.fill(sample, 0, Math.floor(limit / sample.length) * sample.length)
+  const file = new File([bytes], 'data.jsonl')
+  const validChunk = new AjvJsonSchemaValidator().getValidator(ui('posttrain.console.ingest').inputSchema)
+  await assert.rejects(ingestFile({ file: new File([bytes, ' '], 'too-big.jsonl') }), /4 MiB/)
+  const picked = await ingestFile({
+    file,
+    workspaceId: workspace.id,
+    training: true,
+    isCurrent: () => true,
+    setNotice: () => {},
+    async localEffect(name, input, admission) {
+      assert.ok(
+        inspectJsonData({ input, presentation: { service: name } }, 131072).ok,
+        'File chunk exceeds the AGH prepared effect limit',
+      )
+      assert.equal(validChunk(input).valid, true)
+      assert.equal(validChunk({ ...input, size: limit + 1 }).valid, false)
+      const output = await ui(name).handler(input, { ...base, admission })
+      assert.equal(output.localOnly, true)
+      return { state: 'completed', output }
+    },
+  })
+  assert.deepEqual(fileBytes(managed, workspace.scope, picked.path), bytes)
   assert.match(picked.path, /posttrain-file:/)
   const bind = async (name, args, action = 'invoke', expectedRevision = 0, context = base) =>
     ui('posttrain.console.bind').handler(
@@ -1348,16 +1375,6 @@ test('independent console owns tasks without sessions, ignores legacy links and 
   const denied = await bind(tool.name, { path: picked.path }, 'invoke', 0, other)
   assert.match(denied.error, /DENIED/)
   assert.equal((await bind(tool.name, { path: '/arbitrary/secret' })).error, 'CONSOLE_PICK_FILE_REQUIRED')
-  const largeContext = {
-    ...base,
-    fs: {
-      stat: async (path) => {
-        assert.equal(path, '/synthetic/large.jsonl')
-        return { kind: 'file', size: 4 * 1024 * 1024 }
-      },
-      read: () => assert.fail('Large workspace files are read later by the bounded upload owner'),
-    },
-  }
   const large = await ui('posttrain.console.bind').handler(
     {
       workspaceId: workspace.id,
@@ -1369,12 +1386,9 @@ test('independent console owns tasks without sessions, ignores legacy links and 
       args: { path: '/synthetic/large.jsonl' },
       action: 'invoke',
     },
-    largeContext,
+    base,
   )
-  assert.ok(
-    large.ticketId,
-    'Explicit workspace selection preserves the Host-authorized source without copying bytes into OwnedStore',
-  )
+  assert.equal(large.error, 'CONSOLE_PICK_FILE_REQUIRED')
   const deniedLarge = await ui('posttrain.console.bind').handler(
     {
       workspaceId: workspace.id,
@@ -1386,7 +1400,7 @@ test('independent console owns tasks without sessions, ignores legacy links and 
       args: { path: '/synthetic/large.jsonl' },
       action: 'invoke',
     },
-    { ...largeContext, actor: other.actor },
+    other,
   )
   assert.match(deniedLarge.error, /DENIED/)
 
@@ -2002,6 +2016,13 @@ test('recipe selectors use advertised settings and project inputs without static
     'Only advertised defaults are loaded; old overrides never cross a recipe switch',
   )
   assert.equal(selected.recipeId, 'team/sft-adapter-v2')
+  for (const recipeId of ['cpt-lora-v1', 'cpt-freeze-v1']) {
+    const cpt = selectTrainingRecipe(
+      { ...selected, thinkingPolicy: 'disabled' },
+      { recipeId, trainingObjective: 'cpt', options: {} },
+    )
+    assert.equal(cpt.thinkingPolicy, undefined)
+  }
   assert.equal(selected.trainingObjective, 'sft')
   assert.equal(selected.updateMethod, 'lora')
   assert.equal(selected.method, '')
@@ -2136,6 +2157,10 @@ test('task center uses only measured progress and scoped asset identities', asyn
     workloadPrice,
     showProgress,
     observedProgress,
+    remoteRows,
+    retainTrainingResults,
+    activeStates,
+    heartbeatActive,
     taskRows,
     evaluationTitle,
     taskTimes,
@@ -2271,6 +2296,56 @@ test('task center uses only measured progress and scoped asset identities', asyn
   assert.equal(scoreValue('exact_match', 8 / 12), '66.67%')
   assert.equal(scoreValue('accuracy', 0), '0%')
   assert.equal(scoreValue('loss', 0.25), 0.25)
+  const { trainingOutputId } = await import('../src/ui/model-identity.ts')
+  const localJob = {
+    kind: 'training',
+    projectId: 'p',
+    remoteId: 'job',
+    runId: 'run',
+    phase: 'running',
+    observedAt: '2026-01-01T10:00:00Z',
+  }
+  const trainingRows = (job, local = localJob) =>
+    taskRows(
+      { refs: { training: [local] } },
+      'p',
+      'training',
+      remoteRows('list_training_jobs', { items: [{ id: 'job', ...job }] }, 'p'),
+    )
+  const finished = trainingRows({
+    state: 'succeeded',
+    phase: 'ready',
+    outputModelId: 'output',
+    updated_at: '2026-01-01T10:03:00Z',
+  })
+  assert.equal(finished.length, 1)
+  assert.equal(finished[0].phase, 'succeeded')
+  assert.equal(finished.filter((r) => activeStates.has(r.phase)).length, 0)
+  assert.equal(finished[0].runId, 'run')
+  assert.equal(finished[0].observedAt, '2026-01-01T10:03:00Z')
+  assert.equal(trainingOutputId(finished[0]), 'output')
+  const previousJobs = { items: [{ id: 'job', state: 'succeeded', outputModelId: 'output' }] }
+  const lateJobs = retainTrainingResults(previousJobs, {
+    items: [
+      { id: 'job', state: 'running' },
+      { id: 'other', state: 'running' },
+    ],
+  })
+  assert.equal(lateJobs.items[0].state, 'succeeded')
+  assert.equal(lateJobs.items[0].outputModelId, 'output')
+  assert.equal(lateJobs.items[1].state, 'running')
+  assert.equal(retainTrainingResults(previousJobs, { items: [] }).items.length, 0)
+  const stale = trainingRows(
+    { state: 'running' },
+    { ...localJob, phase: 'succeeded', outputModelId: 'output' },
+  )
+  assert.equal(stale[0].phase, 'succeeded')
+  assert.equal(trainingOutputId(stale[0]), 'output')
+  for (const state of ['failed', 'cancelled', 'canceled']) {
+    const [row] = trainingRows({ state, phase: 'ended' })
+    assert.equal(row.phase, state)
+    assert.equal(trainingOutputId(row), undefined)
+  }
   const version = { kind: 'model', projectId: 'p', id: 'selected', phase: 'ready' }
   const releases = ['prepared', 'rejected', 'failed', 'retired'].map((phase) => ({
     projectId: 'p',
@@ -2462,7 +2537,6 @@ test('task center uses only measured progress and scoped asset identities', asyn
   assert.equal(trainingReview({ plan: blocked }, workspace).phase, 'syncing')
   assert.equal(trainingReview({ plan: { ...passed, revision: 5 } }, workspace).canConfirm, false)
   assert.equal(trainingReview({ plan: passed }, { ...workspace, dirty: true }).phase, 'changed')
-  const { activeStates, heartbeatActive } = await import('../src/ui/task-center-model.ts')
   const { mergeTrainingObservation } = await import('../src/training/live-observation.ts')
   assert.equal(activeStates.has('pending'), true, 'Pending is an observed, polling state')
   for (const state of ['pending', 'queued', 'accepted', 'waiting_resources'])
@@ -3277,11 +3351,44 @@ test('trial chat distinguishes a length stop from local clipping even for old re
   assert.match(notice(observation), /关闭深度思考/)
   assert.match(notice({ replyTruncated: true, finish_reason: 'stop' }), /8,192/)
   assert.equal(notice({ replyTruncated: false, finish_reason: 'stop' }), '')
+  const bounded = consoleRecord({
+    input: {
+      operation: 'chat',
+      messages: [{ role: 'assistant', content: 'private input', reasoning_content: 'private reasoning' }],
+    },
+    observation: { reply: '回答', reasoning_content: '测'.repeat(32000), replyTruncated: false },
+  })
+  assert.ok(Buffer.byteLength(JSON.stringify(bounded)) <= 60000)
+  assert.doesNotMatch(JSON.stringify(bounded), /private/)
+  assert.equal(bounded.observation.reply, '回答')
+  assert.equal(bounded.observation.reasoningTruncated, true)
+  assert.equal(bounded.observation.replyTruncated, false)
+  const folded = renderToStaticMarkup(
+    React.createElement(Facts, { value: { reply: 'final answer', reasoning_content: 'separate text' }, t }),
+  )
+  assert.match(folded, /<details><summary>思考过程<\/summary>.*separate text.*<\/details>/)
+  assert.equal(folded.split('separate text').length, 2)
 })
 
 test('evaluation cases keep empty scored text distinct from missing text and fold raw answers', async () => {
+  const { EvaluationOverview } = await import('../src/ui/insights.tsx')
   const { TaskCases } = await import('../src/ui/task-cases.tsx')
   const { renderToStaticMarkup } = createRequire(hostPath('packages/web/package.json'))('react-dom/server')
+  const overview = (data) =>
+    renderToStaticMarkup(
+      React.createElement(EvaluationOverview, {
+        data,
+        progress: {},
+        config: { preserveThinking: true },
+        terminal: true,
+        t: (v) => v,
+      }),
+    )
+  assert.doesNotMatch(overview({}), /保留历史思考|深度思考/)
+  assert.match(
+    overview({ enableThinking: true, preserveThinking: false }),
+    /深度思考<\/span><b>是.*保留历史思考<\/span><b>否/,
+  )
   const render = (extra) =>
     renderToStaticMarkup(
       React.createElement(TaskCases, { extra, caseFilter: 'all', t: (x) => x, button: () => null }),
@@ -3873,6 +3980,35 @@ test('training submission checks the prepared configuration against the clicked 
     /TRAINING_CONFIGURATION_CHANGED/,
   )
   assert.doesNotThrow(() => assertPreparedTraining(result, input, 'plan'))
+  const requested = { ...input, thinkingPolicy: 'last_turn_only' }
+  const prepared = { ...result, spec: { ...result.spec, thinkingPolicy: 'last_turn_only' } }
+  assert.doesNotThrow(() => assertPreparedTraining(prepared, requested, 'plan'))
+  assert.doesNotThrow(() => assertTrainingDraft({ ...draft, args: requested }, requested))
+  for (const stale of [input, { ...input, thinkingPolicy: 'disabled' }]) {
+    assert.throws(
+      () => assertTrainingDraft({ ...draft, args: stale }, requested),
+      /TRAINING_CONFIGURATION_CHANGED/,
+    )
+    assert.throws(
+      () => assertTrainingDraft({ ...draft, args: requested }, stale),
+      /TRAINING_CONFIGURATION_CHANGED/,
+    )
+    assert.throws(() => assertPreparedTraining(prepared, stale, 'plan'), /TRAINING_CONFIGURATION_CHANGED/)
+  }
+  const { trainingReviewFields, cloudReviewFields } = await import('../src/ui/approval-fields.ts')
+  assert.ok(
+    trainingReviewFields(requested, false).reviewFields.find((field) => field.label['zh-CN'] === '思考策略')
+      ?.value,
+  )
+  const evaluation = cloudReviewFields(
+    'posttrain_cloud_execute',
+    { operation: 'evaluation' },
+    { enableThinking: true, preserveThinking: false },
+  )
+  assert.equal(
+    evaluation.reviewFields.find((field) => field.label['zh-CN'] === '保留历史思考')?.value.en,
+    'Off',
+  )
   for (const key of [
     'site',
     'gpuModel',

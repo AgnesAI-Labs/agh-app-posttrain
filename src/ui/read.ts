@@ -181,7 +181,7 @@ export function workbenchReadService(
               ? {
                   datasetId: r.dataset?.id,
                   samples: r.dataset?.samples,
-                  format: r.dataset?.format ?? r.spec.format,
+                  format: r.dataset?.format ?? r.spec.format ?? r.spec.trainingFormat,
                   purpose: r.spec.purpose,
                   size: r.spec.size,
                 }

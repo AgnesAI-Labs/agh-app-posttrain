@@ -8,6 +8,7 @@ import { defineOperation as defineTool } from '../operations/context.js'
 import { keyFor } from '../planning/state.js'
 import {
   CloudInput,
+  cloudReviewInput,
   ConversationCloudInput,
   workbenchOnly,
   Id,
@@ -59,7 +60,7 @@ export function cloudResult(record: CloudRecord, workbench?: boolean) {
     specDigest: record.digest,
     operation: record.input.operation,
     phase: record.phase,
-    review: record.input,
+    review: cloudReviewInput(record.input),
     ...(!record.request || record.phase !== 'prepared'
       ? {}
       : record.input.operation === 'evaluation'

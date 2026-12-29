@@ -91,6 +91,7 @@ export function begin(context: ToolContext, input: PlanInput): { plan: Plan; exi
       current.modelId = null
       current.datasetId = null
       current.recipeId = null
+      delete current.thinkingPolicy
       delete current.recipeSourceId
       current.trainingOptions = {}
       for (const k of ['site', 'gpuModel', 'gpuCount', 'preferredGpuModels'])
@@ -104,6 +105,7 @@ export function begin(context: ToolContext, input: PlanInput): { plan: Plan; exi
         current.recipeSourceId = input.recipeId
       current.recipeId = input.recipeId
     }
+    if (input.thinkingPolicy !== undefined) current.thinkingPolicy = input.thinkingPolicy
     if (input.recipeSourceId !== undefined) current.recipeSourceId = input.recipeSourceId
     for (const field of ['site', 'gpuModel', 'gpuCount', 'preferredGpuModels'] as const)
       if (Object.hasOwn(input, field))
@@ -242,6 +244,7 @@ export function planArgs(plan: Plan) {
         .filter((k) => (plan as typeof plan & Record<string, unknown>)[k] != null)
         .map((k) => [k, (plan as typeof plan & Record<string, unknown>)[k]]),
     ),
+    ...(plan.thinkingPolicy ? { thinkingPolicy: plan.thinkingPolicy } : {}),
     ...(plan.recipeId ? { recipeId: plan.recipeId } : {}),
     ...(plan.recipeSourceId !== undefined ? { recipeSourceId: plan.recipeSourceId } : {}),
     trainingOptions: plan.trainingOptions ?? {},

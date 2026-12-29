@@ -41,7 +41,12 @@ export function pick(value: unknown, fields: string[]) {
       }),
   )
 }
-export function page(value: unknown, fields: string[], paginated = true) {
+export function page(
+  value: unknown,
+  fields: string[],
+  paginated = true,
+  extra?: (item: Record<string, unknown>) => Record<string, unknown>,
+) {
   const data = object(value)
   if (!Array.isArray(data.items) || data.items.length > 500)
     throw new IntegrationError('UPSTREAM_CONTRACT_MISMATCH')
@@ -52,7 +57,9 @@ export function page(value: unknown, fields: string[], paginated = true) {
   )
     throw new IntegrationError('UPSTREAM_CONTRACT_MISMATCH')
   return {
-    items: data.items.map((item) => pick(item, fields)),
+    items: data.items.map((item) =>
+      extra ? { ...pick(item, fields), ...extra(object(item)) } : pick(item, fields),
+    ),
     ...(paginated ? { next_page: data.next_page } : {}),
   }
 }

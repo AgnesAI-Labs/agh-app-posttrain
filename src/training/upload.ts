@@ -1,3 +1,4 @@
+import { datasetThinking } from '../contracts/thinking-metadata.js'
 import { sampleCheck } from '../contracts/file-check.js'
 import { createHash } from 'node:crypto'
 import { object } from '../contracts/queries.js'
@@ -24,10 +25,13 @@ export async function hashSource(source: FileSource, signal: AbortSignal, valida
   check?.finish()
   return hash.digest('hex')
 }
-function dataset(value: unknown) {
+function dataset(value: unknown, spec: UploadRecord['spec']) {
   const data = object(value)
+  if (spec.trainingFormat && data.format !== spec.trainingFormat)
+    throw Error('TRAINING_DATASET_FORMAT_MISMATCH')
   return {
     ...safeObject(data, ['name', 'state', 'format', 'samples', 'can_train', 'created_at']),
+    ...datasetThinking(data),
     id: uuid(data.id),
   }
 }
@@ -82,9 +86,12 @@ export async function executeUpload(
           throw new Error('UPLOAD_SOURCE_CHANGED')
         const form = new FormData()
         form.append('file', new Blob([Buffer.from(bytes)]), record.spec.name)
-        form.append('format', record.spec.format ?? 'alpaca-sft-v1')
+        form.append('format', record.spec.format ?? record.spec.trainingFormat ?? 'alpaca-sft-v1')
         dispatching = true
-        record.dataset = dataset(await engine.client.publishDataset({ projectId }, { form, signal }))
+        record.dataset = dataset(
+          await engine.client.publishDataset({ projectId }, { form, signal }),
+          record.spec,
+        )
         record.transferredBytes = source.size
         record.phase = record.dataset.state === 'ready' ? 'ready' : 'verifying'
         engine.save(record)
@@ -103,7 +110,7 @@ export async function executeUpload(
                 name: record.spec.name,
                 size: source.size,
                 sha256: record.spec.sha256,
-                format: record.spec.format ?? 'alpaca-sft-v1',
+                format: record.spec.format ?? record.spec.trainingFormat ?? 'alpaca-sft-v1',
                 ...(record.spec.purpose && !record.spec.requestEncoding
                   ? { purpose: record.spec.purpose }
                   : {}),
@@ -121,7 +128,7 @@ export async function executeUpload(
       const status = object(await engine.client.datasets.upload(upload, signal))
       checkSession(record, status)
       if (status.state === 'ready') {
-        record.dataset = dataset(status.dataset)
+        record.dataset = dataset(status.dataset, record.spec)
         record.phase = 'ready'
         record.transferredBytes = source.size
         if (record.spec.format && record.dataset.format !== record.spec.format)
@@ -188,7 +195,7 @@ export async function executeUpload(
         throw new Error('UPLOAD_STATE_UNKNOWN')
       record.phase = String(finished.state)
       record.lastError = uploadValidationError(finished)
-      if (finished.dataset) record.dataset = dataset(finished.dataset)
+      if (finished.dataset) record.dataset = dataset(finished.dataset, record.spec)
       if (record.spec.format && record.dataset && record.dataset.format !== record.spec.format)
         throw new Error('BENCHMARK_DATASET_FORMAT_MISMATCH')
       engine.save(record)
@@ -249,7 +256,7 @@ export async function observeUpload(engine: TrainingEngine, record: UploadRecord
         : 'paused'
       : String(status.state)
   record.updatedAt = now()
-  if (status.dataset) record.dataset = dataset(status.dataset)
+  if (status.dataset) record.dataset = dataset(status.dataset, record.spec)
   if (record.phase === 'ready') record.transferredBytes = record.spec.size
   if (['ready', 'verifying', 'invalid', 'verify_unavailable'].includes(record.phase))
     record.lastError = uploadValidationError(status)

@@ -2,13 +2,19 @@
 
 [Workbench guide](../plugin.en.md) · [简体中文](datasets.md)
 
-Use separate samples for training and evaluation. See the [ticket example](../README.en.md#routing-support-tickets) for UTF-8 JSON arrays and JSONL. Files selected in the browser must be nonempty and at most 2 MiB. Workspace paths refer to files accessible to the AGH service.
+Use separate samples for training and evaluation. See the [ticket example](../README.en.md#routing-support-tickets) for UTF-8 JSON arrays and JSONL. To upload a file in the workbench, use the local file picker. Each file must be nonempty and no larger than 4 MiB.
+
+The workbench validates the selected file, transfers it to the local service in 48 KiB chunks and verifies the reassembled file. You do not need to split it. If local transfer is interrupted, retry the transfer. The platform has not received the file yet.
 
 ## Upload training examples
 
 1. In **My data**, select **Upload training data**. Each Alpaca example needs `instruction` and `output`. The `input` field is optional.
 2. Check the file, project, and purpose. Prepare the upload and review the approval request.
 3. Wait for platform validation. Choose a ready version that meets the training recipe requirements. If it is missing, check the project, purpose, format, and training eligibility.
+
+**Training file format** defaults to SFT. For DPO, choose `alpaca-pairwise-v1` and supply preference data. The plugin uploads the original file for the platform to validate.
+
+Multi-turn SFT and DPO examples can use `messages` in JSONL. In an `assistant` message, put reasoning in `reasoning_content` or use `<think>…</think>` inside `content`. Avoid duplicating it. After upload, dataset details show sample counts and reasoning ratios when the platform reports them. A missing ratio does not imply zero.
 
 ## Create a benchmark
 

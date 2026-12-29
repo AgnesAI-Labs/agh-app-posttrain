@@ -1,4 +1,4 @@
-// Generated from public OpenAPI 1.4.59 by scripts/generate-api-types.mjs. Format with Biome.
+// Generated from public OpenAPI 1.4.64 by scripts/generate-api-types.mjs. Format with Biome.
 
 export type RequiredQuery = {
   checkProjectBenchmarkContext: 'targetId'
@@ -45,6 +45,7 @@ export type RequestBodies = {
     gpu_model?: string
     preferred_gpu_models?: Array<string>
     gpu_count?: number
+    thinkingPolicy?: 'inherit' | 'disabled' | 'last_turn_only' | 'preserve_all_turns'
     training_options?: {
       learning_rate?: number
       num_train_epochs?: number
@@ -362,6 +363,10 @@ export type Responses = {
       runtimeDigest?: string | null
       optionsRuntimeDigest?: string
       options?: Record<string, unknown>
+      available?: boolean
+      status?: 'available' | 'unavailable'
+      unavailableReason?: string | null
+      unavailableMessage?: string | null
     }>
     unavailable?: Array<{
       recipeId:
@@ -382,7 +387,35 @@ export type Responses = {
       trainingObjective: 'sft' | 'cpt' | 'dpo' | 'grpo'
       updateMethod: 'lora' | 'qlora' | 'full' | 'freeze'
       datasetFormat: 'alpaca-sft-v1' | 'alpaca-pretrain-v1' | 'alpaca-pairwise-v1' | 'reference-grpo-v1'
-      reason: 'recipe_runtime_unavailable'
+      reason: 'recipe_runtime_unavailable' | 'recipe_disabled_by_policy'
+      available?: boolean
+      status?: 'unavailable'
+      unavailableReason?: string
+      unavailableMessage?: string | null
+    }>
+    recipes?: Array<{
+      recipeId?:
+        | 'sft-lora-v1'
+        | 'sft-qlora-v1'
+        | 'sft-full-v1'
+        | 'sft-freeze-v1'
+        | 'cpt-lora-v1'
+        | 'cpt-qlora-v1'
+        | 'cpt-full-v1'
+        | 'cpt-freeze-v1'
+        | 'dpo-lora-v1'
+        | 'dpo-qlora-v1'
+        | 'dpo-full-v1'
+        | 'dpo-freeze-v1'
+        | 'grpo-lora-v1'
+        | 'grpo-full-v1'
+      trainingObjective?: 'sft' | 'cpt' | 'dpo' | 'grpo'
+      updateMethod?: 'lora' | 'qlora' | 'full' | 'freeze'
+      datasetFormat?: 'alpaca-sft-v1' | 'alpaca-pretrain-v1' | 'alpaca-pairwise-v1' | 'reference-grpo-v1'
+      available?: boolean
+      status?: 'available' | 'unavailable'
+      unavailableReason?: string | null
+      unavailableMessage?: string | null
     }>
   }
   listProjectFailureEvents: {
@@ -491,8 +524,32 @@ type TrainerSeriesResponse = {
 type ModelStructureSnapshot = {
   model_version_id: string
   base_model_id?: string | null
+  base_model_version_id?: string | null
+  base_revision?: string | null
+  training_job_id?: string | null
+  start_checkpoint_id?: string | null
+  base_digest?: string | null
+  artifact_digest?: string | null
   structure_status: 'ready' | 'unavailable'
   unavailable_reason?: string | null
+  training?: Record<string, unknown> | null
+  artifact?: Record<string, unknown> | null
+  thinking_contract?: {
+    policy?: 'inherit' | 'disabled' | 'last_turn_only' | 'preserve_all_turns'
+    enable_thinking_default?: boolean
+    preserve_thinking_default?: boolean
+    think_open_tag?: string
+    think_close_tag?: string
+    model_thinking_origin?: 'native' | 'injected'
+    template_sha256?: string
+  } | null
+  capabilities?: {
+    tensor_inventory?: boolean
+    weight_diff?: boolean
+    graph?: boolean
+    tiles?: boolean
+    values?: boolean
+  }
   base_architecture?: {
     model_type?: string
     architectures?: Array<string>
@@ -506,11 +563,18 @@ type ModelStructureSnapshot = {
     layer_templates?: Array<ModelStructureLayerTemplate>
   } | null
   adapter?: {
-    method?: 'lora' | 'qlora' | 'full' | 'none'
+    method?: 'lora' | 'qlora' | 'full' | 'freeze' | 'none'
     merge_state?: 'separate' | 'merged'
     rank?: number | null
     alpha?: number | null
+    scale?: number | null
     dropout?: number | null
+    binding_source?: 'training_manifest' | 'adapter_file' | 'config_template' | 'unavailable'
+    binding_coverage?: 'complete' | 'partial' | 'template_only' | 'unavailable'
+    bound_module_count?: number | null
+    trainable_layer_indices?: Array<number>
+    frozen_layer_indices?: Array<number>
+    trainable_module_rules?: Array<Record<string, unknown>>
     target_modules?: Array<string>
     bindings?: Array<ModelStructureAdapterBinding>
     trainable_params?: number
@@ -628,6 +692,7 @@ type TrainingJobPage = { items: Array<TrainingJob>; next_page: number | null }
 
 type TrainingJob = {
   id: string
+  thinkingPolicy?: 'inherit' | 'disabled' | 'last_turn_only' | 'preserve_all_turns'
   state: string
   phase: string
   stages: Array<{ stage: string; phase: string; started_at?: string; finished_at?: string }>
@@ -777,6 +842,9 @@ type TrainingObservation = TrainingJob & {
   trainer_source?: string | null
   availabilityReason?: string | null
   devices?: Array<TrainingGpuDeviceReading>
+  checkpoint_count?: number
+  checkpoints_summary?: Array<TrainingJobCheckpointSummary>
+  upload_summary?: TrainingJobUploadSummary
 }
 
 type TrainingWorkflowTelemetry = {
@@ -906,6 +974,8 @@ type Submission = {
   caseLimit?: number
   resourceProfile?: string
   leaseId?: string
+  enableThinking?: boolean
+  preserveThinking?: boolean
 }
 
 type BenchmarkGenerationPlan = { mode: 'target'; maxCompletionTokens: number; targetIds: Array<string> }
@@ -940,9 +1010,18 @@ type JobStatus = {
   }
   generation?: BenchmarkGeneration
   generationPlan?: BenchmarkGenerationPlan
+  enableThinking?: boolean
+  preserveThinking?: boolean
   scorer?: string | null
   comparability?: EvalComparability
   lengthLimitedCases?: number
+  thinkingDiagnostics?: {
+    thinkingStrippedCases?: number
+    incompleteThinkingCases?: number
+    stopTruncatedThinkingCases?: number
+    lengthLimitedCases?: number
+    warnings?: Array<{ code?: string; severity?: 'info' | 'warning'; message?: string }>
+  }
 }
 
 type JobSummary = {
@@ -983,6 +1062,12 @@ type TrainingResult = {
   baseModel: Record<string, unknown>
   dataset: Record<string, unknown>
   metrics: Record<string, unknown>
+  qualityWarnings?: Array<{
+    code?: string
+    severity?: 'info' | 'warning'
+    message?: string
+    metrics?: Record<string, unknown>
+  }>
   comparability?: EvalComparability
   artifact: {
     type: 'peft_lora_adapter' | 'model_bundle'
@@ -1012,11 +1097,18 @@ type TrainingResult = {
 
 type ProjectDeploymentChatRequest = {
   model?: string
-  messages: Array<{ role: 'system' | 'user' | 'assistant'; content: string }>
+  messages: Array<{ role: 'system' | 'user' | 'assistant'; content: string; reasoning_content?: string }>
   max_tokens?: number
   temperature?: number
   top_p?: number
+  stop?: string | Array<string>
+  seed?: number
+  presence_penalty?: number
+  frequency_penalty?: number
   stream?: false
+  enable_thinking?: boolean
+  preserve_thinking?: boolean
+  chat_template_kwargs?: { enable_thinking?: boolean; preserve_thinking?: boolean }
 }
 
 type ProjectServingProfile = {
@@ -1044,6 +1136,10 @@ type ProjectServingDeployment = {
   maxCompletionTokens?: number
   modelOutputLimit?: number
   modelContextLimit?: number
+  thinkingControlSupported?: boolean
+  defaultThinkingEnabled?: boolean
+  preserveThinkingSupported?: boolean
+  defaultPreserveThinking?: boolean
   queue?: {
     position: number
     scope: 'managed_worker_fifo'
@@ -1326,6 +1422,12 @@ type ComputeEvent = {
   state: 'started' | 'completed' | 'skipped' | 'failed'
   at: string
   duration_ms?: number | null
+  timing_mode?: ('measured' | 'estimated') | null
+  trace_id?: string | null
+  graph_id?: string | null
+  graph_stage?: ('training' | 'exported') | null
+  node_ids?: Array<string>
+  operator_spans?: Array<ComputeEventOperatorSpan>
   step?: number | null
   micro_step?: number | null
   accumulation_done?: number | null
@@ -1348,12 +1450,15 @@ type ModelStructureLayerTemplate = { name: string; group: 'attention' | 'mlp'; s
 
 type ModelStructureAdapterBinding = {
   module: string
-  group: 'attention' | 'mlp'
-  shape: Array<number>
-  lora_a_shape: Array<number>
-  lora_b_shape: Array<number>
-  params_per_layer: number
-  total_module_params: number
+  group: string
+  shape?: Array<number>
+  lora_a_shape?: Array<number>
+  lora_b_shape?: Array<number>
+  layer_indices?: Array<number>
+  params_per_layer?: number
+  total_module_params?: number
+  was_trainable?: boolean
+  attached_during_training?: boolean
 }
 
 type GpuCardPriceQuote = {
@@ -1459,6 +1564,10 @@ type TrainingQueueObservation = {
   jobsAhead?: number | null
   jobsAheadObservedAt?: string | null
   estimatedWaitSeconds: number | null
+  estimateRangeSeconds?: Array<number> | null
+  estimateBasis?: string | null
+  queueDepth?: number | null
+  maxQueueDepth?: number | null
 }
 
 type TrainingRecipeSelection = {
@@ -1492,6 +1601,7 @@ type TrainingComputeSnapshot = {
   elapsed_seconds?: number | null
   updated_at?: string | null
   coverage?: 'full' | 'sampled' | 'aggregated' | 'unavailable'
+  timing_mode?: ('measured' | 'estimated') | null
   current_phase?: string | null
   micro_step?: number | null
   accumulation_done?: number | null
@@ -1586,6 +1696,27 @@ type TrainingGpuDeviceReading = {
   observed_at?: string | null
 }
 
+type TrainingJobCheckpointSummary = {
+  checkpoint_id: string
+  step: number
+  epoch?: number | null
+  created_at?: string | null
+  storage_status: string
+  resumable: boolean
+}
+
+type TrainingJobUploadSummary = {
+  status: 'pending' | 'uploading' | 'completed' | 'failed' | 'unavailable'
+  total_bytes: number
+  uploaded_bytes: number
+  progress_pct: number
+  avg_speed_mbps?: number | null
+  started_at?: string | null
+  completed_at?: string | null
+  duration_seconds?: number | null
+  point_count?: number
+}
+
 type TrainingArtifact = {
   artifact_id: string
   name: string
@@ -1602,6 +1733,12 @@ type Budget = { cpu: number; memoryGb: number; gpu: number }
 type CaseSample = {
   caseId: string
   responseText: string
+  scoredResponseText?: string
+  thinkingStripped?: boolean
+  thinkingIncomplete?: boolean
+  thinkingTruncatedByStop?: boolean
+  thinkingChars?: number
+  reasoningChars?: number
   verdict: 'pass' | 'fail' | 'error' | 'skipped'
   score: number
   observedModel?: string
@@ -1640,6 +1777,15 @@ type BenchmarkStopSequences = Array<string>
 
 type ProjectBenchmarkCase = { caseId: string; prompt: string; answer: string }
 
+type ComputeEventOperatorSpan = {
+  node_id: string
+  op_type: string
+  direction: 'forward' | 'backward'
+  layer_sample: number
+  duration_ms: number
+  timing_mode: 'measured' | 'estimated'
+}
+
 type ComputeEventGroupMember = { index: number; reward?: number | null; advantage?: number | null }
 
 type ProjectResourcePoolCapacity = {
@@ -1657,6 +1803,10 @@ type ProjectResourcePoolQueue = {
   queuedCount: number
   projectQueuedCount: number
   projectRunningCount: number
+  maxQueueDepth?: number | null
+  estimatedWaitSeconds?: number | null
+  estimateRangeSeconds?: Array<number> | null
+  estimateBasis?: string | null
 }
 
 type ProjectWorkloadQueueSummary = {
@@ -1666,6 +1816,10 @@ type ProjectWorkloadQueueSummary = {
   jobsAhead?: number | null
   waitSeconds?: number | null
   estimatedWaitSeconds?: number | null
+  estimateRangeSeconds?: Array<number> | null
+  estimateBasis?: string | null
+  queueDepth?: number | null
+  maxQueueDepth?: number | null
   reason?: string | null
   observedAt?: string | null
 } | null

@@ -27,6 +27,7 @@ const preparationReasons = {
   PROJECT_EDIT_PERMISSION_REQUIRED: '当前账号不再具备所选项目的训练编辑权限。',
   DATASET_NOT_TRAINABLE: '所选训练数据集尚未就绪或不允许训练。',
   MODEL_NOT_READY: '所选基础模型版本未就绪，请刷新目录核对。',
+  THINKING_POLICY_UNSUPPORTED_FOR_RECIPE: 'CPT 配方仅允许继承基座模型的思考策略。',
   TRAINING_RECIPE_REQUIRED: '自定义参数需要已登记的训练配方。',
   TRAINING_RECIPE_NOT_AVAILABLE: '所选训练配方当前不可用。',
   TRAINING_RECIPE_AXES_MISMATCH: '训练目标或参数更新方式与当前配方不匹配，请重新选择配方。',
@@ -149,7 +150,7 @@ export function trainingTools(
     defineTool({
       name: 'posttrain_training_prepare',
       description:
-        'Freeze a confirmed planning draft into one durable training request. No remote submission. Returns runId/specDigest for separate native approval. Freeze the recipe, training options and optional site/GPU selection from the confirmed plan. Check list_training_resources for eligible combinations and reference prices. Omit placement for platform scheduling. No reservation, hard budget or settlement.',
+        'Freeze a confirmed planning draft into one durable training request. No remote submission. Returns runId/specDigest for separate native approval. Freeze the recipe, thinking policy, training options and optional site/GPU selection from the confirmed plan. Check list_training_resources for eligible combinations and reference prices. Omit placement for platform scheduling. No reservation, hard budget or settlement.',
       parameters: Type.Object(
         {
           locale: Type.Optional(
@@ -192,6 +193,7 @@ export function trainingTools(
                 .map((k) => [k, (plan as typeof plan & Record<string, unknown>)[k]]),
             ),
             ...(plan.recipeId ? { recipeId: plan.recipeId, ...trainingAxes(plan.request) } : {}),
+            ...(plan.thinkingPolicy ? { thinkingPolicy: plan.thinkingPolicy } : {}),
             ...(plan.trainingOptions ? { trainingOptions: plan.trainingOptions } : {}),
           }
           await engine.validate(spec, context.signal, context.recipeProgress)
@@ -342,13 +344,14 @@ export function trainingTools(
     defineTool({
       name: 'posttrain_upload_prepare',
       description:
-        'Standalone dataset upload: project and file only, no model selection or training plan required. Prepare an exact dataset upload without remote writes. Default purpose=training preserves alpaca-sft-v1. Evaluation uploads require purpose=evaluation and standard benchmark-cases-v1 JSON arrays or JSONL with unique caseId, prompt and answer strings (64 MiB, 50000 cases). Report invalid files and the required fields. Multipart upload requires separate native approval. Never use a training upload as a benchmark.',
+        'Standalone dataset upload: project and file only, no model selection or training plan required. Prepare an exact dataset upload without remote writes. Training accepts Alpaca or multi-turn messages including assistant reasoning_content. Default purpose=training preserves alpaca-sft-v1. Set trainingFormat=alpaca-pairwise-v1 for DPO. Evaluation uploads require purpose=evaluation and standard benchmark-cases-v1 JSON arrays or JSONL with unique caseId, prompt and answer strings (64 MiB, 50000 cases). Report invalid files and the required fields. Multipart upload requires separate native approval. Never use a training upload as a benchmark.',
       parameters: Type.Object(
         {
           projectId: uuidSchema,
           path: Type.String({ minLength: 1, maxLength: 4096 }),
           purpose: Type.Optional(Type.Union([Type.Literal('training'), Type.Literal('evaluation')])),
           inputFormat: Type.Optional(Type.Literal('benchmark-cases-v1')),
+          trainingFormat: Type.Optional(Type.Literal('alpaca-pairwise-v1')),
         },
         { additionalProperties: false },
       ),
@@ -357,6 +360,11 @@ export function trainingTools(
         try {
           const original = await source(context, input.path)
           if (!/\.jsonl?$/i.test(original.name)) throw new Error('ALPACA_JSON_OR_JSONL_REQUIRED')
+          if (
+            input.trainingFormat !== undefined &&
+            (input.purpose === 'evaluation' || input.trainingFormat !== 'alpaca-pairwise-v1')
+          )
+            throw Error('INVALID_ARGUMENTS')
           if (input.purpose !== 'evaluation' && input.inputFormat)
             throw new Error('BENCHMARK_PURPOSE_REQUIRED')
           if (input.inputFormat !== undefined && input.inputFormat !== 'benchmark-cases-v1')
@@ -373,6 +381,7 @@ export function trainingTools(
             size: file.size,
             sha256: await hashSource(file, context.signal, !converted),
             source: original.kind,
+            ...(input.trainingFormat ? { trainingFormat: input.trainingFormat } : {}),
             ...(converted
               ? {
                   requestEncoding: 'project-v1' as const,

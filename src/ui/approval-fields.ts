@@ -1,3 +1,4 @@
+import { isThinkingPolicy, thinkingPolicyLabels } from '../contracts/thinking-policy.js'
 export function trainingReviewFields(spec: Record<string, unknown>, assist: boolean) {
   const label = (zh: string, en: string) => ({ 'zh-CN': zh, en })
   const asset = (name: unknown, id: unknown) =>
@@ -15,6 +16,9 @@ export function trainingReviewFields(spec: Record<string, unknown>, assist: bool
   ]
     .filter(Boolean)
     .join(' ')
+  const policy = isThinkingPolicy(spec.thinkingPolicy)
+    ? label(thinkingPolicyLabels[spec.thinkingPolicy], spec.thinkingPolicy.replaceAll('_', ' '))
+    : undefined
   const rows = [
     { label: label('项目', 'Project'), value: asset(spec.projectName, spec.projectId) },
     { label: label('基础模型', 'Base model'), value: asset(spec.modelName, spec.modelId) },
@@ -22,6 +26,10 @@ export function trainingReviewFields(spec: Record<string, unknown>, assist: bool
     {
       label: label('训练配方', 'Recipe'),
       value: [spec.recipeId, spec.trainingObjective, spec.updateMethod].filter(Boolean).join(' · '),
+    },
+    {
+      label: label('思考策略', 'Thinking policy'),
+      value: policy,
     },
     {
       label: label('算力', 'Compute'),
@@ -77,7 +85,7 @@ export function cloudReviewFields(
         project,
         field('文件名', 'Filename', request.name),
         field('文件大小（字节）', 'Size in bytes', request.size),
-        field('数据格式', 'Format', request.format),
+        field('数据格式', 'Format', request.format ?? request.trainingFormat),
       ].filter((f) => f.value),
     }
   if (tool !== 'posttrain_cloud_execute') return fallback
@@ -126,6 +134,35 @@ export function cloudReviewFields(
         agent,
       ].filter((f) => f.value),
     }
+  const thinkingFields = (enabled: unknown, preserve: unknown) => [
+    ...(typeof enabled === 'boolean'
+      ? [
+          {
+            label: label('深度思考', 'Deep thinking'),
+            value: enabled ? label('开启', 'On') : label('关闭', 'Off'),
+          },
+        ]
+      : []),
+    ...(typeof preserve === 'boolean'
+      ? [
+          {
+            label: label('保留历史思考', 'Preserve past reasoning'),
+            value: preserve ? label('开启', 'On') : label('关闭', 'Off'),
+          },
+        ]
+      : []),
+  ]
+  if (request.operation === 'chat')
+    return {
+      title: label('模型试聊', 'Trial chat'),
+      reviewFields: [
+        project,
+        field('服务 ID', 'Service ID', request.deploymentId ?? request.deploymentRunId),
+        field('消息条数', 'Messages', Array.isArray(body.messages) ? body.messages.length : undefined),
+        ...thinkingFields(body.enable_thinking, body.preserve_thinking),
+        field('回答 Token 上限', 'Max output tokens', body.max_tokens),
+      ].filter((f) => f.value),
+    }
   if (request.operation === 'evaluation')
     return {
       title: label('提交模型评测', 'Submit evaluation'),
@@ -139,14 +176,7 @@ export function cloudReviewFields(
         field('题集版本', 'Benchmark version', body.benchmarkVersionId ?? request.benchmarkVersionId),
         field('资源规格', 'Resource profile', body.resourceProfile ?? request.resourceProfile),
         field('评分器', 'Scorer', (body.runnerSpec as { scorer?: string })?.scorer),
-        ...(typeof body.enableThinking === 'boolean'
-          ? [
-              {
-                label: label('深度思考', 'Deep thinking'),
-                value: body.enableThinking ? label('开启', 'On') : label('关闭', 'Off'),
-              },
-            ]
-          : []),
+        ...thinkingFields(body.enableThinking, body.preserveThinking),
         body.caseLimit || request.caseLimit
           ? field('题数上限', 'Case limit', body.caseLimit ?? request.caseLimit)
           : { label: label('评测范围', 'Scope'), value: label('全量题集', 'All cases') },

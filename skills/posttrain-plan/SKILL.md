@@ -19,6 +19,8 @@ description: 拟定微调方案或修改训练草案，选择配方、数据、�
 
 用户改目标或更新方式时重新匹配。唯一匹配使用实际 recipeId，多个匹配请用户选择，无匹配停止并说明原因。切换配方清理旧参数，手动调整组合只保留新配方允许的键，保留数据选择并指出实际不兼容处。
 
+thinkingPolicy 与 trainingOptions 并列。默认省略或 inherit，关闭思考用 disabled，仅保留当前轮用 last_turn_only，保留全部轮次用 preserve_all_turns。CPT 只能继承。以平台的 thinkingPolicy、模型契约和质量告警为准，不按模型名称推测。
+
 trainingOptions 只覆盖配方公布且执行器支持的数值项，按 trainingOptions 的工具定义逐项核对范围，默认值只取明确的 default。Epoch 可为小数，max_steps 优先。自定义保留基础 recipeId，恢复原值后恢复原配方展示。recipeSourceId 只标记显示来源，不授权、不传给训练接口。保存草案不会新建或发布云端配方，项目配方版本管理尚未接入。
 
 ## 核实实际资源和确认草稿

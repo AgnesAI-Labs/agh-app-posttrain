@@ -47,7 +47,7 @@ import {
   changeReference,
   type Row,
 } from './visual-model.js'
-import { Facts, ReceiptReveal } from './facts.js'
+import { ChatNotice, Facts, ReceiptReveal } from './facts.js'
 import { trainingReview } from './operation-feedback.js'
 import { useCopy } from './locale.js'
 
@@ -123,10 +123,7 @@ export function OperationForm({
     }
     return () => el.close()
   }, [w.nativeApproval, yieldsToApproval, docked])
-  const [fileSource, setFileSource] = useState(
-      payload.path && !String(payload.path).startsWith('posttrain-file://') ? 'workspace' : 'browser',
-    ),
-    [chatMode, setChatMode] = useState(payload.messages ? 'messages' : 'prompt')
+  const [chatMode, setChatMode] = useState(payload.messages ? 'messages' : 'prompt')
   const evaluationFile = workflow === 'upload' && payload.purpose === 'evaluation'
   const [pendingUpload, setPendingUpload] = useState<Row>()
   const [settings, setSettings] = useState<Row>({})
@@ -170,9 +167,6 @@ export function OperationForm({
       mounted.current = false
     }
   }, [])
-  useEffect(() => {
-    w.setWorkspaceFileMode?.(fileSource === 'workspace')
-  }, [fileSource, w.setWorkspaceFileMode])
   const change = (name: string, value: unknown) => {
     if (draftField(name)) {
       setSettings((old) => {
@@ -210,8 +204,16 @@ export function OperationForm({
     if (['deploymentRunId', 'deploymentId'].includes(name) && payload[name] !== value) {
       delete next.enableThinking
       delete next.disableThinking
+      delete next.preserveThinking
+      if (workflow === 'chat' && payload[name]) {
+        chatDraft.current = {}
+        if (Array.isArray(next.messages)) next.messages = [{ role: 'user', content: '' }]
+      }
     }
-    if (name === 'enableThinking') delete next.disableThinking
+    if (name === 'enableThinking') {
+      delete next.disableThinking
+      if ((value ?? selectedService?.defaultThinkingEnabled) !== true) delete next.preserveThinking
+    }
     if (
       ['site', 'framework', 'startupProfile', 'resourceProfile'].includes(name) &&
       workflow === 'deployment'
@@ -223,7 +225,10 @@ export function OperationForm({
     }
     if (name === 'purpose') {
       if (value === 'training') delete next.inputFormat
-      else next.inputFormat = 'benchmark-cases-v1'
+      else {
+        delete next.trainingFormat
+        next.inputFormat = 'benchmark-cases-v1'
+      }
     }
     if (name === 'benchmarkVersionId' && next.caseLimit && next.caseLimit > 0) {
       const n = cached(state, 'list_project_benchmarks', payload.projectId)?.items?.find(
@@ -256,7 +261,8 @@ export function OperationForm({
     ['chat', 'evaluation'].includes(workflow) &&
     !!projectId &&
     !!serviceId &&
-    typeof service?.thinkingControlSupported !== 'boolean'
+    (typeof service?.thinkingControlSupported !== 'boolean' ||
+      (service.thinkingControlSupported === true && typeof service.preserveThinkingSupported !== 'boolean'))
   useEffect(() => {
     setCapability(undefined)
     if (!needsCapability) return
@@ -273,8 +279,12 @@ export function OperationForm({
   }, [needsCapability, projectId, serviceId, readService])
   const selectedService =
     needsCapability && capability?.projectId === projectId && capability?.deploymentId === serviceId
-      ? capability
+      ? { ...service, ...capability }
       : service
+  const thinkingEnabled =
+    (payload.enableThinking ??
+      (payload.disableThinking ? false : selectedService?.defaultThinkingEnabled)) === true
+  const canPreserve = selectedService?.preserveThinkingSupported === true && thinkingEnabled
   const profile = (cached(state, 'read_serving_profiles', payload.projectId)?.items ?? []).find((p: Row) =>
     ['site', 'framework', 'startupProfile', 'resourceProfile'].every(
       (k) => !payload[k] || payload[k] === 'auto' || p[k] === payload[k],
@@ -305,19 +315,22 @@ export function OperationForm({
   const chatDraft = useRef<Row>({})
   const field = (name: string) => {
     const values: Row = draftField(name) ? draft : payload
-    if (name === 'enableThinking') {
-      if (selectedService?.thinkingControlSupported !== true) return null
-      const enabled = selectedService.defaultThinkingEnabled
+    if (name === 'enableThinking' || name === 'preserveThinking') {
+      const preserve = name === 'preserveThinking'
+      if (preserve ? !canPreserve : selectedService?.thinkingControlSupported !== true) return null
+      const enabled = preserve
+        ? selectedService?.defaultPreserveThinking
+        : selectedService?.defaultThinkingEnabled
       return h(
         'div',
         { key: name, className: 'pt-studio-field' },
-        h('label', { htmlFor: 'pt-field-enableThinking' }, t('深度思考')),
+        h('label', { htmlFor: 'pt-field-' + name }, t(preserve ? '保留历史思考' : '深度思考')),
         h(
           'select',
           {
-            id: 'pt-field-enableThinking',
+            id: 'pt-field-' + name,
             disabled: w.busy,
-            value: String(values.enableThinking ?? (values.disableThinking ? 'false' : '')),
+            value: String(values[name] ?? (!preserve && values.disableThinking ? 'false' : '')),
             onChange: (event: React.ChangeEvent<HTMLSelectElement>) =>
               change(name, event.target.value === '' ? undefined : event.target.value === 'true'),
           },
@@ -332,8 +345,8 @@ export function OperationForm({
                   : '跟随模型',
             ),
           ),
-          h('option', { value: 'false' }, t('关闭深度思考')),
-          h('option', { value: 'true' }, t('开启深度思考')),
+          h('option', { value: 'false' }, t(preserve ? '关闭保留' : '关闭深度思考')),
+          h('option', { value: 'true' }, t(preserve ? '开启保留' : '开启深度思考')),
         ),
       )
     }
@@ -342,7 +355,12 @@ export function OperationForm({
       const update = (index: number, patch: Row) =>
         change(
           'messages',
-          turns.map((v, i) => (i === index ? { ...v, ...patch } : v)),
+          turns.map((v, i) => {
+            if (i !== index) return v
+            const next = { ...v, ...patch }
+            if (next.role !== 'assistant' || !next.reasoning_content) delete next.reasoning_content
+            return next
+          }),
         )
       return h(
         'section',
@@ -380,6 +398,22 @@ export function OperationForm({
               onChange: (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) =>
                 update(i, { content: e.target.value }),
             }),
+            turn.role === 'assistant'
+              ? h(
+                  'details',
+                  null,
+                  h('summary', null, t('思考过程')),
+                  h('textarea', {
+                    'aria-label': t('助手思考内容 {n}', { n: i + 1 }),
+                    disabled: w.busy,
+                    rows: 3,
+                    maxLength: 32000,
+                    value: turn.reasoning_content ?? '',
+                    onChange: (e: React.ChangeEvent<HTMLTextAreaElement>) =>
+                      update(i, { reasoning_content: e.target.value }),
+                  }),
+                )
+              : null,
             h(
               'button',
               {
@@ -510,8 +544,7 @@ export function OperationForm({
         disabled:
           w.busy ||
           status === 'unavailable' ||
-          (status === 'loading' && !(name === 'modelVersionId' && workflow === 'deployment')) ||
-          (!!pendingUpload && name === 'path'),
+          (status === 'loading' && !(name === 'modelVersionId' && workflow === 'deployment')),
         emptyLabel: !query
           ? undefined
           : status === 'loading'
@@ -647,9 +680,7 @@ export function OperationForm({
   const task = state.selectedTask?.id === w.selected ? state.selectedTask : null,
     run = w.dirty ? null : task?.run
   const benchmarkFile = evaluationFile || workflow === 'benchmark'
-  const check = useBenchmarkCheck(
-    benchmarkFile && fileSource === 'browser' && !run ? w.pickedFile : undefined,
-  )
+  const check = useBenchmarkCheck(benchmarkFile && !run ? w.pickedFile : undefined)
   const issue = check && 'error' in check ? check.error : undefined
   const formatError = typeof issue === 'string' ? issue : issue && sampleMessage(issue, t)
   const fileHint =
@@ -657,14 +688,7 @@ export function OperationForm({
       ? ''
       : check && 'pending' in check
         ? '正在校验评测文件…'
-        : formatError ||
-          (fileSource === 'workspace'
-            ? !String(payload.path ?? '').trim() || String(payload.path).startsWith('posttrain-file://')
-              ? '请填写工作区文件路径。'
-              : ''
-            : w.pickedFile
-              ? ''
-              : '请先选择本地文件。')
+        : formatError || (w.pickedFile ? '' : '请先选择本地文件。')
   const managementHint =
     workflow === 'project-create'
       ? !payload.name?.trim() || payload.name.length > 80
@@ -725,7 +749,10 @@ export function OperationForm({
                   ? !payload.prompt?.trim()
                   : !Array.isArray(payload.messages) ||
                     !payload.messages.length ||
-                    payload.messages.some((m: Row) => !m.content?.trim()))
+                    payload.messages.some(
+                      (m: Row) =>
+                        !m.content?.trim() && !(m.role === 'assistant' && m.reasoning_content?.trim()),
+                    ))
               ? '请填写消息内容。'
               : '')
   const completion =
@@ -1135,64 +1162,24 @@ export function OperationForm({
         : null,
       spec.file
         ? h(
-            'div',
-            null,
-            h(
-              'label',
-              null,
-              t('文件来源'),
-              h(
-                'select',
-                {
-                  'aria-label': t('文件来源'),
-                  value: fileSource,
-                  disabled: w.busy || !!pendingUpload,
-                  onChange: (
-                    e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>,
-                  ) => {
-                    setFileSource(e.target.value)
-                    w.setWorkspaceFileMode?.(e.target.value === 'workspace')
-                    w.clearFile?.()
-                    change('path', undefined)
-                  },
-                },
-                h('option', { value: 'browser' }, t('选择本地小文件')),
-                h('option', { value: 'workspace' }, t('工作区文件路径')),
-              ),
-            ),
-            fileSource === 'workspace'
-              ? h(
-                  'div',
-                  null,
-                  field('path'),
-                  h(
-                    'p',
-                    { className: 'pt-observation-note' },
-                    t(
-                      '大文件通过工作区读取并分片上传，支持最大 512 MiB；云端评测快照按平台 64 MiB / 50000 题限制。',
-                    ),
-                  ),
-                )
-              : h(
-                  'label',
-                  { className: 'pt-task-file' },
-                  h(Icon, { name: 'upload', size: 20 }),
-                  h('strong', { 'aria-live': 'polite' }, w.pickedFile?.name ?? t('选择本地文件')),
-                  w.pickedFile ? h('span', { className: 'pt-task-link' }, t('更换文件')) : null,
-                  h('small', null, t('JSON / JSONL · 最多 2 MiB')),
-                  h('input', {
-                    type: 'file',
-                    accept: '.json,.jsonl',
-                    disabled: w.busy || !!pendingUpload,
-                    'aria-label': t('选择本地数据文件'),
-                    onChange: (e: React.ChangeEvent<HTMLInputElement>) => {
-                      if (e.target.files?.[0]) {
-                        w.fileSelected(e.target.files[0])
-                        e.target.value = ''
-                      }
-                    },
-                  }),
-                ),
+            'label',
+            { className: 'pt-task-file' },
+            h(Icon, { name: 'upload', size: 20 }),
+            h('strong', { 'aria-live': 'polite' }, w.pickedFile?.name ?? t('选择本地文件')),
+            w.pickedFile ? h('span', { className: 'pt-task-link' }, t('更换文件')) : null,
+            h('small', null, t('JSON / JSONL · 最多 4 MiB')),
+            h('input', {
+              type: 'file',
+              accept: '.json,.jsonl',
+              disabled: w.busy || !!pendingUpload,
+              'aria-label': t('选择本地数据文件'),
+              onChange: (e: React.ChangeEvent<HTMLInputElement>) => {
+                if (e.target.files?.[0]) {
+                  w.fileSelected(e.target.files[0])
+                  e.target.value = ''
+                }
+              },
+            }),
           )
         : null,
       ['resources', 'evaluation'].includes(workflow) && capacity
@@ -1204,7 +1191,7 @@ export function OperationForm({
             h('details', null, h('summary', null, t('容量技术详情')), h(Facts, { value: capacity, t })),
           )
         : null,
-      spec.file && !run && fileSource === 'browser' && w.pickedFile
+      spec.file && !run && w.pickedFile
         ? h(LocalPreview, { key: w.pickedFile.name + w.pickedFile.lastModified, file: w.pickedFile, t })
         : null,
       spec.file && !run && (w.fileError || fileHint)
@@ -1285,9 +1272,33 @@ export function OperationForm({
         : null,
       workflow === 'upload' && !evaluationFile
         ? h(
-            'p',
-            { className: 'pt-observation-note' },
-            t('训练数据使用 Alpaca JSON / JSONL，至少包含 instruction 与 output。'),
+            'div',
+            null,
+            h(
+              'label',
+              null,
+              t('训练文件格式'),
+              h(
+                'select',
+                {
+                  'aria-label': t('训练文件格式'),
+                  disabled: w.busy || !!run,
+                  value:
+                    payload.trainingFormat === 'alpaca-pairwise-v1' ? 'alpaca-pairwise-v1' : 'alpaca-sft-v1',
+                  onChange: (e: React.ChangeEvent<HTMLSelectElement>) =>
+                    change('trainingFormat', e.target.value === 'alpaca-sft-v1' ? undefined : e.target.value),
+                },
+                h('option', { value: 'alpaca-sft-v1' }, 'SFT · alpaca-sft-v1'),
+                h('option', { value: 'alpaca-pairwise-v1' }, 'DPO · alpaca-pairwise-v1'),
+              ),
+            ),
+            h(
+              'p',
+              { className: 'pt-observation-note' },
+              t(
+                '支持 Alpaca JSON / JSONL 或多轮 messages JSONL。助手思考可写在 reasoning_content 或正文的 <think> 标签中。',
+              ),
+            ),
           )
         : null,
       workflow === 'deployment'
@@ -1444,6 +1455,8 @@ export function OperationForm({
                     args: payload,
                     busy: w.busy,
                     onSelect: (value: string | undefined) => change('recipeId', value),
+                    onPolicy: (policy: string) =>
+                      change('thinkingPolicy', policy === 'inherit' ? undefined : policy),
                     onAxis: (key: string, value: string | undefined) => change(key, value),
                     onExecution: (r: Row | undefined) => {
                       if (r) w.change(selectExecutionRecipe(payload, r))
@@ -1540,7 +1553,6 @@ export function OperationForm({
                       ...(spec.advanced ?? [])
                         .filter(
                           (k: string) =>
-                            k !== 'path' &&
                             !(
                               workflow === 'freeze' &&
                               (k === 'scorer' ||
@@ -1678,7 +1690,7 @@ export function OperationForm({
                         ['所属项目', frozen?.projectName ?? frozen?.projectId ?? status.projectId],
                         ['名称', frozen?.name],
                         ['文件字节数', frozen?.size],
-                        ['数据格式', frozen?.format],
+                        ['数据格式', frozen?.format ?? frozen?.trainingFormat],
                         ['评测数据版本', workflow === 'freeze' ? frozen?.datasetVersionId : undefined],
                         ['服务名称', serviceName],
                         ['服务 ID', reviewService],
@@ -1718,7 +1730,44 @@ export function OperationForm({
             'section',
             { className: 'pt-task-card' },
             h('h3', null, t('操作回执')),
+            workflow === 'chat' ? h(ChatNotice, { observation: status.observation, t }) : null,
             h(Facts, { value: status.observation, t }),
+            workflow === 'chat' &&
+              status.operation === 'chat' &&
+              status.phase === 'succeeded' &&
+              !w.dirty &&
+              status.runId === run?.runId &&
+              status.projectId === projectId &&
+              !status.observation.replyTruncated &&
+              !status.observation.reasoningTruncated &&
+              typeof status.observation.reply === 'string' &&
+              (status.observation.reply || status.observation.reasoning_content) &&
+              (!Array.isArray(payload.messages) || payload.messages.length <= 30)
+              ? button('继续试聊', () => {
+                  const { prompt, ...request } = payload
+                  const history = Array.isArray(payload.messages)
+                    ? payload.messages
+                    : [{ role: 'user', content: prompt }]
+                  const assistant = {
+                    role: 'assistant',
+                    content: status.observation?.reply,
+                    ...(canPreserve &&
+                      (payload.preserveThinking ?? selectedService?.defaultPreserveThinking) === true &&
+                      status.observation?.reasoning_content && {
+                        reasoning_content: status.observation.reasoning_content,
+                      }),
+                  }
+                  setChatMode('messages')
+                  chatDraft.current = {}
+                  void w.start('posttrain_cloud_prepare', 'chat', {
+                    newAttempt: true,
+                    request: {
+                      ...request,
+                      messages: [...history, assistant, { role: 'user', content: '' }],
+                    },
+                  })
+                })
+              : null,
             h(ReceiptReveal, {
               key: status.observation.receiptRef ?? 'none',
               ctx,

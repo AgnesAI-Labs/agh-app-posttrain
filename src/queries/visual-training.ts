@@ -1,5 +1,6 @@
 import { historyRoutes } from '../api/history-routes.js'
 import { queueForecast } from '../contracts/queue.js'
+import { structureThinking } from '../contracts/thinking-metadata.js'
 import { adapterFields, structureFields, isWeightRead, weightInputs, weightRead } from './weights.js'
 import { Type as T, type TSchema, type Static } from '@sinclair/typebox'
 import { Value } from '@sinclair/typebox/value'
@@ -225,7 +226,7 @@ const structure = T.Object({
     }),
   ),
 })
-export type StructureSnapshot = Static<typeof structure>
+export type StructureSnapshot = Static<typeof structure> & ReturnType<typeof structureThinking>
 const estimate = T.Object({
   estimated_total_steps: maybe(positive),
   unavailable_reason: maybe(T.String()),
@@ -318,7 +319,8 @@ export async function visualQuery(
   }
   if (name === 'read_model_structure') {
     const args = validate(inputs[name], input)
-    const result = decode(structure, await client.models.structure(args, signal))
+    const raw = await client.models.structure(args, signal)
+    const result = { ...decode(structure, raw), ...structureThinking(raw) }
     if (result.model_version_id !== args.modelVersionId) throw Error('UPSTREAM_MODEL_MISMATCH')
     return result
   }

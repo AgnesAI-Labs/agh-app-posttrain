@@ -1,3 +1,4 @@
+import { cloudReviewInput } from '../cloud/contracts.js'
 import { trainingPreflight, type PreflightInput } from './training-preflight.js'
 import { isVisualQuery, visualQuery } from '../queries/visual-training.js'
 import { parseTaskTarget } from '../task-target.js'
@@ -5,6 +6,7 @@ import { readForm } from './form-query.js'
 import { formLookups, transientReads } from './lookup.js'
 import { readTiming } from '../adapters/read-timing.js'
 import { trainingReviewFields, cloudReviewFields } from './approval-fields.js'
+import { LOCAL_FILE_MAX_BYTES } from '../contracts/file-check.js'
 import { required } from '../contracts/required.js'
 import { consoleActor } from '../operations/console.js'
 import { randomUUID, createHash } from 'node:crypto'
@@ -211,7 +213,7 @@ export function uiServices(
             'spec' in record
               ? { ...record.spec }
               : {
-                  ...record.input,
+                  ...cloudReviewInput(record.input),
                   ...(record.input.operation === 'stop-deployment'
                     ? {
                         deploymentId: record.request.path.split('/').at(-1),
@@ -561,7 +563,6 @@ export function uiServices(
           expectedRevision: { type: 'integer', minimum: 0 },
           tool: { type: 'string', maxLength: 128 },
           args: jsonObject,
-          workspaceFile: { type: 'boolean' },
           agentAssist: { type: 'boolean' },
           nativeHandoff: { type: 'boolean' },
           action: { enum: ['save', 'invoke'] },
@@ -583,7 +584,7 @@ export function uiServices(
             | 'workspaceId'
             | 'agentAssist'
             | 'nativeHandoff'
-          > & { workspaceFile?: boolean },
+          >,
           bound = domain(c, input),
           tool = lookup(input.tool),
           runtime = await getRuntime()
@@ -606,35 +607,12 @@ export function uiServices(
           if (!Value.Check(loosen(tool.parameters) as typeof tool.parameters, input.args))
             throw Error('UI_DRAFT_INVALID')
         }
-        const fileArgs = input.args
         if (
-          input.action === 'invoke' &&
           ['posttrain_upload_prepare', 'posttrain_eval_prepare'].includes(tool.name) &&
-          typeof fileArgs.path === 'string' &&
-          !fileArgs.path.startsWith('posttrain-file://')
-        ) {
-          if (!bound.session && !input.workspaceFile) throw Error('CONSOLE_PICK_FILE_REQUIRED')
-          const files = c.sessionFiles ?? c.fs,
-            stat = await files.stat(fileArgs.path)
-          if (stat.kind !== 'file' || stat.size < 1 || stat.size > 512 * 1024 * 1024)
-            throw Error('UI_FILE_TOO_LARGE')
-          // Larger workspace files stay on the Host filesystem and are hashed/read in bounded chunks by the upload owner.
-          if (stat.size <= 2097152) {
-            const bytes = await files.read(fileArgs.path, { offset: 0, limit: stat.size + 1 })
-            if (bytes.length !== stat.size) throw Error('UI_FILE_CHANGED')
-            const name = required(fileArgs.path.replace(/\\/g, '/').split('/').at(-1), 'EMPTY_SEQUENCE'),
-              path = `posttrain-file://${randomUUID()}/${name}`
-            const scope = bound.scope
-            putFile(runtime.uiStore, scope, path, bytes, false)
-            runtime.uiStore.set(`ui-file-owner:${hashValue([scope, path])}`, {
-              actor: actorKey(c),
-              scope,
-              path,
-              expiresAt: Date.now() + 1800000,
-            })
-            fileArgs.path = path
-          }
-        }
+          typeof input.args.path === 'string' &&
+          !input.args.path.startsWith('posttrain-file://')
+        )
+          throw Error('CONSOLE_PICK_FILE_REQUIRED')
         const requiresApproval = input.action === 'invoke' && tool.meta.requiresApproval === 'always'
         const loginEpoch = bound.workspaceId && requiresApproval ? runtime.auth?.require().epoch : undefined
         const t: Ticket = {
@@ -674,7 +652,7 @@ export function uiServices(
         properties: {
           fileId: id,
           name: { type: 'string', minLength: 1, maxLength: 180 },
-          size: { type: 'integer', minimum: 1, maximum: 2097152 },
+          size: { type: 'integer', minimum: 1, maximum: LOCAL_FILE_MAX_BYTES },
           sha256: { type: 'string', pattern: '^[a-f0-9]{64}$' },
           offset: { type: 'integer', minimum: 0 },
           data: { type: 'string', maxLength: 350000 },
@@ -699,6 +677,7 @@ export function uiServices(
           runtime = await getRuntime(),
           store = runtime.uiStore
         prune(runtime)
+        if (input.size > LOCAL_FILE_MAX_BYTES || input.size < 1) throw Error('UI_FILE_TOO_LARGE')
         if (
           input.name.includes('/') ||
           input.name.includes(String.fromCharCode(92)) ||
@@ -749,7 +728,8 @@ export function uiServices(
             }
             cursor = page.nextCursor
           } while (cursor)
-          if (count >= 8 || reserved + input.size > 4 * 1024 * 1024) throw Error('UI_LOCAL_STORAGE_FULL')
+          if (count >= 8 || reserved + input.size > 2 * LOCAL_FILE_MAX_BYTES)
+            throw Error('UI_LOCAL_STORAGE_FULL')
         }
         const meta = previous ?? {
           actor: actorKey(c),

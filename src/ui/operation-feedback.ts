@@ -8,6 +8,11 @@ export function operationMessage(tool: string, result: Row) {
     value.code === 'thinking_stop_sequence_conflict'
   )
     return thinkingConflictHint
+  if (
+    value.lastError === 'thinking_policy_unsupported_for_recipe' ||
+    value.code === 'thinking_policy_unsupported_for_recipe'
+  )
+    return 'CPT 配方仅允许继承基座模型的思考策略。'
   if (value.operation === 'model-release') {
     if (value.phase === 'unknown') return '退役结果待核对，请勿重复提交。'
     if (!result?.isError && value.phase === 'retired') return '模型已退役'

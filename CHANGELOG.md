@@ -1,5 +1,12 @@
 # 更新记录与 Release notes
 
+## 0.24.2
+
+- 工作台上传训练数据和评测文件时直接选择本地 JSON 或 JSONL 文件，单文件上限提升至 4 MiB。移除工作区路径入口，改进分片传输和错误提示。
+- 我的训练和可视化训练支持选择思考策略。试聊和评测根据服务能力提供保留历史思考选项。训练列表同步任务详情中的完成状态和输出版本。
+- Select local JSON or JSONL files up to 4 MiB for training and evaluation in the workbench. The file picker replaces workspace paths and provides clearer transfer errors.
+- Both training views support thinking policies. Chat and evaluation offer history preservation on supported services. The training list reflects completion and output versions reported in task details.
+
 ## 0.24.1
 
 - 登录页新增「前往开通 Key」入口。在新标签页打开 Agnes 平台后，注册账号并进入「开发者服务」开通后训服务 Key。调整了英文登录说明、按钮和功能图标的对齐方式。

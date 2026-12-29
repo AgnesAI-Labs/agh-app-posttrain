@@ -1,3 +1,4 @@
+import { datasetThinking } from '../contracts/thinking-metadata.js'
 import { readClient } from '../api/client.js'
 import { trainingReport } from './training-report.js'
 import { addTrainerMetrics } from '../metric-replies.js'
@@ -205,15 +206,12 @@ export async function invoke(
   }
   if (name === 'list_datasets') {
     const args = argumentsFor(value, ['projectId', 'page'])
-    return page(await client.datasets.list({ projectId: args.projectId, page: args.page ?? 1 }, signal), [
-      'id',
-      'name',
-      'samples',
-      'format',
-      'created_at',
-      'state',
-      'can_train',
-    ])
+    return page(
+      await client.datasets.list({ projectId: args.projectId, page: args.page ?? 1 }, signal),
+      ['id', 'name', 'samples', 'format', 'created_at', 'state', 'can_train'],
+      true,
+      datasetThinking,
+    )
   }
   if (name === 'read_training_inputs') {
     const { recipeId, ...rest } = object(value)

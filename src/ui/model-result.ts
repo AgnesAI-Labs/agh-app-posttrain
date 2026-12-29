@@ -4,6 +4,7 @@ import { createElement as h, useEffect, useState } from 'react'
 import type { Row } from './visual-model.js'
 import type { Copy } from './messages.js'
 import type { PlatformWarning } from './view-data.js'
+import { ModelThinking } from './thinking-summary.js'
 import { Facts } from './facts.js'
 export function PlatformNotices({
   warnings,
@@ -27,6 +28,15 @@ export function PlatformNotices({
         'div',
         { key: i },
         w.message,
+        training && w.code === 'legacy_model_thinking_data_sparse'
+          ? h(
+              'p',
+              null,
+              t(
+                '思考样本偏少。建议补充含 reasoning_content 或 <think> 的样本。需要支持直答时，可混入 10%–20% 的直答样本。',
+              ),
+            )
+          : null,
         w.metrics
           ? h(
               'small',
@@ -96,6 +106,7 @@ export function ModelResult({
   return h(
     'section',
     { className: 'pt-task-card' },
+    h(ModelThinking, { key: projectId + modelVersionId, projectId, modelVersionId, query, t }),
     h('h3', null, t('模型训练结果')),
     notices,
     value

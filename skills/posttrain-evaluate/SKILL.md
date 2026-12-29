@@ -19,6 +19,8 @@ description: 运行、调整或取消单次评测，核对题集、生成预算�
 
 `list_benchmark_leases` 传 unboundOnly=true，按 nextOffset 翻页。只选 selectable=true、有效、未绑定、未释放且未申请释放的匹配租约。leaseId 与本地 leaseRunId 互斥。有租约时沿用其规格。`lease-acquire` 和 `lease-release` 需分别审批，插件申请默认 3600 秒，用 `read_lease` 核实实际释放。eval_run 不可用于训练锁卡。
 
+评测可指定 enableThinking 和 preserveThinking。按部署返回的能力设置，保留历史思考仅用于支持该功能且已启用思考的服务。默认省略，比较结果时检查平台实际返回的设置。
+
 `evaluation` 全量通常省略 caseLimit，冒烟测试只跑用户指定范围。只要求登记题集时不执行评测。用户要求调整或取消时分别审批 `evaluation-scale`、`evaluation-cancel`，本地评测记录也可用 `posttrain_cloud_cancel`。
 
 ## 分析结果

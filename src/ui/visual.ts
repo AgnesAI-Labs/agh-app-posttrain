@@ -185,16 +185,13 @@ export function Field({
               ? value.join('\n')
               : (value ?? ''),
       disabled,
-      placeholder:
-        name === 'path'
-          ? t('输入当前工作区内的文件路径')
-          : ['url', 'sourceUrl'].includes(name)
-            ? 'https://…'
-            : name === 'benchmarkId'
-              ? t('选择文件后自动生成')
-              : name === 'maxTokens'
-                ? t('留空使用服务可用上限')
-                : undefined,
+      placeholder: ['url', 'sourceUrl'].includes(name)
+        ? 'https://…'
+        : name === 'benchmarkId'
+          ? t('选择文件后自动生成')
+          : name === 'maxTokens'
+            ? t('留空使用服务可用上限')
+            : undefined,
       'data-field': `args.${name}`,
       onChange: (e: React.ChangeEvent<HTMLInputElement>) => {
         if (name === 'messages') {

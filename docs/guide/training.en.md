@@ -10,6 +10,14 @@
 
 Check the queue estimate in the form or canvas compute settings. A wait estimate may be available even when the step count is unknown. Once queued, check the bottom of the canvas or the training details for position and wait time.
 
+When you return to the list, the workbench matches platform updates by project and job ID. Once training succeeds and the platform reports an output version, you can deploy it from the row. If the version is missing, request it from the row without resubmitting training.
+
+## Choose a thinking policy
+
+Select a recipe in **My training** or **Visual training**. By default, training inherits the base model’s behavior. CPT only supports inheritance. For direct answers, disable thinking. For multi-turn tasks, retain the current turn’s reasoning or keep reasoning from every turn. Longer histories can consume more context at inference time.
+
+Review the policy before submission. Job details show the policy reported by the platform. A sparse reasoning data warning does not block training. Consider adding examples with reasoning before another run. Model version details show the thinking contract, origin and template digest when reported.
+
 ## Configure and inspect training on the canvas
 
 Open **Visual training** and select the model, dataset, recipe, and compute nodes. Use **Apply to canvas** to keep your edits. Choose **Start training** to review the full form, enter the goal and acceptance criteria, and submit for approval.

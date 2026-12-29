@@ -1,3 +1,4 @@
+import { isCptRecipe } from '../contracts/thinking-policy.js'
 /** A custom label never substitutes for a project-advertised execution recipe. */
 import type { Row } from './view-data.js'
 export const trainingOptionKeys = [
@@ -36,7 +37,7 @@ export function recipeIsCustom(args: Row, recipe: Row | undefined): boolean {
   return Object.keys(options).some((key) => options[key] !== undefined && options[key] !== defaults[key])
 }
 export function selectTrainingRecipe(args: Row, recipe: Row | undefined): Row {
-  return {
+  const next: Row = {
     ...args,
     recipeId: recipe?.recipeId ?? null,
     recipeSourceId: recipe?.recipeId ?? null,
@@ -45,6 +46,8 @@ export function selectTrainingRecipe(args: Row, recipe: Row | undefined): Row {
     updateMethod: recipe?.updateMethod ?? '',
     trainingOptions: recipeDefaults(recipe),
   }
+  if (!recipe || isCptRecipe(recipe.recipeId, recipe.trainingObjective)) delete next.thinkingPolicy
+  return next
 }
 export function matchingRecipes(args: Row, recipes: Row[]): Row[] {
   return args.trainingObjective && args.updateMethod
@@ -85,6 +88,7 @@ export function changeTrainingAxis(
     recipe =
       matches.find((r) => r.recipeId === args.recipeId) ?? (matches.length === 1 ? matches[0] : undefined)
   next.recipeId = recipe?.recipeId ?? null
+  if (isCptRecipe(next.recipeId, next.trainingObjective)) delete next.thinkingPolicy
   next.trainingOptions = recipe
     ? {
         ...recipeDefaults(recipe),

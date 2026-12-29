@@ -6,7 +6,7 @@ import { TrainingEngine } from '../src/training/engine.ts'
 import { RequestError, putPart } from '../src/training/http.ts'
 import { executeUpload, hashSource, observeUpload } from '../src/training/upload.ts'
 import { trainingTools } from '../src/training/tools.ts'
-import { artifactPage, trainingResult } from '../src/training/contracts.ts'
+import { artifactPage, jobObservation, trainingResult } from '../src/training/contracts.ts'
 import { executionSurface } from '../src/training/workbench.ts'
 import { validIntelligentSurface } from '@agnes/protocol/intelligent-ui'
 import { keyFor } from '../src/planning/state.ts'
@@ -328,7 +328,12 @@ test('confirmed recipe and all advertised training options freeze exactly, reval
     max_steps: 50,
     lora_rank: 16,
   }
-  const configuration = { ...spec, recipeId: 'sft-lora-v1', trainingOptions }
+  const configuration = {
+    ...spec,
+    recipeId: 'sft-lora-v1',
+    thinkingPolicy: 'preserve_all_turns',
+    trainingOptions,
+  }
   const cold = fixture({
     route: (path) =>
       path.endsWith('/training-recipes')
@@ -364,6 +369,32 @@ test('confirmed recipe and all advertised training options freeze exactly, reval
   )
   assert.deepEqual(writes[0].body, writes[1].body)
   assert.deepEqual(writes[0].body.training_options, trainingOptions)
+  assert.equal(writes[0].body.thinkingPolicy, 'preserve_all_turns')
+  assert.equal(
+    accepted.observation.thinkingPolicy,
+    undefined,
+    'Never infer a server policy from submitted options',
+  )
+  assert.equal(
+    jobObservation({ ...observation(), thinkingPolicy: 'last_turn_only' }).thinkingPolicy,
+    'last_turn_only',
+  )
+  assert.equal(jobObservation({ ...observation(), thinkingPolicy: 'unknown' }).thinkingPolicy, undefined)
+  for (const recipeId of ['cpt-lora-v1', 'cpt-freeze-v1'])
+    await assert.rejects(
+      f.engine.validate({ ...configuration, recipeId }, signal()),
+      /THINKING_POLICY_UNSUPPORTED_FOR_RECIPE/,
+    )
+  await assert.rejects(
+    f.engine.validate({ ...configuration, thinkingPolicy: 'unsafe' }, signal()),
+    /THINKING_POLICY/,
+  )
+  const inherited = restored.engine.prepare('A', { ...configuration, thinkingPolicy: 'inherit' }, null)
+  await restored.engine.submit('A', inherited.id, inherited.digest, signal())
+  assert.equal(
+    Object.hasOwn(restored.calls.filter((c) => c.method === 'POST').at(-1).body, 'thinkingPolicy'),
+    false,
+  )
   for (const change of [
     { learning_rate: 0.005 },
     { num_train_epochs: 0 },

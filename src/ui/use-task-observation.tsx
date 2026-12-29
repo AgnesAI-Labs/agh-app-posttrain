@@ -1,3 +1,4 @@
+import { isThinkingPolicy, type ThinkingPolicy } from '../contracts/thinking-policy.js'
 import { required } from '../contracts/required.js'
 import { useLatestEvent, useReadScope } from './effect-scope.js'
 import { serviceMetrics } from './observation-board.js'
@@ -611,10 +612,17 @@ export function useTaskObservation({
         ? 'history'
         : row.phase === 'invalid'
           ? 'invalid'
-          : row.operation === 'deployment' || row.operation === 'evaluation'
-            ? (workloadPhase(row.operation, base.evaluationState, aggregate.state, detail.phase, row.phase) ??
-              '')
-            : (aggregate.state ?? detail.phase ?? ''),
+          : row.kind === 'training'
+            ? (workloadPhase('training', aggregate.state, base.state, detail.phase, row.phase) ?? '')
+            : row.operation === 'deployment' || row.operation === 'evaluation'
+              ? (workloadPhase(
+                  row.operation,
+                  base.evaluationState,
+                  aggregate.state,
+                  detail.phase,
+                  row.phase,
+                ) ?? '')
+              : (aggregate.state ?? detail.phase ?? ''),
     lastAt =
       row.kind === 'dataset' || row.kind === 'model' || row.kind === 'benchmark'
         ? (row.createdAt ?? row.updatedAt)
@@ -650,6 +658,20 @@ export function useTaskObservation({
     gpuProject = detail.projectId ?? row.projectId,
     gpuKey = JSON.stringify([gpuProject, gpuJob, round, attempt]),
     gpuEnabled = row.kind === 'training' && tab === 'monitor' && !!gpuJob && !!gpuProject
+
+  // The job endpoint can expose a policy even when the Trainer stream does not.
+  // Read it once per detail scope, independently from progress and log polling.
+  const [jobPolicy, setJobPolicy] = useState<{ scope: object; policy: ThinkingPolicy }>()
+  useEffect(() => {
+    if (row.kind !== 'training' || !row.projectId || !row.remoteId || row.retired) return
+    const jobId = row.remoteId
+    void read('read_training_job', { projectId: row.projectId, jobId })
+      .then((job) => {
+        if (scope.active && job.id === jobId && isThinkingPolicy(job.thinkingPolicy))
+          setJobPolicy({ scope, policy: job.thinkingPolicy })
+      })
+      .catch(() => {})
+  }, [read, scope, row.kind, row.remoteId, row.projectId, row.retired])
 
   const matching = (!round || round === base.round_id) && (!attempt || attempt === base.attempt_id)
   const targetRound = round || base.round_id,
@@ -693,6 +715,7 @@ export function useTaskObservation({
         ),
       }
     : { ...base, trainer_summary: trainer }
+  if (jobPolicy?.scope === scope) observation.thinkingPolicy = jobPolicy.policy
   const currentSnapshot = matching ? (base.compute_snapshot as Snapshot | undefined) : undefined
   const snapshot =
     streams?.snapshot &&

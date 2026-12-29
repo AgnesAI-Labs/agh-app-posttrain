@@ -1,3 +1,4 @@
+import { incompatiblePolicy } from '../contracts/thinking-policy.js'
 import { required } from '../contracts/required.js'
 import type { OperationContext as ToolContext } from '../operations/context.js'
 import type { ToolResult } from '@agnes/plugin-runtime'
@@ -145,7 +146,7 @@ export function createPlanTool(present?: PresentWorkbench, loginEpoch?: () => Pr
   return defineTool({
     name: 'posttrain_plan',
     description:
-      'Only for explicit training or training-planning requests; never a prerequisite for upload, benchmark import, deployment or evaluation. Build/update a persisted training plan from public project MCP read-only queries, and publish planning progress to the panel and associated console task space. Follow posttrain-start/posttrain-plan Skill. Use native Agent conversation to fill missing fields; no custom selection cards. Ask concise questions, confirm intent and report useful outcomes or blockers; include resource identities when needed. start is idempotent; update/refresh/confirm require current expectedRevision from posttrain_plan_read. IDs/pages must come from actual catalogs. Select recipeId from the current project list_training_recipes items first. Derive its trainingObjective, updateMethod and datasetFormat; validate all supplied axes and overrides against that exact recipe. Custom UI state keeps the base recipeId, not a fabricated custom identifier. Preserve the legacy method field only for old plans. confirm records intent, NEVER authorizes or submits training. Optional placement must match list_training_resources. No resource writes.',
+      'Only for explicit training or training-planning requests; never a prerequisite for upload, benchmark import, deployment or evaluation. Build/update a persisted training plan from public project MCP read-only queries, and publish planning progress to the panel and associated console task space. Follow posttrain-start/posttrain-plan Skill. Use native Agent conversation to fill missing fields; no custom selection cards. Ask concise questions, confirm intent and report useful outcomes or blockers; include resource identities when needed. start is idempotent; update/refresh/confirm require current expectedRevision from posttrain_plan_read. IDs/pages must come from actual catalogs. Optional thinkingPolicy controls whether training keeps assistant thinking. Omit for base model defaults. CPT supports inherit only. Select recipeId from the current project list_training_recipes items first. Derive its trainingObjective, updateMethod and datasetFormat; validate all supplied axes and overrides against that exact recipe. Custom UI state keeps the base recipeId, not a fabricated custom identifier. Preserve the legacy method field only for old plans. confirm records intent, NEVER authorizes or submits training. Optional placement must match list_training_resources. No resource writes.',
     parameters: PlanInput,
     meta: {
       isReadOnly: false,
@@ -309,6 +310,8 @@ export function createPlanTool(present?: PresentWorkbench, loginEpoch?: () => Pr
               }
             }
           }
+          if (incompatiblePolicy(plan.thinkingPolicy, plan.recipeId, plan.request.trainingObjective))
+            plan.blockers.push('CPT 配方仅允许继承基座模型的思考策略。')
           plan.datasetPage = datasets.page
           if (datasets.incomplete) plan.blockers.push('数据目录仍有后续分页，请重新校验以继续查找所选版本')
           plan.datasets = datasets.rows.filter((row) => (inputs.datasets as unknown[]).includes(row.id))

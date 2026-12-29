@@ -108,18 +108,43 @@ test('project/model/dataset queries preserve versions and pagination without pri
   const datasets = await invoke('research', 'list_datasets', { projectId }, async (path) => {
     assert.equal(path, `/v1/projects/${projectId}/datasets?page=1`)
     return {
-      items: [{ id: leaseId, name: 'Synthetic data', samples: null, can_train: false, state: 'verifying' }],
+      items: [
+        {
+          id: leaseId,
+          name: 'Synthetic data',
+          samples: null,
+          can_train: false,
+          state: 'verifying',
+          thinking_stats: { total_samples: 10, thinking_samples: 0, thinking_ratio: 0, secret: 'PRIVATE' },
+        },
+        { id: projectId, thinking_stats: { thinking_samples: -3, thinking_ratio: 1.2 } },
+      ],
       next_page: null,
     }
   })
   assert.equal(datasets.items[0].can_train, false)
+  assert.deepEqual(datasets.items[0].thinking_stats, {
+    total_samples: 10,
+    thinking_samples: 0,
+    thinking_ratio: 0,
+  })
+  assert.equal(datasets.items[1].thinking_stats, undefined)
   assert.equal(datasets.next_page, null)
   const result = {
     schema: 'agh-eval.training-result/v1',
     status: 'succeeded',
     jobId: leaseId,
     platform: { model_version_id: projectId },
+    qualityWarnings: [{ code: 'legacy_model_thinking_data_sparse', severity: 'warning' }],
   }
+  const quality = await invoke(
+    'research',
+    'read_training_result',
+    { projectId, jobId: leaseId },
+    async () => result,
+  )
+  assert.equal(quality.qualityWarnings[0]?.code, 'legacy_model_thinking_data_sparse')
+  assert.equal(quality.qualityWarnings[0].message, undefined)
   assert.equal(
     (await invoke('research', 'read_training_result', { projectId, jobId: leaseId }, async () => result))
       .platform.model_version_id,
