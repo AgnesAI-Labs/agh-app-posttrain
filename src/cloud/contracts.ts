@@ -233,6 +233,7 @@ export interface CloudRecord {
   remoteId: string | null
   observationPath: string | null
   observation: Record<string, unknown> | null
+  benchmarkFile?: { path: string; caseCount: number }
   localBenchmarkSnapshotDigest?: string
   benchmarkImportId?: string
   modelVersionId?: string

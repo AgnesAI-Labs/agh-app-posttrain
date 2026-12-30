@@ -401,8 +401,10 @@ export function useVisualWorkspace({
     expected = edit.current.revision,
     target?: { taskId: string; revision: number },
     guard: () => boolean = valid,
-    retire = false,
+    review?: 'retirement' | 'benchmark',
   ) {
+    const retire = review === 'retirement'
+    const benchmark = review === 'benchmark'
     await awaitConnection()
     if (!guard()) throw Error('TRAINING_SUBMISSION_STOPPED')
     const current = edit.current,
@@ -413,7 +415,9 @@ export function useVisualWorkspace({
     }
     noticeOwner.current = taskId
     const requiresApproval =
-      retire || (action === 'invoke' && catalog.some((item) => item.name === name && item.approval))
+      benchmark ||
+      retire ||
+      (action === 'invoke' && catalog.some((item) => item.name === name && item.approval))
     const explicitlyReconciling = Boolean(
       target &&
         (name === 'posttrain_training_reconcile' ||
@@ -451,6 +455,7 @@ export function useVisualWorkspace({
           args: input,
           action,
           ...(retire ? { prepareRetirement: true } : {}),
+          ...(benchmark ? { prepareBenchmark: true } : {}),
           agentAssist,
           ...(agentAssist && ctx.profile.handoffs ? { nativeHandoff: true } : {}),
         },
@@ -461,6 +466,12 @@ export function useVisualWorkspace({
     if (!valid()) throw Error('CONSOLE_WORKSPACE_CHANGED')
     if (!guard()) throw Error('TRAINING_SUBMISSION_STOPPED')
     if (bound.error) throw Error(bound.error)
+    if (benchmark) {
+      if (bound.result?.isError) return bound
+      if (bound.operationId !== operationId || bound.service !== approvalService || !bound.ticketId)
+        throw Error('UI_RECEIPT_UNAVAILABLE')
+      name = 'posttrain_cloud_execute'
+    }
     if (retire) {
       if (bound.result?.isError) return bound
       const revision = bound.preparedRevision
@@ -802,7 +813,7 @@ export function useVisualWorkspace({
     refresh()
     return true
   }
-  async function invoke(name = tool, input = args) {
+  async function invoke(name = tool, input = args, benchmark?: Row) {
     if (name === 'posttrain_project_read') {
       const result: Row = {
         structured: await readQuery(required(input.query, 'UI_INPUT_INVALID'), input.args ?? {}),
@@ -853,7 +864,7 @@ export function useVisualWorkspace({
         setNotice('操作暂不可用。')
         return
       }
-      if (!retire && edit.current.dirty && !(await save(current))) return
+      if (!benchmark && !retire && edit.current.dirty && !(await save(current))) return
       if (!current()) return
       busyRef.current = true
       setBusy(true)
@@ -882,10 +893,30 @@ export function useVisualWorkspace({
           ...(plan ? { expectedRevision: plan.revision } : {}),
         }
       }
-      const output = await command('invoke', name, input, edit.current.revision, undefined, current, retire)
+      const output = benchmark
+        ? await command(
+            'invoke',
+            'posttrain_cloud_prepare',
+            { path: input.path, request: benchmark },
+            0,
+            undefined,
+            current,
+            'benchmark',
+          )
+        : await command(
+            'invoke',
+            name,
+            input,
+            edit.current.revision,
+            undefined,
+            current,
+            retire ? 'retirement' : undefined,
+          )
       if (retire && !output.result?.isError) name = 'posttrain_cloud_execute'
       if (current()) {
         if (fileFlow && output.result?.isError) {
+          if (benchmark && output.result.structured?.remoteWriteDispatched === false)
+            pendingFile.current = pickedFile
           setNotice('')
           setFileError(
             (typeof output.result.structured?.reason === 'string' && output.result.structured.reason) ||
@@ -916,7 +947,7 @@ export function useVisualWorkspace({
         return result
       }
     } catch (error) {
-      if (current() && fileFlow) {
+      if (current() && fileFlow && !benchmark) {
         setNotice('')
         setFileError(fileFailure(error, 'prepare'))
       } else if (current()) report(error)
@@ -1395,7 +1426,7 @@ export function useVisualWorkspace({
       refresh()
     }
   }
-  function closeFileForm() {
+  function closeFileForm(keepNotice = false) {
     // Only local ingestion and preparation are invalidated. Never discard an approval or cloud receipt.
     fileGeneration.current++
     if (filePreparing.current) {
@@ -1403,7 +1434,7 @@ export function useVisualWorkspace({
       busyRef.current = false
       setBusy(false)
     }
-    if (!busyRef.current) setNotice('')
+    if (!busyRef.current && !keepNotice) setNotice('')
     clearFile()
   }
   function clearFile() {

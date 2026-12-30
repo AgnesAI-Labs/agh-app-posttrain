@@ -3,12 +3,11 @@ import { TrainingCanvas, canvasCss } from './canvas/index.js'
 import { optionArgs } from './lookup.js'
 import { directorySources, prerequisites } from './directory-sources.js'
 import { serviceReply } from './view-data.js'
-import { required } from '../contracts/required.js'
 import { useLatestEvent, useReadScope } from './effect-scope.js'
 import { ModuleStage } from './module-stage.js'
 import { Loading, PendingSelect, Spinner } from './loading.js'
 import insightsCss from './insights.css'
-import { nextDataAction, scorerLabel, preparedBenchmark } from './data-workflow.js'
+import { nextDataAction, scorerLabel } from './data-workflow.js'
 import { conversationHref } from './assist.js'
 import { TaskPagination } from './task-pagination.js'
 import { submissionTitles, type SubmissionPhase } from './training-submission.js'
@@ -907,14 +906,6 @@ export function TaskCenter({
     setWorkflow(flow)
     if (flow === 'upload' && args.purpose === 'evaluation')
       return loadEvaluationOptions('list_benchmark_catalog', false, flow)
-    if (flow === 'freeze' && source === 'uploaded') {
-      const active = () => live.current && view === navigation.current && identity === epoch.current
-      const result = await w.invoke(spec.tool, args)
-      if (!active()) return
-      const ref = preparedBenchmark(result, args.request ?? {})
-      if (ref) await w.invoke('posttrain_cloud_execute', ref)
-      if (!active()) return
-    }
     const sources = [...(prerequisites[flow] ?? [])]
     if (flow === 'training' && args.modelId) {
       const base = catalogRef.current.find(
@@ -1224,6 +1215,12 @@ export function TaskCenter({
             workflow,
             dataSource,
             onSource: chooseSource,
+            onCreated: () => {
+              if (workflows[workflow].file) w.closeFileForm(true)
+              setWorkflow(undefined)
+              setDataSource(undefined)
+              refresh()
+            },
             onOptions: (name: string, append = false, ensure = false) =>
               void loadEvaluationOptions(name, append, workflow, !ensure),
             onClose: close,
@@ -1330,8 +1327,8 @@ export function TaskCenter({
                 {
                   key: JSON.stringify([w.messageTaskId, w.message]),
                   warning:
-                    receipt?.operation === 'model-release' &&
-                    ['rejected', 'failed', 'unknown'].includes(receipt.phase ?? ''),
+                    ['model-release', 'freeze-benchmark'].includes(receipt?.operation ?? '') &&
+                    ['rejected', 'failed', 'unknown'].includes(receipt?.phase ?? ''),
                   closeLabel,
                   transient: !w.assistSession && !w.busy && !w.connectionFailed,
                 },
@@ -2141,13 +2138,6 @@ export function TaskCenter({
                               : h(
                                   'div',
                                   { className: 'pt-task-empty', role: 'status' },
-                                  h(Icon, {
-                                    name: required(
-                                      areas.find((a) => a.id === area),
-                                      'MISSING_RECORD',
-                                    ).icon,
-                                    size: 48,
-                                  }),
                                   h('h3', null, t(project ? '还没有匹配的任务或资产' : '选择项目以查看任务')),
                                   h('p', null, t('新建操作与已有任务分别管理，普通输入不会自动保存。')),
                                 ),

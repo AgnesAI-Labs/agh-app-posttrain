@@ -372,8 +372,6 @@ var messages = {
   "\u6B63\u5728\u5237\u65B0\uFF0C\u4FDD\u7559\u4E0A\u6B21\u7ED3\u679C\u3002": "Refreshing. Showing the previous results.",
   \u67E5\u770B\u672A\u901A\u8FC7\u7684\u9898\u76EE: "Review failed cases",
   \u672C\u5730\u4EFB\u52A1\u8BB0\u5F55\u66F4\u65B0\u5931\u8D25: "Could not refresh the local task record",
-  "\u7B2C 1 \u6B65\uFF0C\u5171 2 \u6B65 \xB7 \u4E0A\u4F20\u8BC4\u6D4B\u6587\u4EF6": "Step 1 of 2 \xB7 Upload evaluation file",
-  "\u7B2C 2 \u6B65\uFF0C\u5171 2 \u6B65 \xB7 \u767B\u8BB0\u9898\u96C6": "Step 2 of 2 \xB7 Register benchmark",
   \u8BF7\u6C42\u6280\u672F\u8BE6\u60C5: "Technical request details",
   \u5BB9\u91CF\u6280\u672F\u8BE6\u60C5: "Technical capacity details",
   \u670D\u52A1\u540D\u79F0: "Service name",
@@ -728,16 +726,12 @@ var messages = {
   "\u65E0\u6CD5\u8BFB\u53D6\u6587\u4EF6\uFF0C\u8BF7\u91CD\u65B0\u9009\u62E9\u3002": "Could not read file. Select it again.",
   "\u6821\u9A8C\u5E76\u4FDD\u5B58\u6807\u51C6\u8BC4\u6D4B\u7528\u4F8B\u3002\u5BFC\u5165\u9898\u96C6\u4E0D\u4F1A\u53D1\u8D77\u8BC4\u6D4B\u3002": "Validate and save standard cases without starting an evaluation.",
   "\u652F\u6301 UTF-8 JSON \u6570\u7EC4\u6216 JSONL\uFF08\u6BCF\u884C\u4E00\u9898\uFF09\u3002\u6BCF\u9898\u5305\u542B\u552F\u4E00\u7684 caseId\u3001\u95EE\u9898 prompt \u548C\u53C2\u8003\u7B54\u6848 answer\uFF0C\u5747\u4E3A\u975E\u7A7A\u6587\u672C\u3002": "Use a UTF-8 JSON array or JSONL (one case per line). Each case needs a unique caseId, a prompt and an answer, all non-empty strings.",
-  "\u6587\u4EF6\u5DF2\u4E0A\u4F20\u3002\u521B\u5EFA\u9898\u96C6\u65F6\u5C06\u4F7F\u7528\u4EE5\u4E0B\u914D\u7F6E\uFF0C\u65E0\u9700\u518D\u6B21\u4E0A\u4F20\u3002": "The file is uploaded. These settings will be used to create the benchmark without uploading again.",
   "\u8BF7\u5237\u65B0\u5E76\u9009\u62E9\u53EF\u7528\u7684\u8BC4\u5206\u5668\u3002": "Refresh the list and choose an available scorer.",
   "\u8BF7\u586B\u5199 1 \u81F3 4 \u4E2A\u4E0D\u540C\u7684\u505C\u6B62\u8BCD\uFF0C\u6BCF\u4E2A\u6700\u591A 64 \u4E2A\u5B57\u7B26\u3002": "Enter 1\u20134 distinct stop sequences of at most 64 characters each.",
-  \u5237\u65B0\u6821\u9A8C\u7ED3\u679C: "Check verification status",
-  "\u5E73\u53F0\u6B63\u5728\u6821\u9A8C\u6587\u4EF6\u3002\u53EF\u5237\u65B0\u6821\u9A8C\u7ED3\u679C\uFF0C\u6216\u7A0D\u540E\u5728\u8BC4\u6D4B\u9898\u96C6\u4E2D\u7EE7\u7EED\u521B\u5EFA\u3002": "Verification is in progress. Check again or continue later from Evaluation benchmarks.",
   \u4E0A\u4F20\u65B0\u6587\u4EF6: "Upload new file",
   \u5DF2\u4E0A\u4F20\u7684\u4E91\u7AEF\u6570\u636E: "Uploaded cloud data",
   \u4ECE\u7F51\u5740\u5BFC\u5165: "Import from URL",
   \u672C\u5730\u9898\u5E93: "Local library",
-  "\u6587\u4EF6\u5C06\u4FDD\u5B58\u5230\u5F53\u524D\u9879\u76EE\uFF0C\u53EF\u5728\u300C\u5DF2\u4E0A\u4F20\u7684\u4E91\u7AEF\u6570\u636E\u300D\u4E2D\u590D\u7528\u3002": "The file will be saved in this project. Reuse it from Uploaded cloud data.",
   "\u590D\u7528\u9879\u76EE\u4E2D\u5DF2\u4E0A\u4F20\u7684\u8BC4\u6D4B\u6570\u636E\uFF0C\u65E0\u9700\u91CD\u590D\u4E0A\u4F20\u6587\u4EF6\u3002": "Reuse an evaluation dataset already uploaded to this project.",
   "\u4F7F\u7528\u5E73\u53F0\u63D0\u4F9B\u7684\u9898\u76EE\u548C\u8BC4\u5206\u89C4\u5219\u3002": "Use the questions and scoring rules provided by the platform.",
   "\u5E73\u53F0\u5C06\u8BFB\u53D6\u516C\u5F00\u7684 HTTPS \u6587\u4EF6\u3002\u8BF7\u52FF\u586B\u5199\u51ED\u636E\u6216\u7B7E\u540D\u94FE\u63A5\u3002": "Use a public HTTPS file. Do not include credentials or signed links.",
@@ -756,11 +750,16 @@ var messages = {
   \u521B\u5EFA\u8BC4\u6D4B\u9898\u96C6: "Create evaluation benchmark",
   \u53D1\u8D77\u8BC4\u6D4B: "Evaluate model",
   \u53D1\u8D77\u8BAD\u7EC3: "Start training",
-  \u68C0\u67E5\u5E76\u51C6\u5907\u521B\u5EFA: "Review benchmark",
+  \u4FDD\u5B58\u5230\u672C\u5730\u9898\u5E93: "Save to local library",
+  "\u8BC4\u6D4B\u9898\u96C6\u5DF2\u521B\u5EFA\u3002": "Benchmark created.",
+  "\u6B63\u5728\u51C6\u5907\u9898\u96C6\u5BA1\u6279\u2026": "Preparing benchmark approval\u2026",
+  "\u9898\u96C6\u521B\u5EFA\u5931\u8D25\uFF0C\u8BF7\u68C0\u67E5\u6587\u4EF6\u548C\u8BC4\u5206\u89C4\u5219\u540E\u91CD\u8BD5\u3002": "Could not create the benchmark. Check the file and scoring rules, then try again.",
+  "\u9898\u96C6\u521B\u5EFA\u7ED3\u679C\u5F85\u6838\u5BF9\uFF0C\u8BF7\u52FF\u91CD\u590D\u63D0\u4EA4\u3002": "The benchmark creation result is unknown. Check the original request before retrying.",
+  "\u786E\u8BA4\u4E00\u6B21\u5373\u53EF\u521B\u5EFA\u4E91\u7AEF\u9898\u96C6\uFF0C\u4E0D\u4F1A\u53E6\u5B58\u8BC4\u6D4B\u6570\u636E\u3002": "Approve once to create a cloud benchmark without saving a separate dataset.",
+  "\u652F\u6301 JSON \u548C JSONL \u6587\u4EF6\u3002\u5BA1\u6279\u524D\u4EC5\u5728\u672C\u673A\u6821\u9A8C\u3002": "JSON and JSONL are supported. Files are checked locally before approval.",
   "\u7528\u8BAD\u7EC3\u6570\u636E\u5FAE\u8C03\u6A21\u578B\uFF0C\u7528\u72EC\u7ACB\u7684\u9898\u96C6\u8BC4\u6D4B\u6A21\u578B\u6548\u679C\u3002": "Fine-tune on training data and evaluate on separate benchmarks.",
   \u5168\u90E8\u6570\u636E: "All data",
   "\u7528\u9014\u3001\u89C4\u6A21\u4E0E\u8BC4\u5206": "Type, size and scoring",
-  "\u4E00\u6B21\u586B\u5199\u9898\u96C6\u914D\u7F6E\u3002\u4E0A\u4F20\u6587\u4EF6\u548C\u521B\u5EFA\u9898\u96C6\u5206\u522B\u9700\u8981\u5BA1\u6279\u3002": "Configure your benchmark once. Uploading the file and creating the benchmark each require approval.",
   "\u9009\u62E9\u9898\u76EE\u548C\u8BC4\u5206\u89C4\u5219\u3002\u521B\u5EFA\u540E\u53EF\u5728\u300C\u6A21\u578B\u8BC4\u6D4B\u300D\u4E2D\u4F7F\u7528\u3002": "Choose questions and scoring rules for use in Model evaluation.",
   "\u5BFC\u5165\u672C\u5730\u9898\u5E93\u540E\uFF0C\u53EF\u968F\u65F6\u521B\u5EFA\u4E91\u7AEF\u9898\u96C6\u3002": "Import into your local library to create a cloud benchmark later.",
   "\u8BF7\u6838\u5BF9\u9898\u96C6\u683C\u5F0F\u548C\u5FC5\u586B\u5B57\u6BB5\uFF0C\u6807\u51C6\u7528\u4F8B\u9700\u8981\u552F\u4E00 caseId\u3001prompt \u548C answer\u3002": "Check the benchmark format. Standard cases require unique case IDs, prompts and answers.",
@@ -1895,7 +1894,6 @@ var messages = {
   "\u72EC\u7ACB\u4E0A\u4F20\u8BAD\u7EC3\u96C6\uFF0C\u4E0D\u9700\u8981\u5148\u9009\u62E9\u6A21\u578B\u6216\u521B\u5EFA\u8BAD\u7EC3\u8BA1\u5212\u3002": "Upload a training dataset independently, without selecting a model or creating a training plan.",
   \u68C0\u67E5\u5E76\u51C6\u5907\u4E0A\u4F20: "Check and prepare upload",
   \u5BFC\u5165\u8BC4\u6D4B\u9898\u96C6: "Import evaluation benchmark",
-  \u68C0\u67E5\u5E76\u51C6\u5907\u9898\u96C6: "Check and prepare benchmark",
   \u767B\u8BB0\u4E91\u7AEF\u9898\u96C6: "Register cloud benchmark",
   "\u628A\u5DE5\u4F5C\u53F0\u5DF2\u5BFC\u5165\u7684\u9898\u96C6\u56FA\u5B9A\u4E3A\u4E91\u7AEF\u8BC4\u6D4B\u7248\u672C\u3002": "Freeze an imported workbench benchmark as a cloud evaluation version.",
   \u51C6\u5907\u9898\u96C6\u767B\u8BB0: "Prepare benchmark registration",
@@ -2039,6 +2037,7 @@ var messages = {
   "\u8BB0\u5F55 {id}": "Record {id}",
   "{name} \xB7 {count} \u9898": "{name} \xB7 {count} cases",
   "\u539F\u64CD\u4F5C\u72B6\u6001\uFF1A{state}\uFF1B\u8BF7\u6838\u5BF9\u8FDB\u5EA6\u3002": "Original operation: {state}. Check its progress.",
+  "\u672C\u5730\u5DF2\u63A5\u6536\u538B\u7F29\u6570\u636E {received} / {total} B\uFF1B\u5C1A\u672A\u4E0A\u4F20\u5E73\u53F0\u3002": "Compressed data received locally: {received} / {total} B. Not uploaded to the platform yet.",
   "\u672C\u5730\u6587\u4EF6\u5DF2\u63A5\u6536 {received} / {total} B\uFF1B\u5C1A\u672A\u4E0A\u4F20\u5E73\u53F0\u3002": "Local file received: {received} / {total} B. Not uploaded to the platform yet.",
   \u6B63\u5728\u68C0\u67E5: "Checking",
   \u7B49\u5F85\u8865\u5168: "Waiting for input",
@@ -3769,7 +3768,7 @@ function trainingSample(row) {
     (m) => m && typeof m === "object" && ["system", "user", "assistant", "tool"].includes(m.role) && typeof m.content === "string" && !!m.content.trim() && (m.reasoning_content === void 0 || m.role === "assistant" && typeof m.reasoning_content === "string")
   ) && messages3.some((m) => m.role === "user") && messages3.some((m) => m.role === "assistant");
 }
-function sampleCheck(training) {
+function sampleCheck(training, onCase) {
   const decoder2 = new TextDecoder("utf-8", { fatal: true });
   let line = 1, count4 = 0, chunk = "", array = false, started = false, closed = false, quoted = false, escaped = false, depth = 0;
   const ids = /* @__PURE__ */ new Set();
@@ -3788,6 +3787,7 @@ function sampleCheck(training) {
         throw new SampleError(index, "case", array);
       if (ids.has(row.caseId)) throw new SampleError(index, "duplicate", array);
       ids.add(row.caseId);
+      onCase?.({ caseId: row.caseId, prompt: row.prompt, answer: row.answer });
     }
     count4++;
   }
@@ -3903,7 +3903,7 @@ function BenchmarkFormat({ t }) {
   );
 }
 var sources = [
-  ["file", "\u4E0A\u4F20\u65B0\u6587\u4EF6", "\u6587\u4EF6\u5C06\u4FDD\u5B58\u5230\u5F53\u524D\u9879\u76EE\uFF0C\u53EF\u5728\u300C\u5DF2\u4E0A\u4F20\u7684\u4E91\u7AEF\u6570\u636E\u300D\u4E2D\u590D\u7528\u3002"],
+  ["file", "\u4E0A\u4F20\u65B0\u6587\u4EF6", "\u652F\u6301 JSON \u548C JSONL \u6587\u4EF6\u3002\u5BA1\u6279\u524D\u4EC5\u5728\u672C\u673A\u6821\u9A8C\u3002"],
   ["dataset", "\u5DF2\u4E0A\u4F20\u7684\u4E91\u7AEF\u6570\u636E", "\u590D\u7528\u9879\u76EE\u4E2D\u5DF2\u4E0A\u4F20\u7684\u8BC4\u6D4B\u6570\u636E\uFF0C\u65E0\u9700\u91CD\u590D\u4E0A\u4F20\u6587\u4EF6\u3002"],
   ["catalog", "\u5E73\u53F0\u516C\u5171\u9898\u96C6", "\u4F7F\u7528\u5E73\u53F0\u63D0\u4F9B\u7684\u9898\u76EE\u548C\u8BC4\u5206\u89C4\u5219\u3002"],
   ["url", "\u4ECE\u7F51\u5740\u5BFC\u5165", "\u5E73\u53F0\u5C06\u8BFB\u53D6\u516C\u5F00\u7684 HTTPS \u6587\u4EF6\u3002\u8BF7\u52FF\u586B\u5199\u51ED\u636E\u6216\u7B7E\u540D\u94FE\u63A5\u3002"],
@@ -4233,7 +4233,7 @@ var workflows = {
     primary: ["name"],
     advanced: ["benchmarkId", "expectedCases"],
     file: true,
-    cta: "\u68C0\u67E5\u5E76\u51C6\u5907\u9898\u96C6"
+    cta: "\u4FDD\u5B58\u5230\u672C\u5730\u9898\u5E93"
   },
   "benchmark-archive-retry": {
     area: "data",
@@ -4253,7 +4253,7 @@ var workflows = {
     description: "\u628A\u5DE5\u4F5C\u53F0\u5DF2\u5BFC\u5165\u7684\u9898\u96C6\u56FA\u5B9A\u4E3A\u4E91\u7AEF\u8BC4\u6D4B\u7248\u672C\u3002",
     primary: ["name"],
     advanced: ["scorer", "split", "license", "maxCompletionTokens", "stopSequences"],
-    cta: "\u68C0\u67E5\u5E76\u51C6\u5907\u521B\u5EFA"
+    cta: "\u521B\u5EFA\u8BC4\u6D4B\u9898\u96C6"
   },
   deployment: {
     area: "models",
@@ -9025,7 +9025,17 @@ import { createElement as h27, useEffect as useEffect37, useMemo as useMemo9, us
 import { Icon as Icon10 } from "@agnes/web-ui";
 
 // src/ui/file-ingest.ts
-var INGEST_CHUNK_BYTES = 48 * 1024;
+var INGEST_CHUNK_BYTES = 90 * 1024;
+async function transferBytes(bytes2) {
+  if (bytes2.length <= INGEST_CHUNK_BYTES || typeof CompressionStream === "undefined") return bytes2;
+  try {
+    const stream = new Blob([bytes2]).stream().pipeThrough(new CompressionStream("gzip"));
+    const gzip = new Uint8Array(await new Response(stream).arrayBuffer());
+    return gzip.length < bytes2.length ? gzip : bytes2;
+  } catch {
+    return bytes2;
+  }
+}
 function fileFailure(error, stage) {
   const code = error instanceof Error ? error.message : error;
   if (stage === "ingest" && (code === "UI_CHUNK_INVALID" || code === "INVALID_PARAMS"))
@@ -9066,28 +9076,42 @@ async function ingestFile({ file, training, workspaceId, isCurrent, localEffect,
   const samples = sampleCheck(training);
   samples.feed(bytes2);
   samples.finish();
-  for (let offset = 0; offset < bytes2.length; offset += INGEST_CHUNK_BYTES) {
+  const payload = await transferBytes(bytes2);
+  const compressed = payload !== bytes2;
+  for (let offset = 0; offset < payload.length; offset += INGEST_CHUNK_BYTES) {
     if (!isCurrent()) throw Error("CONSOLE_WORKSPACE_CHANGED");
-    const part = bytes2.subarray(offset, offset + INGEST_CHUNK_BYTES);
+    const part = payload.subarray(offset, offset + INGEST_CHUNK_BYTES);
     let text3 = "";
     for (let n = 0; n < part.length; n += 8192) text3 += String.fromCharCode(...part.subarray(n, n + 8192));
     const result = unwrap(
       await localEffect(
         "posttrain.console.ingest",
-        { workspaceId, fileId, name: file.name, size: file.size, sha256, offset, data: btoa(text3) },
+        {
+          workspaceId,
+          fileId,
+          name: file.name,
+          size: file.size,
+          ...compressed ? { gzipSize: payload.length } : {},
+          sha256,
+          offset,
+          data: btoa(text3)
+        },
         { operationId: crypto.randomUUID() },
         isCurrent
       )
     );
     if (!isCurrent()) return;
     if (result.error) throw Error(result.error);
-    if (result.received !== offset + part.length || result.total !== bytes2.length)
+    if (result.received !== offset + part.length || result.total !== payload.length)
       throw Error("UI_RECEIPT_UNAVAILABLE");
     path2 = result.path;
-    setNotice("\u672C\u5730\u6587\u4EF6\u5DF2\u63A5\u6536 {received} / {total} B\uFF1B\u5C1A\u672A\u4E0A\u4F20\u5E73\u53F0\u3002", {
-      received: result.received,
-      total: result.total
-    });
+    setNotice(
+      compressed ? "\u672C\u5730\u5DF2\u63A5\u6536\u538B\u7F29\u6570\u636E {received} / {total} B\uFF1B\u5C1A\u672A\u4E0A\u4F20\u5E73\u53F0\u3002" : "\u672C\u5730\u6587\u4EF6\u5DF2\u63A5\u6536 {received} / {total} B\uFF1B\u5C1A\u672A\u4E0A\u4F20\u5E73\u53F0\u3002",
+      {
+        received: result.received,
+        total: result.total
+      }
+    );
   }
   if (!path2) throw Error("UI_RECEIPT_UNAVAILABLE");
   return { path: path2, fileId };
@@ -9529,6 +9553,13 @@ function operationMessage(tool, result) {
     return thinkingConflictHint;
   if (value2.lastError === "thinking_policy_unsupported_for_recipe" || value2.code === "thinking_policy_unsupported_for_recipe")
     return "CPT \u914D\u65B9\u4EC5\u5141\u8BB8\u7EE7\u627F\u57FA\u5EA7\u6A21\u578B\u7684\u601D\u8003\u7B56\u7565\u3002";
+  if (value2.operation === "freeze-benchmark" && !result.isError) {
+    if (value2.phase === "unknown") return "\u9898\u96C6\u521B\u5EFA\u7ED3\u679C\u5F85\u6838\u5BF9\uFF0C\u8BF7\u52FF\u91CD\u590D\u63D0\u4EA4\u3002";
+    if (["rejected", "failed", "blocked"].includes(value2.phase ?? ""))
+      return "\u9898\u96C6\u521B\u5EFA\u5931\u8D25\uFF0C\u8BF7\u68C0\u67E5\u6587\u4EF6\u548C\u8BC4\u5206\u89C4\u5219\u540E\u91CD\u8BD5\u3002";
+    if (value2.remoteId && ["ready", "succeeded"].includes(value2.phase ?? "")) return "\u8BC4\u6D4B\u9898\u96C6\u5DF2\u521B\u5EFA\u3002";
+    if (value2.phase === "prepared") return "\u6B63\u5728\u51C6\u5907\u9898\u96C6\u5BA1\u6279\u2026";
+  }
   if (value2.operation === "model-release") {
     if (value2.phase === "unknown") return "\u9000\u5F79\u7ED3\u679C\u5F85\u6838\u5BF9\uFF0C\u8BF7\u52FF\u91CD\u590D\u63D0\u4EA4\u3002";
     if (!result?.isError && value2.phase === "retired") return "\u6A21\u578B\u5DF2\u9000\u5F79";
@@ -9920,7 +9951,9 @@ function useVisualWorkspace({
     }
     return required(output2, "UI_RECEIPT_UNAVAILABLE");
   }
-  async function command(action, name2, input, expected = edit.current.revision, target, guard = valid3, retire = false) {
+  async function command(action, name2, input, expected = edit.current.revision, target, guard = valid3, review) {
+    const retire = review === "retirement";
+    const benchmark = review === "benchmark";
     await awaitConnection();
     if (!guard()) throw Error("TRAINING_SUBMISSION_STOPPED");
     const current = edit.current, taskId = target?.taskId ?? (current.selected || crypto.randomUUID());
@@ -9929,7 +9962,7 @@ function useVisualWorkspace({
       edit.current = { ...edit.current, selected: taskId };
     }
     noticeOwner.current = taskId;
-    const requiresApproval = retire || action === "invoke" && catalog2.some((item) => item.name === name2 && item.approval);
+    const requiresApproval = benchmark || retire || action === "invoke" && catalog2.some((item) => item.name === name2 && item.approval);
     const explicitlyReconciling = Boolean(
       target && (name2 === "posttrain_training_reconcile" || name2 === "posttrain_cloud_execute" && input.reconcile === true)
     );
@@ -9958,6 +9991,7 @@ function useVisualWorkspace({
           args: input,
           action,
           ...retire ? { prepareRetirement: true } : {},
+          ...benchmark ? { prepareBenchmark: true } : {},
           agentAssist: agentAssist2,
           ...agentAssist2 && ctx.profile.handoffs ? { nativeHandoff: true } : {}
         },
@@ -9968,6 +10002,12 @@ function useVisualWorkspace({
     if (!valid3()) throw Error("CONSOLE_WORKSPACE_CHANGED");
     if (!guard()) throw Error("TRAINING_SUBMISSION_STOPPED");
     if (bound.error) throw Error(bound.error);
+    if (benchmark) {
+      if (bound.result?.isError) return bound;
+      if (bound.operationId !== operationId || bound.service !== approvalService || !bound.ticketId)
+        throw Error("UI_RECEIPT_UNAVAILABLE");
+      name2 = "posttrain_cloud_execute";
+    }
     if (retire) {
       if (bound.result?.isError) return bound;
       const revision2 = bound.preparedRevision;
@@ -10235,7 +10275,7 @@ function useVisualWorkspace({
     refresh();
     return true;
   }
-  async function invoke(name2 = tool, input = args) {
+  async function invoke(name2 = tool, input = args, benchmark) {
     if (name2 === "posttrain_project_read") {
       const result = {
         structured: await readQuery(required(input.query, "UI_INPUT_INVALID"), input.args ?? {})
@@ -10274,7 +10314,7 @@ function useVisualWorkspace({
         setNotice("\u64CD\u4F5C\u6682\u4E0D\u53EF\u7528\u3002");
         return;
       }
-      if (!retire && edit.current.dirty && !await save(current)) return;
+      if (!benchmark && !retire && edit.current.dirty && !await save(current)) return;
       if (!current()) return;
       busyRef.current = true;
       setBusy(true);
@@ -10302,10 +10342,28 @@ function useVisualWorkspace({
           ...plan ? { expectedRevision: plan.revision } : {}
         };
       }
-      const output2 = await command("invoke", name2, input, edit.current.revision, void 0, current, retire);
+      const output2 = benchmark ? await command(
+        "invoke",
+        "posttrain_cloud_prepare",
+        { path: input.path, request: benchmark },
+        0,
+        void 0,
+        current,
+        "benchmark"
+      ) : await command(
+        "invoke",
+        name2,
+        input,
+        edit.current.revision,
+        void 0,
+        current,
+        retire ? "retirement" : void 0
+      );
       if (retire && !output2.result?.isError) name2 = "posttrain_cloud_execute";
       if (current()) {
         if (fileFlow && output2.result?.isError) {
+          if (benchmark && output2.result.structured?.remoteWriteDispatched === false)
+            pendingFile.current = pickedFile;
           setNotice("");
           setFileError(
             typeof output2.result.structured?.reason === "string" && output2.result.structured.reason || {
@@ -10327,7 +10385,7 @@ function useVisualWorkspace({
         return result;
       }
     } catch (error) {
-      if (current() && fileFlow) {
+      if (current() && fileFlow && !benchmark) {
         setNotice("");
         setFileError(fileFailure(error, "prepare"));
       } else if (current()) report(error);
@@ -10715,14 +10773,14 @@ function useVisualWorkspace({
       refresh();
     }
   }
-  function closeFileForm() {
+  function closeFileForm(keepNotice = false) {
     fileGeneration.current++;
     if (filePreparing.current) {
       filePreparing.current = false;
       busyRef.current = false;
       setBusy(false);
     }
-    if (!busyRef.current) setNotice("");
+    if (!busyRef.current && !keepNotice) setNotice("");
     clearFile();
   }
   function clearFile() {
@@ -14192,7 +14250,8 @@ function OperationForm({
   onViewRun,
   onOptions,
   dataSource,
-  onSource
+  onSource,
+  onCreated
 }) {
   const t = useCopy(ctx), dialog = useRef22(null), spec = workflows[workflow], payload = w.tool === "posttrain_cloud_prepare" ? w.args.request ?? {} : w.args, schema = businessSchema(w.catalog, w.tool, w.args);
   const trainingFlow = ["posttrain_plan", "posttrain_training_prepare"].includes(w.tool) && ["training", "trainRequest"].includes(workflow);
@@ -14200,7 +14259,8 @@ function OperationForm({
   const docked = !!canvas;
   const canvasEdit = section !== void 0 && workflow === "training" && w.tool === "posttrain_plan";
   const compact = canvasEdit && section !== 4;
-  const yieldsToApproval = trainingFlow && (w.trainingSubmission?.outcome === "accepted" || w.trainingSubmission?.active && ["approval", "submitting", "handoff"].includes(w.trainingSubmission.phase ?? ""));
+  const [awaitingCreation, setAwaitingCreation] = useState36(false);
+  const yieldsToApproval = awaitingCreation || trainingFlow && (w.trainingSubmission?.outcome === "accepted" || w.trainingSubmission?.active && ["approval", "submitting", "handoff"].includes(w.trainingSubmission.phase ?? ""));
   useEffect30(() => {
     const el = dialog.current;
     if (!el) return;
@@ -14216,14 +14276,13 @@ function OperationForm({
   }, [w.nativeApproval, yieldsToApproval, docked]);
   const [chatMode, setChatMode] = useState36(payload.messages ? "messages" : "prompt");
   const evaluationFile = workflow === "upload" && payload.purpose === "evaluation";
-  const [pendingUpload, setPendingUpload] = useState36();
   const [settings, setSettings] = useState36({});
   const defaultName = String(w.pickedFile?.name || payload.path?.split(/[\\/]/).pop() || "").replace(/\.jsonl?$/i, "").slice(0, 128);
   const draft = { name: defaultName, ...settings };
   const draftField = (name2) => evaluationFile && benchmarkFields.includes(name2);
   const freezeSchema = evaluationFile ? businessSchema(w.catalog, "posttrain_cloud_prepare", { request: { operation: "freeze-benchmark" } }) : schema;
   const benchmarkFlow = evaluationFile || workflow === "benchmark" || workflow === "freeze";
-  const benchmarkSource = workflow !== "freeze" ? "file" : dataSource === "uploaded" ? "dataset" : dataSource ?? (payload.sourceUrl || payload.sourceFormat ? "url" : payload.catalogId ? "catalog" : payload.datasetVersionId || payload.datasetRunId ? "dataset" : "local");
+  const benchmarkSource = workflow !== "freeze" ? "file" : dataSource ?? (payload.sourceUrl || payload.sourceFormat ? "url" : payload.catalogId ? "catalog" : payload.datasetVersionId || payload.datasetRunId ? "dataset" : "local");
   const projectId = payload.projectId;
   const selectedCatalog = payload.catalogId ? cached(state, "list_benchmark_catalog", projectId)?.items?.find(
     (r) => r.catalogId === payload.catalogId
@@ -14670,37 +14729,34 @@ function OperationForm({
     if (trainingFlow && !submissionActive && ["blocked", "waiting-input"].includes(review?.phase ?? "") && formRef.current)
       formRef.current.scrollTop = 0;
   }, [trainingFlow, submissionActive, review?.phase, formRef]);
-  async function createFromFile() {
+  async function createBenchmark() {
     if (fileHint || formHint || w.busy) return;
-    const output2 = await w.invoke(w.tool, w.args);
-    const upload = output2?.structured ?? output2;
-    if (!mounted.current || output2?.isError || !upload?.id || !upload.digest || upload.kind !== "upload" || upload.spec?.purpose !== "evaluation" || upload.spec.projectId !== projectId || upload.spec.conversion?.inputFormat !== payload.inputFormat)
-      return;
-    if (upload.phase === "prepared") await confirmPrepared({ runId: upload.id, specDigest: upload.digest });
-    else if (upload.phase === "ready" || upload.phase === "verifying")
-      await continueUpload(upload, true, upload.id);
-  }
-  async function confirmPrepared(ref = run) {
-    if (!ref) return;
-    const output2 = await w.invoke(completion, { runId: ref.runId, specDigest: ref.specDigest });
-    if (!mounted.current || !evaluationFile || !output2 || output2.isError) return;
-    await continueUpload(output2.structured ?? output2, true, ref.runId);
-  }
-  async function continueUpload(receipt, watch, runId = run?.runId) {
-    if (!mounted.current || !runId || receipt.id !== runId || receipt.kind !== "upload" || receipt.spec?.projectId !== projectId || receipt.spec?.purpose !== "evaluation")
-      return;
-    setPendingUpload(receipt.phase === "verifying" ? receipt : void 0);
-    if (receipt.phase === "verifying" && watch) {
-      const refreshed = await w.invoke("posttrain_execution_status", { runId: receipt.id, watchSeconds: 8 });
-      if (refreshed && !refreshed.isError)
-        await continueUpload(refreshed.structured ?? refreshed, false, runId);
-      return;
+    const request = evaluationFile ? { ...draft, name: draft.name.trim(), operation: "freeze-benchmark", projectId } : payload;
+    try {
+      let output2;
+      if (evaluationFile) {
+        output2 = await w.invoke(w.tool, w.args, request);
+      } else {
+        const prepared = await w.invoke(w.tool, w.args);
+        if (!mounted.current || !prepared || prepared.isError) return;
+        const value2 = prepared.structured ?? prepared;
+        const ref = workflow === "benchmark" ? value2.phase === "prepared" && value2.runId && value2.specDigest ? { runId: value2.runId, specDigest: value2.specDigest } : void 0 : preparedBenchmark(prepared, request);
+        if (!ref) return;
+        output2 = await w.invoke(completion, ref);
+      }
+      if (mounted.current && output2 && !output2.isError) onCreated();
+    } finally {
+      if (mounted.current) setAwaitingCreation(false);
     }
-    if (receipt.phase === "ready" && receipt.dataset?.format === "benchmark-cases-v1" && receipt.dataset?.id) {
-      const datasetVersionId = receipt.dataset.id;
-      if (formHint) onSource?.("dataset", { datasetVersionId, ...draft });
-      else onSource?.("uploaded", { datasetVersionId, ...draft, name: draft.name.trim() });
-    }
+  }
+  useEffect30(() => {
+    if (benchmarkFlow && w.nativeApproval) setAwaitingCreation(true);
+    if (!w.nativeApproval && !w.busy) setAwaitingCreation(false);
+  }, [benchmarkFlow, w.nativeApproval, w.busy]);
+  async function confirmPrepared() {
+    if (!run) return;
+    const output2 = await w.invoke(completion, { runId: run.runId, specDigest: run.specDigest });
+    if (mounted.current && benchmarkFlow && output2 && !output2.isError) onCreated();
   }
   return h15(
     "dialog",
@@ -14749,16 +14805,11 @@ function OperationForm({
             canvasEdit ? ["\u57FA\u7840\u6A21\u578B", "\u8BAD\u7EC3\u6570\u636E\u96C6", "\u8BAD\u7EC3\u914D\u65B9", "\u7B97\u529B\u914D\u7F6E", "\u786E\u8BA4\u8BAD\u7EC3"][section] : benchmarkFlow ? "\u521B\u5EFA\u8BC4\u6D4B\u9898\u96C6" : w.tool === "posttrain_training_prepare" ? "\u63D0\u4EA4\u8BAD\u7EC3\u8BF7\u6C42" : spec.title
           )
         ),
-        evaluationFile || workflow === "freeze" && dataSource === "uploaded" ? h15(
-          "strong",
-          { className: "pt-step-note" },
-          t(evaluationFile ? "\u7B2C 1 \u6B65\uFF0C\u5171 2 \u6B65 \xB7 \u4E0A\u4F20\u8BC4\u6D4B\u6587\u4EF6" : "\u7B2C 2 \u6B65\uFF0C\u5171 2 \u6B65 \xB7 \u767B\u8BB0\u9898\u96C6")
-        ) : null,
         h15(
           "p",
           null,
           t(
-            compact ? "\u5E94\u7528\u914D\u7F6E\u540E\uFF0C\u53EF\u5728\u753B\u5E03\u4E2D\u7EE7\u7EED\u7F16\u8F91\u3002" : w.nativeApproval ? "\u7B49\u5F85\u539F\u751F\u5BA1\u6279\uFF1B\u6279\u51C6\u524D\u4E0D\u4F1A\u6267\u884C\u3002" : trainingFlow ? "\u70B9\u51FB\u63D0\u4EA4\u540E\u81EA\u52A8\u6821\u9A8C\u548C\u51C6\u5907\uFF0C\u4EC5\u9700\u4E00\u6B21\u539F\u751F\u5BA1\u6279\u3002" : evaluationFile ? "\u4E00\u6B21\u586B\u5199\u9898\u96C6\u914D\u7F6E\u3002\u4E0A\u4F20\u6587\u4EF6\u548C\u521B\u5EFA\u9898\u96C6\u5206\u522B\u9700\u8981\u5BA1\u6279\u3002" : workflow === "freeze" && dataSource === "uploaded" ? "\u6587\u4EF6\u5DF2\u4E0A\u4F20\u3002\u521B\u5EFA\u9898\u96C6\u65F6\u5C06\u4F7F\u7528\u4EE5\u4E0B\u914D\u7F6E\uFF0C\u65E0\u9700\u518D\u6B21\u4E0A\u4F20\u3002" : workflow === "freeze" ? "\u9009\u62E9\u9898\u76EE\u548C\u8BC4\u5206\u89C4\u5219\u3002\u521B\u5EFA\u540E\u53EF\u5728\u300C\u6A21\u578B\u8BC4\u6D4B\u300D\u4E2D\u4F7F\u7528\u3002" : workflow === "benchmark" ? "\u5BFC\u5165\u672C\u5730\u9898\u5E93\u540E\uFF0C\u53EF\u968F\u65F6\u521B\u5EFA\u4E91\u7AEF\u9898\u96C6\u3002" : "\u68C0\u67E5\u672C\u6B21\u914D\u7F6E\uFF0C\u518D\u5355\u72EC\u786E\u8BA4\u64CD\u4F5C\u3002"
+            compact ? "\u5E94\u7528\u914D\u7F6E\u540E\uFF0C\u53EF\u5728\u753B\u5E03\u4E2D\u7EE7\u7EED\u7F16\u8F91\u3002" : w.nativeApproval ? "\u7B49\u5F85\u539F\u751F\u5BA1\u6279\uFF1B\u6279\u51C6\u524D\u4E0D\u4F1A\u6267\u884C\u3002" : trainingFlow ? "\u70B9\u51FB\u63D0\u4EA4\u540E\u81EA\u52A8\u6821\u9A8C\u548C\u51C6\u5907\uFF0C\u4EC5\u9700\u4E00\u6B21\u539F\u751F\u5BA1\u6279\u3002" : evaluationFile ? "\u786E\u8BA4\u4E00\u6B21\u5373\u53EF\u521B\u5EFA\u4E91\u7AEF\u9898\u96C6\uFF0C\u4E0D\u4F1A\u53E6\u5B58\u8BC4\u6D4B\u6570\u636E\u3002" : workflow === "freeze" ? "\u9009\u62E9\u9898\u76EE\u548C\u8BC4\u5206\u89C4\u5219\u3002\u521B\u5EFA\u540E\u53EF\u5728\u300C\u6A21\u578B\u8BC4\u6D4B\u300D\u4E2D\u4F7F\u7528\u3002" : workflow === "benchmark" ? "\u5BFC\u5165\u672C\u5730\u9898\u5E93\u540E\uFF0C\u53EF\u968F\u65F6\u521B\u5EFA\u4E91\u7AEF\u9898\u96C6\u3002" : "\u68C0\u67E5\u672C\u6B21\u914D\u7F6E\uFF0C\u518D\u5355\u72EC\u786E\u8BA4\u64CD\u4F5C\u3002"
           )
         )
       ),
@@ -14904,7 +14955,7 @@ function OperationForm({
         h15("input", {
           type: "file",
           accept: ".json,.jsonl",
-          disabled: w.busy || !!pendingUpload,
+          disabled: w.busy,
           "aria-label": t("\u9009\u62E9\u672C\u5730\u6570\u636E\u6587\u4EF6"),
           onChange: (e) => {
             if (e.target.files?.[0]) {
@@ -14967,11 +15018,6 @@ function OperationForm({
         t(
           "\u89C4\u683C\u6765\u81EA\u63A5\u53E3\u534F\u8BAE\u679A\u4E3E\uFF0C\u4E0D\u4EE3\u8868\u5F53\u524D\u5BB9\u91CF\u53EF\u7528\uFF1B\u63D2\u4EF6\u9ED8\u8BA4\u7533\u8BF7 3600 \u79D2\uFF0C\u53EF\u5728\u66F4\u591A\u8BBE\u7F6E\u4E2D\u8C03\u6574\uFF0C\u6700\u7EC8\u4EE5\u5E73\u53F0\u53D7\u7406\u4E3A\u51C6\u3002"
         )
-      ) : null,
-      evaluationFile && pendingUpload ? h15(
-        "p",
-        { role: "status", className: "pt-observation-note" },
-        t("\u5E73\u53F0\u6B63\u5728\u6821\u9A8C\u6587\u4EF6\u3002\u53EF\u5237\u65B0\u6821\u9A8C\u7ED3\u679C\uFF0C\u6216\u7A0D\u540E\u5728\u8BC4\u6D4B\u9898\u96C6\u4E2D\u7EE7\u7EED\u521B\u5EFA\u3002")
       ) : null,
       workflow === "upload" && !evaluationFile ? h15(
         "div",
@@ -15392,7 +15438,7 @@ function OperationForm({
         run.remoteId && ["deployment", "evaluation", "training"].includes(workflow) ? "\u67E5\u770B\u4EFB\u52A1\u8BE6\u60C5" : "\u67E5\u770B\u8BF7\u6C42\u8BE6\u60C5",
         () => run.runId && onViewRun(run.runId)
       ) : null,
-      submitted ? null : evaluationFile && pendingUpload ? button("\u5237\u65B0\u6821\u9A8C\u7ED3\u679C", () => void continueUpload(pendingUpload, true, pendingUpload.id), true) : compact ? null : trainingFlow ? h15(
+      submitted ? null : compact ? null : trainingFlow ? h15(
         "div",
         { className: "pt-training-submit-actions" },
         !["accepted", "uncertain"].includes(w.trainingSubmission?.outcome ?? "") ? button(
@@ -15401,9 +15447,13 @@ function OperationForm({
           true,
           !canSubmitTraining
         ) : null
-      ) : run?.phase === "prepared" && task?.canExecute && completion ? button("\u786E\u8BA4\u672C\u6B21\u64CD\u4F5C", () => void confirmPrepared(), true) : !run ? button(
+      ) : run?.phase === "prepared" && task?.canExecute && completion ? button(
+        benchmarkFlow ? workflow === "benchmark" ? "\u4FDD\u5B58\u5230\u672C\u5730\u9898\u5E93" : "\u521B\u5EFA\u8BC4\u6D4B\u9898\u96C6" : "\u786E\u8BA4\u672C\u6B21\u64CD\u4F5C",
+        () => void confirmPrepared(),
+        true
+      ) : !run ? button(
         evaluationFile ? "\u521B\u5EFA\u8BC4\u6D4B\u9898\u96C6" : spec.cta,
-        () => void (evaluationFile ? createFromFile() : w.invoke(w.tool, w.args)),
+        () => void (benchmarkFlow ? createBenchmark() : w.invoke(w.tool, w.args)),
         true,
         !!evaluationBlocked || !!fileHint || !!formHint
       ) : null
@@ -15564,7 +15614,12 @@ function taskRows(state, project, area, remote, imports = []) {
   const local = [
     ...state.refs?.training ?? [],
     // A retirement receipt is not a model. Keep only unresolved writes for reconciliation.
-    ...(state.refs?.cloud ?? []).filter((r) => r.operation !== "model-release" || r.phase === "unknown").map((r) => ({
+    ...(state.refs?.cloud ?? []).filter((r) => {
+      if (r.operation === "model-release") return r.phase === "unknown";
+      if (r.operation === "freeze-benchmark" && !r.remoteId && !r.benchmarkImportId)
+        return !["prepared", "failed", "rejected", "blocked"].includes(r.phase ?? "");
+      return true;
+    }).map((r) => ({
       ...r,
       kind: "cloud",
       ...r.retired ? { phase: "history", savedPhase: r.phase } : {}
@@ -16356,9 +16411,6 @@ var task_center_default = `/* A: asset and task lists first; forms never share t
   text-align: center;
   color: var(--pt-muted);
   font-size: 12px;
-}
-.pt-task-empty svg {
-  margin-bottom: 13px;
 }
 .pt-task-empty h3 {
   font-size: 15px;
@@ -23934,14 +23986,6 @@ function TaskCenter({
     setWorkflow(flow);
     if (flow === "upload" && args.purpose === "evaluation")
       return loadEvaluationOptions("list_benchmark_catalog", false, flow);
-    if (flow === "freeze" && source === "uploaded") {
-      const active = () => live.current && view === navigation.current && identity === epoch.current;
-      const result = await w.invoke(spec.tool, args);
-      if (!active()) return;
-      const ref = preparedBenchmark(result, args.request ?? {});
-      if (ref) await w.invoke("posttrain_cloud_execute", ref);
-      if (!active()) return;
-    }
     const sources3 = [...prerequisites[flow] ?? []];
     if (flow === "training" && args.modelId) {
       const base = catalogRef.current.find(
@@ -24208,6 +24252,12 @@ function TaskCenter({
     workflow,
     dataSource,
     onSource: chooseSource,
+    onCreated: () => {
+      if (workflows[workflow].file) w.closeFileForm(true);
+      setWorkflow(void 0);
+      setDataSource(void 0);
+      refresh();
+    },
     onOptions: (name2, append = false, ensure = false) => void loadEvaluationOptions(name2, append, workflow, !ensure),
     onClose: close,
     onViewRun: (id) => {
@@ -24298,7 +24348,7 @@ function TaskCenter({
           Notice,
           {
             key: JSON.stringify([w.messageTaskId, w.message]),
-            warning: receipt?.operation === "model-release" && ["rejected", "failed", "unknown"].includes(receipt.phase ?? ""),
+            warning: ["model-release", "freeze-benchmark"].includes(receipt?.operation ?? "") && ["rejected", "failed", "unknown"].includes(receipt?.phase ?? ""),
             closeLabel,
             transient: !w.assistSession && !w.busy && !w.connectionFailed
           },
@@ -24962,13 +25012,6 @@ function TaskCenter({
           ) : Object.values(blocks).includes("unavailable") && !rows.length ? null : h27(
             "div",
             { className: "pt-task-empty", role: "status" },
-            h27(Icon10, {
-              name: required(
-                areas.find((a) => a.id === area),
-                "MISSING_RECORD"
-              ).icon,
-              size: 48
-            }),
             h27("h3", null, t(project ? "\u8FD8\u6CA1\u6709\u5339\u914D\u7684\u4EFB\u52A1\u6216\u8D44\u4EA7" : "\u9009\u62E9\u9879\u76EE\u4EE5\u67E5\u770B\u4EFB\u52A1")),
             h27("p", null, t("\u65B0\u5EFA\u64CD\u4F5C\u4E0E\u5DF2\u6709\u4EFB\u52A1\u5206\u522B\u7BA1\u7406\uFF0C\u666E\u901A\u8F93\u5165\u4E0D\u4F1A\u81EA\u52A8\u4FDD\u5B58\u3002"))
           ),

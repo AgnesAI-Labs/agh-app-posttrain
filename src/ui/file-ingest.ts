@@ -1,8 +1,20 @@
 import { LOCAL_FILE_MAX_BYTES, sampleCheck } from '../contracts/file-check.js'
 import { unwrap, type Row } from './view-data.js'
 
-// 48 KiB becomes 64 KiB in Base64, leaving space for metadata in AGH's 128 KiB prepared effect.
-const INGEST_CHUNK_BYTES = 48 * 1024
+// 120 KiB in Base64 leaves 8 KiB for the name and AGH's prepared effect envelope.
+const INGEST_CHUNK_BYTES = 90 * 1024
+
+async function transferBytes(bytes: Uint8Array<ArrayBuffer>) {
+  if (bytes.length <= INGEST_CHUNK_BYTES || typeof CompressionStream === 'undefined') return bytes
+  try {
+    const stream = new Blob([bytes]).stream().pipeThrough(new CompressionStream('gzip'))
+    const gzip = new Uint8Array(await new Response(stream).arrayBuffer())
+    return gzip.length < bytes.length ? gzip : bytes
+  } catch {
+    // Older embedded browsers may expose CompressionStream without gzip support.
+    return bytes
+  }
+}
 
 export function fileFailure(error: unknown, stage: 'ingest' | 'prepare') {
   const code = error instanceof Error ? error.message : error
@@ -63,28 +75,44 @@ export async function ingestFile({ file, training, workspaceId, isCurrent, local
   const samples = sampleCheck(training)
   samples.feed(bytes)
   samples.finish()
-  for (let offset = 0; offset < bytes.length; offset += INGEST_CHUNK_BYTES) {
+  const payload = await transferBytes(bytes)
+  const compressed = payload !== bytes
+  for (let offset = 0; offset < payload.length; offset += INGEST_CHUNK_BYTES) {
     if (!isCurrent()) throw Error('CONSOLE_WORKSPACE_CHANGED')
-    const part = bytes.subarray(offset, offset + INGEST_CHUNK_BYTES)
+    const part = payload.subarray(offset, offset + INGEST_CHUNK_BYTES)
     let text = ''
     for (let n = 0; n < part.length; n += 8192) text += String.fromCharCode(...part.subarray(n, n + 8192))
     const result = unwrap(
       await localEffect(
         'posttrain.console.ingest',
-        { workspaceId, fileId, name: file.name, size: file.size, sha256, offset, data: btoa(text) },
+        {
+          workspaceId,
+          fileId,
+          name: file.name,
+          size: file.size,
+          ...(compressed ? { gzipSize: payload.length } : {}),
+          sha256,
+          offset,
+          data: btoa(text),
+        },
         { operationId: crypto.randomUUID() },
         isCurrent,
       ),
     )
     if (!isCurrent()) return
     if (result.error) throw Error(result.error)
-    if (result.received !== offset + part.length || result.total !== bytes.length)
+    if (result.received !== offset + part.length || result.total !== payload.length)
       throw Error('UI_RECEIPT_UNAVAILABLE')
     path = result.path
-    setNotice('本地文件已接收 {received} / {total} B；尚未上传平台。', {
-      received: result.received,
-      total: result.total,
-    })
+    setNotice(
+      compressed
+        ? '本地已接收压缩数据 {received} / {total} B；尚未上传平台。'
+        : '本地文件已接收 {received} / {total} B；尚未上传平台。',
+      {
+        received: result.received,
+        total: result.total,
+      },
+    )
   }
 
   if (!path) throw Error('UI_RECEIPT_UNAVAILABLE')

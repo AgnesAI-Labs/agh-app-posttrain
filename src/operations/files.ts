@@ -3,10 +3,12 @@ import { isAbsolute, relative, resolve, sep } from 'node:path'
 import type { OwnedStore } from '@agnes/extension-api'
 import type { OperationContext } from './context.js'
 import { LOCAL_FILE_MAX_BYTES } from '../contracts/file-check.js'
+import { hashValue } from './workspace.js'
 import { keyFor } from '../planning/state.js'
 const sha = (s: string) => createHash('sha256').update(s).digest('hex')
 const key = (scope: string, path: string) => `ui-file:${sha(scope)}:${sha(path)}`
-const CHUNK = 24000
+// Each stored Base64 string, including JSON quotes, must fit in a 64 KiB value.
+export const FILE_BLOCK_BYTES = 45 * 1024
 export function putFile(store: OwnedStore, scope: string, path: string, bytes: Uint8Array, exclusive = true) {
   // Internal benchmark snapshots add per-case fields to the original upload.
   const limit = path.startsWith('posttrain-file://') ? LOCAL_FILE_MAX_BYTES : 2 * LOCAL_FILE_MAX_BYTES
@@ -24,9 +26,12 @@ export function putFile(store: OwnedStore, scope: string, path: string, bytes: U
       cursor = page.nextCursor
     } while (cursor)
     if (used + bytes.length > 3 * LOCAL_FILE_MAX_BYTES) throw Error('UI_LOCAL_STORAGE_FULL')
-    const count = Math.ceil(bytes.length / CHUNK)
+    const count = Math.ceil(bytes.length / FILE_BLOCK_BYTES)
     for (let n = 0; n < count; n++)
-      store.set(`${id}:${n}`, Buffer.from(bytes.subarray(n * CHUNK, (n + 1) * CHUNK)).toString('base64'))
+      store.set(
+        `${id}:${n}`,
+        Buffer.from(bytes.subarray(n * FILE_BLOCK_BYTES, (n + 1) * FILE_BLOCK_BYTES)).toString('base64'),
+      )
     store.set(id, { size: bytes.length, count, sha256: createHash('sha256').update(bytes).digest('hex') })
   })
 }
@@ -92,6 +97,20 @@ export function overlayFiles(
       return { size: bytes.length, sha256: createHash('sha256').update(bytes).digest('hex') }
     },
   }
+}
+
+export const ingestKey = (scope: string, fileId: string) => `ui-ingest:${hashValue(scope)}:${fileId}`
+export const fileOwnerKey = (scope: string, path: string) => `ui-file-owner:${hashValue([scope, path])}`
+
+// Release the reservation along with the staged bytes after a definitive outcome.
+export function releasePickedFile(store: OwnedStore, scope: string, path: string) {
+  const fileId = path.split('/')[2]
+  if (!path.startsWith('posttrain-file://') || !fileId) throw Error('UI_FILE_PATH_REFUSED')
+  store.transaction(() => {
+    deleteFile(store, scope, path)
+    store.delete(fileOwnerKey(scope, path))
+    store.delete(ingestKey(scope, fileId))
+  })
 }
 
 export function deleteFile(store: OwnedStore, scope: string, path: string) {

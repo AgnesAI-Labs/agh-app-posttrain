@@ -1318,6 +1318,122 @@ test('new MCP queries remain read-only and strip signed URLs, credentials and se
   )
 })
 
+test('one console approval creates a benchmark from a picked file without a dataset or failed assets', async () => {
+  const { uiServices } = await import('../src/ui/actions.ts')
+  const { consoleActor } = await import('../src/operations/console.ts')
+  const { createHash } = await import('node:crypto')
+  const { fileBytes } = await import('../src/operations/files.ts')
+  let reject = false
+  const f = fixture((path, init) => {
+    if (path.endsWith('/benchmark/catalog')) return { items: [], scorers: ['exact-text-v1'] }
+    if (path.endsWith('/benchmark/benchmarks') && init.method === 'POST') {
+      if (reject) throw new RequestError('invalid_cases', 'rejected', 400)
+      return { benchmarkVersionId: 'bmv_ok', snapshotDigest: 'a'.repeat(64) }
+    }
+  })
+  const c = {
+    actor: { id: 'tester', org: 'test', role: 'user' },
+    source: 'client-web',
+    signal: signal(),
+    store: store(),
+    admission: {},
+  }
+  const workspaceId = crypto.randomUUID()
+  c.store.set('console-space:' + workspaceId, { id: workspaceId, scope: 'A', owner: consoleActor(c) })
+  const services = uiServices(
+    async () => ({ uiStore: f.store, cloud: f.engine, auth: { require: () => ({ epoch: 'now' }) } }),
+    cloudTools(
+      async () => f.engine,
+      async () => true,
+    ),
+    (t, ctx) => ({
+      signal: ctx.signal,
+      operationScope: t.scope,
+      store: c.store,
+      approval: ctx.admission?.approval,
+      workbenchTaskId: t.taskId,
+      origin: 'visual',
+    }),
+  )
+  const service = (name) => services.find((s) => s.name === 'posttrain.' + name)
+  const cases = Array.from({ length: 1001 }, (_, i) => ({
+    caseId: String(i),
+    prompt: 'private question',
+    answer: 'private answer',
+  }))
+  const bytes = Buffer.from(JSON.stringify(cases))
+  for (const outcome of ['blocked', 'ready', 'rejected']) {
+    reject = outcome === 'rejected'
+    const { path } = await service('console.ingest').handler(
+      {
+        workspaceId,
+        fileId: crypto.randomUUID(),
+        name: 'cases.json',
+        size: bytes.length,
+        offset: 0,
+        sha256: createHash('sha256').update(bytes).digest('hex'),
+        data: bytes.toString('base64'),
+      },
+      c,
+    )
+    const operationId = crypto.randomUUID()
+    const request = {
+      operation: 'freeze-benchmark',
+      name: 'demo',
+      projectId: project,
+      scorer: 'exact-text-v1',
+    }
+    const input = {
+      workspaceId,
+      operationId,
+      taskId: crypto.randomUUID(),
+      expectedRevision: 0,
+      action: 'invoke',
+      tool: 'posttrain_cloud_prepare',
+      args: { request, path },
+      prepareBenchmark: true,
+    }
+    assert.deepEqual(
+      await service('console.bind').handler(
+        { ...input, args: { path, request: { ...request, datasetVersionId: dataset } } },
+        c,
+      ),
+      { error: 'UI_INPUT_INVALID' },
+    )
+    if (outcome === 'blocked') request.scorer = 'gsm8k-v1'
+    const bound = await service('console.bind').handler(input, c)
+    assert.equal(f.engine.list('A').length, reject ? 1 : 0)
+    if (outcome === 'blocked') {
+      assert.equal(bound.result.structured.remoteWriteDispatched, false)
+      assert.equal(fileBytes(f.store, 'A', path), undefined)
+      continue
+    }
+    assert.equal(bound.service, 'posttrain.ui.execute')
+    const execute = service('ui.execute'),
+      ref = { ticketId: bound.ticketId }
+    const prepared = await execute.prepare(ref, c)
+    assert.match(JSON.stringify(prepared.presentation.reviewFields), /exact-text-v1/)
+    assert.doesNotMatch(JSON.stringify(prepared), /private question|private answer/)
+    const writes = () => f.calls.filter((r) => r.method === 'POST')
+    await assert.rejects(execute.handler(ref, c), /APPROVAL/)
+    assert.equal(writes().length, reject ? 1 : 0)
+    const approved = { ...c, admission: { approval: {}, prepared, operationId } }
+    const output = await execute.handler(ref, approved)
+    assert.equal(output.result.structured.phase, outcome)
+    await assert.rejects(execute.handler(ref, approved), /UI_REVISION_CONFLICT/)
+    assert.equal(fileBytes(f.store, 'A', path), undefined)
+    for (const prefix of ['ui-ingest:', 'ui-file-owner:', 'ui-benchmark:'])
+      assert.equal(f.store.scan({ prefix, limit: 10 }).rows.length, 0, prefix)
+    assert.equal(writes().length, reject ? 2 : 1)
+    assert.deepEqual(writes().at(-1).body.cases, cases)
+    assert.equal(writes().at(-1).body.scorer, request.scorer)
+    assert.equal(writes().at(-1).body.dataset_version_id, undefined)
+    assert.equal(f.training.list('A').length, 0)
+    assert.doesNotMatch(JSON.stringify(f.engine.list('A')), /private question|private answer/)
+    assert.equal(f.engine.list('A').length, 1)
+  }
+})
+
 test('benchmark registration validates uploaded evaluation format and live scorer catalog before any write', async () => {
   const f = fixture((path, init) => {
     if (path.endsWith('/benchmark/catalog'))

@@ -24,6 +24,7 @@ import {
   scorerLabel,
   benchmarkFields,
   benchmarkHint,
+  preparedBenchmark,
 } from './data-workflow.js'
 import { conversationHref } from './assist.js'
 import { capacityItems } from './compute-pools.js'
@@ -81,10 +82,12 @@ export function OperationForm({
   onOptions,
   dataSource,
   onSource,
+  onCreated,
 }: {
   canvas?: { section?: number; select: (section: number) => void }
   dataSource?: string
-  onSource?(source: string, initial?: Row): void
+  onSource?(source: string): void
+  onCreated(): void
   ctx: ClientContext
   w: ReturnType<typeof import('./visual-controller.js').useVisualWorkspace>
   state: Row
@@ -105,11 +108,13 @@ export function OperationForm({
   const docked = !!canvas
   const canvasEdit = section !== undefined && workflow === 'training' && w.tool === 'posttrain_plan'
   const compact = canvasEdit && section !== 4
+  const [awaitingCreation, setAwaitingCreation] = useState(false)
   const yieldsToApproval =
-    trainingFlow &&
-    (w.trainingSubmission?.outcome === 'accepted' ||
-      (w.trainingSubmission?.active &&
-        ['approval', 'submitting', 'handoff'].includes(w.trainingSubmission.phase ?? '')))
+    awaitingCreation ||
+    (trainingFlow &&
+      (w.trainingSubmission?.outcome === 'accepted' ||
+        (w.trainingSubmission?.active &&
+          ['approval', 'submitting', 'handoff'].includes(w.trainingSubmission.phase ?? ''))))
   useEffect(() => {
     const el = dialog.current
     if (!el) return
@@ -125,7 +130,7 @@ export function OperationForm({
   }, [w.nativeApproval, yieldsToApproval, docked])
   const [chatMode, setChatMode] = useState(payload.messages ? 'messages' : 'prompt')
   const evaluationFile = workflow === 'upload' && payload.purpose === 'evaluation'
-  const [pendingUpload, setPendingUpload] = useState<Row>()
+
   const [settings, setSettings] = useState<Row>({})
   const defaultName = String(w.pickedFile?.name || payload.path?.split(/[\\/]/).pop() || '')
     .replace(/\.jsonl?$/i, '')
@@ -139,16 +144,14 @@ export function OperationForm({
   const benchmarkSource =
     workflow !== 'freeze'
       ? 'file'
-      : dataSource === 'uploaded'
-        ? 'dataset'
-        : (dataSource ??
-          (payload.sourceUrl || payload.sourceFormat
-            ? 'url'
-            : payload.catalogId
-              ? 'catalog'
-              : payload.datasetVersionId || payload.datasetRunId
-                ? 'dataset'
-                : 'local'))
+      : (dataSource ??
+        (payload.sourceUrl || payload.sourceFormat
+          ? 'url'
+          : payload.catalogId
+            ? 'catalog'
+            : payload.datasetVersionId || payload.datasetRunId
+              ? 'dataset'
+              : 'local'))
   const projectId = payload.projectId
   const selectedCatalog = payload.catalogId
     ? cached(state, 'list_benchmark_catalog', projectId)?.items?.find(
@@ -835,57 +838,41 @@ export function OperationForm({
     )
       formRef.current.scrollTop = 0
   }, [trainingFlow, submissionActive, review?.phase, formRef])
-  async function createFromFile() {
+  async function createBenchmark() {
     if (fileHint || formHint || w.busy) return
-    const output = await w.invoke(w.tool, w.args)
-    const upload = output?.structured ?? output
-    if (
-      !mounted.current ||
-      output?.isError ||
-      !upload?.id ||
-      !upload.digest ||
-      upload.kind !== 'upload' ||
-      upload.spec?.purpose !== 'evaluation' ||
-      upload.spec.projectId !== projectId ||
-      upload.spec.conversion?.inputFormat !== payload.inputFormat
-    )
-      return
-    if (upload.phase === 'prepared') await confirmPrepared({ runId: upload.id, specDigest: upload.digest })
-    else if (upload.phase === 'ready' || upload.phase === 'verifying')
-      await continueUpload(upload, true, upload.id)
-  }
-  async function confirmPrepared(ref: Row | null | undefined = run) {
-    if (!ref) return
-    const output = await w.invoke(completion, { runId: ref.runId, specDigest: ref.specDigest })
-    if (!mounted.current || !evaluationFile || !output || output.isError) return
-    await continueUpload(output.structured ?? output, true, ref.runId)
-  }
-  async function continueUpload(receipt: Row, watch: boolean, runId = run?.runId) {
-    if (
-      !mounted.current ||
-      !runId ||
-      receipt.id !== runId ||
-      receipt.kind !== 'upload' ||
-      receipt.spec?.projectId !== projectId ||
-      receipt.spec?.purpose !== 'evaluation'
-    )
-      return
-    setPendingUpload(receipt.phase === 'verifying' ? receipt : undefined)
-    if (receipt.phase === 'verifying' && watch) {
-      const refreshed = await w.invoke('posttrain_execution_status', { runId: receipt.id, watchSeconds: 8 })
-      if (refreshed && !refreshed.isError)
-        await continueUpload(refreshed.structured ?? refreshed, false, runId)
-      return
+    const request = evaluationFile
+      ? { ...draft, name: draft.name.trim(), operation: 'freeze-benchmark', projectId }
+      : payload
+    try {
+      let output: Row | undefined
+      if (evaluationFile) {
+        output = await w.invoke(w.tool, w.args, request)
+      } else {
+        const prepared = await w.invoke(w.tool, w.args)
+        if (!mounted.current || !prepared || prepared.isError) return
+        const value = prepared.structured ?? prepared
+        const ref =
+          workflow === 'benchmark'
+            ? value.phase === 'prepared' && value.runId && value.specDigest
+              ? { runId: value.runId, specDigest: value.specDigest }
+              : undefined
+            : preparedBenchmark(prepared, request)
+        if (!ref) return
+        output = await w.invoke(completion, ref)
+      }
+      if (mounted.current && output && !output.isError) onCreated()
+    } finally {
+      if (mounted.current) setAwaitingCreation(false)
     }
-    if (
-      receipt.phase === 'ready' &&
-      receipt.dataset?.format === 'benchmark-cases-v1' &&
-      receipt.dataset?.id
-    ) {
-      const datasetVersionId = receipt.dataset.id
-      if (formHint) onSource?.('dataset', { datasetVersionId, ...draft })
-      else onSource?.('uploaded', { datasetVersionId, ...draft, name: draft.name.trim() })
-    }
+  }
+  useEffect(() => {
+    if (benchmarkFlow && w.nativeApproval) setAwaitingCreation(true)
+    if (!w.nativeApproval && !w.busy) setAwaitingCreation(false)
+  }, [benchmarkFlow, w.nativeApproval, w.busy])
+  async function confirmPrepared() {
+    if (!run) return
+    const output = await w.invoke(completion, { runId: run.runId, specDigest: run.specDigest })
+    if (mounted.current && benchmarkFlow && output && !output.isError) onCreated()
   }
   return h(
     'dialog',
@@ -950,13 +937,6 @@ export function OperationForm({
                   : spec.title,
           ),
         ),
-        evaluationFile || (workflow === 'freeze' && dataSource === 'uploaded')
-          ? h(
-              'strong',
-              { className: 'pt-step-note' },
-              t(evaluationFile ? '第 1 步，共 2 步 · 上传评测文件' : '第 2 步，共 2 步 · 登记题集'),
-            )
-          : null,
         h(
           'p',
           null,
@@ -968,14 +948,12 @@ export function OperationForm({
                 : trainingFlow
                   ? '点击提交后自动校验和准备，仅需一次原生审批。'
                   : evaluationFile
-                    ? '一次填写题集配置。上传文件和创建题集分别需要审批。'
-                    : workflow === 'freeze' && dataSource === 'uploaded'
-                      ? '文件已上传。创建题集时将使用以下配置，无需再次上传。'
-                      : workflow === 'freeze'
-                        ? '选择题目和评分规则。创建后可在「模型评测」中使用。'
-                        : workflow === 'benchmark'
-                          ? '导入本地题库后，可随时创建云端题集。'
-                          : '检查本次配置，再单独确认操作。',
+                    ? '确认一次即可创建云端题集，不会另存评测数据。'
+                    : workflow === 'freeze'
+                      ? '选择题目和评分规则。创建后可在「模型评测」中使用。'
+                      : workflow === 'benchmark'
+                        ? '导入本地题库后，可随时创建云端题集。'
+                        : '检查本次配置，再单独确认操作。',
           ),
         ),
       ),
@@ -1171,7 +1149,7 @@ export function OperationForm({
             h('input', {
               type: 'file',
               accept: '.json,.jsonl',
-              disabled: w.busy || !!pendingUpload,
+              disabled: w.busy,
               'aria-label': t('选择本地数据文件'),
               onChange: (e: React.ChangeEvent<HTMLInputElement>) => {
                 if (e.target.files?.[0]) {
@@ -1261,13 +1239,6 @@ export function OperationForm({
             t(
               '规格来自接口协议枚举，不代表当前容量可用；插件默认申请 3600 秒，可在更多设置中调整，最终以平台受理为准。',
             ),
-          )
-        : null,
-      evaluationFile && pendingUpload
-        ? h(
-            'p',
-            { role: 'status', className: 'pt-observation-note' },
-            t('平台正在校验文件。可刷新校验结果，或稍后在评测题集中继续创建。'),
           )
         : null,
       workflow === 'upload' && !evaluationFile
@@ -1847,33 +1818,39 @@ export function OperationForm({
           : null,
       submitted
         ? null
-        : evaluationFile && pendingUpload
-          ? button('刷新校验结果', () => void continueUpload(pendingUpload, true, pendingUpload.id), true)
-          : compact
-            ? null
-            : trainingFlow
-              ? h(
-                  'div',
-                  { className: 'pt-training-submit-actions' },
-                  !['accepted', 'uncertain'].includes(w.trainingSubmission?.outcome ?? '')
-                    ? button(
-                        w.trainingSubmission?.recipeUnavailable ? '重试提交' : '提交训练',
-                        () => void w.submitTraining(),
-                        true,
-                        !canSubmitTraining,
-                      )
-                    : null,
-                )
-              : run?.phase === 'prepared' && task?.canExecute && completion
-                ? button('确认本次操作', () => void confirmPrepared(), true)
-                : !run
+        : compact
+          ? null
+          : trainingFlow
+            ? h(
+                'div',
+                { className: 'pt-training-submit-actions' },
+                !['accepted', 'uncertain'].includes(w.trainingSubmission?.outcome ?? '')
                   ? button(
-                      evaluationFile ? '创建评测题集' : spec.cta,
-                      () => void (evaluationFile ? createFromFile() : w.invoke(w.tool, w.args)),
+                      w.trainingSubmission?.recipeUnavailable ? '重试提交' : '提交训练',
+                      () => void w.submitTraining(),
                       true,
-                      !!evaluationBlocked || !!fileHint || !!formHint,
+                      !canSubmitTraining,
                     )
                   : null,
+              )
+            : run?.phase === 'prepared' && task?.canExecute && completion
+              ? button(
+                  benchmarkFlow
+                    ? workflow === 'benchmark'
+                      ? '保存到本地题库'
+                      : '创建评测题集'
+                    : '确认本次操作',
+                  () => void confirmPrepared(),
+                  true,
+                )
+              : !run
+                ? button(
+                    evaluationFile ? '创建评测题集' : spec.cta,
+                    () => void (benchmarkFlow ? createBenchmark() : w.invoke(w.tool, w.args)),
+                    true,
+                    !!evaluationBlocked || !!fileHint || !!formHint,
+                  )
+                : null,
     ),
   )
 }

@@ -1,3 +1,5 @@
+import { fileBytes, releasePickedFile } from '../operations/files.js'
+import { sampleCheck } from '../contracts/file-check.js'
 import { chatReply, normalizeChat, checkThinking } from './thinking.js'
 import { apiClient, type PosttrainClient, type ApprovedOperation, prepare, pathFor } from '../api/client.js'
 import { required } from '../contracts/required.js'
@@ -65,6 +67,14 @@ function freezeScorer(value: string) {
   if (value === 'exact-text-v1' || value === 'gsm8k-v1' || value === 'multiple-choice-v1') return value
   throw Error('BENCHMARK_SCORER_NOT_AVAILABLE')
 }
+function benchmarkCases(store: OwnedStore, scope: string, path: string) {
+  const bytes = required(fileBytes(store, scope, path), 'UI_FILE_NOT_READY')
+  const cases: { caseId: string; prompt: string; answer: string }[] = []
+  const check = sampleCheck(false, (item) => cases.push(item))
+  check.feed(bytes)
+  if (check.finish() > 50000) throw Error('BENCHMARK_CASE_LIMIT_EXCEEDED')
+  return cases
+}
 export class CloudEngine {
   private active = new Set<string>()
   private controller = new AbortController()
@@ -113,7 +123,9 @@ export class CloudEngine {
     return records
   }
   get(scope: string, id: string) {
-    const row = this.store.get(`cloud:${id}`) as unknown as CloudRecord | undefined
+    const row = (this.store.get(`cloud:${id}`) ?? this.store.get(`ui-benchmark:${id}`)) as unknown as
+      | CloudRecord
+      | undefined
     if (!row || row.scope !== scope) throw new Error('CLOUD_EXECUTION_NOT_FOUND')
     return this.materialize(row)
   }
@@ -183,6 +195,26 @@ export class CloudEngine {
       const persisted = JSON.parse(JSON.stringify(record)) as CloudRecord
       // The frozen body is reconstructed only from this owned immutable snapshot; digest still covers ALL cases.
       if (record.localBenchmarkSnapshotDigest && persisted.request.body) persisted.request.body.cases = null
+      if (record.benchmarkFile && persisted.request.body) {
+        // Only a pending approval needs the picked file. Never persist the questions in a receipt.
+        persisted.request.body.cases = null
+        const key = 'ui-benchmark:' + record.id
+        if (record.phase === 'prepared') {
+          this.store.set(
+            key,
+            JSON.parse(JSON.stringify({ ...persisted, expiresAt: Date.now() + 15 * 60_000 })),
+          )
+          return
+        }
+        this.store.delete(key)
+        if (record.remoteId || ['failed', 'rejected'].includes(record.phase)) {
+          if (!prior?.remoteId) releasePickedFile(this.store, record.scope, record.benchmarkFile.path)
+          if (!record.remoteId) {
+            this.store.delete('cloud:' + record.id)
+            return
+          }
+        }
+      }
       this.store.set(`cloud:${record.id}`, JSON.parse(JSON.stringify(persisted)))
     })
   }
@@ -261,10 +293,13 @@ export class CloudEngine {
     signal: AbortSignal,
     wakeBinding: string | null,
     newAttempt = false,
-    localSource?: { scope: string; runId: string; snapshot: Snapshot },
+    benchmarkSource?: { scope: string; runId: string; snapshot: Snapshot } | { pickedFile: string },
     locale?: AssistLocale,
     consoleReview = false,
   ) {
+    const localSource = benchmarkSource && 'snapshot' in benchmarkSource ? benchmarkSource : undefined
+    const benchmarkPath =
+      benchmarkSource && 'pickedFile' in benchmarkSource ? benchmarkSource.pickedFile : undefined
     if (isRetiredCloudOperation(input?.operation)) throw new Error('CLOUD_OPERATION_RETIRED')
     if (!Value.Check(CloudInput, input)) throw new Error('CLOUD_INPUT_INVALID')
     if (input.operation === 'chat') input = normalizeChat(input)
@@ -301,7 +336,12 @@ export class CloudEngine {
     )
       throw new Error('PROJECT_ADMIN_PERMISSION_REQUIRED')
     const original = { ...input, ...(projectId ? { projectId } : {}) } as CloudInput
-    const fingerprint = digest({ input: original })
+    if (
+      benchmarkPath &&
+      (input.operation !== 'freeze-benchmark' || !benchmarkPath.startsWith('posttrain-file://'))
+    )
+      throw Error('INVALID_ARGUMENTS')
+    const fingerprint = digest({ input: original, benchmarkPath })
     const prior = this.list(scope)
       .filter((row) => row.intentDigest === fingerprint)
       .sort((a, b) => (a.attempt ?? 0) - (b.attempt ?? 0))
@@ -333,6 +373,7 @@ export class CloudEngine {
     )
       throw new Error('ORIGINAL_OPERATION_MUST_BE_RESOLVED')
     const id = randomUUID()
+    let benchmarkFile: CloudRecord['benchmarkFile']
     let localBenchmarkSnapshotDigest: string | undefined
     let request: CloudRecord['request']
     let serviceName: string | undefined
@@ -427,6 +468,7 @@ export class CloudEngine {
               input.catalogId,
               input.datasetVersionId,
               input.datasetRunId,
+              benchmarkPath,
               input.cases,
               input.localBenchmarkRunId,
               input.sourceUrl,
@@ -461,6 +503,10 @@ export class CloudEngine {
               ...(input.sourceFormat ? { sourceFormat: input.sourceFormat } : {}),
               ...(input.sourceSha256 ? { sourceSha256: input.sourceSha256 } : {}),
             }
+          } else if (benchmarkPath) {
+            const cases = benchmarkCases(this.store, scope, benchmarkPath)
+            benchmarkFile = { path: benchmarkPath, caseCount: cases.length }
+            source = { cases }
           } else if (input.localBenchmarkRunId) {
             if (
               !localSource ||
@@ -652,7 +698,14 @@ export class CloudEngine {
       id,
       scope,
       revision: 0,
-      digest: digest({ input: original, request, modelVersionId, ...(serviceName ? { serviceName } : {}) }),
+      benchmarkFile,
+      digest: digest({
+        input: original,
+        request,
+        modelVersionId,
+        benchmarkFile,
+        ...(serviceName ? { serviceName } : {}),
+      }),
       ...(serviceName ? { serviceName } : {}),
       intentDigest: fingerprint,
       attempt: (prior?.attempt ?? 0) + 1,
@@ -701,12 +754,18 @@ export class CloudEngine {
       const projectId = operation === 'project-create' ? undefined : uuid(record.input.projectId)
       const wasUnknown = record.phase === 'unknown'
       if (record.digest !== expectedDigest) throw new Error('CLOUD_SPEC_CHANGED')
+      if (record.benchmarkFile) {
+        if (operation !== 'freeze-benchmark' || !record.request.body) throw Error('CLOUD_SPEC_CHANGED')
+        if (record.remoteId) return record
+        record.request.body.cases = benchmarkCases(this.store, scope, record.benchmarkFile.path)
+      }
       if (
         record.digest !==
         digest({
           input: record.input,
           request: record.request,
           modelVersionId: record.modelVersionId,
+          benchmarkFile: record.benchmarkFile,
           file: record.file,
           ...(record.serviceName ? { serviceName: record.serviceName } : {}),
         })

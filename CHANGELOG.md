@@ -1,5 +1,12 @@
 # 更新记录与 Release notes
 
+## 0.24.3
+
+- 从本地文件创建云端评测题集只需一次审批。插件直接提交题目和参考答案，不再另存评测数据集。创建明确失败时会提示并清理临时文件。
+- 本地文件分片传输支持 gzip 压缩，单文件上限仍按原始大小计算。任务和资产列表为空时只显示提示文字。
+- Creating a cloud benchmark from a local file now takes one approval. The plugin submits the cases directly without creating a separate dataset. If creation fails, it shows an error and clears the temporary file.
+- Local file transfers support gzip compression. The size limit still applies to the original file. Empty task and asset lists now show text only.
+
 ## 0.24.2
 
 - 工作台上传训练数据和评测文件时直接选择本地 JSON 或 JSONL 文件，单文件上限提升至 4 MiB。移除工作区路径入口，改进分片传输和错误提示。
