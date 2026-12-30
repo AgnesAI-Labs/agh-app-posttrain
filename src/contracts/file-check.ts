@@ -52,7 +52,10 @@ function trainingSample(row: Record<string, unknown>) {
     messages.some((m) => m.role === 'assistant')
   )
 }
-export function sampleCheck(training: boolean) {
+export function sampleCheck(
+  training: boolean,
+  onCase?: (item: { caseId: string; prompt: string; answer: string }) => void,
+) {
   const decoder = new TextDecoder('utf-8', { fatal: true })
   let line = 1,
     count = 0,
@@ -79,6 +82,7 @@ export function sampleCheck(training: boolean) {
         throw new SampleError(index, 'case', array)
       if (ids.has(row.caseId)) throw new SampleError(index, 'duplicate', array)
       ids.add(row.caseId)
+      onCase?.({ caseId: row.caseId, prompt: row.prompt as string, answer: row.answer as string })
     }
     count++
   }

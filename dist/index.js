@@ -17079,7 +17079,7 @@ async function workloadQuery(name2, input2, get2, signal) {
 init_define_POSTTRAIN_REPLY_SECTIONS();
 init_define_POSTTRAIN_SKILLS();
 init_define_POSTTRAIN_WATCH_GUIDES();
-var VERSION = "0.24.2";
+var VERSION = "0.24.3";
 var PUBLIC_API = Object.freeze({
   baseUrl: "https://aicloud.agnes-ai.cn/api/agh-eval",
   contractVersion: "1.4.30",
@@ -19021,7 +19021,7 @@ function planArgs(plan) {
 init_define_POSTTRAIN_REPLY_SECTIONS();
 init_define_POSTTRAIN_SKILLS();
 init_define_POSTTRAIN_WATCH_GUIDES();
-import { createHash as createHash7 } from "node:crypto";
+import { createHash as createHash8 } from "node:crypto";
 import { isAbsolute as isAbsolute2, relative as relative2, resolve as resolve2, sep as sep2 } from "node:path";
 
 // src/contracts/file-check.ts
@@ -19051,7 +19051,7 @@ function trainingSample(row) {
     (m) => m && typeof m === "object" && ["system", "user", "assistant", "tool"].includes(m.role) && typeof m.content === "string" && !!m.content.trim() && (m.reasoning_content === void 0 || m.role === "assistant" && typeof m.reasoning_content === "string")
   ) && messages.some((m) => m.role === "user") && messages.some((m) => m.role === "assistant");
 }
-function sampleCheck(training) {
+function sampleCheck(training, onCase) {
   const decoder = new TextDecoder("utf-8", { fatal: true });
   let line = 1, count5 = 0, chunk = "", array2 = false, started = false, closed = false, quoted = false, escaped = false, depth = 0;
   const ids = /* @__PURE__ */ new Set();
@@ -19070,6 +19070,7 @@ function sampleCheck(training) {
         throw new SampleError(index, "case", array2);
       if (ids.has(row.caseId)) throw new SampleError(index, "duplicate", array2);
       ids.add(row.caseId);
+      onCase?.({ caseId: row.caseId, prompt: row.prompt, answer: row.answer });
     }
     count5++;
   }
@@ -19147,96 +19148,13 @@ function sampleMessage(error2, t) {
   return "\u7B2C " + error2.index + " " + (error2.inArray ? "\u4E2A\u6570\u7EC4\u9879" : "\u884C") + "\uFF0C" + issue2 + "\u3002";
 }
 
-// src/operations/files.ts
-var sha = (s) => createHash7("sha256").update(s).digest("hex");
-var key2 = (scope2, path) => `ui-file:${sha(scope2)}:${sha(path)}`;
-var CHUNK = 24e3;
-function putFile(store, scope2, path, bytes3, exclusive = true) {
-  const limit5 = path.startsWith("posttrain-file://") ? LOCAL_FILE_MAX_BYTES : 2 * LOCAL_FILE_MAX_BYTES;
-  if (bytes3.length > limit5) throw Error("UI_FILE_TOO_LARGE");
-  const id5 = key2(scope2, path);
-  store.transaction(() => {
-    if (exclusive && store.get(id5)) throw Error("UI_FILE_ALREADY_EXISTS");
-    let used = 0, cursor2;
-    do {
-      const page5 = store.scan({ prefix: "ui-file:", limit: 128, ...cursor2 ? { cursor: cursor2 } : {} });
-      for (const row of page5.rows)
-        if (row.key !== id5 && typeof row.value === "object" && row.value && "size" in row.value)
-          used += Number(row.value.size);
-      cursor2 = page5.nextCursor;
-    } while (cursor2);
-    if (used + bytes3.length > 3 * LOCAL_FILE_MAX_BYTES) throw Error("UI_LOCAL_STORAGE_FULL");
-    const count5 = Math.ceil(bytes3.length / CHUNK);
-    for (let n = 0; n < count5; n++)
-      store.set(`${id5}:${n}`, Buffer.from(bytes3.subarray(n * CHUNK, (n + 1) * CHUNK)).toString("base64"));
-    store.set(id5, { size: bytes3.length, count: count5, sha256: createHash7("sha256").update(bytes3).digest("hex") });
-  });
-}
-function fileBytes(store, scope2, path) {
-  const id5 = key2(scope2, path), meta2 = store.get(id5);
-  if (!meta2) return void 0;
-  const bytes3 = Buffer.concat(
-    Array.from({ length: meta2.count }, (_, n) => {
-      const value = store.get(`${id5}:${n}`);
-      if (typeof value !== "string") throw Error("UI_FILE_INCOMPLETE");
-      return Buffer.from(value, "base64");
-    })
-  );
-  if (bytes3.length !== meta2.size || createHash7("sha256").update(bytes3).digest("hex") !== meta2.sha256)
-    throw Error("UI_FILE_CHANGED");
-  return bytes3;
-}
-function benchmarkDirectory(context) {
-  return resolve2(
-    context.session?.workspaceRoot ?? `/posttrain-console/${sha(keyFor(context))}`,
-    "tmp/posttrain-eval"
-  );
-}
-function overlayFiles(context) {
-  const scope2 = keyFor(context), base = context.fs;
-  const read2 = (path) => context.store ? fileBytes(context.store, scope2, path) : void 0;
-  return {
-    ...base,
-    async stat(path) {
-      context.signal.throwIfAborted();
-      const bytes3 = read2(path);
-      return bytes3 ? { kind: "file", size: bytes3.length, mtimeMs: 0 } : base.stat(path);
-    },
-    async read(path, options2) {
-      context.signal.throwIfAborted();
-      const bytes3 = read2(path);
-      return bytes3 ? bytes3.subarray(options2?.offset ?? 0, (options2?.offset ?? 0) + (options2?.limit ?? bytes3.length)) : base.read(path, options2);
-    },
-    async create(path, bytes3) {
-      context.signal.throwIfAborted();
-      if (context.origin !== "visual") {
-        if (!base.create) throw Error("EXCLUSIVE_FILE_CREATE_REQUIRED");
-        return base.create(path, bytes3);
-      }
-      const child = relative2(benchmarkDirectory(context), path);
-      if (!context.store || !isAbsolute2(path) || !child || isAbsolute2(child) || child === ".." || child.startsWith(".." + sep2))
-        throw Error("UI_FILE_PATH_REFUSED");
-      putFile(context.store, scope2, path, bytes3);
-      return { size: bytes3.length, sha256: createHash7("sha256").update(bytes3).digest("hex") };
-    }
-  };
-}
-function deleteFile(store, scope2, path) {
-  const id5 = key2(scope2, path), meta2 = store.get(id5);
-  if (!meta2) return;
-  store.transaction(() => {
-    for (let n = 0; n < meta2.count; n++) store.delete(`${id5}:${n}`);
-    store.delete(id5);
-  });
-}
-
 // src/operations/workspace.ts
 init_define_POSTTRAIN_REPLY_SECTIONS();
 init_define_POSTTRAIN_SKILLS();
 init_define_POSTTRAIN_WATCH_GUIDES();
-import { createHash as createHash8, randomUUID as randomUUID5 } from "node:crypto";
+import { createHash as createHash7, randomUUID as randomUUID5 } from "node:crypto";
 var clone = (v) => JSON.parse(JSON.stringify(v));
-var hashValue = (v) => createHash8("sha256").update(JSON.stringify(v)).digest("hex");
+var hashValue = (v) => createHash7("sha256").update(JSON.stringify(v)).digest("hex");
 var taskPrefix = (scope2) => `ui-task:${hashValue(scope2)}:`;
 var activeKey = (scope2) => `ui-active:${hashValue(scope2)}`;
 var runKey = (scope2, runId) => `ui-run:${hashValue(scope2)}:${runId}`;
@@ -19493,6 +19411,103 @@ function observeOperation(context, tool2, rawInput, rawOutput, startedTask) {
     store.set(taskPrefix(scope2) + id5, clone(row));
     store.set(activeKey(scope2), id5);
     if (runId) store.set(runKey(scope2, runId), id5);
+  });
+}
+
+// src/operations/files.ts
+var sha = (s) => createHash8("sha256").update(s).digest("hex");
+var key2 = (scope2, path) => `ui-file:${sha(scope2)}:${sha(path)}`;
+var FILE_BLOCK_BYTES = 45 * 1024;
+function putFile(store, scope2, path, bytes3, exclusive = true) {
+  const limit5 = path.startsWith("posttrain-file://") ? LOCAL_FILE_MAX_BYTES : 2 * LOCAL_FILE_MAX_BYTES;
+  if (bytes3.length > limit5) throw Error("UI_FILE_TOO_LARGE");
+  const id5 = key2(scope2, path);
+  store.transaction(() => {
+    if (exclusive && store.get(id5)) throw Error("UI_FILE_ALREADY_EXISTS");
+    let used = 0, cursor2;
+    do {
+      const page5 = store.scan({ prefix: "ui-file:", limit: 128, ...cursor2 ? { cursor: cursor2 } : {} });
+      for (const row of page5.rows)
+        if (row.key !== id5 && typeof row.value === "object" && row.value && "size" in row.value)
+          used += Number(row.value.size);
+      cursor2 = page5.nextCursor;
+    } while (cursor2);
+    if (used + bytes3.length > 3 * LOCAL_FILE_MAX_BYTES) throw Error("UI_LOCAL_STORAGE_FULL");
+    const count5 = Math.ceil(bytes3.length / FILE_BLOCK_BYTES);
+    for (let n = 0; n < count5; n++)
+      store.set(
+        `${id5}:${n}`,
+        Buffer.from(bytes3.subarray(n * FILE_BLOCK_BYTES, (n + 1) * FILE_BLOCK_BYTES)).toString("base64")
+      );
+    store.set(id5, { size: bytes3.length, count: count5, sha256: createHash8("sha256").update(bytes3).digest("hex") });
+  });
+}
+function fileBytes(store, scope2, path) {
+  const id5 = key2(scope2, path), meta2 = store.get(id5);
+  if (!meta2) return void 0;
+  const bytes3 = Buffer.concat(
+    Array.from({ length: meta2.count }, (_, n) => {
+      const value = store.get(`${id5}:${n}`);
+      if (typeof value !== "string") throw Error("UI_FILE_INCOMPLETE");
+      return Buffer.from(value, "base64");
+    })
+  );
+  if (bytes3.length !== meta2.size || createHash8("sha256").update(bytes3).digest("hex") !== meta2.sha256)
+    throw Error("UI_FILE_CHANGED");
+  return bytes3;
+}
+function benchmarkDirectory(context) {
+  return resolve2(
+    context.session?.workspaceRoot ?? `/posttrain-console/${sha(keyFor(context))}`,
+    "tmp/posttrain-eval"
+  );
+}
+function overlayFiles(context) {
+  const scope2 = keyFor(context), base = context.fs;
+  const read2 = (path) => context.store ? fileBytes(context.store, scope2, path) : void 0;
+  return {
+    ...base,
+    async stat(path) {
+      context.signal.throwIfAborted();
+      const bytes3 = read2(path);
+      return bytes3 ? { kind: "file", size: bytes3.length, mtimeMs: 0 } : base.stat(path);
+    },
+    async read(path, options2) {
+      context.signal.throwIfAborted();
+      const bytes3 = read2(path);
+      return bytes3 ? bytes3.subarray(options2?.offset ?? 0, (options2?.offset ?? 0) + (options2?.limit ?? bytes3.length)) : base.read(path, options2);
+    },
+    async create(path, bytes3) {
+      context.signal.throwIfAborted();
+      if (context.origin !== "visual") {
+        if (!base.create) throw Error("EXCLUSIVE_FILE_CREATE_REQUIRED");
+        return base.create(path, bytes3);
+      }
+      const child = relative2(benchmarkDirectory(context), path);
+      if (!context.store || !isAbsolute2(path) || !child || isAbsolute2(child) || child === ".." || child.startsWith(".." + sep2))
+        throw Error("UI_FILE_PATH_REFUSED");
+      putFile(context.store, scope2, path, bytes3);
+      return { size: bytes3.length, sha256: createHash8("sha256").update(bytes3).digest("hex") };
+    }
+  };
+}
+var ingestKey = (scope2, fileId) => `ui-ingest:${hashValue(scope2)}:${fileId}`;
+var fileOwnerKey = (scope2, path) => `ui-file-owner:${hashValue([scope2, path])}`;
+function releasePickedFile(store, scope2, path) {
+  const fileId = path.split("/")[2];
+  if (!path.startsWith("posttrain-file://") || !fileId) throw Error("UI_FILE_PATH_REFUSED");
+  store.transaction(() => {
+    deleteFile(store, scope2, path);
+    store.delete(fileOwnerKey(scope2, path));
+    store.delete(ingestKey(scope2, fileId));
+  });
+}
+function deleteFile(store, scope2, path) {
+  const id5 = key2(scope2, path), meta2 = store.get(id5);
+  if (!meta2) return;
+  store.transaction(() => {
+    for (let n = 0; n < meta2.count; n++) store.delete(`${id5}:${n}`);
+    store.delete(id5);
   });
 }
 
@@ -36456,6 +36471,14 @@ function freezeScorer(value) {
   if (value === "exact-text-v1" || value === "gsm8k-v1" || value === "multiple-choice-v1") return value;
   throw Error("BENCHMARK_SCORER_NOT_AVAILABLE");
 }
+function benchmarkCases(store, scope2, path) {
+  const bytes3 = required(fileBytes(store, scope2, path), "UI_FILE_NOT_READY");
+  const cases2 = [];
+  const check2 = sampleCheck(false, (item) => cases2.push(item));
+  check2.feed(bytes3);
+  if (check2.finish() > 5e4) throw Error("BENCHMARK_CASE_LIMIT_EXCEEDED");
+  return cases2;
+}
 var CloudEngine = class {
   constructor(store, api, training, signal, assertCurrent = () => {
   }, wakes, validateRequest, canObserve = () => true, captureReceipt = (_scope, _operation, raw) => publicEvidence(raw)) {
@@ -36500,7 +36523,7 @@ var CloudEngine = class {
     return records;
   }
   get(scope2, id5) {
-    const row = this.store.get(`cloud:${id5}`);
+    const row = this.store.get(`cloud:${id5}`) ?? this.store.get(`ui-benchmark:${id5}`);
     if (!row || row.scope !== scope2) throw new Error("CLOUD_EXECUTION_NOT_FOUND");
     return this.materialize(row);
   }
@@ -36551,6 +36574,25 @@ var CloudEngine = class {
       record4.updatedAt = now();
       const persisted = JSON.parse(JSON.stringify(record4));
       if (record4.localBenchmarkSnapshotDigest && persisted.request.body) persisted.request.body.cases = null;
+      if (record4.benchmarkFile && persisted.request.body) {
+        persisted.request.body.cases = null;
+        const key5 = "ui-benchmark:" + record4.id;
+        if (record4.phase === "prepared") {
+          this.store.set(
+            key5,
+            JSON.parse(JSON.stringify({ ...persisted, expiresAt: Date.now() + 15 * 6e4 }))
+          );
+          return;
+        }
+        this.store.delete(key5);
+        if (record4.remoteId || ["failed", "rejected"].includes(record4.phase)) {
+          if (!prior?.remoteId) releasePickedFile(this.store, record4.scope, record4.benchmarkFile.path);
+          if (!record4.remoteId) {
+            this.store.delete("cloud:" + record4.id);
+            return;
+          }
+        }
+      }
       this.store.set(`cloud:${record4.id}`, JSON.parse(JSON.stringify(persisted)));
     });
   }
@@ -36607,7 +36649,9 @@ var CloudEngine = class {
     const platform = result4.platform ? object(result4.platform) : {};
     return uuid(result4.version_id ?? platform.model_version_id);
   }
-  async prepare(scope2, input2, signal, wakeBinding, newAttempt = false, localSource, locale2, consoleReview = false) {
+  async prepare(scope2, input2, signal, wakeBinding, newAttempt = false, benchmarkSource2, locale2, consoleReview = false) {
+    const localSource = benchmarkSource2 && "snapshot" in benchmarkSource2 ? benchmarkSource2 : void 0;
+    const benchmarkPath = benchmarkSource2 && "pickedFile" in benchmarkSource2 ? benchmarkSource2.pickedFile : void 0;
     if (isRetiredCloudOperation(input2?.operation)) throw new Error("CLOUD_OPERATION_RETIRED");
     if (!value_exports2.Check(CloudInput, input2)) throw new Error("CLOUD_INPUT_INVALID");
     if (input2.operation === "chat") input2 = normalizeChat(input2);
@@ -36628,7 +36672,9 @@ var CloudEngine = class {
     if (["model-release", "benchmark-default"].includes(input2.operation) && !["owner", "admin"].includes(role))
       throw new Error("PROJECT_ADMIN_PERMISSION_REQUIRED");
     const original = { ...input2, ...projectId ? { projectId } : {} };
-    const fingerprint = digest({ input: original });
+    if (benchmarkPath && (input2.operation !== "freeze-benchmark" || !benchmarkPath.startsWith("posttrain-file://")))
+      throw Error("INVALID_ARGUMENTS");
+    const fingerprint = digest({ input: original, benchmarkPath });
     const prior = this.list(scope2).filter((row) => row.intentDigest === fingerprint).sort((a, b) => (a.attempt ?? 0) - (b.attempt ?? 0)).at(-1);
     if (prior?.phase === "prepared" && ["artifact-sign", "artifact-download", "model-release"].includes(input2.operation))
       return prior;
@@ -36647,6 +36693,7 @@ var CloudEngine = class {
     ].includes(prior.phase))
       throw new Error("ORIGINAL_OPERATION_MUST_BE_RESOLVED");
     const id5 = randomUUID12();
+    let benchmarkFile;
     let localBenchmarkSnapshotDigest;
     let request;
     let serviceName;
@@ -36732,6 +36779,7 @@ var CloudEngine = class {
             input2.catalogId,
             input2.datasetVersionId,
             input2.datasetRunId,
+            benchmarkPath,
             input2.cases,
             input2.localBenchmarkRunId,
             input2.sourceUrl
@@ -36758,6 +36806,10 @@ var CloudEngine = class {
               ...input2.sourceFormat ? { sourceFormat: input2.sourceFormat } : {},
               ...input2.sourceSha256 ? { sourceSha256: input2.sourceSha256 } : {}
             };
+          } else if (benchmarkPath) {
+            const cases2 = benchmarkCases(this.store, scope2, benchmarkPath);
+            benchmarkFile = { path: benchmarkPath, caseCount: cases2.length };
+            source3 = { cases: cases2 };
           } else if (input2.localBenchmarkRunId) {
             if (!localSource || localSource.scope !== scope2 || localSource.runId !== input2.localBenchmarkRunId)
               throw Error("LOCAL_BENCHMARK_NOT_READY");
@@ -36910,7 +36962,14 @@ var CloudEngine = class {
       id: id5,
       scope: scope2,
       revision: 0,
-      digest: digest({ input: original, request, modelVersionId, ...serviceName ? { serviceName } : {} }),
+      benchmarkFile,
+      digest: digest({
+        input: original,
+        request,
+        modelVersionId,
+        benchmarkFile,
+        ...serviceName ? { serviceName } : {}
+      }),
       ...serviceName ? { serviceName } : {},
       intentDigest: fingerprint,
       attempt: (prior?.attempt ?? 0) + 1,
@@ -36949,10 +37008,16 @@ var CloudEngine = class {
       const projectId = operation2 === "project-create" ? void 0 : uuid(record4.input.projectId);
       const wasUnknown = record4.phase === "unknown";
       if (record4.digest !== expectedDigest) throw new Error("CLOUD_SPEC_CHANGED");
+      if (record4.benchmarkFile) {
+        if (operation2 !== "freeze-benchmark" || !record4.request.body) throw Error("CLOUD_SPEC_CHANGED");
+        if (record4.remoteId) return record4;
+        record4.request.body.cases = benchmarkCases(this.store, scope2, record4.benchmarkFile.path);
+      }
       if (record4.digest !== digest({
         input: record4.input,
         request: record4.request,
         modelVersionId: record4.modelVersionId,
+        benchmarkFile: record4.benchmarkFile,
         file: record4.file,
         ...record4.serviceName ? { serviceName: record4.serviceName } : {}
       }))
@@ -39189,6 +39254,15 @@ function cloudReviewFields(tool2, request, body = {}, assist = false) {
       reviewFields: [
         project,
         field("\u9898\u96C6\u540D\u79F0", "Name", request.name),
+        field("\u6587\u4EF6\u540D", "Filename", request.fileName),
+        field("\u9898\u6570", "Cases", request.caseCount),
+        field("\u6570\u636E\u5212\u5206", "Split", request.split),
+        field("\u8BB8\u53EF", "License", request.license),
+        field(
+          "\u505C\u6B62\u5E8F\u5217",
+          "Stop sequences",
+          Array.isArray(request.stopSequences) ? JSON.stringify(request.stopSequences) : void 0
+        ),
         field(
           "\u8BC4\u6D4B\u6570\u636E\u7248\u672C",
           "Evaluation dataset version",
@@ -39219,6 +39293,7 @@ function cloudReviewFields(tool2, request, body = {}, assist = false) {
 
 // src/ui/actions.ts
 import { randomUUID as randomUUID15, createHash as createHash17 } from "node:crypto";
+import { gunzipSync } from "node:zlib";
 var actorKey = (c) => hashValue([c.actor.id, c.actor.org]);
 var id4 = { type: "string", pattern: "^[a-f0-9-]{36}$" };
 var jsonObject = { type: "object", maxProperties: 32, additionalProperties: true };
@@ -39231,7 +39306,6 @@ var policy4 = (approved) => ({
   approvalScopes: []
 });
 var ticketKey = (value) => `ui-ticket:${value}`;
-var ingestKey = (scope2, fileId) => `ui-ingest:${hashValue(scope2)}:${fileId}`;
 function session(c) {
   if (c.session?.lane !== "main" || c.source !== "client-web" || c.actor.role === "agent")
     throw Error("UI_SESSION_REQUIRED");
@@ -39351,6 +39425,10 @@ function uiServices(getRuntime, tools2, contextFor) {
           body = "request" in record4 ? record4.request?.body : void 0;
           frozen = "spec" in record4 ? { ...record4.spec } : {
             ...cloudReviewInput(record4.input),
+            ...record4.benchmarkFile ? {
+              fileName: record4.benchmarkFile.path.split("/").pop(),
+              caseCount: record4.benchmarkFile.caseCount
+            } : {},
             ...record4.input.operation === "stop-deployment" ? {
               deploymentId: record4.request.path.split("/").at(-1),
               serviceName: record4.serviceName,
@@ -39431,7 +39509,7 @@ function uiServices(getRuntime, tools2, contextFor) {
       const shared = fileBytes(required(operation2.store, "STORE_UNAVAILABLE"), t.scope, localPath);
       if (!shared || required(operation2.store, "STORE_UNAVAILABLE").get(sharedOwnerKey) !== t.actor) {
         const bytes3 = fileBytes(runtime.uiStore, t.scope, localPath);
-        const owner3 = runtime.uiStore.get(`ui-file-owner:${hashValue([t.scope, localPath])}`);
+        const owner3 = runtime.uiStore.get(fileOwnerKey(t.scope, localPath));
         if (!bytes3 || (typeof owner3 === "string" ? owner3 : owner3?.actor) !== t.actor)
           throw Error("UI_FILE_NOT_READY");
         putFile(required(operation2.store, "STORE_UNAVAILABLE"), t.scope, localPath, bytes3, false);
@@ -39663,6 +39741,7 @@ function uiServices(getRuntime, tools2, contextFor) {
           fileId: id4,
           name: { type: "string", minLength: 1, maxLength: 180 },
           size: { type: "integer", minimum: 1, maximum: LOCAL_FILE_MAX_BYTES },
+          gzipSize: { type: "integer", minimum: 1, maximum: LOCAL_FILE_MAX_BYTES },
           sha256: { type: "string", pattern: "^[a-f0-9]{64}$" },
           offset: { type: "integer", minimum: 0 },
           data: { type: "string", maxLength: 35e4 }
@@ -39674,15 +39753,16 @@ function uiServices(getRuntime, tools2, contextFor) {
       maxResultBytes: 4096,
       async handler(raw, c) {
         const input2 = raw, bound = domain(c, input2), scope2 = bound.scope, runtime = await getRuntime(), store = runtime.uiStore;
-        prune(runtime);
+        if (input2.offset === 0) prune(runtime);
         if (input2.size > LOCAL_FILE_MAX_BYTES || input2.size < 1) throw Error("UI_FILE_TOO_LARGE");
         if (input2.name.includes("/") || input2.name.includes(String.fromCharCode(92)) || [...input2.name].some((c2) => c2.charCodeAt(0) < 32))
           throw Error("UI_FILE_NAME_INVALID");
+        const total = input2.gzipSize ?? input2.size;
         const bytes3 = Buffer.from(input2.data, "base64");
-        if (bytes3.toString("base64") !== input2.data || bytes3.length < 1 || bytes3.length > 256 * 1024 || input2.offset + bytes3.length > input2.size)
+        if (bytes3.toString("base64") !== input2.data || bytes3.length < 1 || bytes3.length > 256 * 1024 || input2.gzipSize !== void 0 && (!Number.isSafeInteger(total) || total < 1 || total >= input2.size) || input2.offset + bytes3.length > total)
           throw Error("UI_CHUNK_INVALID");
         const key5 = ingestKey(scope2, input2.fileId), previous = store.get(key5);
-        if (previous && (previous.actor !== actorKey(c) || previous.name !== input2.name || previous.size !== input2.size || previous.sha256 !== input2.sha256))
+        if (previous && (previous.actor !== actorKey(c) || previous.name !== input2.name || previous.size !== input2.size || previous.gzipSize !== input2.gzipSize || previous.sha256 !== input2.sha256))
           throw Error("UI_FILE_CHANGED");
         if (!previous) {
           let reserved = 0, count5 = 0, cursor2;
@@ -39704,6 +39784,7 @@ function uiServices(getRuntime, tools2, contextFor) {
           actor: actorKey(c),
           name: input2.name,
           size: input2.size,
+          ...input2.gzipSize !== void 0 ? { gzipSize: input2.gzipSize } : {},
           sha256: input2.sha256,
           received: 0,
           parts: 0,
@@ -39711,37 +39792,48 @@ function uiServices(getRuntime, tools2, contextFor) {
         };
         if (meta2.expiresAt < Date.now() || input2.offset !== meta2.received)
           throw Error("UI_FILE_OFFSET_CONFLICT");
-        store.transaction(() => {
-          for (let offset3 = 0; offset3 < bytes3.length; offset3 += 24e3)
-            store.set(`${key5}:${meta2.parts++}`, bytes3.subarray(offset3, offset3 + 24e3).toString("base64"));
-          meta2.received += bytes3.length;
-          store.set(key5, meta2);
+        meta2.received += bytes3.length;
+        if (meta2.received < total) {
+          store.transaction(() => {
+            for (let offset3 = 0; offset3 < bytes3.length; offset3 += FILE_BLOCK_BYTES)
+              store.set(
+                `${key5}:${meta2.parts++}`,
+                bytes3.subarray(offset3, offset3 + FILE_BLOCK_BYTES).toString("base64")
+              );
+            store.set(key5, meta2);
+          });
+          return { path: null, received: meta2.received, total, localOnly: true };
+        }
+        const parts = Array.from({ length: meta2.parts }, (_, n) => {
+          const part = store.get(`${key5}:${n}`);
+          if (typeof part !== "string") throw Error("UI_FILE_INCOMPLETE");
+          return Buffer.from(part, "base64");
         });
-        const path = `posttrain-file://${input2.fileId}/${input2.name}`;
-        if (meta2.received === meta2.size) {
-          const full = Buffer.concat(
-            Array.from(
-              { length: meta2.parts },
-              (_, n) => Buffer.from(String(store.get(`${key5}:${n}`)), "base64")
-            )
-          );
-          if (createHash17("sha256").update(full).digest("hex") !== meta2.sha256)
+        const payload2 = parts.length ? Buffer.concat([...parts, bytes3]) : bytes3;
+        if (payload2.length !== total) throw Error("UI_FILE_INCOMPLETE");
+        let full = payload2;
+        if (meta2.gzipSize !== void 0) {
+          try {
+            full = gunzipSync(payload2, { maxOutputLength: meta2.size });
+          } catch {
             throw Error("UI_FILE_DIGEST_MISMATCH");
+          }
+        }
+        if (full.length !== meta2.size || createHash17("sha256").update(full).digest("hex") !== meta2.sha256)
+          throw Error("UI_FILE_DIGEST_MISMATCH");
+        const path = `posttrain-file://${input2.fileId}/${input2.name}`;
+        store.transaction(() => {
+          for (let n = 0; n < meta2.parts; n++) store.delete(`${key5}:${n}`);
           putFile(store, scope2, path, full, false);
-          store.set(`ui-file-owner:${hashValue([scope2, path])}`, {
+          store.set(fileOwnerKey(scope2, path), {
             actor: meta2.actor,
             scope: scope2,
             path,
             expiresAt: Date.now() + 18e5
           });
-          store.transaction(() => {
-            for (let n = 0; n < meta2.parts; n++) store.delete(`${key5}:${n}`);
-            meta2.parts = 0;
-            meta2.ready = true;
-            store.set(key5, meta2);
-          });
-        }
-        return { path: meta2.ready ? path : null, received: meta2.received, total: meta2.size, localOnly: true };
+          store.set(key5, { ...meta2, parts: 0, ready: true });
+        });
+        return { path, received: meta2.received, total, localOnly: true };
       }
     },
     local2,
@@ -39786,6 +39878,51 @@ function uiServices(getRuntime, tools2, contextFor) {
       throw Error("UI_EFFECT_REFUSED");
     return clean({ ...bound, preparedRevision: task.revision, review: frozen.input });
   }
+  async function bindBenchmark(bind, raw, c) {
+    const input2 = raw;
+    const { workspaceId, taskId, expectedRevision, tool: tool2, action, args } = input2;
+    const { scope: scope2 } = requireConsole(c, workspaceId);
+    const runtime = await getRuntime();
+    const request = args.request;
+    if (tool2 !== "posttrain_cloud_prepare" || action !== "invoke" || expectedRevision !== 0 || !runtime.cloud || !runtime.auth || !c.store || getTask(c.store, scope2, taskId) || typeof args.path !== "string" || !args.path.startsWith("posttrain-file://") || Buffer.byteLength(JSON.stringify(args)) > 4e4 || !value_exports2.Check(CloudInput, request) || request.operation !== "freeze-benchmark" || Object.keys(request).some(
+      (k) => ![
+        "operation",
+        "name",
+        "scorer",
+        "projectId",
+        "split",
+        "license",
+        "maxCompletionTokens",
+        "stopSequences"
+      ].includes(k)
+    ) || !request.name.trim() || !request.scorer)
+      throw Error("UI_INPUT_INVALID");
+    const owner3 = runtime.uiStore.get(fileOwnerKey(scope2, args.path));
+    if (!owner3 || owner3.actor !== actorKey(c) || owner3.expiresAt <= Date.now())
+      throw Error("UI_FILE_NOT_READY");
+    const epoch = runtime.auth.require().epoch;
+    let frozen;
+    try {
+      frozen = await runtime.cloud.prepare(scope2, request, c.signal, null, false, { pickedFile: args.path });
+    } catch (error2) {
+      c.signal.throwIfAborted();
+      if (runtime.auth.require().epoch !== epoch) throw Error("POSTTRAIN_LOGIN_CHANGED");
+      releasePickedFile(runtime.uiStore, scope2, args.path);
+      return clean({ result: cloudPreparationFailure(error2) });
+    }
+    c.signal.throwIfAborted();
+    if (runtime.auth.require().epoch !== epoch) throw Error("POSTTRAIN_LOGIN_CHANGED");
+    if (frozen.phase !== "prepared" || frozen.benchmarkFile?.path !== args.path)
+      throw Error("UI_SPEC_CHANGED");
+    return bind.handler(
+      clean({
+        ...input2,
+        tool: "posttrain_cloud_execute",
+        args: { runId: frozen.id, specDigest: frozen.digest }
+      }),
+      c
+    );
+  }
   const standalone = definitions2.filter((s) => ["posttrain.ui.catalog", "posttrain.ui.bind", "posttrain.ui.ingest"].includes(s.name)).map((service) => ({
     ...service,
     name: service.name.replace("posttrain.ui.", "posttrain.console."),
@@ -39797,7 +39934,7 @@ function uiServices(getRuntime, tools2, contextFor) {
       properties: {
         ...service.inputSchema.properties,
         workspaceId: id4,
-        ...service.name === "posttrain.ui.bind" ? { prepareRetirement: { type: "boolean" } } : {}
+        ...service.name === "posttrain.ui.bind" ? { prepareRetirement: { type: "boolean" }, prepareBenchmark: { type: "boolean" } } : {}
       }
     },
     async handler(input2, c) {
@@ -39813,6 +39950,8 @@ function uiServices(getRuntime, tools2, contextFor) {
         });
       }
       if (!c.admission) throw Error("CONSOLE_ADMISSION_REQUIRED");
+      if (service.name === "posttrain.ui.bind" && input2.prepareBenchmark === true)
+        return bindBenchmark(service, input2, c);
       if (service.name === "posttrain.ui.bind" && input2?.prepareRetirement === true)
         return bindRetirement(service, input2, c);
       return service.handler(input2, c);

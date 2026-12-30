@@ -516,6 +516,8 @@ const fixtureRead=(name,args)=>{
    {seq:6,step:24,span_id:'live',phase:'backward',state:'started',at:now}
  ],has_more:false,next_cursor:'6'}
  if(name==='read_training_compute_events')return {job_id:args.jobId,coverage:'full',events:[{seq:1,span_id:'a',phase:'forward',state:'completed',duration_ms:400,at:now},{seq:2,span_id:'b',phase:'backward',state:'started',at:now}],has_more:false,next_cursor:'2'}
+ // The pending-Trainer scenario must not receive samples from the separate history endpoint.
+ if(name==='read_training_series'&&window.contract1445&&window.holdTrainer)return {job_id:args.jobId,kind:args.kind,points:[],has_more:false,next_cursor:null}
  if(name==='read_training_series'&&args.kind==='train'&&window.canvasRecipe&&!args.cursor)return {job_id:args.jobId,kind:args.kind,points:[{step:2,loss:2.011,observed_at:now}],has_more:true,next_cursor:'next'}
  if(name==='read_training_series')return {job_id:args.jobId,kind:args.kind,points:args.kind==='train'?[{step:3,loss:1.9381,observed_at:now}]:[],downsampled:false,has_more:false,next_cursor:null}
 
@@ -698,7 +700,10 @@ if(name==='posttrain.console.ingest'&&window.holdIngest){
  window.holdIngest=false
  return {state:'completed',output:{error:'UI_INPUT_INVALID'}}
 }
-if(name==='posttrain.console.ingest')return {state:'completed',output:{received:input.offset+atob(input.data).length,total:input.size,path:input.offset+atob(input.data).length===input.size?'posttrain-file://'+input.fileId+'/'+input.name:null}};
+if(name==='posttrain.console.ingest'){
+ const total=input.gzipSize??input.size, received=input.offset+atob(input.data).length;
+ return {state:'completed',output:{received,total,path:received===total?'posttrain-file://'+input.fileId+'/'+input.name:null}};
+}
 if(name==='posttrain.console.training'){
  const {taskId,workspaceId:session,expectedRevision,args}=input
  const t={taskId,session,expectedRevision,args,tool:'posttrain_plan',operationId:options.operationId}
@@ -733,6 +738,13 @@ if(name==='posttrain.console.bind'&&input.prepareRetirement){
  const ticketId=crypto.randomUUID()
  tickets.set(ticketId,{...input,session,tool:'posttrain_cloud_execute',expectedRevision:7,args:{runId:run.runId,specDigest:run.specDigest}})
  return {state:'completed',output:{preparedRevision:7,review:args.request,ticketId,operationId,service:'posttrain.ui.execute'}}
+}
+if(name==='posttrain.console.bind'&&input.prepareBenchmark){
+ const {taskId,args,operationId}=input,ticketId=crypto.randomUUID(),runId=crypto.randomUUID(),specDigest='a'.repeat(64)
+ window.freezeRun=runId
+ tasks.set(taskId,{id:taskId,args,run:{runId,specDigest,phase:'prepared'}})
+ tickets.set(ticketId,{...input,session:input.workspaceId,tool:'posttrain_cloud_execute',args:{runId,specDigest}})
+ return {state:'completed',output:{ticketId,operationId,service:'posttrain.ui.execute'}}
 }
 if(name==='posttrain.console.bind'){const ticketId=crypto.randomUUID();tickets.set(ticketId,{...input,session:input.workspaceId});return {state:'completed',output:{ticketId,operationId:input.operationId,service:input.action==='invoke'&&formCatalog.some(tool=>tool.name===input.tool&&tool.approval)?'posttrain.ui.execute':'posttrain.ui.local'}}}
 const t=tickets.get(input.ticketId);if(!t||!spaces.some(s=>s.id===t.session))throw Error('SCOPE_MISMATCH');
@@ -779,7 +791,7 @@ if(t.action==='invoke'&&(t.tool==='posttrain_training_submit'||t.tool==='posttra
   }
   if(review.operation==='freeze-benchmark'){
    task.run.phase='ready';task.canExecute=false
-   return t.receipt={state:'completed',output:{result:{structured:{runId:t.args.runId,phase:'ready',operation:review.operation,review}}}}
+   return t.receipt={state:'completed',output:{result:{structured:{runId:t.args.runId,phase:window.rejectBenchmark?'rejected':'ready',remoteId:window.rejectBenchmark?null:'bmv_created',operation:review.operation,review}}}}
   }
   const receiptRef=crypto.randomUUID()
   window.currentArtifactReceipt=receiptRef
@@ -2100,9 +2112,22 @@ async function completionChecks(page, theme, width) {
       await page.getByRole('alert').filter({ hasText: message }).first().waitFor()
       assert.ok(!(await page.locator('body').innerText()).includes(code))
     }
+    const repeated = Buffer.from('{"instruction":"Q","output":"A"}\n'.repeat(4000))
+    await fileInput.setInputFiles({
+      name: 'compressed.jsonl',
+      mimeType: 'application/json',
+      buffer: repeated,
+    })
+    await page.getByText('compressed.jsonl', { exact: true }).waitFor()
     await page.evaluate(() => (window.holdIngest = true))
     await uploadCheck.click()
     await page.waitForFunction(() => !!window.releaseIngest)
+    const wire = await page.evaluate(
+      () => window.effectCalls.findLast((call) => call.name === 'posttrain.console.ingest').input,
+    )
+    assert.equal(wire.size, repeated.length)
+    assert.equal(wire.gzipSize, Buffer.from(wire.data, 'base64').length)
+    assert.ok(wire.gzipSize < wire.size)
     await page.keyboard.press('Escape')
     await page.getByRole('button', { name: '上传训练数据', exact: true }).click()
     await page.evaluate(() => window.releaseIngest())
@@ -2165,7 +2190,7 @@ async function completionChecks(page, theme, width) {
     ])
     await page.getByLabel('仅保存到本地题库', { exact: true }).click()
     assert.equal(await page.getByLabel('评分器', { exact: true }).count(), 0)
-    const libraryButton = page.getByRole('button', { name: '检查并准备题集' })
+    const libraryButton = page.getByRole('button', { name: '保存到本地题库', exact: true })
     await libraryButton.waitFor()
     await localOnly()
     assert.equal(await page.getByLabel('数据格式', { exact: true }).count(), 0)
@@ -2319,6 +2344,17 @@ async function completionChecks(page, theme, width) {
       'New module navigation and source selection create no extra remote requests',
     )
     await page.evaluate(() => (window.moduleReview = true))
+    await page
+      .getByRole('row')
+      .filter({ hasText: '评测数据样本' })
+      .getByRole('button', { name: '创建题集' })
+      .click()
+    await page.getByLabel('题集名称', { exact: true }).fill('复用云端数据')
+    await page.getByLabel('评分器', { exact: true }).selectOption('exact-text-v1')
+    await page.getByRole('dialog').getByRole('button', { name: '创建评测题集', exact: true }).click()
+    await clickButton('允许一次')
+    await page.getByText('评测题集已创建。', { exact: true }).waitFor()
+    assert.equal(await page.getByRole('dialog').count(), 0)
     await clickButton('创建评测题集')
     assert.equal(await page.getByLabel('数据格式', { exact: true }).count(), 0)
     const ingestCount = () =>
@@ -2364,84 +2400,47 @@ async function completionChecks(page, theme, width) {
     assert.ok(await createButton.isDisabled())
     await page.getByLabel('停止条件模式', { exact: true }).selectOption('none')
     await page.screenshot({ animations: 'disabled', path: join(output, theme + '-file.png') })
+    const start = await page.evaluate(() => window.effectCalls.length)
     await createButton.click()
     if (theme === 'dark') {
       await clickButton('拒绝')
-      await page.getByRole('button', { name: '确认本次操作' }).waitFor()
+      await createButton.waitFor()
       assert.equal(await sources.inputValue(), 'file')
       assert.equal(await scorer.inputValue(), 'exact-text-v1')
       assert.equal(await nameInput.inputValue(), '自定义留出题集')
-      await page.evaluate(() => (window.verifyUpload = true))
-      await clickButton('确认本次操作')
+      await page.evaluate(() => (window.rejectBenchmark = true))
+      await createButton.click()
     }
     await clickButton('允许一次')
-    if (theme === 'dark') {
-      await page.getByRole('button', { name: '刷新校验结果' }).waitFor()
-      assert.ok(await fileInput.isDisabled())
-      assert.equal(await page.getByLabel('数据格式', { exact: true }).count(), 0)
-      await clickButton('刷新校验结果')
-    }
-    await page.waitForFunction(() => window.freezeRun && window.nativeDecision)
-    await clickButton(theme === 'light' ? '允许一次' : '拒绝')
-    if (theme === 'dark') {
-      await clickButton('确认本次操作')
-      await clickButton('允许一次')
-    }
-    await page.getByText('操作已完成，请查看结果并继续下一步。', { exact: true }).waitFor()
-    assert.equal(await sources.inputValue(), 'dataset')
-    assert.equal(await page.getByLabel('评测数据版本', { exact: true }).inputValue(), 'dataset-eval')
-    assert.equal(await nameInput.inputValue(), '自定义留出题集')
-    assert.match(
-      await page.getByLabel('评分器', { exact: true }).locator('option:checked').innerText(),
-      /精确文本匹配/,
+    await page
+      .getByText(theme === 'dark' ? '题集创建失败，请检查文件和评分规则后重试。' : '评测题集已创建。', {
+        exact: true,
+      })
+      .waitFor()
+    assert.equal(await page.getByRole('dialog').count(), 0)
+    const calls = await page.evaluate(
+      (start) =>
+        window.effectCalls
+          .slice(start)
+          .filter((c) => c.name === 'posttrain.console.bind' && c.input.action === 'invoke')
+          .map((c) => c.input),
+      start,
     )
-    await page.screenshot({ animations: 'disabled', path: join(output, theme + '-rules.png') })
-    const calls = await page.evaluate(() =>
-      window.effectCalls
-        .filter(
-          (c) =>
-            c.name === 'posttrain.console.bind' &&
-            c.input.action === 'invoke' &&
-            !['posttrain_project_read', 'posttrain_execution_status'].includes(c.input.tool),
-        )
-        .map((c) => c.input),
-    )
-    const upload = calls.findLastIndex((c) => c.tool === 'posttrain_upload_prepare')
-    assert.equal(calls[upload].args.purpose, 'evaluation')
-    assert.equal(calls[upload].args.inputFormat, 'benchmark-cases-v1')
-    assert.deepEqual(Object.keys(calls[upload].args).sort(), ['inputFormat', 'path', 'projectId', 'purpose'])
-    const created = calls.pop()
-    assert.equal(created.tool, 'posttrain_cloud_execute')
-    if (theme === 'dark') {
-      const denied = calls.pop()
-      assert.equal(denied.tool, 'posttrain_cloud_execute')
-      assert.deepEqual(denied.args, created.args)
-      assert.equal(calls.filter((c) => c.tool === 'posttrain_upload_prepare').length, 1)
-      assert.equal(calls[upload + 1].tool, 'posttrain_upload_execute')
-      assert.deepEqual(calls[upload + 1].args, calls.at(-2).args)
-      assert.ok(
-        await page.evaluate(() =>
-          window.effectCalls.some(
-            (c) =>
-              c.name === 'posttrain.console.bind' &&
-              c.input.tool === 'posttrain_execution_status' &&
-              c.input.args.runId === window.pendingUpload.id,
-          ),
-        ),
-      )
+    assert.equal(calls.length, theme === 'dark' ? 2 : 1)
+    for (const c of calls) {
+      assert.equal(c.tool, 'posttrain_cloud_prepare')
+      assert.equal(c.prepareBenchmark, true)
+      assert.match(c.args.path, /^posttrain-file:/)
+      assert.deepEqual(c.args.request, {
+        projectId,
+        operation: 'freeze-benchmark',
+        name: '自定义留出题集',
+        scorer: 'exact-text-v1',
+        maxCompletionTokens: 256,
+        stopSequences: [],
+      })
     }
-    assert.equal(calls.at(-2).tool, 'posttrain_upload_execute')
-    assert.equal(calls.at(-1).tool, 'posttrain_cloud_prepare')
-    assert.deepEqual(calls.at(-1).args.request, {
-      projectId,
-      operation: 'freeze-benchmark',
-      datasetVersionId: 'dataset-eval',
-      name: '自定义留出题集',
-      scorer: 'exact-text-v1',
-      maxCompletionTokens: 256,
-      stopSequences: [],
-    })
-    await page.keyboard.press('Escape')
+    await page.evaluate(() => (window.rejectBenchmark = false))
     await page.evaluate(() => (window.moduleReview = false))
   } catch (error) {
     await page.screenshot({
@@ -3432,6 +3431,11 @@ try {
         })
         await page.getByRole('button', { name: '刷新数据', exact: true }).click()
         await list.getByRole('heading', { name: '还没有匹配的任务或资产', exact: true }).waitFor()
+        assert.equal(await list.locator('.pt-task-empty svg').count(), 0, 'Empty lists show text only')
+        await list.locator('.pt-task-empty').screenshot({
+          animations: 'disabled',
+          path: join(output, `${theme}-${width}-empty-list.png`),
+        })
         assert.equal(await pager.getByRole('button', { name: '下一页', exact: true }).isDisabled(), true)
         await page.evaluate(() => window.setLocale('en'))
         await page.locator('[data-area="data"]').click()
@@ -3864,8 +3868,9 @@ try {
           path: join(output, `${theme}-${width}-url-import-form.png`),
           fullPage: true,
         })
-        await page.getByRole('button', { name: '检查并准备创建', exact: true }).click()
-        await page.getByRole('button', { name: '确认本次操作', exact: true }).waitFor()
+        await page.getByRole('dialog').getByRole('button', { name: '创建评测题集', exact: true }).click()
+        await page.getByRole('button', { name: '允许一次', exact: true }).click()
+        await page.getByRole('dialog').waitFor({ state: 'hidden' })
         const request = await page.evaluate(
           () =>
             window.effectCalls

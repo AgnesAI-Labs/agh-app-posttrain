@@ -161,7 +161,7 @@ export const workflows: Record<
     primary: ['name'],
     advanced: ['benchmarkId', 'expectedCases'],
     file: true,
-    cta: '检查并准备题集',
+    cta: '保存到本地题库',
   },
   'benchmark-archive-retry': {
     area: 'data',
@@ -181,7 +181,7 @@ export const workflows: Record<
     description: '把工作台已导入的题集固定为云端评测版本。',
     primary: ['name'],
     advanced: ['scorer', 'split', 'license', 'maxCompletionTokens', 'stopSequences'],
-    cta: '检查并准备创建',
+    cta: '创建评测题集',
   },
   deployment: {
     area: 'models',

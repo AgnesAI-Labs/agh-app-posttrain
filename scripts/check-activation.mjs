@@ -646,29 +646,31 @@ try {
       Array.from({ length: 950 }, (_, n) =>
         JSON.stringify({
           caseId: String(n),
-          prompt: `Independent question ${n}`,
+          prompt: `Independent question ${n} ${randomBytes(128).toString('base64')}`,
           answer: `Independent expected ${n}`,
         }),
       ).join('\n') + '\n',
     )
-    const local = await profile(
-      'posttrain.console.ingest',
-      {
-        workspaceId,
-        fileId: randomUUID(),
-        name: 'independent.jsonl',
-        size: standaloneBytes.length,
-        sha256: createHash('sha256').update(standaloneBytes).digest('hex'),
-        offset: 0,
-        data: standaloneBytes.toString('base64'),
+    const { ingestFile } = await import('../src/ui/file-ingest.ts')
+    const progress = []
+    const local = await ingestFile({
+      file: new File([standaloneBytes], 'independent.jsonl'),
+      workspaceId,
+      training: false,
+      isCurrent: () => true,
+      setNotice: (_, detail) => progress.push(detail),
+      async localEffect(name, input, options) {
+        const receipt = await profile(name, input, options.operationId)
+        assert.equal(receipt.state, 'completed', JSON.stringify(receipt))
+        assert.equal(receipt.output.localOnly, true)
+        return receipt
       },
-      randomUUID(),
-    )
-    assert.equal(local.state, 'completed', JSON.stringify(local))
-    assert.equal(local.output.localOnly, true)
+    })
+    assert.ok(progress.length > 1 && progress.at(-1).total < standaloneBytes.length)
+    assert.equal(progress.at(-1).received, progress.at(-1).total)
     const standaloneTask = randomUUID(),
       standaloneArgs = {
-        path: local.output.path,
+        path: local.path,
         inputFormat: 'benchmark-cases-v1',
         benchmarkId: 'independent-950',
         name: 'Independent heldout',

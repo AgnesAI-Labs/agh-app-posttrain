@@ -279,9 +279,6 @@
   color: var(--pt-muted);
   font-size: 12px;
 }
-.pt-task-empty svg {
-  margin-bottom: 13px;
-}
 .pt-task-empty h3 {
   font-size: 15px;
   color: var(--pt-text);

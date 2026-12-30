@@ -68,8 +68,6 @@ export const messages: Record<string, string> = {
   '正在刷新，保留上次结果。': 'Refreshing. Showing the previous results.',
   查看未通过的题目: 'Review failed cases',
   本地任务记录更新失败: 'Could not refresh the local task record',
-  '第 1 步，共 2 步 · 上传评测文件': 'Step 1 of 2 · Upload evaluation file',
-  '第 2 步，共 2 步 · 登记题集': 'Step 2 of 2 · Register benchmark',
   请求技术详情: 'Technical request details',
   容量技术详情: 'Technical capacity details',
   服务名称: 'Service name',
@@ -463,20 +461,13 @@ export const messages: Record<string, string> = {
     'Validate and save standard cases without starting an evaluation.',
   '支持 UTF-8 JSON 数组或 JSONL（每行一题）。每题包含唯一的 caseId、问题 prompt 和参考答案 answer，均为非空文本。':
     'Use a UTF-8 JSON array or JSONL (one case per line). Each case needs a unique caseId, a prompt and an answer, all non-empty strings.',
-  '文件已上传。创建题集时将使用以下配置，无需再次上传。':
-    'The file is uploaded. These settings will be used to create the benchmark without uploading again.',
   '请刷新并选择可用的评分器。': 'Refresh the list and choose an available scorer.',
   '请填写 1 至 4 个不同的停止词，每个最多 64 个字符。':
     'Enter 1–4 distinct stop sequences of at most 64 characters each.',
-  刷新校验结果: 'Check verification status',
-  '平台正在校验文件。可刷新校验结果，或稍后在评测题集中继续创建。':
-    'Verification is in progress. Check again or continue later from Evaluation benchmarks.',
   上传新文件: 'Upload new file',
   已上传的云端数据: 'Uploaded cloud data',
   从网址导入: 'Import from URL',
   本地题库: 'Local library',
-  '文件将保存到当前项目，可在「已上传的云端数据」中复用。':
-    'The file will be saved in this project. Reuse it from Uploaded cloud data.',
   '复用项目中已上传的评测数据，无需重复上传文件。':
     'Reuse an evaluation dataset already uploaded to this project.',
   '使用平台提供的题目和评分规则。': 'Use the questions and scoring rules provided by the platform.',
@@ -503,13 +494,21 @@ export const messages: Record<string, string> = {
   创建评测题集: 'Create evaluation benchmark',
   发起评测: 'Evaluate model',
   发起训练: 'Start training',
-  检查并准备创建: 'Review benchmark',
+  保存到本地题库: 'Save to local library',
+  '评测题集已创建。': 'Benchmark created.',
+  '正在准备题集审批…': 'Preparing benchmark approval…',
+  '题集创建失败，请检查文件和评分规则后重试。':
+    'Could not create the benchmark. Check the file and scoring rules, then try again.',
+  '题集创建结果待核对，请勿重复提交。':
+    'The benchmark creation result is unknown. Check the original request before retrying.',
+  '确认一次即可创建云端题集，不会另存评测数据。':
+    'Approve once to create a cloud benchmark without saving a separate dataset.',
+  '支持 JSON 和 JSONL 文件。审批前仅在本机校验。':
+    'JSON and JSONL are supported. Files are checked locally before approval.',
   '用训练数据微调模型，用独立的题集评测模型效果。':
     'Fine-tune on training data and evaluate on separate benchmarks.',
   全部数据: 'All data',
   '用途、规模与评分': 'Type, size and scoring',
-  '一次填写题集配置。上传文件和创建题集分别需要审批。':
-    'Configure your benchmark once. Uploading the file and creating the benchmark each require approval.',
   '选择题目和评分规则。创建后可在「模型评测」中使用。':
     'Choose questions and scoring rules for use in Model evaluation.',
   '导入本地题库后，可随时创建云端题集。': 'Import into your local library to create a cloud benchmark later.',
@@ -1817,7 +1816,6 @@ export const messages: Record<string, string> = {
     'Upload a training dataset independently, without selecting a model or creating a training plan.',
   检查并准备上传: 'Check and prepare upload',
   导入评测题集: 'Import evaluation benchmark',
-  检查并准备题集: 'Check and prepare benchmark',
   登记云端题集: 'Register cloud benchmark',
   '把工作台已导入的题集固定为云端评测版本。':
     'Freeze an imported workbench benchmark as a cloud evaluation version.',
@@ -1976,6 +1974,8 @@ export const messages: Record<string, string> = {
   '记录 {id}': 'Record {id}',
   '{name} · {count} 题': '{name} · {count} cases',
   '原操作状态：{state}；请核对进度。': 'Original operation: {state}. Check its progress.',
+  '本地已接收压缩数据 {received} / {total} B；尚未上传平台。':
+    'Compressed data received locally: {received} / {total} B. Not uploaded to the platform yet.',
   '本地文件已接收 {received} / {total} B；尚未上传平台。':
     'Local file received: {received} / {total} B. Not uploaded to the platform yet.',
   正在检查: 'Checking',

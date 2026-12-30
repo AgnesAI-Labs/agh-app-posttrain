@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { copyFile, mkdir, mkdtemp, readFile, realpath, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 
 const [file, ...targets] = process.argv.slice(2)
@@ -21,17 +21,22 @@ for (const target of targets) {
   const { linkLocal } = await import(pathToFileURL(join(checkout, 'templates/link-local.mjs')).href)
   const dir = await mkdtemp(join(tmpdir(), 'posttrain-compat-'))
   try {
-    await mkdir(join(dir, 'scripts'))
-    await mkdir(join(dir, 'skills'))
-    await mkdir(join(dir, 'src/ui'), { recursive: true })
     for (const path of [
       'package.json',
       'skills/catalog.json',
+      'src/contracts/control-characters.ts',
+      'src/contracts/file-check.ts',
+      'src/contracts/required.ts',
       'src/ui/effect-receipt.ts',
+      'src/ui/file-ingest.ts',
+      'src/ui/view-data.ts',
       'scripts/sdk.mjs',
       'scripts/check-activation.mjs',
-    ])
-      await copyFile(new URL('../' + path, import.meta.url), join(dir, path))
+    ]) {
+      const destination = join(dir, path)
+      await mkdir(dirname(destination), { recursive: true })
+      await copyFile(new URL('../' + path, import.meta.url), destination)
+    }
     await linkLocal(dir)
     if (!(await readFile(archive)).equals(artifact)) throw Error('Archive changed during verification')
     execFileSync(

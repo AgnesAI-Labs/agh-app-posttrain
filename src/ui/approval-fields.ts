@@ -189,6 +189,15 @@ export function cloudReviewFields(
       reviewFields: [
         project,
         field('题集名称', 'Name', request.name),
+        field('文件名', 'Filename', request.fileName),
+        field('题数', 'Cases', request.caseCount),
+        field('数据划分', 'Split', request.split),
+        field('许可', 'License', request.license),
+        field(
+          '停止序列',
+          'Stop sequences',
+          Array.isArray(request.stopSequences) ? JSON.stringify(request.stopSequences) : undefined,
+        ),
         field(
           '评测数据版本',
           'Evaluation dataset version',

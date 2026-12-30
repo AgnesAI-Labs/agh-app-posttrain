@@ -1339,6 +1339,7 @@ test('independent console owns tasks without sessions, ignores legacy links and 
   const file = new File([bytes], 'data.jsonl')
   const validChunk = new AjvJsonSchemaValidator().getValidator(ui('posttrain.console.ingest').inputSchema)
   await assert.rejects(ingestFile({ file: new File([bytes, ' '], 'too-big.jsonl') }), /4 MiB/)
+  const transfers = []
   const picked = await ingestFile({
     file,
     workspaceId: workspace.id,
@@ -1350,6 +1351,7 @@ test('independent console owns tasks without sessions, ignores legacy links and 
         inspectJsonData({ input, presentation: { service: name } }, 131072).ok,
         'File chunk exceeds the AGH prepared effect limit',
       )
+      transfers.push(input)
       assert.equal(validChunk(input).valid, true)
       assert.equal(validChunk({ ...input, size: limit + 1 }).valid, false)
       const output = await ui(name).handler(input, { ...base, admission })
@@ -1359,6 +1361,50 @@ test('independent console owns tasks without sessions, ignores legacy links and 
   })
   assert.deepEqual(fileBytes(managed, workspace.scope, picked.path), bytes)
   assert.match(picked.path, /posttrain-file:/)
+  assert.equal(transfers.length, 1, 'Repeated 4 MiB sample should fit in one local request')
+  assert.ok(transfers[0].gzipSize < limit)
+  const compressed = transfers[0]
+  for (const [patch, code] of [
+    [{ size: limit - 1 }, /UI_FILE_DIGEST_MISMATCH/],
+    [{ sha256: '0'.repeat(64) }, /UI_FILE_DIGEST_MISMATCH/],
+    [{ data: Buffer.alloc(compressed.gzipSize).toString('base64') }, /UI_FILE_DIGEST_MISMATCH/],
+  ]) {
+    const invalid = { ...compressed, fileId: crypto.randomUUID(), ...patch }
+    assert.match((await ui('posttrain.console.ingest').handler(invalid, base)).error, code)
+    assert.equal(
+      fileBytes(managed, workspace.scope, 'posttrain-file://' + invalid.fileId + '/' + invalid.name),
+      undefined,
+    )
+  }
+  // A browser without gzip must still transfer a full-size part and a tail, in order.
+  const original = globalThis.CompressionStream
+  const fallback = Buffer.alloc(100 * 1024, ' ')
+  fallback.fill(sample, 0, Math.floor(fallback.length / sample.length) * sample.length)
+  const received = []
+  try {
+    globalThis.CompressionStream = undefined
+    const raw = await ingestFile({
+      file: new File([fallback], '测'.repeat(174) + '.jsonl'),
+      workspaceId: workspace.id,
+      training: true,
+      isCurrent: () => true,
+      setNotice: (_, progress) => received.push(progress.received),
+      async localEffect(name, input, admission) {
+        assert.equal(input.gzipSize, undefined)
+        assert.ok(inspectJsonData({ input, presentation: { service: name } }, 131072).ok)
+        assert.equal(validChunk(input).valid, true)
+        if (input.offset) {
+          const wrong = await ui(name).handler({ ...input, offset: input.offset - 1 }, base)
+          assert.equal(wrong.error, 'UI_FILE_OFFSET_CONFLICT')
+        }
+        return { state: 'completed', output: await ui(name).handler(input, { ...base, admission }) }
+      },
+    })
+    assert.deepEqual(received, [90 * 1024, fallback.length])
+    assert.deepEqual(fileBytes(managed, workspace.scope, raw.path), fallback)
+  } finally {
+    globalThis.CompressionStream = original
+  }
   const bind = async (name, args, action = 'invoke', expectedRevision = 0, context = base) =>
     ui('posttrain.console.bind').handler(
       {
@@ -2267,6 +2313,19 @@ test('task center uses only measured progress and scoped asset identities', asyn
   assert.equal(category('data', { kind: 'upload', format: 'benchmark-cases-v1' }), 'benchmark')
   assert.equal(category('data', { kind: 'upload', purpose: 'evaluation' }), 'benchmark')
   assert.equal(category('data', { operation: 'freeze-benchmark' }), 'cloud')
+  const attempts = ['prepared', 'rejected', 'failed', 'unknown', 'ready'].map((phase) => ({
+    operation: 'freeze-benchmark',
+    phase,
+    runId: phase,
+    projectId: 'p',
+    remoteId: phase === 'ready' ? 'bmv_ok' : null,
+  }))
+  assert.deepEqual(
+    taskRows({ refs: { cloud: attempts } }, 'p', 'data', [])
+      .map((r) => r.runId)
+      .sort(),
+    ['ready', 'unknown'],
+  )
   assert.equal(category('models', { operation: 'artifact-download' }), 'imports')
   const stopped = { operation: 'deployment', phase: 'stopped', expiresAt: '2026-12-19T22:25:21Z' }
   assert.match(

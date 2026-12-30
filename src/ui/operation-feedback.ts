@@ -13,6 +13,13 @@ export function operationMessage(tool: string, result: Row) {
     value.code === 'thinking_policy_unsupported_for_recipe'
   )
     return 'CPT 配方仅允许继承基座模型的思考策略。'
+  if (value.operation === 'freeze-benchmark' && !result.isError) {
+    if (value.phase === 'unknown') return '题集创建结果待核对，请勿重复提交。'
+    if (['rejected', 'failed', 'blocked'].includes(value.phase ?? ''))
+      return '题集创建失败，请检查文件和评分规则后重试。'
+    if (value.remoteId && ['ready', 'succeeded'].includes(value.phase ?? '')) return '评测题集已创建。'
+    if (value.phase === 'prepared') return '正在准备题集审批…'
+  }
   if (value.operation === 'model-release') {
     if (value.phase === 'unknown') return '退役结果待核对，请勿重复提交。'
     if (!result?.isError && value.phase === 'retired') return '模型已退役'

@@ -1,4 +1,5 @@
-import { cloudReviewInput } from '../cloud/contracts.js'
+import { cloudPreparationFailure } from '../cloud/errors.js'
+import { CloudInput, cloudReviewInput } from '../cloud/contracts.js'
 import { trainingPreflight, type PreflightInput } from './training-preflight.js'
 import { isVisualQuery, visualQuery } from '../queries/visual-training.js'
 import { parseTaskTarget } from '../task-target.js'
@@ -10,6 +11,7 @@ import { LOCAL_FILE_MAX_BYTES } from '../contracts/file-check.js'
 import { required } from '../contracts/required.js'
 import { consoleActor } from '../operations/console.js'
 import { randomUUID, createHash } from 'node:crypto'
+import { gunzipSync } from 'node:zlib'
 import type { ServiceContext, ServiceDef, OwnedStore } from '@agnes/extension-api'
 import type { ToolDef } from '@agnes/plugin-runtime'
 import { Value } from '@sinclair/typebox/value'
@@ -19,7 +21,15 @@ import { invokeOperation, type OperationContext } from '../operations/context.js
 import { saveDraft, getTask, hashValue } from '../operations/workspace.js'
 import { requireConsole } from '../operations/console.js'
 import { keyFor } from '../planning/state.js'
-import { putFile, fileBytes, deleteFile } from '../operations/files.js'
+import {
+  putFile,
+  fileBytes,
+  deleteFile,
+  FILE_BLOCK_BYTES,
+  ingestKey,
+  fileOwnerKey,
+  releasePickedFile,
+} from '../operations/files.js'
 import type { AssistCoordinator, AssistanceReceipt } from '../assist/coordinator.js'
 import type { LoginSession } from '../auth/session.js'
 export type UiRuntime = {
@@ -27,7 +37,7 @@ export type UiRuntime = {
   auth?: Pick<LoginSession, 'require' | 'request'>
   uiStore: OwnedStore
   training?: Pick<import('../training/engine.js').TrainingEngine, 'get'>
-  cloud?: Pick<import('../cloud/engine.js').CloudEngine, 'get' | 'rememberDirectory'>
+  cloud?: Pick<import('../cloud/engine.js').CloudEngine, 'get' | 'rememberDirectory' | 'prepare'>
 }
 type Ticket = {
   retryingRecipe?: boolean
@@ -62,7 +72,6 @@ const policy = (approved: boolean) => ({
   approvalScopes: [],
 })
 const ticketKey = (value: string) => `ui-ticket:${value}`
-const ingestKey = (scope: string, fileId: string) => `ui-ingest:${hashValue(scope)}:${fileId}`
 function session(c: ServiceContext) {
   if (c.session?.lane !== 'main' || c.source !== 'client-web' || c.actor.role === 'agent')
     throw Error('UI_SESSION_REQUIRED')
@@ -214,6 +223,12 @@ export function uiServices(
               ? { ...record.spec }
               : {
                   ...cloudReviewInput(record.input),
+                  ...(record.benchmarkFile
+                    ? {
+                        fileName: record.benchmarkFile.path.split('/').pop(),
+                        caseCount: record.benchmarkFile.caseCount,
+                      }
+                    : {}),
                   ...(record.input.operation === 'stop-deployment'
                     ? {
                         deploymentId: record.request.path.split('/').at(-1),
@@ -325,7 +340,7 @@ export function uiServices(
       const shared = fileBytes(required(operation.store, 'STORE_UNAVAILABLE'), t.scope, localPath)
       if (!shared || required(operation.store, 'STORE_UNAVAILABLE').get(sharedOwnerKey) !== t.actor) {
         const bytes = fileBytes(runtime.uiStore, t.scope, localPath)
-        const owner = runtime.uiStore.get(`ui-file-owner:${hashValue([t.scope, localPath])}`)
+        const owner = runtime.uiStore.get(fileOwnerKey(t.scope, localPath))
         if (!bytes || (typeof owner === 'string' ? owner : (owner as { actor: string })?.actor) !== t.actor)
           throw Error('UI_FILE_NOT_READY')
         putFile(required(operation.store, 'STORE_UNAVAILABLE'), t.scope, localPath, bytes, false)
@@ -653,6 +668,7 @@ export function uiServices(
           fileId: id,
           name: { type: 'string', minLength: 1, maxLength: 180 },
           size: { type: 'integer', minimum: 1, maximum: LOCAL_FILE_MAX_BYTES },
+          gzipSize: { type: 'integer', minimum: 1, maximum: LOCAL_FILE_MAX_BYTES },
           sha256: { type: 'string', pattern: '^[a-f0-9]{64}$' },
           offset: { type: 'integer', minimum: 0 },
           data: { type: 'string', maxLength: 350000 },
@@ -670,13 +686,14 @@ export function uiServices(
             fileId: string
             offset: number
             data: string
+            gzipSize?: number
             sha256: string
           },
           bound = domain(c, input),
           scope = bound.scope,
           runtime = await getRuntime(),
           store = runtime.uiStore
-        prune(runtime)
+        if (input.offset === 0) prune(runtime)
         if (input.size > LOCAL_FILE_MAX_BYTES || input.size < 1) throw Error('UI_FILE_TOO_LARGE')
         if (
           input.name.includes('/') ||
@@ -684,12 +701,16 @@ export function uiServices(
           [...input.name].some((c) => c.charCodeAt(0) < 32)
         )
           throw Error('UI_FILE_NAME_INVALID')
+        // Offsets count wire bytes. Reservations and the final digest always use the original file.
+        const total = input.gzipSize ?? input.size
         const bytes = Buffer.from(input.data, 'base64')
         if (
           bytes.toString('base64') !== input.data ||
           bytes.length < 1 ||
           bytes.length > 256 * 1024 ||
-          input.offset + bytes.length > input.size
+          (input.gzipSize !== undefined &&
+            (!Number.isSafeInteger(total) || total < 1 || total >= input.size)) ||
+          input.offset + bytes.length > total
         )
           throw Error('UI_CHUNK_INVALID')
         const key = ingestKey(scope, input.fileId),
@@ -698,6 +719,7 @@ export function uiServices(
                 actor: string
                 name: string
                 size: number
+                gzipSize?: number
                 sha256: string
                 received: number
                 parts: number
@@ -710,6 +732,7 @@ export function uiServices(
           (previous.actor !== actorKey(c) ||
             previous.name !== input.name ||
             previous.size !== input.size ||
+            previous.gzipSize !== input.gzipSize ||
             previous.sha256 !== input.sha256)
         )
           throw Error('UI_FILE_CHANGED')
@@ -735,6 +758,7 @@ export function uiServices(
           actor: actorKey(c),
           name: input.name,
           size: input.size,
+          ...(input.gzipSize !== undefined ? { gzipSize: input.gzipSize } : {}),
           sha256: input.sha256,
           received: 0,
           parts: 0,
@@ -742,37 +766,49 @@ export function uiServices(
         }
         if (meta.expiresAt < Date.now() || input.offset !== meta.received)
           throw Error('UI_FILE_OFFSET_CONFLICT')
-        // Split below OwnedStore's 64 KiB value limit; no unbounded in-memory collection of files.
-        store.transaction(() => {
-          for (let offset = 0; offset < bytes.length; offset += 24000)
-            store.set(`${key}:${meta.parts++}`, bytes.subarray(offset, offset + 24000).toString('base64'))
-          meta.received += bytes.length
-          store.set(key, meta)
+        meta.received += bytes.length
+        if (meta.received < total) {
+          store.transaction(() => {
+            for (let offset = 0; offset < bytes.length; offset += FILE_BLOCK_BYTES)
+              store.set(
+                `${key}:${meta.parts++}`,
+                bytes.subarray(offset, offset + FILE_BLOCK_BYTES).toString('base64'),
+              )
+            store.set(key, meta)
+          })
+          return { path: null, received: meta.received, total, localOnly: true }
+        }
+        // Use the last part directly. Invalid files never become visible to a bound operation.
+        const parts = Array.from({ length: meta.parts }, (_, n) => {
+          const part = store.get(`${key}:${n}`)
+          if (typeof part !== 'string') throw Error('UI_FILE_INCOMPLETE')
+          return Buffer.from(part, 'base64')
         })
-        const path = `posttrain-file://${input.fileId}/${input.name}`
-        if (meta.received === meta.size) {
-          const full = Buffer.concat(
-            Array.from({ length: meta.parts }, (_, n) =>
-              Buffer.from(String(store.get(`${key}:${n}`)), 'base64'),
-            ),
-          )
-          if (createHash('sha256').update(full).digest('hex') !== meta.sha256)
+        const payload = parts.length ? Buffer.concat([...parts, bytes]) : bytes
+        if (payload.length !== total) throw Error('UI_FILE_INCOMPLETE')
+        let full = payload
+        if (meta.gzipSize !== undefined) {
+          try {
+            full = gunzipSync(payload, { maxOutputLength: meta.size })
+          } catch {
             throw Error('UI_FILE_DIGEST_MISMATCH')
+          }
+        }
+        if (full.length !== meta.size || createHash('sha256').update(full).digest('hex') !== meta.sha256)
+          throw Error('UI_FILE_DIGEST_MISMATCH')
+        const path = `posttrain-file://${input.fileId}/${input.name}`
+        store.transaction(() => {
+          for (let n = 0; n < meta.parts; n++) store.delete(`${key}:${n}`)
           putFile(store, scope, path, full, false)
-          store.set(`ui-file-owner:${hashValue([scope, path])}`, {
+          store.set(fileOwnerKey(scope, path), {
             actor: meta.actor,
             scope,
             path,
             expiresAt: Date.now() + 1800000,
           })
-          store.transaction(() => {
-            for (let n = 0; n < meta.parts; n++) store.delete(`${key}:${n}`)
-            meta.parts = 0
-            meta.ready = true
-            store.set(key, meta)
-          })
-        }
-        return { path: meta.ready ? path : null, received: meta.received, total: meta.size, localOnly: true }
+          store.set(key, { ...meta, parts: 0, ready: true })
+        })
+        return { path, received: meta.received, total, localOnly: true }
       },
     },
     local,
@@ -852,6 +888,82 @@ export function uiServices(
       throw Error('UI_EFFECT_REFUSED')
     return clean({ ...bound, preparedRevision: task.revision, review: frozen.input })
   }
+  // Bind only the exact picked file and scorer to a single native cloud approval.
+  async function bindBenchmark(
+    bind: ServiceDef,
+    raw: Parameters<ServiceDef['handler']>[0],
+    c: ServiceContext,
+  ) {
+    const input = raw as {
+      workspaceId: string
+      taskId: string
+      expectedRevision: number
+      tool: string
+      action: string
+      args: { path: string; request: unknown }
+    }
+    const { workspaceId, taskId, expectedRevision, tool, action, args } = input
+    const { scope } = requireConsole(c, workspaceId)
+    const runtime = await getRuntime()
+    const request = args.request
+    if (
+      tool !== 'posttrain_cloud_prepare' ||
+      action !== 'invoke' ||
+      expectedRevision !== 0 ||
+      !runtime.cloud ||
+      !runtime.auth ||
+      !c.store ||
+      getTask(c.store, scope, taskId) ||
+      typeof args.path !== 'string' ||
+      !args.path.startsWith('posttrain-file://') ||
+      Buffer.byteLength(JSON.stringify(args)) > 40000 ||
+      !Value.Check(CloudInput, request) ||
+      request.operation !== 'freeze-benchmark' ||
+      Object.keys(request).some(
+        (k) =>
+          ![
+            'operation',
+            'name',
+            'scorer',
+            'projectId',
+            'split',
+            'license',
+            'maxCompletionTokens',
+            'stopSequences',
+          ].includes(k),
+      ) ||
+      !request.name.trim() ||
+      !request.scorer
+    )
+      throw Error('UI_INPUT_INVALID')
+    const owner = runtime.uiStore.get(fileOwnerKey(scope, args.path)) as
+      | { actor: string; expiresAt: number }
+      | undefined
+    if (!owner || owner.actor !== actorKey(c) || owner.expiresAt <= Date.now())
+      throw Error('UI_FILE_NOT_READY')
+    const epoch = runtime.auth.require().epoch
+    let frozen: import('../cloud/contracts.js').CloudRecord
+    try {
+      frozen = await runtime.cloud.prepare(scope, request, c.signal, null, false, { pickedFile: args.path })
+    } catch (error) {
+      c.signal.throwIfAborted()
+      if (runtime.auth.require().epoch !== epoch) throw Error('POSTTRAIN_LOGIN_CHANGED')
+      releasePickedFile(runtime.uiStore, scope, args.path)
+      return clean({ result: cloudPreparationFailure(error) })
+    }
+    c.signal.throwIfAborted()
+    if (runtime.auth.require().epoch !== epoch) throw Error('POSTTRAIN_LOGIN_CHANGED')
+    if (frozen.phase !== 'prepared' || frozen.benchmarkFile?.path !== args.path)
+      throw Error('UI_SPEC_CHANGED')
+    return bind.handler(
+      clean({
+        ...input,
+        tool: 'posttrain_cloud_execute',
+        args: { runId: frozen.id, specDigest: frozen.digest },
+      }),
+      c,
+    )
+  }
   const standalone = definitions
     .filter((s) => ['posttrain.ui.catalog', 'posttrain.ui.bind', 'posttrain.ui.ingest'].includes(s.name))
     .map((service) => ({
@@ -868,7 +980,9 @@ export function uiServices(
               properties: {
                 ...service.inputSchema.properties,
                 workspaceId: id,
-                ...(service.name === 'posttrain.ui.bind' ? { prepareRetirement: { type: 'boolean' } } : {}),
+                ...(service.name === 'posttrain.ui.bind'
+                  ? { prepareRetirement: { type: 'boolean' }, prepareBenchmark: { type: 'boolean' } }
+                  : {}),
               },
             },
       async handler(input: Parameters<ServiceDef['handler']>[0], c: ServiceContext) {
@@ -884,6 +998,11 @@ export function uiServices(
           })
         }
         if (!c.admission) throw Error('CONSOLE_ADMISSION_REQUIRED')
+        if (
+          service.name === 'posttrain.ui.bind' &&
+          (input as { prepareBenchmark?: boolean }).prepareBenchmark === true
+        )
+          return bindBenchmark(service, input, c)
         if (
           service.name === 'posttrain.ui.bind' &&
           (input as { prepareRetirement?: boolean })?.prepareRetirement === true

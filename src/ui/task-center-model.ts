@@ -194,7 +194,12 @@ export function taskRows(state: Row, project: string, area: Area, remote: Row[],
     ...(state.refs?.training ?? []),
     // A retirement receipt is not a model. Keep only unresolved writes for reconciliation.
     ...(state.refs?.cloud ?? [])
-      .filter((r: Row) => r.operation !== 'model-release' || r.phase === 'unknown')
+      .filter((r: Row) => {
+        if (r.operation === 'model-release') return r.phase === 'unknown'
+        if (r.operation === 'freeze-benchmark' && !r.remoteId && !r.benchmarkImportId)
+          return !['prepared', 'failed', 'rejected', 'blocked'].includes(r.phase ?? '')
+        return true
+      })
       .map((r: Row) => ({
         ...r,
         kind: 'cloud',
