@@ -279,7 +279,8 @@ export function LoginPage({ ctx, status, refresh, failed }: LoginProps) {
                   'a',
                   {
                     className: 'pt-login-key-link',
-                    href: 'https://platform.agnes-ai.cn/',
+                    href:
+                      locale === 'en' ? 'https://platform.agnes-ai.com/' : 'https://platform.agnes-ai.cn/',
                     target: '_blank',
                     rel: 'noopener noreferrer',
                     title: t('在新标签页打开 Agnes 平台'),

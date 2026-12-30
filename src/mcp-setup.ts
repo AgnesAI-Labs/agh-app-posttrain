@@ -1,12 +1,13 @@
+import type { Region } from './region.js'
 import { defineTool } from '@agnes/plugin-runtime'
 import { Type } from '@sinclair/typebox'
 import { connectionChecklist, mcpDefinitions } from './mcp-definitions.js'
 import { VERSION } from './providers.js'
-export function createMcpSetupTool() {
+export function createMcpSetupTool(region?: () => Promise<Region>) {
   return defineTool({
     name: 'posttrain_mcp_setup_plan',
     description:
-      'Read login instructions and fixed public MCP endpoint. Never reads files, accepts tokens or installs local MCP servers.',
+      'Read login instructions and selected public MCP endpoint. Never reads files, accepts tokens or installs local MCP servers.',
     parameters: Type.Object({}, { additionalProperties: false }),
     meta: {
       isReadOnly: true,
@@ -20,7 +21,7 @@ export function createMcpSetupTool() {
       c.signal.throwIfAborted()
       const value = {
         version: VERSION,
-        ...connectionChecklist(),
+        ...connectionChecklist(await region?.()),
         definitions: mcpDefinitions(),
         remoteHealth: 'not-checked',
         next: { page: 'posttrain-workbench' },

@@ -1,10 +1,10 @@
 import type { McpServerDefinitionInput } from '@agnes/protocol'
-import { PUBLIC_API } from './providers.js'
-export function connectionChecklist() {
+import { apiBase, type Region } from './region.js'
+export function connectionChecklist(region: Region = 'cn') {
   return {
     schemaVersion: 2,
     connectionMode: 'plugin-managed-public-mcp',
-    endpoint: PUBLIC_API.baseUrl + '/v1/mcp',
+    endpoint: apiBase(region) + '/v1/mcp',
     transport: 'streamable-http',
     credentialMode: 'workbench-token-login-memory-only',
     legacyServerIds: ['agh-posttrain-ops', 'agh-posttrain-research'],

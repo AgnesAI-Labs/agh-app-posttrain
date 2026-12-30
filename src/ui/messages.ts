@@ -1607,6 +1607,9 @@ export const messages: Record<string, string> = {
   后训练: 'Post-training',
   切换账号: 'Switch account',
   确认切换: 'Confirm switch',
+  确认切换线路: 'Confirm route change',
+  '仅切换请求线路，当前账号、项目和任务保持不变。':
+    'Only the connection route changes. Your account, project and tasks stay the same.',
   取消切换: 'Cancel',
   '登录请求已过期，请重试。': 'The sign-in request expired. Try again.',
   'Token 格式不正确，请重新填写。': 'Invalid Token format. Enter your Token again.',
@@ -1630,6 +1633,11 @@ export const messages: Record<string, string> = {
   登录后训练工作台: 'Sign in to your workbench',
   '使用你的 AGH Token 连接工作空间。': 'Sign in with your AGH Token.',
   '在新标签页打开 Agnes 平台': 'Open the Agnes platform in a new tab',
+  连接线路: 'Connection route',
+  中国: 'China',
+  国际: 'International',
+  '加速节点 · 南京': 'Acceleration node · Nanjing',
+  '加速节点 · 新加坡': 'Acceleration node · Singapore',
   '前往开通 Key': 'Get a key',
   '注册账号后，在「开发者服务」中开通后训服务 Key。':
     'Register, then get a post‑training key in Developer Services.',

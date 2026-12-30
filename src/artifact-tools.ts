@@ -268,7 +268,7 @@ export function artifactTools(runtime: () => Promise<Runtime>, fetcher: typeof f
             signal: ctx.signal,
           })
           if (ctx.signal.aborted) row.controller.abort()
-          row.work = transfer(row, writer, rt.auth.api, lifetime, fetcher)
+          row.work = transfer(row, writer, rt.auth.api, lifetime, fetcher, login.region)
         } catch {
           row.error = 'SESSION_WRITER_UNAVAILABLE'
           row.finished = Date.now()

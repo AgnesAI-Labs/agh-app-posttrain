@@ -134,7 +134,10 @@ function providerFactory(profile) {
   return provider
 }
 globalThis.fetch = async (url, init = {}) => {
-  const base = 'https://aicloud.agnes-ai.cn/api/agh-eval/v1'
+  const international = String(url).startsWith('https://aicloud.agnes-ai.com/')
+  const base = international
+    ? 'https://aicloud.agnes-ai.com/api/agh-eval/v1'
+    : 'https://aicloud.agnes-ai.cn/api/agh-eval/v1'
   if (String(url) === base + '/me' || String(url) === base + '/projects') {
     assert.equal(init.method, 'GET')
     const bearer = new Headers(init.headers).get('authorization')
@@ -423,7 +426,9 @@ try {
       { kind: 'local' },
     )
   async function loginAs(token, options = {}) {
-    const challenge = (await loginCall('posttrain.auth.challenge')).output
+    const challenge = (
+      await loginCall('posttrain.auth.challenge', options.region ? { region: options.region } : {})
+    ).output
     const aes = randomBytes(32),
       iv = randomBytes(12),
       cipher = createCipheriv('aes-256-gcm', aes, iv)
@@ -975,7 +980,21 @@ try {
       'Standalone reads do not expose conversation history',
     )
 
-    await loginAs(secondToken)
+    const active = (await loginCall('posttrain.auth.accounts')).output
+    const originalEpoch = (await loginCall('posttrain.auth.status')).output.epoch
+    await authenticate({
+      useCurrent: true,
+      region: 'intl',
+      accountId: active.items[0].id,
+      revision: active.revision,
+    })
+    const switched = (await loginCall('posttrain.auth.status')).output
+    assert.equal(switched.epoch, originalEpoch)
+    assert.equal(switched.region, 'intl')
+    assert.equal((await independentState()).controls.lastProjectId, lastProjectId)
+    assert.equal((await independentState()).controls.refs.benchmarks[0].caseCount, 950)
+    await loginAs(secondToken, { region: 'intl' })
+    assert.equal((await loginCall('posttrain.auth.status')).output.region, 'intl')
     assert.deepEqual((await profile('posttrain.console.list', {})).output.workspaces, [])
     const crossRead = await profile('posttrain.console.read', { workspaceId }).catch(() => ({
       state: 'failed',
@@ -1003,6 +1022,10 @@ try {
       history.items.map((r) => r.state),
       ['current', 'quick'],
     )
+    assert.deepEqual(
+      history.items.map((r) => r.region),
+      ['intl', 'intl'],
+    )
     const target = history.items[1]
     assert.equal(target.alias, 'Personal')
     assert.equal(target.id, accounts.items[0].id)
@@ -1019,7 +1042,7 @@ try {
   assert.deepEqual(remoteCalls, [
     'GET /me',
     'agh.listProjectModels',
-    ...(nativeUiAcceptance ? ['GET /projects', 'GET /me', 'GET /me'] : []),
+    ...(nativeUiAcceptance ? ['GET /projects', 'GET /me', 'GET /me', 'GET /me'] : []),
   ])
   console.log(
     JSON.stringify({

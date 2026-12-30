@@ -13,7 +13,14 @@ import { loginServices } from '../src/auth/services.ts'
 import { loginService, loginTool } from '../src/auth/gate.ts'
 import { assistanceServices } from '../src/assist/entry.ts'
 import { consoleServices, consoleActor } from '../src/operations/console.ts'
-import { createPublicKey, publicEncrypt, randomBytes, createCipheriv, constants } from 'node:crypto'
+import {
+  createHash,
+  createPublicKey,
+  publicEncrypt,
+  randomBytes,
+  createCipheriv,
+  constants,
+} from 'node:crypto'
 import { RequestError } from '../src/training/http.ts'
 
 const json = (data) => new Response(JSON.stringify(data), { headers: { 'Content-Type': 'application/json' } })
@@ -30,8 +37,8 @@ const memory = () => {
     }),
   }
 }
-function seal(auth, token, owner = 'human') {
-  const { challengeId, publicKey } = auth.challenge(owner),
+function seal(auth, token, owner = 'human', region = 'cn') {
+  const { challengeId, publicKey } = auth.challenge(owner, region),
     key = randomBytes(32),
     iv = randomBytes(12),
     cipher = createCipheriv('aes-256-gcm', key, iv)
@@ -591,7 +598,7 @@ function mcpWire(options = {}) {
     inputSchema: { type: 'object', properties: {}, additionalProperties: false },
   }
   const fetcher = async (url, init) => {
-    assert.equal(String(url), PUBLIC_API.baseUrl + '/v1/mcp')
+    assert.equal(String(url), (options.baseUrl ?? PUBLIC_API.baseUrl) + '/v1/mcp')
     assert.equal(init.redirect, 'error')
     requests.push({ method: init.method, token: new Headers(init.headers).get('authorization') })
     if (init.method === 'GET') return new Response(null, { status: 405 })
@@ -629,6 +636,121 @@ function mcpWire(options = {}) {
     },
   }
 }
+test('login route pins identity, REST, project tokens and MCP to one region and shares data across routes for one verified account', async (t) => {
+  const store = memory(),
+    owner = 'human',
+    subject = 'a'.repeat(64)
+  const cn = 'https://aicloud.agnes-ai.cn/api/agh-eval',
+    intl = 'https://aicloud.agnes-ai.com/api/agh-eval'
+  let reply = subject
+  const calls = [],
+    wire = mcpWire({ baseUrl: intl })
+  t.mock.method(globalThis, 'fetch', async (url, init) => {
+    const credential = new Headers(init.headers).get('authorization')
+    calls.push([String(url), credential])
+    assert.equal(init.redirect, 'error')
+    if (credential === 'Bearer denied') return new Response('{}', { status: 401 })
+    if (String(url).endsWith('/mcp')) return wire.fetcher(url, init)
+    return json({ subject: reply })
+  })
+  const auth = new LoginSession(store, new AbortController().signal)
+  t.after(() => auth.close())
+  const accounts = () => auth.accounts(owner)
+  const prior =
+    'acct:' +
+    createHash('sha256')
+      .update('intl:' + subject)
+      .digest('base64url') +
+    ':'
+  store.set(prior + 'project', 'international-project')
+  store.set('login:history:v1:' + owner, [
+    { id: '1'.repeat(36), subject, region: 'cn', lastUsedAt: 10, alias: '' },
+    { id: '2'.repeat(36), subject, region: 'intl', lastUsedAt: 5, alias: 'Personal' },
+  ])
+  await auth.login(owner, seal(auth, 'local'), { revision: accounts().revision })
+  assert.equal(accounts().items.length, 1)
+  assert.equal(accounts().items[0].alias, 'Personal')
+  assert.equal(auth.require().scoped(store).get('project'), 'international-project')
+  assert.deepEqual(calls.pop(), [cn + '/v1/me', 'Bearer local'])
+  const original = auth.require()
+  original.scoped(store).set('sample', 'shared')
+  const first = accounts().items[0].id
+  const switchTo = (region) =>
+    auth.login(owner, undefined, {
+      useCurrent: true,
+      region,
+      accountId: first,
+      revision: accounts().revision,
+    })
+  reply = 'b'.repeat(64)
+  await assert.rejects(switchTo('intl'), /ACCOUNT_MISMATCH/)
+  assert.equal(auth.status().region, 'cn')
+  assert.equal(auth.status().epoch, original.epoch)
+  reply = subject
+  await switchTo('intl')
+  assert.deepEqual(calls.pop(), [intl + '/v1/me', 'Bearer local'])
+  assert.equal(original.controller.signal.aborted, false)
+  assert.equal(auth.status().epoch, original.epoch)
+  assert.equal(auth.status().region, 'intl')
+  assert.equal(auth.require().scoped(store).get('sample'), 'shared')
+  assert.deepEqual(
+    accounts().items.map((r) => [r.id, r.region, r.state]),
+    [[first, 'intl', 'current']],
+  )
+  calls.length = 0
+  const tokens = '/v1/projects/aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa/tokens'
+  await auth.request(() => auth.api('/v1/projects'), 'query')
+  await auth.request(() => auth.api(tokens), 'query')
+  await auth.api('/v1/me')
+  assert.deepEqual(
+    calls.slice(0, 2).map((c) => c[0]),
+    [intl + '/v1/projects', intl + tokens],
+  )
+  assert.equal(wire.calls.length, 1)
+  assert.ok(calls.every(([u, k]) => u.startsWith(intl + '/') && k === 'Bearer local'))
+  const before = calls.length
+  await assert.rejects(
+    auth.login(owner, undefined, {
+      accountId: first,
+      useCached: true,
+      revision: accounts().revision,
+      region: 'intl',
+    }),
+    /ACCOUNT_CURRENT/,
+  )
+  await assert.rejects(auth.login(owner, seal(auth, 'local'), { region: 'intl' }), /LOGIN_FORM_EXPIRED/)
+  await assert.rejects(auth.login(owner, seal(auth, 'local'), { region: 'https://other.invalid' }))
+  assert.equal(calls.length, before)
+  await assert.rejects(auth.login(owner, seal(auth, 'denied')), /ACCOUNT_TOKEN_EXPIRED/)
+  assert.equal(auth.status().region, 'intl')
+  await switchTo('cn')
+  assert.deepEqual(calls.at(-1), [cn + '/v1/me', 'Bearer local'])
+  assert.equal(auth.require().scoped(store).get('sample'), 'shared')
+  await auth.login(owner, seal(auth, 'local', owner, 'intl'), {
+    region: 'intl',
+    quick: true,
+    revision: accounts().revision,
+  })
+  assert.equal(accounts().items.length, 1)
+  assert.equal(accounts().items[0].id, first)
+  assert.equal(auth.require().scoped(store).get('sample'), 'shared')
+  reply = 'b'.repeat(64)
+  await auth.login(owner, seal(auth, 'other'))
+  assert.equal(auth.require().scoped(store).get('sample'), undefined)
+  reply = subject
+  await auth.login(owner, undefined, {
+    accountId: first,
+    useCached: true,
+    revision: accounts().revision,
+    region: 'cn',
+  })
+  assert.deepEqual(calls.at(-1), [cn + '/v1/me', 'Bearer local'])
+  assert.equal(auth.require().scoped(store).get('sample'), 'shared')
+  await switchTo('intl')
+  await auth.logout()
+  assert.equal(accounts().items[0].region, 'intl')
+  assert.ok(accounts().items.every((r) => r.state === 'verify'))
+})
 test('public MCP handshakes, discovers tools and unwraps new/old business envelopes without local servers', async () => {
   const { createPublicMcp } = await import('../src/adapters/public-mcp.ts')
   for (const legacy of [false, true]) {

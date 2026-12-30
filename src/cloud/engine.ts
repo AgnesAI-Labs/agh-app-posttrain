@@ -1,3 +1,4 @@
+import type { Region } from '../region.js'
 import { fileBytes, releasePickedFile } from '../operations/files.js'
 import { sampleCheck } from '../contracts/file-check.js'
 import { chatReply, normalizeChat, checkThinking } from './thinking.js'
@@ -102,6 +103,7 @@ export class CloudEngine {
       operation: string,
       raw: Record<string, unknown>,
     ) => Record<string, unknown> = (_scope, _operation, raw) => publicEvidence(raw),
+    private readonly region: () => Region = () => 'cn',
   ) {
     this.signal = AbortSignal.any([signal, this.controller.signal])
     this.api = (path, init = {}) =>
@@ -905,7 +907,7 @@ export class CloudEngine {
           const message = choices[0] ? object(choice.message) : {}
           record.observation = {
             ...chatReply(message, choice.finish_reason),
-            ...projection(raw),
+            ...projection(raw, this.region()),
             usage: publicEvidence(raw.usage),
             responseId: raw.id ?? null,
             model: raw.model ?? null,
@@ -922,7 +924,7 @@ export class CloudEngine {
         try {
           record.observation = record.benchmarkImportId
             ? benchmarkImport(raw, record.benchmarkImportId, record.input.projectId)
-            : projection(raw)
+            : projection(raw, this.region())
         } catch {
           record.lastError = 'UPSTREAM_PROJECTION_UNAVAILABLE'
         }
@@ -1120,7 +1122,7 @@ export class CloudEngine {
           )
             throw new Error('DEPLOYMENT_MODEL_MISMATCH')
           const priorPhase = record.phase
-          record.observation = projection(raw)
+          record.observation = projection(raw, this.region())
           const phase = String(raw.state ?? raw.status ?? record.phase)
           record.phase =
             record.input.operation === 'stop-deployment' && !['deleted', 'expired', 'stopped'].includes(phase)

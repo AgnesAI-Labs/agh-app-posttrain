@@ -1,5 +1,5 @@
 import { RequestError, type RequestApi } from '../training/http.js'
-import { PUBLIC_API } from '../providers.js'
+import { apiBase, type Region } from '../region.js'
 import { publicEvidence } from '../contracts/evidence.js'
 export const tokenRoute = (path: string) =>
   /^\/v1\/projects\/[a-f0-9-]{36}\/tokens(?:\/[a-f0-9-]{36})?$/.test(path)
@@ -8,12 +8,13 @@ export async function tokenRest(
   path: string,
   init: Parameters<RequestApi>[1] = {},
   fetcher: typeof fetch = fetch,
+  region: Region = 'cn',
 ) {
   const method = init.method ?? 'GET',
     collection = /\/tokens$/.test(path)
   if (!tokenRoute(path) || method !== (collection ? 'GET' : 'DELETE') || init.form || init.body !== undefined)
     throw new RequestError('TOKEN_ROUTE_REFUSED', 'rejected')
-  const endpoint = PUBLIC_API.baseUrl + path
+  const endpoint = apiBase(region) + path
   let response: Response
   try {
     response = await fetcher(endpoint, {

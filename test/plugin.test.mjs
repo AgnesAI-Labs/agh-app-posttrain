@@ -395,6 +395,7 @@ test('all packaged Skills resolve resource references and unload with plugin lif
 })
 
 test('bootstrap describes backend-owned public MCP without helper registration, secrets or local processes', async () => {
+  let region = 'cn'
   const registry = createSkillCandidateRegistry({ barrier: { quiesce: async (_id, publish) => publish({}) } })
   const host = await createPluginTestHost(main, {
     packageDir: fileURLToPath(new URL('../', import.meta.url)),
@@ -403,7 +404,7 @@ test('bootstrap describes backend-owned public MCP without helper registration, 
       profileRuntime: {
         register: () => ({
           get: async () => {
-            throw new Error('NOT_USED')
+            return { auth: { status: () => ({ region }) } }
           },
         }),
       },
@@ -414,6 +415,11 @@ test('bootstrap describes backend-owned public MCP without helper registration, 
     const plan = (await host.invoke(mcpSetupTool.name, {})).structured
     assert.equal(plan.connectionMode, 'plugin-managed-public-mcp')
     assert.equal(plan.endpoint, 'https://aicloud.agnes-ai.cn/api/agh-eval/v1/mcp')
+    region = 'intl'
+    assert.equal(
+      (await host.invoke(mcpSetupTool.name, {})).structured.endpoint,
+      'https://aicloud.agnes-ai.com/api/agh-eval/v1/mcp',
+    )
     assert.equal(plan.remoteHealth, 'not-checked')
     assert.deepEqual(plan.definitions, [])
     assert.deepEqual(plan.next, { page: 'posttrain-workbench' })

@@ -106,7 +106,7 @@ export const main = defineAgnesPlugin({
       }),
     )
     register(loginTool(taskRouteTool, getRuntime))
-    register(createMcpSetupTool())
+    register(createMcpSetupTool(async () => (await getRuntime()).auth.status().region))
     for (const tool of artifactTools(getRuntime)) register(loginTool(tool, getRuntime))
     for (const service of assistanceServices(getRuntime))
       ctx.services.register(service.kind === 'query' ? service : loginService(service, getRuntime))

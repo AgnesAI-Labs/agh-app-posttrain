@@ -45,8 +45,9 @@ async function prepareWorkers(init: ProfileManagedInit, auth: LoginSession, sess
     active,
     (scope, operation, raw) => {
       current()
-      return auth.receipts.capture(scope, session.epoch, operation, raw)
+      return auth.receipts.capture(scope, session.epoch, operation, raw, session.region)
     },
+    () => session.region,
   )
   const monitor = new TaskMonitor(store, wakes, api, signal, active, current)
   const assist = new AssistCoordinator(store, wakes, { training, cloud }, signal, active, current, monitor)
@@ -125,6 +126,13 @@ export async function startTrainingRuntime(
     },
     connectionStatus: () => auth.status(),
     query: (provider: 'ops' | 'research', name: string, args: unknown, signal: AbortSignal) =>
-      invoke(provider, name, args, (path, readSignal) => auth.api(path, { signal: readSignal }), signal),
+      invoke(
+        provider,
+        name,
+        args,
+        (path, readSignal) => auth.api(path, { signal: readSignal }),
+        signal,
+        auth.require().region,
+      ),
   }
 }

@@ -1,3 +1,4 @@
+import { platformOrigin, type Region } from '../region.js'
 import { deploymentThinking } from './thinking.js'
 import { thinkingDiagnostics } from '../contracts/diagnostics.js'
 import { queueFacts } from '../contracts/queue.js'
@@ -343,7 +344,7 @@ function numericMetrics(value: unknown) {
   )
 }
 /** Bound, field-selected facts only; no provider credentials, signed URLs, prompts or raw datasets. */
-export function projection(value: unknown): Record<string, unknown> {
+export function projection(value: unknown, region: Region = 'cn'): Record<string, unknown> {
   const data = object(value)
   const result: Record<string, unknown> = safeObject(data, [
     'id',
@@ -579,14 +580,8 @@ export function projection(value: unknown): Record<string, unknown> {
   if (data.endpoint && typeof data.endpoint === 'object')
     result.endpoint = safeObject(data.endpoint, ['modelName', 'protocol'])
   if (typeof data.inferenceUrl === 'string') {
-    const url = new URL(data.inferenceUrl, 'https://aicloud.agnes-ai.cn')
-    if (
-      url.origin === 'https://aicloud.agnes-ai.cn' &&
-      !url.username &&
-      !url.password &&
-      !url.search &&
-      !url.hash
-    )
+    const url = new URL(data.inferenceUrl, platformOrigin(region))
+    if (url.origin === platformOrigin(region) && !url.username && !url.password && !url.search && !url.hash)
       result.inferenceUrl = url.href
   }
   Object.assign(result, deploymentThinking(data))

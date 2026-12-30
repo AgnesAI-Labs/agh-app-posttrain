@@ -1,3 +1,4 @@
+import { platformOrigin, type Region } from './region.js'
 import { apiClient } from './api/client.js'
 import { PassThrough } from 'node:stream'
 import { createInterface } from 'node:readline'
@@ -29,7 +30,13 @@ export const writerArgv = () => [process.execPath, '--input-type=module', '-e', 
 
 // Only the authenticated platform can supply a short-lived URL. Fetch it here,
 // never in the model, a shell, or the workspace process.
-async function source(api: RequestApi, job: Download, file: DownloadFile, signal: AbortSignal) {
+async function source(
+  api: RequestApi,
+  job: Download,
+  file: DownloadFile,
+  signal: AbortSignal,
+  region: Region,
+) {
   const receipt = object(
     await apiClient(api).artifact(
       { projectId: job.projectId, jobId: job.jobId, artifactId: file.id },
@@ -50,7 +57,7 @@ async function source(api: RequestApi, job: Download, file: DownloadFile, signal
     url.password ||
     url.port ||
     url.hash ||
-    !(url.hostname === 'aicloud.agnes-ai.cn' || url.hostname.endsWith('.myqcloud.com'))
+    !(url.origin === platformOrigin(region) || url.hostname.endsWith('.myqcloud.com'))
   )
     throw Error()
   return url
@@ -62,6 +69,7 @@ export async function transfer(
   api: RequestApi,
   cancel: AbortSignal,
   fetcher: typeof fetch,
+  region: Region = 'cn',
 ) {
   const disconnected = new AbortController()
   const signal = AbortSignal.any([cancel, disconnected.signal, AbortSignal.timeout(2 * 60 * 60 * 1000)])
@@ -100,7 +108,7 @@ export async function transfer(
       await expect('ready')
       signal.throwIfAborted()
       reason = 'SIGNING_FAILED'
-      const url = await source(api, job, file, signal)
+      const url = await source(api, job, file, signal, region)
       reason = 'DOWNLOAD_FAILED'
       const response = await fetcher(url, {
         signal,

@@ -4233,13 +4233,13 @@ var require_fast_uri = __commonJS({
       }
       const introducerMatch = uri.match(AUTHORITY_INTRODUCER_REGION);
       if (introducerMatch !== null) {
-        const region2 = introducerMatch[1];
-        const normalizedRegion = region2.replace(/[\t\n\r]/g, "");
+        const region3 = introducerMatch[1];
+        const normalizedRegion = region3.replace(/[\t\n\r]/g, "");
         if (normalizedRegion.length >= 2) {
           if (normalizedRegion.slice(0, 2) !== "//") {
             parsed.error = parsed.error || "URI authority must not contain a literal backslash.";
             malformedAuthorityOrPort = true;
-          } else if (region2.length !== normalizedRegion.length) {
+          } else if (region3.length !== normalizedRegion.length) {
             parsed.error = parsed.error || "URI authority introducer must not contain whitespace.";
             malformedAuthorityOrPort = true;
           }
@@ -14351,6 +14351,20 @@ init_define_POSTTRAIN_REPLY_SECTIONS();
 init_define_POSTTRAIN_SKILLS();
 init_define_POSTTRAIN_WATCH_GUIDES();
 
+// src/region.ts
+init_define_POSTTRAIN_REPLY_SECTIONS();
+init_define_POSTTRAIN_SKILLS();
+init_define_POSTTRAIN_WATCH_GUIDES();
+var regions = ["cn", "intl"];
+function platformOrigin(region3) {
+  if (region3 === "cn") return "https://aicloud.agnes-ai.cn";
+  if (region3 === "intl") return "https://aicloud.agnes-ai.com";
+  throw Error("INVALID_REGION");
+}
+function apiBase(region3) {
+  return platformOrigin(region3) + "/api/agh-eval";
+}
+
 // src/cloud/thinking.ts
 init_define_POSTTRAIN_REPLY_SECTIONS();
 init_define_POSTTRAIN_SKILLS();
@@ -14721,7 +14735,7 @@ function numericMetrics(value) {
     ).slice(0, 64)
   );
 }
-function projection(value) {
+function projection(value, region3 = "cn") {
   const data = object(value);
   const result4 = safeObject(data, [
     "id",
@@ -14952,8 +14966,8 @@ function projection(value) {
   if (data.endpoint && typeof data.endpoint === "object")
     result4.endpoint = safeObject(data.endpoint, ["modelName", "protocol"]);
   if (typeof data.inferenceUrl === "string") {
-    const url2 = new URL(data.inferenceUrl, "https://aicloud.agnes-ai.cn");
-    if (url2.origin === "https://aicloud.agnes-ai.cn" && !url2.username && !url2.password && !url2.search && !url2.hash)
+    const url2 = new URL(data.inferenceUrl, platformOrigin(region3));
+    if (url2.origin === platformOrigin(region3) && !url2.username && !url2.password && !url2.search && !url2.hash)
       result4.inferenceUrl = url2.href;
   }
   Object.assign(result4, deploymentThinking(data));
@@ -15324,7 +15338,7 @@ try {
 
 // src/artifact-transfer.ts
 var writerArgv = () => [process.execPath, "--input-type=module", "-e", writerSource];
-async function source(api, job, file, signal) {
+async function source(api, job, file, signal, region3) {
   const receipt = object(
     await apiClient(api).artifact(
       { projectId: job.projectId, jobId: job.jobId, artifactId: file.id },
@@ -15335,11 +15349,11 @@ async function source(api, job, file, signal) {
   if (typeof href !== "string" || receipt.artifact_id !== file.id || !(Date.parse(String(receipt.expires_at)) > Date.now()))
     throw Error();
   const url2 = new URL(href);
-  if (url2.protocol !== "https:" || url2.username || url2.password || url2.port || url2.hash || !(url2.hostname === "aicloud.agnes-ai.cn" || url2.hostname.endsWith(".myqcloud.com")))
+  if (url2.protocol !== "https:" || url2.username || url2.password || url2.port || url2.hash || !(url2.origin === platformOrigin(region3) || url2.hostname.endsWith(".myqcloud.com")))
     throw Error();
   return url2;
 }
-async function transfer(job, writer, api, cancel, fetcher) {
+async function transfer(job, writer, api, cancel, fetcher, region3 = "cn") {
   const disconnected = new AbortController();
   const signal = AbortSignal.any([cancel, disconnected.signal, AbortSignal.timeout(2 * 60 * 60 * 1e3)]);
   const output2 = new PassThrough();
@@ -15373,7 +15387,7 @@ async function transfer(job, writer, api, cancel, fetcher) {
       await expect("ready");
       signal.throwIfAborted();
       reason = "SIGNING_FAILED";
-      const url2 = await source(api, job, file, signal);
+      const url2 = await source(api, job, file, signal, region3);
       reason = "DOWNLOAD_FAILED";
       const response2 = await fetcher(url2, {
         signal,
@@ -15624,7 +15638,7 @@ function artifactTools(runtime, fetcher = fetch) {
             signal: ctx.signal
           });
           if (ctx.signal.aborted) row.controller.abort();
-          row.work = transfer(row, writer, rt.auth.api, lifetime2, fetcher);
+          row.work = transfer(row, writer, rt.auth.api, lifetime2, fetcher, login.region);
         } catch {
           row.error = "SESSION_WRITER_UNAVAILABLE";
           row.finished = Date.now();
@@ -17079,9 +17093,9 @@ async function workloadQuery(name2, input2, get2, signal) {
 init_define_POSTTRAIN_REPLY_SECTIONS();
 init_define_POSTTRAIN_SKILLS();
 init_define_POSTTRAIN_WATCH_GUIDES();
-var VERSION = "0.24.3";
+var VERSION = "0.24.4";
 var PUBLIC_API = Object.freeze({
-  baseUrl: "https://aicloud.agnes-ai.cn/api/agh-eval",
+  baseUrl: apiBase("cn"),
   contractVersion: "1.4.30",
   mcpCatalogRevision: "1.4.50"
 });
@@ -17486,7 +17500,7 @@ var listFields = {
     "createdAt"
   ]
 };
-async function cloudQuery(name2, input2, get2, signal) {
+async function cloudQuery(name2, input2, get2, signal, region3) {
   if (!Object.hasOwn(tools, name2)) throw new IntegrationError("UNKNOWN_TOOL");
   const args = object(input2);
   if (typeof args.projectId !== "string") throw new IntegrationError("INVALID_ARGUMENTS");
@@ -17528,7 +17542,7 @@ async function cloudQuery(name2, input2, get2, signal) {
       } : {},
       items: items.map((raw) => {
         const row = object(raw);
-        const result5 = {
+        const result4 = {
           ...safeObject(row, listFields[name2]),
           ...name2 === "list_deployments" && deploymentThinking(row),
           ...placementEvidence(row)
@@ -17538,7 +17552,7 @@ async function cloudQuery(name2, input2, get2, signal) {
           const keys2 = Object.keys(options2).filter(
             (key5) => /^[a-zA-Z][a-zA-Z0-9_]{0,63}$/.test(key5) && !/token|api.?key|secret|password|credential|url|command|script/i.test(key5)
           );
-          result5.options = Object.fromEntries(
+          result4.options = Object.fromEntries(
             keys2.slice(0, 32).map((key5) => [
               key5,
               options2[key5] && typeof options2[key5] === "object" ? recipeOptionBounds(options2[key5]) : options2[key5]
@@ -17548,26 +17562,26 @@ async function cloudQuery(name2, input2, get2, signal) {
         if (name2 === "list_project_benchmarks" && row.generation && typeof row.generation === "object" && !Array.isArray(row.generation)) {
           const stops = object(row.generation).stopSequences;
           if (Array.isArray(stops) && stops.length <= 4 && stops.every((s) => typeof s === "string" && s.length <= 64))
-            result5.generation = { stopSequences: stops };
+            result4.generation = { stopSequences: stops };
         }
         if (name2 === "list_benchmark_catalog" && row.generationPolicy)
-          result5.generationPolicy = generationPolicy(row.generationPolicy);
+          result4.generationPolicy = generationPolicy(row.generationPolicy);
         if (name2 === "read_serving_profiles" && row.startupParameters && typeof row.startupParameters === "object") {
           const startup = object(row.startupParameters);
           if (startup.context_length && typeof startup.context_length === "object")
-            result5.startupParameters = {
+            result4.startupParameters = {
               context_length: safeObject(startup.context_length, ["minimum", "maximum", "default"])
             };
         }
         if (name2 === "read_serving_profiles" && row.context_length && typeof row.context_length === "object")
-          result5.context_length = safeObject(row.context_length, [
+          result4.context_length = safeObject(row.context_length, [
             "min",
             "max",
             "minimum",
             "maximum",
             "default"
           ]);
-        return result5;
+        return result4;
       }),
       ...name2 === "list_benchmark_catalog" ? {
         scorers: Array.isArray(data.scorers) ? data.scorers.filter(
@@ -17604,8 +17618,7 @@ async function cloudQuery(name2, input2, get2, signal) {
         ])
       ) : []
     };
-  const result4 = projection(data);
-  return result4;
+  return projection(data, region3);
 }
 function generationPolicy(value) {
   const data = object(value), result4 = safeObject(data, [
@@ -17740,18 +17753,18 @@ var allowed = {
 };
 async function invoke(provider, name2, value, get2 = async () => {
   throw new IntegrationError("MCP_CONNECTION_REQUIRED");
-}, signal) {
+}, signal, region3) {
   if (!allowed[provider].has(name2)) throw new IntegrationError("UNKNOWN_TOOL");
   if (name2 === "read_training_report") {
     const bound = signal ?? new AbortController().signal;
     return trainingReport(
-      (query2, args2) => invoke("research", query2, args2, get2, bound),
+      (query2, args2) => invoke("research", query2, args2, get2, bound, region3),
       object(value),
       bound
     );
   }
   const handler = routes2.get(name2);
-  if (handler) return handler(name2, value, get2, signal);
+  if (handler) return handler(name2, value, get2, signal, region3);
   if (name2 === "capabilities") {
     argumentsFor(value, []);
     return {
@@ -20207,6 +20220,7 @@ function failure(e) {
     ].includes(code2) ? code2 : "LOGIN_VERIFICATION_FAILED"
   };
 }
+var region2 = { type: "string", enum: [...regions] };
 var object2 = { type: "object", properties: {}, additionalProperties: false };
 var policy3 = {
   isDestructive: false,
@@ -20318,9 +20332,9 @@ function loginServices(runtime) {
       ...common2,
       name: "posttrain.auth.challenge",
       kind: "query",
-      inputSchema: object2,
-      async handler(_input, c) {
-        return (await runtime()).auth.challenge(owner2(c));
+      inputSchema: { ...object2, properties: { region: region2 } },
+      async handler(input2, c) {
+        return (await runtime()).auth.challenge(owner2(c), input2.region);
       }
     },
     {
@@ -20334,8 +20348,10 @@ function loginServices(runtime) {
           accountId: id3,
           revision: id3,
           alias,
+          region: region2,
           quick: { type: "boolean" },
           useCached: { type: "boolean" },
+          useCurrent: { type: "boolean" },
           sealed: {
             type: "object",
             required: ["challengeId", "key", "iv", "data"],
@@ -20393,6 +20409,7 @@ init_define_POSTTRAIN_REPLY_SECTIONS();
 init_define_POSTTRAIN_SKILLS();
 init_define_POSTTRAIN_WATCH_GUIDES();
 import { randomUUID as randomUUID6 } from "node:crypto";
+var sameAccount = (a, b) => a.subject === b?.subject;
 var key4 = (owner3) => "login:history:v1:" + owner3;
 var limit3 = 10;
 function accountAlias(value) {
@@ -20408,18 +20425,25 @@ var AccountHistory = class {
   rows(owner3) {
     const value = this.store.get(key4(owner3)) ?? [];
     if (!Array.isArray(value) || value.length > limit3 || !value.every(
-      (r) => r && typeof r === "object" && !Array.isArray(r) && typeof r.id === "string" && /^[a-f0-9-]{36}$/.test(r.id) && typeof r.subject === "string" && /^[a-f0-9]{64}$/.test(r.subject) && Number.isSafeInteger(r.lastUsedAt) && typeof r.alias === "string" && accountAlias(r.alias) === r.alias
+      (r) => r && typeof r === "object" && !Array.isArray(r) && typeof r.id === "string" && /^[a-f0-9-]{36}$/.test(r.id) && (r.region === void 0 || r.region === "cn" || r.region === "intl") && typeof r.subject === "string" && /^[a-f0-9]{64}$/.test(r.subject) && Number.isSafeInteger(r.lastUsedAt) && typeof r.alias === "string" && accountAlias(r.alias) === r.alias
     ))
       throw Error("ACCOUNT_HISTORY_UNAVAILABLE");
-    return value;
+    const unique = /* @__PURE__ */ new Map();
+    for (const row of value) {
+      const prior = unique.get(row.subject);
+      if (!prior) unique.set(row.subject, { ...row, region: row.region ?? "cn" });
+      else if (!prior.alias) prior.alias = row.alias;
+    }
+    return [...unique.values()];
   }
   list(owner3, current, cached2) {
-    return this.rows(owner3).map(({ id: id5, subject, alias: alias2, lastUsedAt }) => ({
+    return this.rows(owner3).map(({ id: id5, subject, region: region3, alias: alias2, lastUsedAt }) => ({
+      region: region3,
       id: id5,
       alias: alias2,
       lastUsedAt,
       maskedId: subject.slice(0, 8) + "\u2026" + subject.slice(-4),
-      state: subject === current ? "current" : cached2(id5) ? "quick" : "verify"
+      state: sameAccount({ subject, region: region3 }, current) ? "current" : cached2(id5) ? "quick" : "verify"
     })).sort((a, b) => Number(b.state === "current") - Number(a.state === "current"));
   }
   find(owner3, id5) {
@@ -20427,17 +20451,18 @@ var AccountHistory = class {
     if (!entry) throw Error("ACCOUNT_HISTORY_CHANGED");
     return entry;
   }
-  remember(owner3, subject, alias2) {
+  remember(owner3, account, alias2) {
     return this.store.transaction(() => {
       const rows3 = this.rows(owner3);
-      const prior = rows3.find((r) => r.subject === subject);
+      const prior = rows3.find((r) => sameAccount(r, account));
       const entry = {
         id: prior?.id ?? randomUUID6(),
-        subject,
+        subject: account.subject,
+        region: account.region,
         alias: prior?.alias || alias2 || "",
         lastUsedAt: Date.now()
       };
-      const next = [entry, ...rows3.filter((r) => r.subject !== subject)];
+      const next = [entry, ...rows3.filter((r) => r !== prior)];
       this.store.set(key4(owner3), next.slice(0, limit3));
       return { id: entry.id, evicted: next[limit3]?.id };
     });
@@ -20447,7 +20472,7 @@ var AccountHistory = class {
       const rows3 = this.rows(owner3), entry = rows3.find((r) => r.id === change.accountId);
       if (!entry) throw Error("ACCOUNT_HISTORY_CHANGED");
       if (change.action === "remove") {
-        if (entry.subject === current) throw Error("ACCOUNT_CURRENT");
+        if (sameAccount(entry, current)) throw Error("ACCOUNT_CURRENT");
         this.store.set(
           key4(owner3),
           rows3.filter((r) => r !== entry)
@@ -20467,6 +20492,7 @@ var AccountHistory = class {
 init_define_POSTTRAIN_REPLY_SECTIONS();
 init_define_POSTTRAIN_SKILLS();
 init_define_POSTTRAIN_WATCH_GUIDES();
+import { createHash as createHash11 } from "node:crypto";
 function accountStore(store, subject, legacy, signal) {
   if (!/^[a-f0-9]{64}$/.test(subject)) throw Error("INVALID_ACCOUNT_SUBJECT");
   const prefix4 = legacy ? "" : "acct:" + Buffer.from(subject, "hex").toString("base64url") + ":";
@@ -20498,6 +20524,24 @@ function accountStore(store, subject, legacy, signal) {
     }
   };
 }
+function restoreRouteRecords(store, subject, target) {
+  const digest3 = createHash11("sha256").update("intl:" + subject).digest("base64url");
+  const prefix4 = "acct:" + digest3 + ":";
+  const marker = "login:merged:" + digest3;
+  if (store.get(marker) || !store.scan({ prefix: prefix4, limit: 1 }).rows.length) return;
+  store.transaction(() => {
+    let cursor2;
+    do {
+      const page5 = store.scan({ prefix: prefix4, limit: 64, ...cursor2 ? { cursor: cursor2 } : {} });
+      for (const row of page5.rows) {
+        const name2 = row.key.slice(prefix4.length);
+        if (target.get(name2) === void 0) target.set(name2, row.value);
+      }
+      cursor2 = page5.nextCursor;
+    } while (cursor2);
+    store.set(marker, true);
+  });
+}
 
 // src/auth/receipts.ts
 init_define_POSTTRAIN_REPLY_SECTIONS();
@@ -20509,7 +20553,7 @@ var ReceiptVault = class {
   clear() {
     this.rows.clear();
   }
-  capture(scope2, epoch, operation2, raw) {
+  capture(scope2, epoch, operation2, raw, region3 = "cn") {
     const result4 = publicEvidence(raw);
     const value = operation2 === "project-create" ? raw.projectToken?.token : ["artifact-download", "artifact-sign"].includes(operation2) ? raw.download_url ?? raw.url : void 0;
     if (raw.projectToken) result4.projectToken = publicEvidence(raw.projectToken);
@@ -20517,7 +20561,7 @@ var ReceiptVault = class {
       const download = operation2.startsWith("artifact-");
       if (download) {
         const u = new URL(value);
-        if (u.protocol !== "https:" || u.username || u.password || !(u.hostname === "aicloud.agnes-ai.cn" || u.hostname.endsWith(".myqcloud.com")))
+        if (u.protocol !== "https:" || u.username || u.password || !(u.origin === platformOrigin(region3) || u.hostname.endsWith(".myqcloud.com")))
           throw Error("ARTIFACT_DESTINATION_REFUSED");
       }
       for (const [k, v] of this.rows) if (v.expires < Date.now()) this.rows.delete(k);
@@ -20550,11 +20594,11 @@ init_define_POSTTRAIN_REPLY_SECTIONS();
 init_define_POSTTRAIN_SKILLS();
 init_define_POSTTRAIN_WATCH_GUIDES();
 var tokenRoute = (path) => /^\/v1\/projects\/[a-f0-9-]{36}\/tokens(?:\/[a-f0-9-]{36})?$/.test(path);
-async function tokenRest(token, path, init = {}, fetcher = fetch) {
+async function tokenRest(token, path, init = {}, fetcher = fetch, region3 = "cn") {
   const method = init.method ?? "GET", collection = /\/tokens$/.test(path);
   if (!tokenRoute(path) || method !== (collection ? "GET" : "DELETE") || init.form || init.body !== void 0)
     throw new RequestError("TOKEN_ROUTE_REFUSED", "rejected");
-  const endpoint2 = PUBLIC_API.baseUrl + path;
+  const endpoint2 = apiBase(region3) + path;
   let response2;
   try {
     response2 = await fetcher(endpoint2, {
@@ -20626,7 +20670,7 @@ async function timedCall(request, field = "mcpMs") {
 }
 
 // src/adapters/workbench-rest.ts
-function workbenchRest(token, fetcher = fetch) {
+function workbenchRest(token, fetcher = fetch, region3 = "cn") {
   return async (path, init = {}) => {
     const { route: route2 } = publicRoute(path, init, true);
     const write = route2.method !== "GET" && route2.operation !== "estimateTrainingSteps";
@@ -20645,7 +20689,7 @@ function workbenchRest(token, fetcher = fetch) {
     return timedCall(async () => {
       let status;
       try {
-        const response2 = await fetcher(PUBLIC_API.baseUrl + path, {
+        const response2 = await fetcher(apiBase(region3) + path, {
           method: route2.method,
           headers,
           body,
@@ -32445,13 +32489,13 @@ var problemCode = (data, fallback) => {
   const code2 = data.code;
   return typeof code2 === "string" && /^[a-zA-Z][a-zA-Z0-9_]{0,79}$/.test(code2) ? code2 : fallback;
 };
-function createPublicMcp(credential, signal, fetcher = fetch) {
+function createPublicMcp(credential, signal, fetcher = fetch, region3 = "cn") {
   const lifetime2 = new AbortController();
   signal = AbortSignal.any([signal, lifetime2.signal]);
   let client, connecting, closed = false;
   let tools2 = /* @__PURE__ */ new Map();
   const validator = new AjvJsonSchemaValidator();
-  const endpoint2 = PUBLIC_API.baseUrl + "/v1/mcp";
+  const endpoint2 = apiBase(region3) + "/v1/mcp";
   const connect = async () => {
     if (closed || signal.aborted) throw new RequestError("MCP_CONNECTION_CLOSED", "rejected");
     if (connecting) return connecting;
@@ -32641,9 +32685,9 @@ function createPublicMcp(credential, signal, fetcher = fetch) {
 // src/auth/session.ts
 var LOGIN_REQUIRED = "\u8BF7\u5148\u70B9\u51FB\u5DE6\u4FA7\u300C\u540E\u8BAD\u7EC3\u5DE5\u4F5C\u53F0\u300D\uFF0C\u586B\u5199 Token \u5E76\u767B\u5F55\u3002";
 var LoginSession = class {
-  constructor(store, signal, connect = (token, signal2) => ({
-    ...createPublicMcp(() => token, signal2),
-    rest: workbenchRest(token)
+  constructor(store, signal, connect = (token, signal2, region3) => ({
+    ...createPublicMcp(() => token, signal2, fetch, region3),
+    rest: workbenchRest(token, fetch, region3)
   }), prepareAccount) {
     this.store = store;
     this.signal = signal;
@@ -32674,11 +32718,7 @@ var LoginSession = class {
     this.signal.throwIfAborted();
     return {
       revision: this.revision,
-      items: this.history.list(
-        owner3,
-        this.current?.subject,
-        (id5) => owner3 === this.cacheOwner && this.cached.has(id5)
-      )
+      items: this.history.list(owner3, this.current, (id5) => owner3 === this.cacheOwner && this.cached.has(id5))
     };
   }
   editAccount(owner3, input2) {
@@ -32686,7 +32726,7 @@ var LoginSession = class {
       this.signal.throwIfAborted();
       if (input2.revision !== this.revision) throw Error("ACCOUNT_HISTORY_CHANGED");
       if (input2.action === "rename") this.checkAlias(input2.alias);
-      this.history.edit(owner3, input2, this.current?.subject);
+      this.history.edit(owner3, input2, this.current);
       if (input2.action === "remove" && owner3 === this.cacheOwner) this.cached.delete(input2.accountId);
       this.changed();
       return { updated: true };
@@ -32710,6 +32750,7 @@ var LoginSession = class {
   status() {
     return {
       state: this.state,
+      region: this.current?.region ?? "cn",
       authenticated: !!this.current,
       persistence: "memory",
       busy: this.busy,
@@ -32728,12 +32769,13 @@ var LoginSession = class {
   }
   async request(work, channel = this.requestScope.getStore()?.channel ?? "agent") {
     const session2 = this.require();
+    const client = session2.client;
     try {
       const result4 = await this.requestScope.run({ epoch: session2.epoch, channel }, work, session2);
       if (this.current !== session2) throw new RequestError("POSTTRAIN_LOGIN_CHANGED", "unknown");
       return result4;
     } catch (e) {
-      if (e?.status === 401 && this.current === session2) {
+      if (e?.status === 401 && this.current === session2 && session2.client === client) {
         this.message = "Token \u5DF2\u5931\u6548\uFF0C\u8BF7\u91CD\u65B0\u767B\u5F55\u3002";
         for (const [id5, token] of this.cached) if (token === session2.token) this.cached.delete(id5);
         this.challenges.clear();
@@ -32752,26 +32794,27 @@ var LoginSession = class {
     };
     if (tokenRoute(path)) {
       if (channel === "agent") throw new RequestError("PUBLIC_MCP_ROUTE_NOT_SUPPORTED", "rejected");
-      return tokenRest(s.token, path, options2);
+      return tokenRest(s.token, path, options2, fetch, s.region);
     }
     return channel === "agent" ? s.client.api(path, options2) : s.client.rest(path, options2);
   });
-  challenge(owner3) {
+  challenge(owner3, region3 = "cn") {
+    platformOrigin(region3);
     this.signal.throwIfAborted();
     const now2 = Date.now();
     for (const [key5, value] of this.challenges) if (value.expires < now2) this.challenges.delete(key5);
     if (this.challenges.size >= 64) throw Error("LOGIN_BUSY");
     const id5 = randomUUID8();
-    this.challenges.set(id5, { owner: owner3, expires: now2 + 12e4 });
+    this.challenges.set(id5, { owner: owner3, region: region3, expires: now2 + 12e4 });
     return {
       challengeId: id5,
       publicKey: this.pair.publicKey.export({ format: "der", type: "spki" }).toString("base64")
     };
   }
-  unseal(owner3, sealed) {
+  unseal(owner3, sealed, region3) {
     const challenge = this.challenges.get(sealed.challengeId);
     this.challenges.delete(sealed.challengeId);
-    if (!challenge || challenge.owner !== owner3 || challenge.expires < Date.now())
+    if (!challenge || challenge.owner !== owner3 || challenge.region !== region3 || challenge.expires < Date.now())
       throw Error("LOGIN_FORM_EXPIRED");
     try {
       const key5 = privateDecrypt(
@@ -32811,9 +32854,9 @@ var LoginSession = class {
     );
     return next;
   }
-  async verify(token) {
-    const controller = new AbortController(), signal = AbortSignal.any([this.signal, controller.signal]);
-    const client = this.connect(token, signal);
+  async verify(token, region3, lifetime2 = this.signal) {
+    const controller = new AbortController(), signal = AbortSignal.any([lifetime2, controller.signal]);
+    const client = this.connect(token, signal, region3);
     try {
       const identity4 = await invoke(
         "research",
@@ -32826,25 +32869,58 @@ var LoginSession = class {
       );
       const legacy = this.store.get("login:subject") === identity4.subject;
       const scoped2 = (store) => accountStore(store, identity4.subject, legacy, signal);
-      return { client, token, subject: identity4.subject, controller, epoch: randomUUID8(), scoped: scoped2 };
+      return { client, token, region: region3, subject: identity4.subject, controller, epoch: randomUUID8(), scoped: scoped2 };
     } catch (e) {
       controller.abort();
       await client.close();
       throw e;
     }
   }
+  async changeRoute(owner3, accountId, revision, region3) {
+    const active = this.current;
+    if (!active || owner3 !== this.cacheOwner || active.region === region3 || this.history.find(owner3, accountId).subject !== active.subject)
+      throw Error("ACCOUNT_HISTORY_CHANGED");
+    const candidate = await this.verify(
+      active.token,
+      region3,
+      AbortSignal.any([this.signal, active.controller.signal])
+    );
+    try {
+      this.signal.throwIfAborted();
+      if (this.current !== active || this.revision !== revision) throw Error("ACCOUNT_HISTORY_CHANGED");
+      if (candidate.subject !== active.subject) throw Error("ACCOUNT_MISMATCH");
+      this.history.remember(owner3, candidate);
+    } catch (e) {
+      candidate.controller.abort();
+      await candidate.client.close();
+      throw e;
+    }
+    const previous = active.client;
+    active.client = candidate.client;
+    active.region = region3;
+    this.changed();
+    await previous.close().catch(() => {
+    });
+    return this.status();
+  }
   async login(owner3, sealed, choice2 = {}) {
     this.signal.throwIfAborted();
     return this.exclusive(async () => {
-      const { accountId, useCached, quick, alias: alias2 } = choice2;
+      const { accountId, useCached, quick, alias: alias2, region: region3 = "cn" } = choice2;
+      platformOrigin(region3);
       const revision = this.revision;
       if ((choice2.revision !== void 0 || accountId !== void 0 || useCached || quick || alias2 !== void 0) && choice2.revision !== revision)
         throw Error("ACCOUNT_HISTORY_CHANGED");
+      if (choice2.useCurrent) {
+        if (!accountId || !choice2.region || sealed || useCached !== void 0 || quick !== void 0 || alias2 !== void 0)
+          throw Error("LOGIN_FORM_EXPIRED");
+        return this.changeRoute(owner3, accountId, revision, region3);
+      }
       if (useCached ? sealed || !accountId || quick !== void 0 || alias2 !== void 0 : !sealed)
         throw Error("LOGIN_FORM_EXPIRED");
       const target = accountId === void 0 ? void 0 : this.history.find(owner3, accountId);
       if (target && target.subject === this.current?.subject) throw Error("ACCOUNT_CURRENT");
-      const token = sealed ? this.unseal(owner3, sealed) : owner3 === this.cacheOwner && target ? this.cached.get(target.id) : void 0;
+      const token = sealed ? this.unseal(owner3, sealed, region3) : owner3 === this.cacheOwner && target ? this.cached.get(target.id) : void 0;
       if (!token) throw Error("ACCOUNT_TOKEN_EXPIRED");
       const label2 = alias2 === void 0 ? void 0 : this.checkAlias(alias2, token);
       const invalidate = () => {
@@ -32853,7 +32929,7 @@ var LoginSession = class {
           this.changed();
         }
       };
-      const candidate = await this.verify(token).catch((e) => {
+      const candidate = await this.verify(token, region3).catch((e) => {
         if (e?.status === 401) {
           invalidate();
           throw Error("ACCOUNT_TOKEN_EXPIRED");
@@ -32867,6 +32943,7 @@ var LoginSession = class {
           invalidate();
           throw Error("ACCOUNT_MISMATCH");
         }
+        restoreRouteRecords(this.store, candidate.subject, candidate.scoped(this.store));
         this.changed();
         await this.clear();
         this.signal.throwIfAborted();
@@ -32879,7 +32956,7 @@ var LoginSession = class {
         if (owner3 !== this.cacheOwner) this.cached.clear();
         this.cacheOwner = owner3;
         try {
-          const { id: id5, evicted } = this.history.remember(owner3, candidate.subject, label2);
+          const { id: id5, evicted } = this.history.remember(owner3, candidate, label2);
           if (evicted) this.cached.delete(evicted);
           if (useCached || quick) this.cached.set(id5, token);
           else this.cached.delete(id5);
@@ -33296,11 +33373,11 @@ import { Type as Type17 } from "@sinclair/typebox";
 init_define_POSTTRAIN_REPLY_SECTIONS();
 init_define_POSTTRAIN_SKILLS();
 init_define_POSTTRAIN_WATCH_GUIDES();
-function connectionChecklist() {
+function connectionChecklist(region3 = "cn") {
   return {
     schemaVersion: 2,
     connectionMode: "plugin-managed-public-mcp",
-    endpoint: PUBLIC_API.baseUrl + "/v1/mcp",
+    endpoint: apiBase(region3) + "/v1/mcp",
     transport: "streamable-http",
     credentialMode: "workbench-token-login-memory-only",
     legacyServerIds: ["agh-posttrain-ops", "agh-posttrain-research"]
@@ -33311,10 +33388,10 @@ function mcpDefinitions() {
 }
 
 // src/mcp-setup.ts
-function createMcpSetupTool() {
+function createMcpSetupTool(region3) {
   return defineTool4({
     name: "posttrain_mcp_setup_plan",
-    description: "Read login instructions and fixed public MCP endpoint. Never reads files, accepts tokens or installs local MCP servers.",
+    description: "Read login instructions and selected public MCP endpoint. Never reads files, accepts tokens or installs local MCP servers.",
     parameters: Type17.Object({}, { additionalProperties: false }),
     meta: {
       isReadOnly: true,
@@ -33328,7 +33405,7 @@ function createMcpSetupTool() {
       c.signal.throwIfAborted();
       const value = {
         version: VERSION,
-        ...connectionChecklist(),
+        ...connectionChecklist(await region3?.()),
         definitions: mcpDefinitions(),
         remoteHealth: "not-checked",
         next: { page: "posttrain-workbench" },
@@ -33457,9 +33534,9 @@ import { Type as Type19 } from "@sinclair/typebox";
 init_define_POSTTRAIN_REPLY_SECTIONS();
 init_define_POSTTRAIN_SKILLS();
 init_define_POSTTRAIN_WATCH_GUIDES();
-import { createHash as createHash11 } from "node:crypto";
+import { createHash as createHash12 } from "node:crypto";
 var lifetime = 3e4;
-var digest2 = (value) => createHash11("sha256").update(JSON.stringify(value)).digest("hex");
+var digest2 = (value) => createHash12("sha256").update(JSON.stringify(value)).digest("hex");
 var PlanValidation = class {
   entries = /* @__PURE__ */ new Map();
   prune() {
@@ -33505,7 +33582,7 @@ init_define_POSTTRAIN_WATCH_GUIDES();
 init_define_POSTTRAIN_REPLY_SECTIONS();
 init_define_POSTTRAIN_SKILLS();
 init_define_POSTTRAIN_WATCH_GUIDES();
-import { createHash as createHash12, randomUUID as randomUUID9 } from "node:crypto";
+import { createHash as createHash13, randomUUID as randomUUID9 } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import { validIntelligentSurface } from "@agnes/protocol";
 
@@ -34007,7 +34084,7 @@ var completed = /* @__PURE__ */ new Set([
   "released",
   "retired"
 ]);
-var hash2 = (value) => createHash12("sha256").update(JSON.stringify(value)).digest("hex").slice(0, 24);
+var hash2 = (value) => createHash13("sha256").update(JSON.stringify(value)).digest("hex").slice(0, 24);
 var refKey = (context) => `workbench:${keyFor(context)}`;
 var prefix2 = (context) => `workbench-entry:${keyFor(context)}:`;
 var queues = /* @__PURE__ */ new Map();
@@ -34723,10 +34800,10 @@ init_define_POSTTRAIN_WATCH_GUIDES();
 init_define_POSTTRAIN_REPLY_SECTIONS();
 init_define_POSTTRAIN_SKILLS();
 init_define_POSTTRAIN_WATCH_GUIDES();
-import { createHash as createHash13, randomUUID as randomUUID10 } from "node:crypto";
+import { createHash as createHash14, randomUUID as randomUUID10 } from "node:crypto";
 var runKey2 = (scope2, runId, attempt) => "assist-run:" + hash3([scope2, runId, attempt]);
 var intentKey = (input2) => "assist-intent:" + hash3([input2.scope, input2.runId]);
-var hash3 = (v) => createHash13("sha256").update(JSON.stringify(v)).digest("hex");
+var hash3 = (v) => createHash14("sha256").update(JSON.stringify(v)).digest("hex");
 var nativeKey = (scope2, owner3, workspaceId, loginEpoch, operationId) => "assist-native-op:" + hash3([scope2, owner3, workspaceId, loginEpoch, operationId]);
 var terminal = (r) => [
   "succeeded",
@@ -35252,10 +35329,10 @@ import { randomUUID as randomUUID11 } from "node:crypto";
 init_define_POSTTRAIN_REPLY_SECTIONS();
 init_define_POSTTRAIN_SKILLS();
 init_define_POSTTRAIN_WATCH_GUIDES();
-import { createHash as createHash14 } from "node:crypto";
+import { createHash as createHash15 } from "node:crypto";
 async function hashSource(source3, signal, validateTraining = false) {
   const check2 = validateTraining ? sampleCheck(true) : void 0;
-  const hash4 = createHash14("sha256");
+  const hash4 = createHash15("sha256");
   for (let offset3 = 0; offset3 < source3.size; offset3 += 1024 * 1024) {
     signal.throwIfAborted();
     const size = Math.min(1024 * 1024, source3.size - offset3);
@@ -35307,7 +35384,7 @@ async function executeUpload(engine, scope2, id5, fingerprint, source3, signal, 
       if (strategy === "direct" && !record4.remoteId) {
         if (source3.size > 512 * 1024) throw new Error("DIRECT_UPLOAD_LIMIT_EXCEEDED");
         const bytes3 = await source3.read(0, source3.size);
-        if (createHash14("sha256").update(bytes3).digest("hex") !== record4.spec.sha256)
+        if (createHash15("sha256").update(bytes3).digest("hex") !== record4.spec.sha256)
           throw new Error("UPLOAD_SOURCE_CHANGED");
         const form = new FormData();
         form.append("file", new Blob([Buffer.from(bytes3)]), record4.spec.name);
@@ -35371,7 +35448,7 @@ async function executeUpload(engine, scope2, id5, fingerprint, source3, signal, 
       const count5 = Number(status.part_count);
       if (!Number.isSafeInteger(partBytes) || partBytes < 1 || partBytes > 64 * 1024 * 1024 || !Number.isSafeInteger(count5) || count5 !== Math.ceil(source3.size / partBytes))
         throw new Error("UPLOAD_LAYOUT_REFUSED");
-      const hash4 = createHash14("sha256");
+      const hash4 = createHash15("sha256");
       for (let number5 = 1; number5 <= count5; number5++) {
         signal.throwIfAborted();
         const offset3 = (number5 - 1) * partBytes;
@@ -36322,8 +36399,8 @@ function managementRequest(input2) {
 init_define_POSTTRAIN_REPLY_SECTIONS();
 init_define_POSTTRAIN_SKILLS();
 init_define_POSTTRAIN_WATCH_GUIDES();
-import { createHash as createHash15 } from "node:crypto";
-var sha2 = (value) => createHash15("sha256").update(value).digest("hex");
+import { createHash as createHash16 } from "node:crypto";
+var sha2 = (value) => createHash16("sha256").update(value).digest("hex");
 var canonical = (value) => value && typeof value === "object" ? Array.isArray(value) ? `[${value.map(canonical).join(",")}]` : `{${Object.entries(value).sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0).map(([k, v]) => `${JSON.stringify(k)}:${canonical(v)}`).join(",")}}` : JSON.stringify(value);
 var maxBytes = 8 * 1024 * 1024;
 var chunkBytes = 24 * 1024;
@@ -36481,7 +36558,7 @@ function benchmarkCases(store, scope2, path) {
 }
 var CloudEngine = class {
   constructor(store, api, training, signal, assertCurrent = () => {
-  }, wakes, validateRequest, canObserve = () => true, captureReceipt = (_scope, _operation, raw) => publicEvidence(raw)) {
+  }, wakes, validateRequest, canObserve = () => true, captureReceipt = (_scope, _operation, raw) => publicEvidence(raw), region3 = () => "cn") {
     this.store = store;
     this.training = training;
     this.assertCurrent = assertCurrent;
@@ -36489,6 +36566,7 @@ var CloudEngine = class {
     this.validateRequest = validateRequest;
     this.canObserve = canObserve;
     this.captureReceipt = captureReceipt;
+    this.region = region3;
     this.signal = AbortSignal.any([signal, this.controller.signal]);
     this.api = (path, init = {}) => api(path, { ...init, signal: AbortSignal.any([this.signal, ...init.signal ? [init.signal] : []]) });
     this.client = apiClient(this.api);
@@ -36500,6 +36578,7 @@ var CloudEngine = class {
   validateRequest;
   canObserve;
   captureReceipt;
+  region;
   active = /* @__PURE__ */ new Set();
   controller = new AbortController();
   timer;
@@ -37126,7 +37205,7 @@ var CloudEngine = class {
           const message = choices[0] ? object(choice2.message) : {};
           record4.observation = {
             ...chatReply(message, choice2.finish_reason),
-            ...projection(raw),
+            ...projection(raw, this.region()),
             usage: publicEvidence(raw.usage),
             responseId: raw.id ?? null,
             model: raw.model ?? null,
@@ -37141,7 +37220,7 @@ var CloudEngine = class {
         this.receipt(record4, raw);
         this.save(record4);
         try {
-          record4.observation = record4.benchmarkImportId ? benchmarkImport(raw, record4.benchmarkImportId, record4.input.projectId) : projection(raw);
+          record4.observation = record4.benchmarkImportId ? benchmarkImport(raw, record4.benchmarkImportId, record4.input.projectId) : projection(raw, this.region());
         } catch {
           record4.lastError = "UPSTREAM_PROJECTION_UNAVAILABLE";
         }
@@ -37298,7 +37377,7 @@ var CloudEngine = class {
           if (record4.modelVersionId && (raw.modelVersionId ?? raw.model_version_id) && (raw.modelVersionId ?? raw.model_version_id) !== record4.modelVersionId)
             throw new Error("DEPLOYMENT_MODEL_MISMATCH");
           const priorPhase = record4.phase;
-          record4.observation = projection(raw);
+          record4.observation = projection(raw, this.region());
           const phase = String(raw.state ?? raw.status ?? record4.phase);
           record4.phase = record4.input.operation === "stop-deployment" && !["deleted", "expired", "stopped"].includes(phase) ? record4.phase === "unknown" || record4.phase === "rejected" ? record4.phase : "deleting" : record4.input.operation === "lease-release" && phase !== "released" ? "releasing" : phase;
           if (["cancelled", "canceled"].includes(record4.phase)) record4.cancellation = "confirmed";
@@ -37462,8 +37541,9 @@ async function prepareWorkers(init, auth2, session2) {
     active,
     (scope2, operation2, raw) => {
       current();
-      return auth2.receipts.capture(scope2, session2.epoch, operation2, raw);
-    }
+      return auth2.receipts.capture(scope2, session2.epoch, operation2, raw, session2.region);
+    },
+    () => session2.region
   );
   const monitor = new TaskMonitor(store, wakes, api, signal, active, current);
   const assist = new AssistCoordinator(store, wakes, { training, cloud }, signal, active, current, monitor);
@@ -37536,7 +37616,14 @@ async function startTrainingRuntime(init, connect) {
       return account().uiStore;
     },
     connectionStatus: () => auth2.status(),
-    query: (provider, name2, args, signal) => invoke(provider, name2, args, (path, readSignal) => auth2.api(path, { signal: readSignal }), signal)
+    query: (provider, name2, args, signal) => invoke(
+      provider,
+      name2,
+      args,
+      (path, readSignal) => auth2.api(path, { signal: readSignal }),
+      signal,
+      auth2.require().region
+    )
   };
 }
 
@@ -37551,7 +37638,7 @@ import { Type as Type20 } from "@sinclair/typebox";
 init_define_POSTTRAIN_REPLY_SECTIONS();
 init_define_POSTTRAIN_SKILLS();
 init_define_POSTTRAIN_WATCH_GUIDES();
-import { createHash as createHash16 } from "node:crypto";
+import { createHash as createHash17 } from "node:crypto";
 var limit4 = 32 * 1024 * 1024;
 var fail = () => {
   throw new Error("BENCHMARK_CASES_INVALID");
@@ -37586,7 +37673,7 @@ async function benchmarkSource(source3, inputFormat, signal, encoding = "project
 
 ${row.input}` : "");
       item = {
-        caseId: `case-${index + 1}-${createHash16("sha256").update(JSON.stringify([prompt, row.output])).digest("hex").slice(0, 16)}`,
+        caseId: `case-${index + 1}-${createHash17("sha256").update(JSON.stringify([prompt, row.output])).digest("hex").slice(0, 16)}`,
         ...encoding === "legacy-nested-v1" ? { input: { prompt }, reference: { answer: row.output } } : { prompt, answer: row.output }
       };
     } else {
@@ -37620,7 +37707,7 @@ ${row.input}` : "");
       encoding,
       inputFormat,
       sourceSize: source3.size,
-      sourceSha256: createHash16("sha256").update(bytes3).digest("hex"),
+      sourceSha256: createHash17("sha256").update(bytes3).digest("hex"),
       samples: rows3.length
     }
   };
@@ -39292,7 +39379,7 @@ function cloudReviewFields(tool2, request, body = {}, assist = false) {
 }
 
 // src/ui/actions.ts
-import { randomUUID as randomUUID15, createHash as createHash17 } from "node:crypto";
+import { randomUUID as randomUUID15, createHash as createHash18 } from "node:crypto";
 import { gunzipSync } from "node:zlib";
 var actorKey = (c) => hashValue([c.actor.id, c.actor.org]);
 var id4 = { type: "string", pattern: "^[a-f0-9-]{36}$" };
@@ -39819,7 +39906,7 @@ function uiServices(getRuntime, tools2, contextFor) {
             throw Error("UI_FILE_DIGEST_MISMATCH");
           }
         }
-        if (full.length !== meta2.size || createHash17("sha256").update(full).digest("hex") !== meta2.sha256)
+        if (full.length !== meta2.size || createHash18("sha256").update(full).digest("hex") !== meta2.sha256)
           throw Error("UI_FILE_DIGEST_MISMATCH");
         const path = `posttrain-file://${input2.fileId}/${input2.name}`;
         store.transaction(() => {
@@ -40527,7 +40614,7 @@ var main = defineAgnesPlugin({
       })
     );
     register2(loginTool(taskRouteTool, getRuntime));
-    register2(createMcpSetupTool());
+    register2(createMcpSetupTool(async () => (await getRuntime()).auth.status().region));
     for (const tool2 of artifactTools(getRuntime)) register2(loginTool(tool2, getRuntime));
     for (const service of assistanceServices(getRuntime))
       ctx.services.register(service.kind === "query" ? service : loginService(service, getRuntime));

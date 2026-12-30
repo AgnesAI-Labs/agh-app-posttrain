@@ -1,3 +1,4 @@
+import { regions, type Region } from '../region.js'
 import { createCipheriv, randomBytes, publicEncrypt, constants } from 'node:crypto'
 import { requireConsole, defaultWorkspaceId } from '../operations/console.js'
 import { createHash } from 'node:crypto'
@@ -24,6 +25,7 @@ function failure(e: unknown) {
       : 'LOGIN_VERIFICATION_FAILED',
   }
 }
+const region = { type: 'string', enum: [...regions] }
 const object = { type: 'object', properties: {}, additionalProperties: false } as const
 const policy = {
   isDestructive: false,
@@ -143,9 +145,9 @@ export function loginServices(runtime: () => Promise<{ auth: LoginSession }>): S
       ...common,
       name: 'posttrain.auth.challenge',
       kind: 'query',
-      inputSchema: object,
-      async handler(_input, c) {
-        return (await runtime()).auth.challenge(owner(c))
+      inputSchema: { ...object, properties: { region } },
+      async handler(input, c) {
+        return (await runtime()).auth.challenge(owner(c), (input as { region?: Region }).region)
       },
     },
     {
@@ -159,8 +161,10 @@ export function loginServices(runtime: () => Promise<{ auth: LoginSession }>): S
           accountId: id,
           revision: id,
           alias,
+          region,
           quick: { type: 'boolean' },
           useCached: { type: 'boolean' },
+          useCurrent: { type: 'boolean' },
           sealed: {
             type: 'object',
             required: ['challengeId', 'key', 'iv', 'data'],

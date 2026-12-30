@@ -1,7 +1,8 @@
+import { apiBase } from './region.js'
 /** Version-owned endpoints. No Base URL environment override or local fallback. */
-export const VERSION = '0.24.3'
+export const VERSION = '0.24.4'
 export const PUBLIC_API = Object.freeze({
-  baseUrl: 'https://aicloud.agnes-ai.cn/api/agh-eval',
+  baseUrl: apiBase('cn'),
   contractVersion: '1.4.30',
   mcpCatalogRevision: '1.4.50',
 })
