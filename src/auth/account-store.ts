@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import type { OwnedStore } from '@agnes/extension-api'
 
 /** Only the original verified subject owns pre-upgrade, unprefixed records.
@@ -39,4 +40,27 @@ export function accountStore(
       return store.transaction(work, admission)
     },
   }
+}
+
+// A local preview keyed international records separately. Import missing entries once
+// for the verified subject, preserving both the original records and any newer local values.
+export function restoreRouteRecords(store: OwnedStore, subject: string, target: OwnedStore) {
+  const digest = createHash('sha256')
+    .update('intl:' + subject)
+    .digest('base64url')
+  const prefix = 'acct:' + digest + ':'
+  const marker = 'login:merged:' + digest
+  if (store.get(marker) || !store.scan({ prefix, limit: 1 }).rows.length) return
+  store.transaction(() => {
+    let cursor: string | undefined
+    do {
+      const page = store.scan({ prefix, limit: 64, ...(cursor ? { cursor } : {}) })
+      for (const row of page.rows) {
+        const name = row.key.slice(prefix.length)
+        if (target.get(name) === undefined) target.set(name, row.value)
+      }
+      cursor = page.nextCursor
+    } while (cursor)
+    store.set(marker, true)
+  })
 }

@@ -6,7 +6,10 @@ import type { LoginStatus } from './login-state.js'
 import type { sealToken, loginEffect } from './login.js'
 import { useCopy } from './locale.js'
 
+import { RegionPicker } from './region-picker.js'
+import type { Region } from '../region.js'
 type Row = {
+  region?: Region
   id: string
   maskedId: string
   alias: string
@@ -50,10 +53,16 @@ export function AccountPicker({ ctx, status, failed, cancel, accept, seal, effec
   const [error, setError] = React.useState('')
   const live = React.useRef(false)
   const input = React.useRef<HTMLInputElement>(null)
+  const [chosen, setChosen] = React.useState<Region>()
+  const region = chosen ?? (status?.authenticated ? status.region : history?.items[0]?.region) ?? 'cn'
   const rows = history?.items ?? []
+  const active = rows.find((r) => r.state === 'current')
+  const changeRoute =
+    !manage && !selected && status?.authenticated && region !== (status.region ?? 'cn') && active
   const target = rows.find((r) => r.id === selected)
   const cached = target?.state === 'quick'
   const manual = !manage && !loading && (!rows.length || selected === 'other' || (target && !cached))
+  const canSubmit = changeRoute || cached || (manual && token.trim())
   const disabled = busy || loading || !status || failed
   const label = (row: Row) => row.alias || t('账号') + ' ' + row.maskedId.slice(0, 8)
   const date = new Intl.DateTimeFormat(ctx.locale.getSnapshot(), {
@@ -109,7 +118,7 @@ export function AccountPicker({ ctx, status, failed, cancel, accept, seal, effec
 
   async function submit(event: React.FormEvent) {
     event.preventDefault()
-    if (disabled || (manage ? !action || !target : !cached && (!manual || !token.trim()))) return
+    if (disabled || (manage ? !action || !target : !canSubmit)) return
     let plain = token.trim()
     setToken('')
     setVisible(false)
@@ -134,15 +143,16 @@ export function AccountPicker({ ctx, status, failed, cancel, accept, seal, effec
         return
       }
       let payload: Record<string, unknown>
-      if (cached) payload = { ...choice, useCached: true }
+      if (changeRoute) payload = { ...choice, accountId: changeRoute.id, useCurrent: true }
+      else if (cached) payload = { ...choice, useCached: true }
       else {
         if (!target && alias.trim() && alias.trim().includes(plain)) {
           setAlias('')
           throw Error('ACCOUNT_ALIAS_INVALID')
         }
-        const challenge = (await ctx.profile.services.query('posttrain.auth.challenge', {})) as Parameters<
-          typeof seal
-        >[1]
+        const challenge = (await ctx.profile.services.query('posttrain.auth.challenge', {
+          region,
+        })) as Parameters<typeof seal>[1]
         const sealed = await seal(plain, challenge)
         plain = ''
         payload = history
@@ -150,9 +160,12 @@ export function AccountPicker({ ctx, status, failed, cancel, accept, seal, effec
           : { sealed }
       }
       if (!live.current) return
-      const result = await effect(ctx, 'posttrain.auth.login', payload)
+      const result = await effect(ctx, 'posttrain.auth.login', { ...payload, region })
       if (!result?.authenticated) throw Error(result?.code)
-      if (live.current) accept(result)
+      if (live.current) {
+        accept(result)
+        if (changeRoute) cancel?.()
+      }
     } catch (e) {
       if (!live.current) return
       const code = (e as Error).message
@@ -182,6 +195,18 @@ export function AccountPicker({ ctx, status, failed, cancel, accept, seal, effec
   React.useEffect(() => {
     if (manage && action === 'rename') aliasInput.current?.focus()
   }, [manage, action])
+  const picker = (
+    <RegionPicker
+      t={t}
+      value={region}
+      disabled={disabled}
+      onChange={(next) => {
+        setVisible(false)
+        setError('')
+        setChosen(next)
+      }}
+    />
+  )
   const aliasField = (
     <label className="pt-history-alias">
       {t('本机备注（选填）')}
@@ -219,6 +244,7 @@ export function AccountPicker({ ctx, status, failed, cancel, accept, seal, effec
         <>
           <div className="pt-history-head">
             <strong>{t('历史账号')}</strong>
+            {!manage && picker}
             <button
               type="button"
               disabled={disabled}
@@ -276,8 +302,8 @@ export function AccountPicker({ ctx, status, failed, cancel, accept, seal, effec
                   type="button"
                   className="pt-history-row"
                   aria-pressed={row.id === selected}
-                  disabled={disabled || current}
-                  onClick={() => select(row.id)}
+                  disabled={disabled || (current && region === (status?.region ?? 'cn'))}
+                  onClick={() => select(current ? '' : row.id)}
                 >
                   {body}
                   <span className={'pt-history-state ' + row.state}>{t(badge[row.state])}</span>
@@ -321,7 +347,10 @@ export function AccountPicker({ ctx, status, failed, cancel, accept, seal, effec
       )}
       {manual && (
         <>
-          <label htmlFor="posttrain-login-token">{t('访问 Token')}</label>
+          <div className="pt-token-label">
+            <label htmlFor="posttrain-login-token">{t('访问 Token')}</label>
+            {!rows.length && picker}
+          </div>
           <div className="pt-login-token">
             <Icon name="lock-keyhole" size={18} />
             <input
@@ -361,6 +390,7 @@ export function AccountPicker({ ctx, status, failed, cancel, accept, seal, effec
           )}
         </>
       )}
+      {changeRoute && <p>{t('仅切换请求线路，当前账号、项目和任务保持不变。')}</p>}
       {cached && !manage && <p>{t('确认后将使用临时凭据重新验证此账号。')}</p>}
       {history && !manage && (
         <p>
@@ -383,12 +413,10 @@ export function AccountPicker({ ctx, status, failed, cancel, accept, seal, effec
         )
       )}
       {!manage && (
-        <button
-          type="submit"
-          className="pt-login-submit"
-          disabled={disabled || (!cached && (!manual || !token.trim()))}
-        >
-          <span>{t(busy ? '正在验证连接…' : cancel ? '确认切换' : '登录工作台')}</span>
+        <button type="submit" className="pt-login-submit" disabled={disabled || !canSubmit}>
+          <span>
+            {t(busy ? '正在验证连接…' : changeRoute ? '确认切换线路' : cancel ? '确认切换' : '登录工作台')}
+          </span>
           {busy ? <Spinner /> : <Icon name="arrow-right" size={18} />}
         </button>
       )}

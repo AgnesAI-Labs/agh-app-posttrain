@@ -1,3 +1,4 @@
+import type { Region } from '../region.js'
 import { deploymentThinking } from './thinking.js'
 import { recipeCatalog } from '../contracts/recipe-catalog.js'
 import { projectQuery } from '../api/query.js'
@@ -116,7 +117,13 @@ const listFields: Record<string, string[]> = {
   ],
 }
 
-export async function cloudQuery(name: string, input: unknown, get: GetJson, signal?: AbortSignal) {
+export async function cloudQuery(
+  name: string,
+  input: unknown,
+  get: GetJson,
+  signal?: AbortSignal,
+  region?: Region,
+) {
   if (!Object.hasOwn(tools, name)) throw new IntegrationError('UNKNOWN_TOOL')
   const args = object(input)
   if (typeof args.projectId !== 'string') throw new IntegrationError('INVALID_ARGUMENTS')
@@ -275,8 +282,7 @@ export async function cloudQuery(name: string, input: unknown, get: GetJson, sig
             )
         : [],
     }
-  const result = projection(data)
-  return result
+  return projection(data, region)
 }
 
 function generationPolicy(value: unknown) {

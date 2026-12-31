@@ -5,7 +5,8 @@ import { CallToolResultSchema, type CallToolResult } from '@modelcontextprotocol
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 import { AjvJsonSchemaValidator } from '@modelcontextprotocol/sdk/validation/ajv'
-import { PUBLIC_API, VERSION } from '../providers.js'
+import { apiBase, type Region } from '../region.js'
+import { VERSION } from '../providers.js'
 import { RequestError, isRequestError, type RequestApi } from '../training/http.js'
 import { chatBudget, chatOperation, chatTimeoutMs, publicRoute } from './public-route.js'
 
@@ -42,6 +43,7 @@ export function createPublicMcp(
   credential: () => string | undefined,
   signal: AbortSignal,
   fetcher: typeof fetch = fetch,
+  region: Region = 'cn',
 ) {
   const lifetime = new AbortController()
   signal = AbortSignal.any([signal, lifetime.signal])
@@ -50,7 +52,7 @@ export function createPublicMcp(
     closed = false
   let tools = new Map<string, ReturnType<AjvJsonSchemaValidator['getValidator']>>()
   const validator = new AjvJsonSchemaValidator()
-  const endpoint = PUBLIC_API.baseUrl + '/v1/mcp'
+  const endpoint = apiBase(region) + '/v1/mcp'
   const connect = async () => {
     if (closed || signal.aborted) throw new RequestError('MCP_CONNECTION_CLOSED', 'rejected')
     if (connecting) return connecting

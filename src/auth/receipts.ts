@@ -1,3 +1,4 @@
+import { platformOrigin, type Region } from '../region.js'
 import { createPublicKey, randomUUID } from 'node:crypto'
 import { publicEvidence } from '../contracts/evidence.js'
 /** Runtime-only one-shot material, tied to the current login and domain scope. */
@@ -9,7 +10,13 @@ export class ReceiptVault {
   clear() {
     this.rows.clear()
   }
-  capture(scope: string, epoch: string, operation: string, raw: Record<string, unknown>) {
+  capture(
+    scope: string,
+    epoch: string,
+    operation: string,
+    raw: Record<string, unknown>,
+    region: Region = 'cn',
+  ) {
     const result = publicEvidence(raw) as Record<string, unknown>
     const value =
       operation === 'project-create'
@@ -26,7 +33,7 @@ export class ReceiptVault {
           u.protocol !== 'https:' ||
           u.username ||
           u.password ||
-          !(u.hostname === 'aicloud.agnes-ai.cn' || u.hostname.endsWith('.myqcloud.com'))
+          !(u.origin === platformOrigin(region) || u.hostname.endsWith('.myqcloud.com'))
         )
           throw Error('ARTIFACT_DESTINATION_REFUSED')
       }

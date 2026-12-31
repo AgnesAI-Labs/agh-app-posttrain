@@ -1,4 +1,6 @@
+import type { Region } from '../region.js'
 export type LoginStatus = {
+  region?: Region
   state: string
   authenticated: boolean
   subject?: string | null

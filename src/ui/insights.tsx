@@ -104,7 +104,8 @@ export function ServiceOverview({
   const managed = d.accessScope === 'managed_benchmark_runner'
   const expires = isWaiting(phase) ? undefined : (d.expiresAt ?? d.aggregate?.expiresAt)
   const url =
-    typeof d.inferenceUrl === 'string' && /^https:\/\/aicloud\.agnes-ai\.cn\/[^?#]*$/.test(d.inferenceUrl)
+    typeof d.inferenceUrl === 'string' &&
+    /^https:\/\/aicloud\.agnes-ai\.(?:cn|com)\/[^?#]*$/.test(d.inferenceUrl)
       ? d.inferenceUrl
       : undefined
   return (

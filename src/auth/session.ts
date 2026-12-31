@@ -1,7 +1,8 @@
+import { platformOrigin, type Region } from '../region.js'
 import { required } from '../contracts/required.js'
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { AccountHistory, accountAlias, type AccountChoice, type HistoryEdit } from './history.js'
-import { accountStore } from './account-store.js'
+import { accountStore, restoreRouteRecords } from './account-store.js'
 import { ReceiptVault } from './receipts.js'
 import { tokenRoute, tokenRest } from './token-rest.js'
 import { createDecipheriv, generateKeyPairSync, privateDecrypt, randomUUID, constants } from 'node:crypto'
@@ -20,6 +21,7 @@ export type Session = {
   scoped(store: OwnedStore): OwnedStore
   client: Client
   token: string
+  region: Region
   subject: string
   controller: AbortController
   epoch: string
@@ -39,11 +41,7 @@ export class LoginSession {
     this.signal.throwIfAborted()
     return {
       revision: this.revision,
-      items: this.history.list(
-        owner,
-        this.current?.subject,
-        (id) => owner === this.cacheOwner && this.cached.has(id),
-      ),
+      items: this.history.list(owner, this.current, (id) => owner === this.cacheOwner && this.cached.has(id)),
     }
   }
   editAccount(owner: string, input: HistoryEdit) {
@@ -51,7 +49,7 @@ export class LoginSession {
       this.signal.throwIfAborted()
       if (input.revision !== this.revision) throw Error('ACCOUNT_HISTORY_CHANGED')
       if (input.action === 'rename') this.checkAlias(input.alias)
-      this.history.edit(owner, input, this.current?.subject)
+      this.history.edit(owner, input, this.current)
       if (input.action === 'remove' && owner === this.cacheOwner) this.cached.delete(input.accountId)
       this.changed()
       return { updated: true }
@@ -72,15 +70,19 @@ export class LoginSession {
   private message?: string
   private busy = false
   private serial = Promise.resolve()
-  private challenges = new Map<string, { owner: string; expires: number }>()
+  private challenges = new Map<string, { owner: string; expires: number; region: Region }>()
   private pair = generateKeyPairSync('rsa', { modulusLength: 2048 })
   private lifetime = new AbortController()
   constructor(
     private store: OwnedStore,
     private signal: AbortSignal,
-    private connect: (token: string, signal: AbortSignal) => Client = (token, signal) => ({
-      ...createPublicMcp(() => token, signal),
-      rest: workbenchRest(token),
+    private connect: (token: string, signal: AbortSignal, region: Region) => Client = (
+      token,
+      signal,
+      region,
+    ) => ({
+      ...createPublicMcp(() => token, signal, fetch, region),
+      rest: workbenchRest(token, fetch, region),
     }),
     private prepareAccount?: (session: Session) => Promise<() => void>,
   ) {
@@ -95,6 +97,7 @@ export class LoginSession {
   status() {
     return {
       state: this.state,
+      region: this.current?.region ?? 'cn',
       authenticated: !!this.current,
       persistence: 'memory',
       busy: this.busy,
@@ -116,12 +119,17 @@ export class LoginSession {
     channel: Channel = this.requestScope.getStore()?.channel ?? 'agent',
   ): Promise<T> {
     const session = this.require()
+    const client = session.client
     try {
       const result = await this.requestScope.run({ epoch: session.epoch, channel }, work, session)
       if (this.current !== session) throw new RequestError('POSTTRAIN_LOGIN_CHANGED', 'unknown')
       return result
     } catch (e) {
-      if ((e as { status?: number })?.status === 401 && this.current === session) {
+      if (
+        (e as { status?: number })?.status === 401 &&
+        this.current === session &&
+        session.client === client
+      ) {
         this.message = 'Token 已失效，请重新登录。'
         for (const [id, token] of this.cached) if (token === session.token) this.cached.delete(id)
         this.challenges.clear()
@@ -141,26 +149,32 @@ export class LoginSession {
       }
       if (tokenRoute(path)) {
         if (channel === 'agent') throw new RequestError('PUBLIC_MCP_ROUTE_NOT_SUPPORTED', 'rejected')
-        return tokenRest(s.token, path, options)
+        return tokenRest(s.token, path, options, fetch, s.region)
       }
       return channel === 'agent' ? s.client.api(path, options) : s.client.rest(path, options)
     })
-  challenge(owner: string) {
+  challenge(owner: string, region: Region = 'cn') {
+    platformOrigin(region)
     this.signal.throwIfAborted()
     const now = Date.now()
     for (const [key, value] of this.challenges) if (value.expires < now) this.challenges.delete(key)
     if (this.challenges.size >= 64) throw Error('LOGIN_BUSY')
     const id = randomUUID()
-    this.challenges.set(id, { owner, expires: now + 120000 })
+    this.challenges.set(id, { owner, region, expires: now + 120000 })
     return {
       challengeId: id,
       publicKey: this.pair.publicKey.export({ format: 'der', type: 'spki' }).toString('base64'),
     }
   }
-  private unseal(owner: string, sealed: SealedToken) {
+  private unseal(owner: string, sealed: SealedToken, region: Region) {
     const challenge = this.challenges.get(sealed.challengeId)
     this.challenges.delete(sealed.challengeId)
-    if (!challenge || challenge.owner !== owner || challenge.expires < Date.now())
+    if (
+      !challenge ||
+      challenge.owner !== owner ||
+      challenge.region !== region ||
+      challenge.expires < Date.now()
+    )
       throw Error('LOGIN_FORM_EXPIRED')
     try {
       const key = privateDecrypt(
@@ -199,10 +213,10 @@ export class LoginSession {
     )
     return next
   }
-  private async verify(token: string) {
+  private async verify(token: string, region: Region, lifetime = this.signal) {
     const controller = new AbortController(),
-      signal = AbortSignal.any([this.signal, controller.signal])
-    const client = this.connect(token, signal)
+      signal = AbortSignal.any([lifetime, controller.signal])
+    const client = this.connect(token, signal, region)
     try {
       const identity = (await invoke(
         'research',
@@ -216,17 +230,50 @@ export class LoginSession {
       )) as { subject: string }
       const legacy = this.store.get('login:subject') === identity.subject
       const scoped = (store: OwnedStore) => accountStore(store, identity.subject, legacy, signal)
-      return { client, token, subject: identity.subject, controller, epoch: randomUUID(), scoped }
+      return { client, token, region, subject: identity.subject, controller, epoch: randomUUID(), scoped }
     } catch (e) {
       controller.abort()
       await client.close()
       throw e
     }
   }
+  private async changeRoute(owner: string, accountId: string, revision: string, region: Region) {
+    const active = this.current
+    if (
+      !active ||
+      owner !== this.cacheOwner ||
+      active.region === region ||
+      this.history.find(owner, accountId).subject !== active.subject
+    )
+      throw Error('ACCOUNT_HISTORY_CHANGED')
+    const candidate = await this.verify(
+      active.token,
+      region,
+      AbortSignal.any([this.signal, active.controller.signal]),
+    )
+    try {
+      this.signal.throwIfAborted()
+      if (this.current !== active || this.revision !== revision) throw Error('ACCOUNT_HISTORY_CHANGED')
+      if (candidate.subject !== active.subject) throw Error('ACCOUNT_MISMATCH')
+      this.history.remember(owner, candidate)
+    } catch (e) {
+      candidate.controller.abort()
+      await candidate.client.close()
+      throw e
+    }
+    // Only replace the transport. Workers, approvals and the current workspace retain their login epoch.
+    const previous = active.client
+    active.client = candidate.client
+    active.region = region
+    this.changed()
+    await previous.close().catch(() => {})
+    return this.status()
+  }
   async login(owner: string, sealed?: SealedToken, choice: AccountChoice & { useCached?: boolean } = {}) {
     this.signal.throwIfAborted()
     return this.exclusive(async () => {
-      const { accountId, useCached, quick, alias } = choice
+      const { accountId, useCached, quick, alias, region = 'cn' } = choice
+      platformOrigin(region)
       const revision = this.revision
       if (
         (choice.revision !== undefined ||
@@ -237,12 +284,24 @@ export class LoginSession {
         choice.revision !== revision
       )
         throw Error('ACCOUNT_HISTORY_CHANGED')
+      if (choice.useCurrent) {
+        if (
+          !accountId ||
+          !choice.region ||
+          sealed ||
+          useCached !== undefined ||
+          quick !== undefined ||
+          alias !== undefined
+        )
+          throw Error('LOGIN_FORM_EXPIRED')
+        return this.changeRoute(owner, accountId, revision, region)
+      }
       if (useCached ? sealed || !accountId || quick !== undefined || alias !== undefined : !sealed)
         throw Error('LOGIN_FORM_EXPIRED')
       const target = accountId === undefined ? undefined : this.history.find(owner, accountId)
       if (target && target.subject === this.current?.subject) throw Error('ACCOUNT_CURRENT')
       const token = sealed
-        ? this.unseal(owner, sealed)
+        ? this.unseal(owner, sealed, region)
         : owner === this.cacheOwner && target
           ? this.cached.get(target.id)
           : undefined
@@ -254,7 +313,7 @@ export class LoginSession {
           this.changed()
         }
       }
-      const candidate = await this.verify(token).catch((e) => {
+      const candidate = await this.verify(token, region).catch((e) => {
         if (e?.status === 401) {
           invalidate()
           throw Error('ACCOUNT_TOKEN_EXPIRED')
@@ -268,6 +327,7 @@ export class LoginSession {
           invalidate()
           throw Error('ACCOUNT_MISMATCH')
         }
+        restoreRouteRecords(this.store, candidate.subject, candidate.scoped(this.store))
         this.changed()
         await this.clear()
         this.signal.throwIfAborted()
@@ -280,7 +340,7 @@ export class LoginSession {
         if (owner !== this.cacheOwner) this.cached.clear()
         this.cacheOwner = owner
         try {
-          const { id, evicted } = this.history.remember(owner, candidate.subject, label)
+          const { id, evicted } = this.history.remember(owner, candidate, label)
           if (evicted) this.cached.delete(evicted)
           if (useCached || quick) this.cached.set(id, token)
           else this.cached.delete(id)

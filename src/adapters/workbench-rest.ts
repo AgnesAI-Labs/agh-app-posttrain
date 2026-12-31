@@ -1,11 +1,15 @@
 import { publicEvidence } from '../contracts/evidence.js'
-import { PUBLIC_API } from '../providers.js'
+import { apiBase, type Region } from '../region.js'
 import { RequestError, isRequestError, type RequestApi } from '../training/http.js'
 import { chatBudget, chatOperation, chatTimeoutMs, publicRoute } from './public-route.js'
 import { timedCall } from './read-timing.js'
 
 // The same profile-owned, fixed origin as the public MCP client. No URL or headers from the UI.
-export function workbenchRest(token: string, fetcher: typeof fetch = fetch): RequestApi {
+export function workbenchRest(
+  token: string,
+  fetcher: typeof fetch = fetch,
+  region: Region = 'cn',
+): RequestApi {
   return async (path, init = {}) => {
     const { route } = publicRoute(path, init, true)
     const write = route.method !== 'GET' && route.operation !== 'estimateTrainingSteps'
@@ -32,7 +36,7 @@ export function workbenchRest(token: string, fetcher: typeof fetch = fetch): Req
     return timedCall(async () => {
       let status: number | undefined
       try {
-        const response = await fetcher(PUBLIC_API.baseUrl + path, {
+        const response = await fetcher(apiBase(region) + path, {
           method: route.method,
           headers,
           body,

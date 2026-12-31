@@ -1,3 +1,4 @@
+import type { Region } from '../region.js'
 import { datasetThinking } from '../contracts/thinking-metadata.js'
 import { readClient } from '../api/client.js'
 import { trainingReport } from './training-report.js'
@@ -145,18 +146,19 @@ export async function invoke(
     throw new IntegrationError('MCP_CONNECTION_REQUIRED')
   },
   signal?: AbortSignal,
+  region?: Region,
 ) {
   if (!allowed[provider].has(name)) throw new IntegrationError('UNKNOWN_TOOL')
   if (name === 'read_training_report') {
     const bound = signal ?? new AbortController().signal
     return trainingReport(
-      (query, args): Promise<unknown> => invoke('research', query, args, get, bound),
+      (query, args): Promise<unknown> => invoke('research', query, args, get, bound, region),
       object(value),
       bound,
     )
   }
   const handler = routes.get(name)
-  if (handler) return handler(name, value, get, signal)
+  if (handler) return handler(name, value, get, signal, region)
   if (name === 'capabilities') {
     argumentsFor(value, [])
     return {

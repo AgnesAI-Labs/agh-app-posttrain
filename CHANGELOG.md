@@ -1,5 +1,13 @@
 # 更新记录与 Release notes
 
+## 0.24.4
+
+- 登录和切换账号时可选择中国（南京）或国际（新加坡）线路。国际线路新增对 aicloud.agnes-ai.com 的网络访问权限。两条线路共享同一账号的项目和任务，切换线路无需重新输入 Token。
+- Choose China (Nanjing) or International (Singapore) at sign-in or when switching accounts. The international route adds network access to aicloud.agnes-ai.com. Both routes share the same account, projects and tasks. You can switch routes without re-entering your token.
+
+- 登录页的「前往开通 Key」链接随工作台语言切换，中文打开中国站，英文打开国际站。
+- The sign-in page’s **Get a key** link now follows the workbench language, opening the .cn site in Chinese and the .com site in English.
+
 ## 0.24.3
 
 - 从本地文件创建云端评测题集只需一次审批。插件直接提交题目和参考答案，不再另存评测数据集。创建明确失败时会提示并清理临时文件。

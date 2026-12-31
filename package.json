@@ -1,6 +1,6 @@
 {
   "name": "@agh/posttrain-plugin",
-  "version": "0.24.3",
+  "version": "0.24.4",
   "private": true,
   "type": "module",
   "license": "Apache-2.0",
@@ -103,6 +103,7 @@
           "wake": true,
           "network": [
             "aicloud.agnes-ai.cn",
+            "aicloud.agnes-ai.com",
             "*.myqcloud.com"
           ],
           "services": [

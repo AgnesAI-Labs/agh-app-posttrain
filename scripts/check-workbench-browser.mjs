@@ -472,7 +472,7 @@ formCatalog
 const loginPublicKey = generateKeyPairSync('rsa', { modulusLength: 2048 })
   .publicKey.export({ format: 'der', type: 'spki' })
   .toString('base64')
-const pageHtml = `<!doctype html><html><head><meta charset="utf-8"><style nonce="fixture">main{display:flex;min-width:0}html,body,#root{margin:0;height:100%;font:14px system-ui}html[data-theme=dark]{--agnes-bg-page:#13161e;--agnes-bg-surface:#1d222d;--agnes-bg-subtle:#242a36;--agnes-text-primary:#e8ecf4;--agnes-text-secondary:#a1acc0;--agnes-line-primary:#343e4e;--agnes-brand-primary:#a09cff;--agnes-brand-on-primary:#151322;--agnes-brand-emphasis-soft:#292742}#root{height:100vh;max-width:100%;border:1px solid #ddd;box-sizing:border-box}</style><script nonce="fixture" type="importmap">{"imports":{"react":"/react.js","react/jsx-runtime":"/react.js","@agnes/web-client":"/host.js","@agnes/web-ui":"/ui.js"}}</script></head><body><div id="root"></div><script type="module" nonce="fixture">
+const pageHtml = `<!doctype html><html><head><meta charset="utf-8"><style nonce="fixture">button{justify-content:center}main{display:flex;min-width:0}html,body,#root{margin:0;height:100%;font:14px system-ui}html[data-theme=dark]{--agnes-bg-page:#13161e;--agnes-bg-surface:#1d222d;--agnes-bg-subtle:#242a36;--agnes-text-primary:#e8ecf4;--agnes-text-secondary:#a1acc0;--agnes-line-primary:#343e4e;--agnes-brand-primary:#a09cff;--agnes-brand-on-primary:#151322;--agnes-brand-emphasis-soft:#292742}#root{height:100vh;max-width:100%;border:1px solid #ddd;box-sizing:border-box}</style><script nonce="fixture" type="importmap">{"imports":{"react":"/react.js","react/jsx-runtime":"/react.js","@agnes/web-client":"/host.js","@agnes/web-ui":"/ui.js"}}</script></head><body><div id="root"></div><script type="module" nonce="fixture">
 import {createElement as h,createRoot} from 'react'; import {apply} from '/plugin.js';
 document.documentElement.dataset.theme=new URL(location.href).searchParams.get('theme')==='dark'?'dark':'light';
 let loggedIn=!new URL(location.href).searchParams.has('login');let readiness={status:'ready',sessionId:'A',epoch:1};let binding={availability:'active',lifetime:'profile'};const bindingSubscribers=new Set();const subscribers=new Set();let nextRevision=1;let hold=false;let release;let entry;const disposed=[];
@@ -683,7 +683,7 @@ if(name==='posttrain.auth.history'){
   else window.historyRows=window.historyRows.filter(r=>r!==row)
   return {state:'completed',output:{updated:true}}
 }
-if(name==='posttrain.auth.login'){if(JSON.stringify(input).includes('synthetic-browser-token'))throw Error('PLAINTEXT_IN_SERVICE_INPUT');if(window.denySwitch)return {state:'completed',output:{state:'failed',code:'LOGIN_VERIFICATION_FAILED'}};if(loggedIn)window.alternateAccount=!input.useCached;loggedIn=true;return {state:'completed',output:{state:'authenticated',authenticated:true,epoch:window.alternateAccount?'fixture-b':'fixture',subject:(window.alternateAccount?'b':'a').repeat(64)}}}
+if(name==='posttrain.auth.login'){if(JSON.stringify(input).includes('synthetic-browser-token'))throw Error('PLAINTEXT_IN_SERVICE_INPUT');if(window.denySwitch)return {state:'completed',output:{state:'failed',code:'LOGIN_VERIFICATION_FAILED'}};if(loggedIn&&!input.useCurrent)window.alternateAccount=!input.useCached;window.loginRoute=input.region;loggedIn=true;return {state:'completed',output:{region:input.region,state:'authenticated',authenticated:true,epoch:window.alternateAccount?'fixture-b':'fixture',subject:(window.alternateAccount?'b':'a').repeat(64)}}}
 if(name==='posttrain.auth.logout'){loggedIn=false;return {state:'completed',output:{authenticated:false,state:'logged-out'}}}
 if(name==='posttrain.console.selectproject'){
  window.savedProjects??={};window.savedProjects[window.alternateAccount?'b':'a']=input.projectId;nextRevision++
@@ -900,7 +900,7 @@ if(name==='posttrain.experiments.read'){
  if(name==='posttrain.auth.status'&&window.holdLogin)await new Promise(resolve=>window.releaseLogin=resolve);
  if(name==='posttrain.auth.status'&&window.loginFailure)throw Error('SYNTHETIC_CONNECTION_LOST');
  if(name==='posttrain.auth.accounts')return {revision:crypto.randomUUID(),items:(window.historyRows||[]).map(row=>({...row,state:loggedIn?row.state:'verify'}))}
- if(name==='posttrain.auth.status')return {defaultWorkspaceId:window.resumeWorkspace, state:loggedIn?'authenticated':'logged-out',authenticated:loggedIn,subject:loggedIn?(window.alternateAccount?'b':'a').repeat(64):null,persistence:'memory',epoch:window.alternateAccount?'fixture-b':'fixture'};
+ if(name==='posttrain.auth.status')return {region:window.loginRoute,defaultWorkspaceId:window.resumeWorkspace, state:loggedIn?'authenticated':'logged-out',authenticated:loggedIn,subject:loggedIn?(window.alternateAccount?'b':'a').repeat(64):null,persistence:'memory',epoch:window.alternateAccount?'fixture-b':'fixture'};
 if(name==='posttrain.auth.challenge')return {challengeId:crypto.randomUUID(),publicKey:${safe(loginPublicKey)}};
 if(name==='posttrain.console.read'){if(window.pauseFirstSnapshot){window.pauseFirstSnapshot=false;await new Promise(resolve=>window.continueSnapshot=resolve)}window.selectedReadTask=input.taskId;const snapshot=makeSnapshot(input.workspaceId);snapshot.controls.lastProjectId=window.savedProjects?.[window.alternateAccount?"b":"a"];if(window.changePlanAfterValidation&&window.submitCheckValidated&&plan?.phase==='draft-ready'){plan.revision++;window.changePlanAfterValidation=false}if(input.runId)snapshot.controls.detail={runId:input.runId,kind:'training',phase:refs.training.find(r=>r.runId===input.runId)?.phase??'succeeded',result:refs.training.find(r=>r.runId===input.runId)?.phase==='succeeded'?{versionId:'${modelId}'}:null,projectId:'${projectId}',configuration:window.receiptTest?{projectId:'${projectId}',projectName:'示例训练项目',modelName:'示例模型',datasetName:'long-training-dataset-name-with-version-and-project-id.jsonl',recipeId:'sft-lora-v1',trainingObjective:'sft',updateMethod:'lora',goal:'提升客服回答一致性',successCriteria:'以真实评测结果核验',trainingOptions:{learning_rate:0,num_train_epochs:3,max_steps:50,lora_rank:8}}:{modelName:'示例模型',goal:'合成目标'}};if(window.contract1445&&input.runId==='abababab-abab-4bab-8bab-abababababab')snapshot.controls.detail={runId:input.runId,kind:'cloud',operation:'freeze-benchmark',phase:window.importReady?'ready':'downloading',projectId:'${projectId}',benchmarkImportId:'cdcdcdcd-cdcd-4dcd-8dcd-cdcdcdcdcdcd',observation:fixtureRead('read_benchmark_import',{importId:'cdcdcdcd-cdcd-4dcd-8dcd-cdcdcdcdcdcd'})};if(window.receiptTest&&snapshot.controls.detail)snapshot.controls.detail.result=window.receiptMissingResult?null:{versionId:'${modelId}',kind:'manifest-receipt',resourceReleased:false,platform:{model_version_id:'${modelId}'}};if(hold&&input.workspaceId==='C'){hold=false;window.held=true;await new Promise(resolve=>release=resolve)}return snapshot}
 if(name!=='posttrain.workbench.read'||scope.sessionReads[0]!==input.sessionId)throw Error('UNEXPECTED_QUERY');window.selectedReadTask=input.taskId;const snapshot=makeSnapshot(input.sessionId);if(hold&&input.sessionId==='A'){hold=false;window.held=true;await new Promise(resolve=>release=resolve)}return snapshot
@@ -1617,12 +1617,40 @@ async function accountChecks(page, theme, width) {
         { id: 'b', maskedId: 'bbbbbbbb…bbbb', alias: 'Beta', lastUsedAt: Date.now(), state: 'current' },
         { id: 'a', maskedId: 'aaaaaaaa…aaaa', alias: 'Alpha', lastUsedAt: Date.now(), state: 'quick' },
         { id: 'c', maskedId: 'cccccccc…cccc', alias: 'Gamma', lastUsedAt: Date.now(), state: 'verify' },
+        {
+          id: 'd',
+          region: 'intl',
+          maskedId: 'dddddddd…dddd',
+          alias: 'Delta',
+          lastUsedAt: Date.now(),
+          state: 'quick',
+        },
       ]),
   )
   await button('切换账号').click()
   const row = (name) => page.getByRole('button', { name: new RegExp(name) })
   await row('Beta').waitFor()
   assert.equal(await row('Beta').isDisabled(), true)
+  assert.equal(await row('Delta').count(), 1)
+  await button('连接线路 · 中国').click()
+  await page.getByRole('menuitemradio', { name: /国际/ }).click()
+  await row('Delta').waitFor({ timeout: 3000 })
+  assert.equal(await row('Alpha').count(), 1)
+  await button('确认切换线路').click()
+  await dialog.waitFor({ state: 'hidden', timeout: 3000 })
+  const change = await page.evaluate(
+    () => window.effectCalls.filter((c) => c.name === 'posttrain.auth.login').at(-1).input,
+  )
+  assert.equal(change.useCurrent, true)
+  assert.equal(change.accountId, 'b')
+  assert.equal(change.region, 'intl')
+  assert.equal(change.sealed, undefined)
+  await button('切换账号').click()
+  await row('Delta').waitFor()
+  await row('Delta').click()
+  await button('连接线路 · 国际').click()
+  await page.getByRole('menuitemradio', { name: /中国/ }).click()
+  assert.equal(await row('Delta').getAttribute('aria-pressed'), 'true')
   await row('Gamma').click()
   await input.fill('synthetic-browser-token')
   await row('Alpha').click()
@@ -6149,7 +6177,25 @@ try {
     )
     const chineseTide = width === 1280 ? await sampleTide() : []
     await page.screenshot({ animations: 'disabled', path: join(output, `${theme}-${width}-login.png`) })
-    await page.getByLabel('访问 Token', { exact: true }).fill('synthetic-browser-token')
+    const route = page.getByRole('button', { name: '连接线路 · 中国', exact: true })
+    const loginToken = page.getByLabel('访问 Token', { exact: true })
+    await loginToken.fill('keep-on-route-change')
+    await route.click({ timeout: 3000 })
+    const routes = page.getByRole('menu', { name: '连接线路' })
+    assert.doesNotMatch(await routes.innerText(), /aicloud|https:/)
+    await page.screenshot({ animations: 'disabled', path: join(output, theme + '-' + width + '-routes.png') })
+    const choices = routes.getByRole('menuitemradio')
+    assert.deepEqual(await choices.allTextContents(), ['中国加速节点 · 南京', '国际加速节点 · 新加坡'])
+    const nodes = await choices
+      .locator('small')
+      .evaluateAll((items) => items.map((el) => el.getBoundingClientRect().left))
+    assert.equal(nodes[0], nodes[1], 'Route node labels should align')
+    await page.keyboard.press('Escape')
+    assert.equal(await routes.isVisible(), false)
+    await route.click()
+    await choices.last().click()
+    assert.equal(await loginToken.inputValue(), 'keep-on-route-change')
+    await loginToken.fill('synthetic-browser-token')
     await page.getByLabel('显示 Token', { exact: true }).click()
     assert.equal(await page.locator('#posttrain-login-token').getAttribute('type'), 'text')
     const keyLink = page.getByRole('link', { name: '前往开通 Key', exact: true })
@@ -6169,8 +6215,13 @@ try {
     assert.equal(beforeLanguage, 0)
     await page.evaluate(() => window.setLocale('en'))
     await page.getByRole('heading', { name: 'Sign in to your workbench', exact: true }).waitFor()
+    await page
+      .getByRole('button', { name: 'Connection route · International', exact: true })
+      .waitFor({ timeout: 3000 })
+    const englishKeyLink = page.getByRole('link', { name: 'Get a key', exact: true })
     if (width >= 480) await checkKeyAlignment(page)
-    else await page.getByRole('link', { name: 'Get a key', exact: true }).waitFor()
+    else await englishKeyLink.waitFor()
+    assert.equal(await englishKeyLink.getAttribute('href'), 'https://platform.agnes-ai.com/')
     if (width === 1280) {
       await page.getByRole('heading', { name: 'Take your model one step further.', exact: true }).waitFor()
       // Tight tracking can put the arm of the final r outside its gradient paint box.
@@ -6215,6 +6266,7 @@ try {
     }
     await page.evaluate(() => window.setLocale('zh-CN'))
     await page.getByRole('heading', { name: '登录后训练工作台', exact: true }).waitFor()
+    assert.equal(await keyLink.getAttribute('href'), platform)
     assert.equal(await page.getByRole('checkbox').isChecked(), false)
     await page.getByRole('checkbox').check()
     assert.equal(await page.getByText('仅本次服务运行有效', { exact: true }).count(), 1)
@@ -6222,6 +6274,7 @@ try {
     await page.getByRole('heading', { name: '后训练工作台', exact: true }).waitFor()
     const calls = await page.evaluate(() => window.effectCalls)
     const login = calls.find((c) => c.name === 'posttrain.auth.login')
+    assert.equal(login.input.region, 'intl')
     assert.ok(login.input.sealed.data)
     assert.equal(login.input.quick, true)
     assert.equal(login.input.remember, undefined)

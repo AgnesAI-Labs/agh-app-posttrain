@@ -156,7 +156,7 @@ assert.deepEqual(
     ui: true,
     store: true,
     wake: true,
-    network: ['aicloud.agnes-ai.cn', '*.myqcloud.com'],
+    network: ['aicloud.agnes-ai.cn', 'aicloud.agnes-ai.com', '*.myqcloud.com'],
     exec: ['node'],
     filesystem: { read: ['workspace/*'], write: ['workspace/*'] },
     managedServices: [
